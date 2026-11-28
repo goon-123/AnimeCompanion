@@ -10,11 +10,13 @@ Discover anime, manga and novels. Keep your place. Make it yours.
 
 **iPhone & iPad · AniList & MangaBaka · Your sources · Your player**
 
-**Meet Dusk.** A peach sparkle, deep plum, and warm surfaces give AniNext a new default look. Change the accent, canvas, or light/dark appearance anytime.
+**Built with AI assistance.** An early community release for iPhone and iPad, with Peach accents, Classic backgrounds/cards, and customizable colors and layouts.
 
-[Get a build](https://github.com/goon-123/AnimeCompanion/actions/workflows/ios-build.yml) · [Features](#made-for-your-daily-watch-and-read) · [Sources & players](#your-sources-your-player) · [Setup](#get-started)
+[Download IPA](https://github.com/goon-123/AnimeCompanion/releases/tag/v0.61.6) · [Features](#made-for-your-daily-watch-and-read) · [Sources & players](#your-sources-your-player) · [Setup](#get-started)
 
 </div>
+
+This is an early preview. See [release notes and known limitations](https://github.com/goon-123/AnimeCompanion/releases/tag/v0.61.6) before installing. The IPA requires signing/sideloading.
 
 ## A closer look
 
@@ -61,7 +63,7 @@ Discover anime, manga and novels. Keep your place. Make it yours.
 | --- | --- |
 | [AIOStreams](https://github.com/Viren070/AIOStreams) / Stremio add-ons | Episode sources, reported audio languages, quality details and compatible add-on catalogs. Playback requires a direct HTTP(S) video URL. |
 | [Seanime](https://github.com/5rahim/seanime) compatibility | A supported subset of anime torrent-provider extensions runs on the device. Choose a result and file, then use TorBox for playback. No Seanime server is required. |
-| [Keiyoushi](https://keiyoushi.github.io/) compatibility | Browse, install and update manga extensions, then read through supported sources. Compatibility is experimental and varies by extension. |
+| [Keiyoushi](https://keiyoushi.github.io/) compatibility | Browse, install and update manga extensions, then read through supported sources. MangaBaka supplies manga/novel catalog data; chapter pages come from your enabled reading source. Compatibility is experimental and varies by extension. |
 
 Seanime support covers a limited provider API, and Keiyoushi support does not cover every extension. See the [Seanime runtime](Tools/SeanimeRuntime/README.md) and [manga compatibility notes](docs/manga-compatibility/README.md) for details.
 
@@ -79,11 +81,11 @@ The selected player must be installed separately. The included Safari → VidHub
 
 ## Get started
 
-1. **Install a build.** Download the unsigned IPA artifact from a successful [GitHub Actions build](https://github.com/goon-123/AnimeCompanion/actions/workflows/ios-build.yml), then sign and install it using your preferred method. Supports iOS/iPadOS 17 or later; the optional Safari extension requires 18 or later.
+1. **Install a build.** Download the unsigned IPA from [Releases](https://github.com/goon-123/AnimeCompanion/releases/tag/v0.61.6), then sign and install it using your preferred method. Supports iOS/iPadOS 17 or later; the optional Safari extension requires 18 or later.
 2. **Make it yours.** Follow the setup guide, connect AniList and/or MangaBaka, and choose your player. Public catalog browsing is available without signing in.
 3. **Set up watching.** Configure AIOStreams/Stremio, or enable a Seanime torrent extension **and** connect TorBox. Install and select VidHub, Infuse or Outplayer for either route.
 4. **Set up reading.** Add Keiyoushi, then install and enable a manga source.
-5. **Choose your colors.** Start with Dusk's Peach accent and Plum canvas, or choose your own accents, backgrounds and light/dark mode in Settings → Appearance & layout. Reopen the guided checklist anytime through Settings → Setup Guide.
+5. **Choose your colors.** Start with the Peach accent and Classic backgrounds/cards, or choose your own accents, backgrounds and light/dark mode in Settings → Appearance & layout. Reopen the guided checklist anytime through Settings → Setup Guide.
 
 AniNext is a client for your configured services and sources. It does not include a streaming subscription or host anime or manga content.
 
