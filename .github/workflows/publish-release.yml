@@ -1,0 +1,98 @@
+name: Publish AniNext release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - docs/releases/release.json
+      - .github/workflows/publish-release.yml
+permissions:
+  contents: read
+concurrency:
+  group: aninext-public-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the selected build and unchanged app source
+        id: release
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const c = JSON.parse(fs.readFileSync('docs/releases/release.json', 'utf8'));
+            if (!/^v\d+\.\d+\.\d+$/.test(c.tag) || c.tag !== `v${c.version}` || !/^\d+$/.test(c.build)) throw Error('Invalid release version');
+            const {data: run} = await github.rest.actions.getWorkflowRun({...context.repo, run_id:c.run_id});
+            if (run.head_sha !== c.source_sha || run.repository.full_name !== `${context.repo.owner}/${context.repo.repo}`) throw Error('Unexpected artifact source');
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {...context.repo, run_id:c.run_id});
+            for (const name of ['build', 'Core regressions', 'Apple encrypted startup cache regressions', 'Build on-device manga runtime', 'On-device extension runtime regressions', 'Safari video detection and VidHub handoff']) {
+              if (!jobs.some(j => j.name === name && j.conclusion === 'success')) throw Error(`Required check failed: ${name}`);
+            }
+            // This preview explicitly documents the focused UI failures; they
+            // are not presented as a passing suite or hidden from release notes.
+            await exec.exec('git', ['merge-base', '--is-ancestor', c.source_sha, context.sha]);
+            const diff = await exec.getExecOutput('git', ['diff', '--name-only', c.source_sha, context.sha]);
+            const allowed = new Set(['README.md', '.github/workflows/publish-release.yml', 'docs/releases/release.json', `docs/releases/${c.tag}.md`, 'docs/releases/reddit-post.md']);
+            for (const file of diff.stdout.trim().split('\n').filter(Boolean)) if (!allowed.has(file)) throw Error(`App source differs from built IPA: ${file}`);
+            core.setOutput('run_id', c.run_id);
+            core.setOutput('artifact', c.artifact_name);
+            core.setOutput('tag', c.tag);
+            core.setOutput('title', c.title);
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.release.outputs.artifact }}
+          run-id: ${{ steps.release.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: build/release-input
+      - name: Verify IPA metadata and prepare release assets
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib, plistlib, zipfile
+          root = pathlib.Path('.')
+          c = json.loads((root/'docs/releases/release.json').read_text())
+          ipas = list((root/'build/release-input').rglob('*.ipa'))
+          assert len(ipas) == 1, 'Expected exactly one IPA'
+          data = ipas[0].read_bytes()
+          assert hashlib.sha256(data).hexdigest() == c['ipa_sha256'], 'IPA checksum mismatch'
+          with zipfile.ZipFile(ipas[0]) as z:
+              assert z.testzip() is None
+              p = plistlib.loads(z.read('Payload/AnimeCompanion.app/Info.plist'))
+          assert p['CFBundleShortVersionString'] == c['version']
+          assert p['CFBundleVersion'] == c['build']
+          assert p['CFBundleDisplayName'] == 'AniNext'
+          assert p['CFBundleIdentifier'] == 'com.animecompanion.ios'
+          out = root/'build/release-assets'; out.mkdir(parents=True, exist_ok=True)
+          (out/f"AniNext-{c['version']}-build{c['build']}-unsigned.ipa").write_bytes(data)
+          with zipfile.ZipFile(out/'AniNext-release-screenshots.zip', 'w', zipfile.ZIP_DEFLATED) as z:
+              for name in ['home.jpg', 'anime-details-bleach.jpg', 'manga-discovery.jpg', 'stream-picker.png', 'README.md']:
+                  z.write(root/'docs/assets/screenshots'/name, name)
+              z.write(root/'docs/releases/reddit-post.md', 'REDDIT_POST.md')
+          sums = ''.join(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n' for p in sorted(out.iterdir()) if p.is_file())
+          (out/'SHA256SUMS.txt').write_text(sums)
+          print(sums)
+          PY
+      - name: Publish preview with IPA, screenshots and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_TITLE: ${{ steps.release.outputs.title }}
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" --json isDraft > build/existing-release.json 2>/dev/null; then
+            python3 -c 'import json; assert json.load(open("build/existing-release.json"))["isDraft"], "Release is already public; refusing to overwrite it"'
+          else
+            gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --draft --prerelease --title "$RELEASE_TITLE" --notes-file "docs/releases/$RELEASE_TAG.md"
+          fi
+          gh release upload "$RELEASE_TAG" build/release-assets/* --clobber
+          gh release edit "$RELEASE_TAG" --draft=false --prerelease
+          gh release view "$RELEASE_TAG" --json url,assets,isPrerelease

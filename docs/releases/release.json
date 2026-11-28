@@ -1,0 +1,10 @@
+{
+  "tag": "v0.61.6",
+  "version": "0.61.6",
+  "build": "151",
+  "title": "AniNext 0.61.6 (build 151) — Early release",
+  "run_id": 46168485263,
+  "source_sha": "3c5103982fdb182a558a80e651b12669ab53ec3a",
+  "artifact_name": "AniNext-unsigned-IPA",
+  "ipa_sha256": "451747354da93ca5d004bb51f113bd95da416bb0951955b25067f15e45fe0e33"
+}
