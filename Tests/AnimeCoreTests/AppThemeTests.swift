@@ -2,11 +2,12 @@ import XCTest
 @testable import AnimeCore
 
 final class AppThemeTests: XCTestCase {
-    func testDuskDefaultsAndLegacyDefaultMigration() {
+    func testPeachClassicDefaultsAndLegacyDefaultMigration() {
         let defaults = AppThemePreferences()
         XCTAssertEqual(defaults.accent, .peach)
-        XCTAssertEqual(defaults.canvas, .plum)
+        XCTAssertEqual(defaults.canvas, .classic)
         XCTAssertEqual(AppThemePreferences(saved: #"{"accent":"violet","canvas":"classic"}"#), defaults)
+        XCTAssertEqual(AppThemePreferences(saved: #"{"accent":"peach","canvas":"plum","paletteRevision":1}"#), defaults)
         XCTAssertEqual(AppAccent.peach.hex(dark: true), AniNextPalette.peach)
         XCTAssertEqual(AppCanvas.plum.surface(dark: true), AniNextPalette.plum)
     }
@@ -21,6 +22,11 @@ final class AppThemeTests: XCTestCase {
         XCTAssertEqual(ocean.canvas, .midnight)
         var classic = AppThemePreferences(); classic.accent = .violet; classic.canvas = .classic
         XCTAssertEqual(AppThemePreferences(saved: classic.saved), classic)
+        var plum = AppThemePreferences(); plum.canvas = .plum
+        XCTAssertEqual(AppThemePreferences(saved: plum.saved), plum)
+        let previousCustom = AppThemePreferences(saved: #"{"accent":"peach","canvas":"plum","customAccent":"AA44FF","paletteRevision":1}"#)
+        XCTAssertEqual(previousCustom.canvas, .plum)
+        XCTAssertEqual(previousCustom.customAccent, "AA44FF")
     }
     func testDefaultAndCorruptPreferences() {
         XCTAssertEqual(AppThemePreferences(saved: nil), AppThemePreferences())

@@ -9,6 +9,7 @@ private struct AccountSwitcherPresentation: ViewModifier {
         content.sheet(isPresented: $presented, onDismiss: {
             navigation.applyLayoutPreference(); navigation.applyTabPreferences()
             if let selected { self.selected = nil; navigation.openAccountLibrary(selected) }
+            navigation.settings.accountsDidDismiss()
         }) {
             AppNavigationStack {
                 AccountSwitcherView(close: { presented = false }, select: { selected = $0; presented = false })
@@ -56,6 +57,7 @@ struct AccountSwitcherButton: View {
             .sheet(isPresented: $presented, onDismiss: {
                 navigation.applyLayoutPreference(); navigation.applyTabPreferences()
                 if let selected { self.selected = nil; navigation.openAccountLibrary(selected) }
+                navigation.settings.accountsDidDismiss()
             }) {
                 AccountSwitcherSheet { account in selected = account; presented = false }
             }
@@ -76,6 +78,7 @@ private struct AccountSwitcherSheet: View {
 }
 
 struct AccountSwitcherView: View {
+    @EnvironmentObject private var navigation: AppNavigationStore
     @EnvironmentObject private var anime: AppStore
     @EnvironmentObject private var reading: MangaBakaStore
     @AppStorage(TrackingAccount.storageKey) private var saved = ""
@@ -131,7 +134,10 @@ struct AccountSwitcherView: View {
             }
             if showsSettings {
                 Section {
-                    NavigationLink { SettingsDirectoryView(close: close, selectAccount: select) } label: {
+                    Button {
+                        navigation.settings.requestFromAccounts()
+                        close()
+                    } label: {
                         Label("App settings", systemImage: "gearshape")
                     }.accessibilityIdentifier("account-app-settings")
                 }
