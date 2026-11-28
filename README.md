@@ -2,13 +2,15 @@
 
 # AniNext
 
-<img src="docs/assets/aninext-icon.png" width="112" alt="AniNext page-turn app icon">
+<img src="docs/assets/aninext-icon.png" width="112" alt="AniNext Dusk icon: a peach sparkle on deep plum">
 
 ### Your next anime. Your entire manga shelf.
 
 Discover anime, manga and novels. Keep your place. Make it yours.
 
 **iPhone & iPad · AniList & MangaBaka · Your sources · Your player**
+
+**Meet Dusk.** A peach sparkle, deep plum, and warm surfaces give AniNext a new default look. Change the accent, canvas, or light/dark appearance anytime.
 
 [Get a build](https://github.com/goon-123/AnimeCompanion/actions/workflows/ios-build.yml) · [Features](#made-for-your-daily-watch-and-read) · [Sources & players](#your-sources-your-player) · [Setup](#get-started)
 
@@ -81,7 +83,7 @@ The selected player must be installed separately. The included Safari → VidHub
 2. **Make it yours.** Follow the setup guide, connect AniList and/or MangaBaka, and choose your player. Public catalog browsing is available without signing in.
 3. **Set up watching.** Configure AIOStreams/Stremio, or enable a Seanime torrent extension **and** connect TorBox. Install and select VidHub, Infuse or Outplayer for either route.
 4. **Set up reading.** Add Keiyoushi, then install and enable a manga source.
-5. **Choose your colors.** Change accents, backgrounds and light/dark mode in Settings → Appearance & layout. Reopen the guided checklist anytime through Settings → Setup Guide.
+5. **Choose your colors.** Start with Dusk's Peach accent and Plum canvas, or choose your own accents, backgrounds and light/dark mode in Settings → Appearance & layout. Reopen the guided checklist anytime through Settings → Setup Guide.
 
 AniNext is a client for your configured services and sources. It does not include a streaming subscription or host anime or manga content.
 
