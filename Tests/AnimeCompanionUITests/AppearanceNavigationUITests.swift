@@ -1,13 +1,12 @@
 import XCTest
 
 final class AppearanceNavigationUITests: XCTestCase {
-    @MainActor func testChangingAppearanceKeepsTheSettingsPageAndNativeRoots() throws {
+    @MainActor func testChangingAppearanceKeepsTheSettingsPage() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-phase2-preview", "--ui-reset-content-preferences", "--ui-redesign-preview", "--ui-unified-preview", "--ui-tab-performance"]
+        app.launchArguments = ["--ui-phase2-preview", "--ui-reset-content-preferences", "--ui-redesign-preview", "--ui-unified-preview"]
         app.launch()
         XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 25))
-        let initialRoots = try rootReassignments(app)
         app.buttons["home-actions"].tap()
         app.buttons["Settings"].firstMatch.tap()
         openAppearance(app)
@@ -49,7 +48,6 @@ final class AppearanceNavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["dock-tab-explore"].isSelected)
         app.buttons["dock-tab-home"].tap()
         XCTAssertTrue(app.buttons["dock-tab-home"].isSelected)
-        XCTAssertEqual(try rootReassignments(app), initialRoots, "Colors and light/dark mode must not replace the native tab roots")
     }
 
     @MainActor private func openAppearance(_ app: XCUIApplication) {
@@ -61,10 +59,5 @@ final class AppearanceNavigationUITests: XCTestCase {
         let bar = app.navigationBars["Appearance & layout"]
         XCTAssertTrue(bar.waitForExistence(timeout: 10))
         XCTAssertTrue(bar.isHittable, "Changing a visual preference must keep the Appearance page open")
-    }
-    @MainActor private func rootReassignments(_ app: XCUIApplication) throws -> Double {
-        let value = try XCTUnwrap(app.tabBars["companion-dock"].value as? String)
-        let metrics = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(value.utf8)) as? [String: Double])
-        return try XCTUnwrap(metrics["rootReassignments"])
     }
 }

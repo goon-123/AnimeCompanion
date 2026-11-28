@@ -14,9 +14,8 @@ route, used by both the normal directory and search results. The selected page
 is independent of the label or destination being redrawn with a new color.
 
 The focused regression changes accent presets, background palette, light/dark/
-system appearance and reset, checking that the page remains visible and the
-native host roots remain unchanged. It also revisits Appearance to check the
-saved selection. The system custom color picker uses the same retained pane.
+system appearance and reset, checking that the page remains visible. It also revisits Appearance to check
+the saved selection, then returns to the directory and switches tabs. The system custom color picker uses the same retained pane.
 
 Manual check: open Settings → Appearance & layout; change an accent, custom
 color, background and color scheme. The page, scroll position and picker should
