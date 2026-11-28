@@ -18,6 +18,7 @@ struct CompanionSessionStores {
     let links: MangaSourceLinkStore
     let mangaBaka: MangaBakaStore
     let reset: AppResetCoordinator
+    let deviceSync: DeviceSyncStore
 
     @MainActor func install<V: View>(in view: V) -> some View {
         view.environmentObject(app).environmentObject(app.exploreDubs)
@@ -25,7 +26,7 @@ struct CompanionSessionStores {
             .environmentObject(seanime).environmentObject(navigation)
             .environmentObject(weekly).environmentObject(extensions)
             .environmentObject(reading).environmentObject(links)
-            .environmentObject(mangaBaka).environmentObject(reset)
+            .environmentObject(mangaBaka).environmentObject(reset).environmentObject(deviceSync)
     }
 }
 private struct CompanionSessionStoresKey: EnvironmentKey {
@@ -156,10 +157,9 @@ private final class DockVisibilityController: UIViewController {
     }
 }
 
-/// Only actual environment/layout changes replace a hosting root. Data stores
-/// observe their own changes; a tab tap must not reassign every catalog root.
+/// Structural environment/layout changes may refresh a hosting root. Visual
+/// preferences update inside the existing pane so navigation and sheets survive.
 private struct CompanionTabEnvironment: Equatable {
-    let scheme: ColorScheme
     let typeSize: DynamicTypeSize
     let horizontal: UserInterfaceSizeClass?
     let vertical: UserInterfaceSizeClass?
@@ -176,7 +176,7 @@ private struct CompanionTabEnvironment: Equatable {
     let reduceMotion: Bool
     let interactionReady: Bool
     init(_ environment: EnvironmentValues) {
-        scheme = environment.colorScheme; typeSize = environment.dynamicTypeSize
+        typeSize = environment.dynamicTypeSize
         horizontal = environment.horizontalSizeClass; vertical = environment.verticalSizeClass
         scale = environment.displayScale; direction = environment.layoutDirection
         locale = environment.locale.identifier; timeZone = environment.timeZone.identifier
@@ -195,18 +195,26 @@ private struct CompanionTabEnvironment: Equatable {
 @MainActor
 private final class CompanionTabActivity: ObservableObject {
     @Published private(set) var phase = ScenePhase.inactive
+    @Published private(set) var scheme = ColorScheme.light
+    func setScheme(_ scheme: ColorScheme) { if self.scheme != scheme { self.scheme = scheme } }
     func set(_ phase: ScenePhase) { if self.phase != phase { self.phase = phase } }
 }
 private struct CompanionActivePane<Content: View>: View {
     @ObservedObject var activity: CompanionTabActivity
     let content: Content
-    var body: some View { content.environment(\.scenePhase, activity.phase) }
+    var body: some View {
+        content.environment(\.scenePhase, activity.phase)
+            .environment(\.colorScheme, activity.scheme)
+            .tint(Theme.accent)
+            .background(Theme.background).scrollContentBackground(.hidden)
+    }
 }
 
 /// UIKit owns the Liquid Glass bar and lens; only page content crossfades.
 @available(iOS 26.0, *)
 struct CompanionNativeTabs<Content: View>: UIViewControllerRepresentable {
     @Environment(\.self) private var inheritedEnvironment
+    @AppStorage(AppThemePreferences.storageKey) private var themeSaved = AppThemePreferences().saved
     let presentation: CompanionDockPresentation
     let tabs: [AppTab]
     @Binding var selection: AppTab
@@ -231,6 +239,9 @@ struct CompanionNativeTabs<Content: View>: UIViewControllerRepresentable {
     }
     private func update(_ controller: UITabBarController, context: Context) {
         let coordinator = context.coordinator
+        _ = themeSaved
+        controller.view.backgroundColor = UIColor(Theme.background)
+        controller.view.tintColor = UIColor(Theme.accent)
         let stamp = CompanionTabEnvironment(context.environment)
         let environmentChanged = stamp != coordinator.environmentStamp
         var hosts: [UIViewController] = []
@@ -239,6 +250,7 @@ struct CompanionNativeTabs<Content: View>: UIViewControllerRepresentable {
             let activity = coordinator.activities[tab] ?? CompanionTabActivity()
             coordinator.activities[tab] = activity
             activity.set(tab == selection ? context.environment.scenePhase : .inactive)
+            activity.setScheme(context.environment.colorScheme)
             let host: UIHostingController<AnyView>
             if let existing = coordinator.hosts[tab], !environmentChanged, coordinator.contentKeys[tab] == key {
                 host = existing
@@ -249,7 +261,6 @@ struct CompanionNativeTabs<Content: View>: UIViewControllerRepresentable {
                 // Forward public preferences and app models explicitly. The new
                 // host owns its accessibility, presentation and interaction graph.
                 let root = AnyView(stores.install(in: CompanionActivePane(activity: activity, content: content(tab)))
-                    .environment(\.colorScheme, inheritedEnvironment.colorScheme)
                     .environment(\.dynamicTypeSize, inheritedEnvironment.dynamicTypeSize)
                     .environment(\.horizontalSizeClass, inheritedEnvironment.horizontalSizeClass)
                     .environment(\.verticalSizeClass, inheritedEnvironment.verticalSizeClass)
@@ -261,8 +272,7 @@ struct CompanionNativeTabs<Content: View>: UIViewControllerRepresentable {
                     .environment(\.animeBrowseViewportHeight, inheritedEnvironment.animeBrowseViewportHeight)
                     .environment(\.browseInteractionReady, inheritedEnvironment.browseInteractionReady)
                     .environment(\.companionDockPresentation, presentation)
-                    .environment(\.companionDockTab, tab)
-                    .tint(Theme.accent))
+                    .environment(\.companionDockTab, tab))
                 if let existing = coordinator.hosts[tab] {
                     existing.rootView = root; host = existing
                     coordinator.rootReassignments += 1
