@@ -13,8 +13,10 @@ Violet/Classic afterward. Reset theme selects the new default. Bundle IDs, URL
 schemes, accounts, sources, library and sync storage keys remain unchanged.
 
 Focused checks: launch artwork/geometry, icon opacity and dimensions, Safari/app
-version alignment, theme migration and contrast across all canvases. Hosted Swift
-and universal iOS compilation are required before this build is marked validated.
+version alignment, theme migration and contrast across all canvases. Hosted validation passed: [universal iPhone/iPad Release build and regression workflow](https://github.com/goon-123/AnimeCompanion/actions/runs/46164964404).
+The core suite executed 725 tests with 12 skipped and zero failures. The unsigned
+IPA was checked for version 0.61.5/build 150, both device families, matching Safari
+extension version and archive integrity.
 Device checks: cold-open the app; confirm one steady peach/plum launch lockup;
 open Appearance, switch accents/canvases/light/dark without leaving that page;
 reset the theme; confirm existing libraries and playback remain available.
