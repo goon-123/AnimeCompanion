@@ -1,3 +1,24 @@
+## Dusk branding — version 0.61.5 / build 150
+
+Adopt the approved 4B peach sparkle on plum for the app icon, onboarding logo,
+shared UIKit/SwiftUI launch artwork and GitHub landing page. Keep the fixed launch
+lockup and full-screen centering introduced in build 148 so its name and colors
+do not shift during startup. Preserve build 149's stable Appearance navigation.
+
+Default to Peach accents and a Plum canvas. Light appearance uses warm ivory
+surfaces and a darker terracotta accent for legibility; dark appearance uses
+plum surfaces and peach controls. Existing custom/nondefault themes are retained.
+The old Violet/Classic default migrates once; users can still explicitly select
+Violet/Classic afterward. Reset theme selects the new default. Bundle IDs, URL
+schemes, accounts, sources, library and sync storage keys remain unchanged.
+
+Focused checks: launch artwork/geometry, icon opacity and dimensions, Safari/app
+version alignment, theme migration and contrast across all canvases. Hosted Swift
+and universal iOS compilation are required before this build is marked validated.
+Device checks: cold-open the app; confirm one steady peach/plum launch lockup;
+open Appearance, switch accents/canvases/light/dark without leaving that page;
+reset the theme; confirm existing libraries and playback remain available.
+
 ## Series, episode cards and torrent sources — version 0.44.0 / build 104
 
 Separate Home Airing Now from Weekly Schedule. Home weekly posters open anime details, with a poster chooser for multi-title days. Add persisted Small/Medium/Large designs to the large artwork/countdown widgets. Redesign anime and manga/novel details with visible artwork and connections, richer anime episode cards and progress-based watched/replay treatment.

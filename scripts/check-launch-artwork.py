@@ -2,6 +2,7 @@
 """Guard the UIKit-to-SwiftUI launch handoff against layout/color drift."""
 from pathlib import Path
 import json
+import math
 import re
 import xml.etree.ElementTree as ET
 
@@ -24,7 +25,10 @@ assert '.frame(width: 232, height: 280)' in source and '.ignoresSafeArea()' in s
 assert 'Text(' not in source and 'AniNextWordmark()' not in source, 'Do not replace fixed wordmark outlines with live text'
 assert 'AniNextBrand.background' in source
 color = view.find('./color[@key="backgroundColor"]')
-assert [float(color.attrib[x]) for x in ['red', 'green', 'blue']] == [1, 0.9725490196, 0.9294117647]
+assert all(math.isclose(float(color.attrib[channel]), value / 255, abs_tol=1e-9)
+           for channel, value in zip(['red', 'green', 'blue'], [53, 32, 57]))
+brand = (root / 'App/AniNextBrand.swift').read_text()
+assert 'ThemeRGB(hex: AniNextPalette.plum)' in brand, 'Launch background must use the fixed plum brand color'
 asset = root / 'App/Assets.xcassets/CinematicLaunch.imageset'
 manifest = json.loads((asset / 'Contents.json').read_text())
 assert manifest['properties']['template-rendering-intent'] == 'original'

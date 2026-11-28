@@ -1,11 +1,17 @@
 import Foundation
 
+public enum AniNextPalette {
+    public static let plum = "352039"
+    public static let peach = "FFC6A4"
+}
+
 public enum AppAccent: String, CaseIterable, Identifiable, Codable, Sendable {
-    case violet, ocean, rose, emerald, amber, monochrome
+    case peach, violet, ocean, rose, emerald, amber, monochrome
     public var id: String { rawValue }
     public var label: String { rawValue.capitalized }
     public func hex(dark: Bool) -> String {
         switch self {
+        case .peach: return dark ? AniNextPalette.peach : "985038"
         case .violet: return dark ? "C2B3FF" : "5C45D4"
         case .ocean: return dark ? "7ACBFF" : "0066AE"
         case .rose: return dark ? "FFA2C5" : "B52260"
@@ -17,11 +23,12 @@ public enum AppAccent: String, CaseIterable, Identifiable, Codable, Sendable {
 }
 
 public enum AppCanvas: String, CaseIterable, Identifiable, Codable, Sendable {
-    case classic, slate, midnight, warm, forest
+    case plum, classic, slate, midnight, warm, forest
     public var id: String { rawValue }
     public var label: String { rawValue.capitalized }
     public func background(dark: Bool) -> String {
         switch self {
+        case .plum: return dark ? "241829" : "FBF4EE"
         case .classic: return dark ? "000000" : "F5F5FA"
         case .slate: return dark ? "15191F" : "EFF3F8"
         case .midnight: return dark ? "080F21" : "EEF1FC"
@@ -31,6 +38,7 @@ public enum AppCanvas: String, CaseIterable, Identifiable, Codable, Sendable {
     }
     public func surface(dark: Bool) -> String {
         switch self {
+        case .plum: return dark ? AniNextPalette.plum : "FFFDF9"
         case .classic: return dark ? "17171F" : "FFFFFF"
         case .slate: return dark ? "242B34" : "FFFFFF"
         case .midnight: return dark ? "15213C" : "FFFFFF"
@@ -72,14 +80,22 @@ public struct ThemeRGB: Equatable, Sendable {
 
 public struct AppThemePreferences: Codable, Equatable, Sendable {
     public static let storageKey = "appearance.theme.v1"
-    public var accent: AppAccent = .violet
-    public var canvas: AppCanvas = .classic
+    public var accent: AppAccent = .peach
+    public var canvas: AppCanvas = .plum
     public var customAccent: String? = nil
+    // Optional so themes saved before Dusk still decode. Once serialized, an
+    // intentionally selected Violet/Classic combination is never migrated again.
+    private var paletteRevision: Int? = 1
     public init() {}
     public init(saved: String?) {
         guard let data = saved?.data(using: .utf8), let decoded = try? JSONDecoder().decode(Self.self, from: data) else { self.init(); return }
         self = decoded
         customAccent = decoded.customAccent.flatMap { ThemeRGB(hex: $0)?.hex }
+        if decoded.paletteRevision == nil && accent == .violet && canvas == .classic && customAccent == nil {
+            accent = .peach
+            canvas = .plum
+        }
+        paletteRevision = 1
     }
     public var saved: String {
         let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys

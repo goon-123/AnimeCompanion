@@ -2,7 +2,7 @@
 """Build the fixed AniNext launch lockup used by UIKit and SwiftUI.
 
 Requires reportlab and fonttools. Letter outlines prevent runtime font changes.
-The existing approved logo pixels are embedded unchanged; no font ships in app.
+The approved transparent Dusk mark is embedded unchanged; no font ships in app.
 """
 from pathlib import Path
 from fontTools.ttLib import TTFont
@@ -33,13 +33,15 @@ width = sum(glyphs[cmap[ord(c)]].width * scale for c in word) + tracking * (len(
 output = root / 'App/Assets.xcassets/CinematicLaunch.imageset/AniNextLaunch.pdf'
 pdf = canvas.Canvas(str(output), pagesize=(232, 280), invariant=1, pageCompression=1)
 pdf.setTitle('AniNext launch artwork')
+pdf.setFillColorRGB(53 / 255, 32 / 255, 57 / 255)
+pdf.rect(0, 0, 232, 280, fill=1, stroke=0)
 pdf.drawImage(str(root / 'App/Assets.xcassets/AniNextLogo.imageset/AniNextLogo.png'), 0, 48, width=232, height=232, mask='auto')
 x = (232 - width) / 2
 for index, char in enumerate(word):
     pdf.saveState()
     pdf.translate(x, 8)
     pdf.scale(scale, scale)
-    pdf.setFillColorRGB(*(tuple(v / 255 for v in ((177, 102, 250) if index < 3 else (49, 14, 76)))))
+    pdf.setFillColorRGB(*(tuple(v / 255 for v in ((255, 198, 164) if index < 3 else (255, 245, 237)))))
     pen = OutlinePen(glyphs, pdf.beginPath())
     glyphs[cmap[ord(char)]].draw(pen)
     pdf.drawPath(pen.path, fill=1, stroke=0)

@@ -54,7 +54,7 @@ struct SettingsDirectoryView: View {
                         SettingsCategoryLabel(title: "Sources & playback", detail: "Extensions, Stremio, TorBox & video players", symbol: "puzzlepiece.extension", tint: Theme.accent)
                     }.accessibilityIdentifier("settings-sources")
                     NavigationLink(value: SettingsRoute.appearance) {
-                        SettingsCategoryLabel(title: "Appearance & layout", detail: "Theme, Home, navigation & Explore", symbol: "paintpalette", tint: .indigo)
+                        SettingsCategoryLabel(title: "Appearance & layout", detail: "Theme, Home, navigation & Explore", symbol: "paintpalette", tint: Theme.accent)
                     }.accessibilityIdentifier("settings-personalization")
                 }
             } else {

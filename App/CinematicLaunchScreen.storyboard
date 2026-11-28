@@ -13,7 +13,7 @@
                 </imageView>
             </subviews>
             <viewLayoutGuide key="safeArea" id="launch-safe"/>
-            <color key="backgroundColor" red="1" green="0.9725490196" blue="0.9294117647" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+            <color key="backgroundColor" red="0.2078431373" green="0.1254901961" blue="0.2235294118" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
             <constraints>
                 <constraint firstItem="launch-logo" firstAttribute="centerX" secondItem="launch-view" secondAttribute="centerX" id="logo-center-x"/>
                 <constraint firstItem="launch-logo" firstAttribute="centerY" secondItem="launch-view" secondAttribute="centerY" id="logo-center-y"/>
