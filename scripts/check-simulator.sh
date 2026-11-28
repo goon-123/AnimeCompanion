@@ -254,7 +254,8 @@ if [[ "$test_scope" == dock-gallery ]]; then
     -only-testing:MangaRuntimeTests/ExternalPlayerStoreTests
     -only-testing:MangaRuntimeTests/DeviceSyncFileAccessTests
     -only-testing:AnimeCompanionUITests/FirstRunSetupUITests/testGuidedSourcesExplainBothRoutesAndReadingBeforeFinish
-    -only-testing:AnimeCompanionUITests/TabResponsivenessUITests)
+    -only-testing:AnimeCompanionUITests/TabResponsivenessUITests
+    -only-testing:AnimeCompanionUITests/AppearanceNavigationUITests)
 fi
 test_retry_arguments=(-retry-tests-on-failure -test-iterations 2)
 if [[ "$test_scope" == customization || "$test_scope" == news || "$test_scope" == explore || "$test_scope" == explore-fixes || "$test_scope" == dock-gallery ]]; then

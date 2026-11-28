@@ -71,5 +71,6 @@ struct AppearanceSettingsView: View {
                 }
             } header: { Text("Make it yours") } footer: { Text("Your existing layouts, hidden tabs, sources and progress stay saved. Home and Explore layouts can also be adjusted from their own screens.") }
         }.navigationTitle("Appearance & layout").navigationBarTitleDisplayMode(.inline)
+            .accessibilityIdentifier("appearance-settings")
     }
 }

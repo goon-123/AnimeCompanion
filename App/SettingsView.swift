@@ -1,14 +1,20 @@
 import SwiftUI
 import AnimeCore
 
+private enum SettingsRoute: Hashable { case appearance }
+
 /// A compact directory. Credentials, provider management and long explanations
 /// live on their own screens instead of competing with everyday preferences.
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     let selectAccount: (TrackingAccount) -> Void
+    @State private var path = NavigationPath()
     var body: some View {
-        AppNavigationStack {
+        AppNavigationStack(path: $path) {
             SettingsDirectoryView(close: { dismiss() }, selectAccount: selectAccount)
+                .navigationDestination(for: SettingsRoute.self) { route in
+                    switch route { case .appearance: AppearanceSettingsView() }
+                }
         }
     }
 }
@@ -47,14 +53,14 @@ struct SettingsDirectoryView: View {
                     NavigationLink { SourcesSettingsView() } label: {
                         SettingsCategoryLabel(title: "Sources & playback", detail: "Extensions, Stremio, TorBox & video players", symbol: "puzzlepiece.extension", tint: Theme.accent)
                     }.accessibilityIdentifier("settings-sources")
-                    NavigationLink { AppearanceSettingsView() } label: {
+                    NavigationLink(value: SettingsRoute.appearance) label: {
                         SettingsCategoryLabel(title: "Appearance & layout", detail: "Theme, Home, navigation & Explore", symbol: "paintpalette", tint: .indigo)
                     }.accessibilityIdentifier("settings-personalization")
                 }
             } else {
                 SourcesSettingsRows(query: query)
                 if matches("Appearance layout color theme light dark system Home navigation tabs iPad Explore") {
-                    NavigationLink("Appearance & layout") { AppearanceSettingsView() }.accessibilityIdentifier("settings-personalization")
+                    NavigationLink("Appearance & layout", value: SettingsRoute.appearance).accessibilityIdentifier("settings-personalization")
                 }
             }
             Section("Preferences") {
