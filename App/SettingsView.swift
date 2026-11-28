@@ -3,12 +3,43 @@ import AnimeCore
 
 private enum SettingsRoute: Hashable { case appearance }
 
+/// The session owns this state, above the independently hosted tab pages.
+/// A tab refresh must never create a new Settings stack while it is presented.
+@MainActor
+final class SettingsPresentationState: ObservableObject {
+    @Published var isPresented = false
+    @Published var path = NavigationPath()
+    private var selectedAccount: TrackingAccount?
+    private var requestedFromAccounts = false
+
+    func open() {
+        guard !isPresented else { return }
+        path = NavigationPath()
+        isPresented = true
+    }
+    func select(_ account: TrackingAccount) {
+        selectedAccount = account
+        isPresented = false
+    }
+    func didDismiss() -> TrackingAccount? {
+        path = NavigationPath()
+        defer { selectedAccount = nil }
+        return selectedAccount
+    }
+    func requestFromAccounts() { requestedFromAccounts = true }
+    func accountsDidDismiss() {
+        guard requestedFromAccounts else { return }
+        requestedFromAccounts = false
+        open()
+    }
+}
+
 /// A compact directory. Credentials, provider management and long explanations
 /// live on their own screens instead of competing with everyday preferences.
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @Binding var path: NavigationPath
     let selectAccount: (TrackingAccount) -> Void
-    @State private var path = NavigationPath()
     var body: some View {
         AppNavigationStack(path: $path) {
             SettingsDirectoryView(close: { dismiss() }, selectAccount: selectAccount)
@@ -128,24 +159,39 @@ struct SettingsDirectoryView: View {
     }
 }
 
-private struct AppSettingsSheet: ViewModifier {
+/// One presenter above the tab hosts owns the modal for every Settings entry.
+struct AppSettingsPresenter: ViewModifier {
+    @EnvironmentObject private var navigation: AppNavigationStore
+    @ObservedObject var presentation: SettingsPresentationState
+    var enabled = true
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: Binding(get: { enabled && presentation.isPresented },
+                                          set: { presentation.isPresented = $0 }), onDismiss: {
+            let selectedAccount = presentation.didDismiss()
+            navigation.applyLayoutPreference(); navigation.applyTabPreferences()
+            if let selectedAccount { navigation.openAccountLibrary(selectedAccount) }
+        }) {
+            SettingsView(path: $presentation.path, selectAccount: presentation.select)
+        }
+    }
+}
+
+/// Tab-local buttons only request presentation; they do not own a second sheet.
+private struct AppSettingsRequest: ViewModifier {
     @EnvironmentObject private var navigation: AppNavigationStore
     @Binding var isPresented: Bool
-    @State private var selectedAccount: TrackingAccount?
     func body(content: Content) -> some View {
-        content.sheet(isPresented: $isPresented, onDismiss: {
-            navigation.settingsPresented = false
-            navigation.applyLayoutPreference(); navigation.applyTabPreferences()
-            if let selectedAccount { self.selectedAccount = nil; navigation.openAccountLibrary(selectedAccount) }
-        }) {
-            SettingsView { account in selectedAccount = account; isPresented = false }
-        }.onChange(of: isPresented) { _, presented in navigation.settingsPresented = presented }
+        content.onChange(of: isPresented) { _, presented in
+            guard presented else { return }
+            isPresented = false
+            navigation.settings.open()
+        }
     }
 }
 
 extension View {
     func appSettingsSheet(isPresented: Binding<Bool>) -> some View {
-        modifier(AppSettingsSheet(isPresented: isPresented))
+        modifier(AppSettingsRequest(isPresented: isPresented))
     }
 }
 

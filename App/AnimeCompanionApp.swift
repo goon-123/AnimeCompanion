@@ -279,7 +279,8 @@ struct AppTabSelectionReader<Content: View>: View {
 /// Genre links always open one fresh Explore result page, even from another tab's detail stack.
 @MainActor
 final class AppNavigationStore: ObservableObject {
-    var settingsPresented = false
+    let settings = SettingsPresentationState()
+    var settingsPresented: Bool { settings.isPresented }
     let tabSelection = AppTabSelection()
     var selectedTab: AppTab {
         get { tabSelection.value }
@@ -444,12 +445,14 @@ struct AppTabs: View {
         }
     }
     private var tabs: some View {
-        navigationSurface.sheet(item: $navigation.supplementary) { destination in
+        navigationSurface.modifier(AppSettingsPresenter(presentation: navigation.settings, enabled: navigation.supplementary == nil))
+            .sheet(item: $navigation.supplementary) { destination in
             AppNavigationStack {
                 supplementary(destination.kind).animeNavigation().mangaBakaNavigation().mangaReadingNavigation()
                     .environment(\.animeSplitPresentation, false)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { navigation.supplementary = nil } } }
             }.environment(\.companionDockPresentation, nil)
+                .modifier(AppSettingsPresenter(presentation: navigation.settings))
         }.onChange(of: navigation.selectedTab) { _, tab in
             guard navigation.tabPreferences.visible.contains(tab) else {
                 navigation.selectedTab = navigation.tabPreferences.selection(for: tab); return

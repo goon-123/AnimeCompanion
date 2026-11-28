@@ -1,22 +1,28 @@
-# Keep Appearance open when changing colors — 0.61.4 (149)
+# Retain the Settings sheet while changing colors — 0.61.6 (151)
 
-The native tab environment previously treated every theme or light/dark change
-as a reason to replace its hosting root. That update could reset the navigation
-of the Settings sheet, returning from Appearance & layout to the directory.
+The 0.61.4 host refresh change was insufficient: the user still observed a pop
+from Appearance to Settings in 0.61.5. Previously each tab owned its Settings
+sheet, and the sheet content owned its navigation path. The account menu also
+pushed a separate Settings directory without registering the Appearance route.
 
-Visual preferences now update inside the retained pane: its observed activity
-forwards color scheme, and its SwiftUI body observes the live semantic colors.
-UIKit still receives the current background and tint. Structural layout changes
-and content identity changes keep their existing refresh behavior.
+Settings now has a session-owned presentation state and navigation path. A single
+presenter above the native tab hosts presents Settings; tab buttons only request
+it. Supplementary feature sheets use the same retained state, with the underlying
+presenter disabled while they are shown. The account menu dismisses before
+opening this same Settings sheet. Existing Back, Done, account selection and
+deferred tab/iPad layout changes still use normal dismissal.
 
-Settings also owns an explicit NavigationPath with a value-based appearance
-route, used by both the normal directory and search results. The selected page
-is independent of the label or destination being redrawn with a new color.
+New and reset themes use Peach accents with Classic backgrounds/cards. Upgrades
+from the stock Peach/Plum revision-1 theme adopt Classic; other customized themes
+are preserved. Explicit Plum selections saved by this version remain Plum.
 
-The focused regression changes accent presets, background palette, light/dark/
-system appearance and reset, checking that the page remains visible. It also revisits Appearance to check
-the saved selection, then returns to the directory and switches tabs. The system custom color picker uses the same retained pane.
+The UI regression starts in Light mode, changes several accents, and waits for
+any delayed pop. It also checks background and color scheme changes, reset to
+Peach/Classic, reopening, Back/Done, tab switching and the account-menu route.
+State tests cover duplicate open requests, delayed account presentation and
+applying an account selection exactly once on dismissal.
 
-Manual check: open Settings → Appearance & layout; change an accent, custom
-color, background and color scheme. The page, scroll position and picker should
-stay open while colors update immediately. Back and Done should still work.
+Manual check: Settings → Appearance & layout → Light → Rose → Emerald → Peach.
+Stay on Appearance for every choice, then try a background, custom accent and
+Dark/System. Reset should select Peach and Classic. Repeat via Accounts → App
+settings. Back and Done should still work, including after switching accounts.

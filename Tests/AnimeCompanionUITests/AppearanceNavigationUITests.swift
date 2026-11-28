@@ -11,7 +11,11 @@ final class AppearanceNavigationUITests: XCTestCase {
         app.buttons["Settings"].firstMatch.tap()
         openAppearance(app)
 
-        for color in ["rose", "ocean"] {
+        // Reproduce the reported Light-mode sheet, then change multiple accents.
+        let scheme = app.segmentedControls["appearance-scheme"]
+        scheme.buttons["Light"].tap()
+        assertAppearanceVisible(app)
+        for color in ["rose", "emerald", "ocean"] {
             let button = app.buttons["theme-accent-" + color]
             app.revealInContent(button, upward: false)
             button.tap()
@@ -28,7 +32,6 @@ final class AppearanceNavigationUITests: XCTestCase {
         app.buttons["Midnight"].firstMatch.tap()
         assertAppearanceVisible(app)
 
-        let scheme = app.segmentedControls["appearance-scheme"]
         app.revealInContent(scheme, upward: false)
         for mode in ["Light", "Dark", "System"] {
             scheme.buttons[mode].tap()
@@ -38,8 +41,10 @@ final class AppearanceNavigationUITests: XCTestCase {
         let reset = app.buttons["theme-reset"]
         app.revealInContent(reset); reset.tap()
         assertAppearanceVisible(app)
-        app.revealInContent(app.buttons["theme-accent-violet"], upward: false)
-        XCTAssertTrue(app.buttons["theme-accent-violet"].isSelected)
+        app.revealInContent(app.buttons["theme-accent-peach"], upward: false)
+        XCTAssertTrue(app.buttons["theme-accent-peach"].isSelected)
+        app.revealInContent(canvas)
+        XCTAssertTrue(canvas.label.contains("Classic") || canvas.value as? String == "Classic")
 
         app.navigationBars["Appearance & layout"].buttons["Settings"].tap()
         app.navigationBars["Settings"].buttons["Done"].tap()
@@ -50,6 +55,21 @@ final class AppearanceNavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["dock-tab-home"].isSelected)
     }
 
+    @MainActor func testAppearanceFromAccountSettingsUsesTheSameRetainedSheet() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-phase2-preview", "--ui-reset-content-preferences", "--ui-redesign-preview", "--ui-unified-preview"]
+        app.launch()
+        XCTAssertTrue(app.buttons["account-switcher"].firstMatch.waitForExistence(timeout: 25))
+        app.buttons["account-switcher"].firstMatch.tap()
+        let settings = app.buttons["account-app-settings"]
+        app.revealInContent(settings); settings.tap()
+        openAppearance(app)
+        app.buttons["theme-accent-rose"].tap()
+        assertAppearanceVisible(app)
+        XCTAssertTrue(app.buttons["theme-accent-rose"].isSelected)
+    }
+
     @MainActor private func openAppearance(_ app: XCUIApplication) {
         let row = app.buttons["settings-personalization"]
         app.revealInContent(row); row.tap()
@@ -58,6 +78,12 @@ final class AppearanceNavigationUITests: XCTestCase {
     @MainActor private func assertAppearanceVisible(_ app: XCUIApplication) {
         let bar = app.navigationBars["Appearance & layout"]
         XCTAssertTrue(bar.waitForExistence(timeout: 10))
+        // A synchronous assertion alone can miss the delayed pop after a tap.
+        let popped = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            app.navigationBars["Settings"].isHittable
+        }, object: nil)
+        popped.isInverted = true
+        wait(for: [popped], timeout: 0.8)
         XCTAssertTrue(bar.isHittable, "Changing a visual preference must keep the Appearance page open")
     }
 }

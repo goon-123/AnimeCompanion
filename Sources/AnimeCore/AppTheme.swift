@@ -81,11 +81,11 @@ public struct ThemeRGB: Equatable, Sendable {
 public struct AppThemePreferences: Codable, Equatable, Sendable {
     public static let storageKey = "appearance.theme.v1"
     public var accent: AppAccent = .peach
-    public var canvas: AppCanvas = .plum
+    public var canvas: AppCanvas = .classic
     public var customAccent: String? = nil
-    // Optional so themes saved before Dusk still decode. Once serialized, an
-    // intentionally selected Violet/Classic combination is never migrated again.
-    private var paletteRevision: Int? = 1
+    // Optional so pre-branding themes decode. Revision 2 changes only previous
+    // stock defaults; explicit selections saved by this version round-trip.
+    private var paletteRevision: Int? = 2
     public init() {}
     public init(saved: String?) {
         guard let data = saved?.data(using: .utf8), let decoded = try? JSONDecoder().decode(Self.self, from: data) else { self.init(); return }
@@ -93,9 +93,11 @@ public struct AppThemePreferences: Codable, Equatable, Sendable {
         customAccent = decoded.customAccent.flatMap { ThemeRGB(hex: $0)?.hex }
         if decoded.paletteRevision == nil && accent == .violet && canvas == .classic && customAccent == nil {
             accent = .peach
-            canvas = .plum
         }
-        paletteRevision = 1
+        if decoded.paletteRevision == 1 && accent == .peach && canvas == .plum && customAccent == nil {
+            canvas = .classic
+        }
+        paletteRevision = 2
     }
     public var saved: String {
         let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
