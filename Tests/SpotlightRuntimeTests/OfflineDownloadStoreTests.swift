@@ -88,7 +88,10 @@ final class OfflineDownloadStoreTests: XCTestCase {
         var saved = try OfflineDownload(url: URL(string: "https://video.example/episode.mkv")!, title: "Owned fixture", filename: "episode.mkv", provider: "Fixture")
         saved.state = .downloading; saved.taskID = 999; saved.received = 500; saved.expected = 1000
         let (store, captured, directory) = try makeStore(items: [saved])
-        store.reconcile([])
+        let now = Date()
+        store.reconcile([], now: now)
+        XCTAssertEqual(store.items[0].state, .downloading)
+        store.reconcile([], now: now.addingTimeInterval(6))
         XCTAssertEqual(store.items[0].state, .paused); XCTAssertNil(store.items[0].taskID)
         let resume = directory.appendingPathComponent(saved.id.uuidString + ".resume")
         try Data("old-resume".utf8).write(to: resume)
@@ -124,4 +127,18 @@ final class OfflineDownloadStoreTests: XCTestCase {
         addTeardownBlock { await store.reset(); try? FileManager.default.removeItem(at: directory) }
         XCTAssertEqual(store.items[0].state, .ready); XCTAssertNil(store.items[0].sourceURL)
     }
+    @MainActor func testCompletionArrivingAfterATaskSnapshotIsNotLost() throws {
+        let (store, captured, directory) = try makeStore(); add(store)
+        let id = captured.values[0].taskIdentifier, now = Date()
+        store.reconcile([], now: now)
+        XCTAssertEqual(store.items[0].taskID, id)
+        let file = directory.appendingPathComponent("late-completion.tmp")
+        try Data(repeating: 0, count: 200).write(to: file)
+        store.acceptFile(taskID: id, response: response(200, size: 200), location: file)
+        store.finish(taskID: id, response: response(200, size: 200), error: nil)
+        store.reconcile([], now: now.addingTimeInterval(6))
+        XCTAssertEqual(store.items[0].state, .ready)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.fileURL(store.items[0]).path))
+    }
+
 }

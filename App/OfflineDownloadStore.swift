@@ -24,6 +24,8 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     private var tasks: [Int: URLSessionDownloadTask] = [:]
     private var cancellationTokens: [UUID: UUID] = [:]
     private var samples: [UUID: (date: Date, bytes: Int64)] = [:]
+    private var missingTasks: [Int: Date] = [:]
+    private var orphanCheck: Task<Void, Never>?
     private var monitor: NWPathMonitor?
     private var healthTask: Task<Void, Never>?
     private var foregroundSince: Date?
@@ -145,9 +147,9 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
         for candidate in existing {
             guard let task = candidate as? URLSessionDownloadTask,
                   let id = task.taskDescription.flatMap(UUID.init(uuidString:)),
-                  let i = items.firstIndex(where: { $0.id == id && $0.taskID == task.taskIdentifier && $0.state.hasTransfer }),
-                  task.state != .completed, task.state != .canceling else { candidate.cancel(); continue }
+                  let i = items.firstIndex(where: { $0.id == id && $0.taskID == task.taskIdentifier && $0.state.hasTransfer }) else { candidate.cancel(); continue }
             connected[task.taskIdentifier] = task
+            missingTasks.removeValue(forKey: task.taskIdentifier)
             if task.countOfBytesReceived > items[i].received {
                 items[i].received = task.countOfBytesReceived; items[i].lastActivityAt = now
             }
@@ -156,10 +158,28 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
         }
         tasks = connected
         for i in items.indices where items[i].state.hasTransfer && tasks[items[i].taskID ?? -1] == nil {
-            items[i].taskID = nil; items[i].state = .paused; items[i].retryAt = nil
-            items[i].message = "Interrupted by iOS or an app restart. Tap Resume to continue, or Restart for a fresh transfer."
+            guard let taskID = items[i].taskID else { continue }
+            let firstMissing = missingTasks[taskID] ?? now
+            if now.timeIntervalSince(firstMissing) >= 5 {
+                missingTasks.removeValue(forKey: taskID)
+                items[i].taskID = nil; items[i].state = .paused; items[i].retryAt = nil
+                items[i].message = "Interrupted by iOS or an app restart. Tap Resume to continue, or Restart for a fresh transfer."
+            } else {
+                // Completed tasks can disappear from getAllTasks before queued
+                // delegate callbacks arrive. Keep their identity valid briefly.
+                missingTasks[taskID] = firstMissing
+                items[i].message = "Checking the saved transfer with iOS…"
+            }
         }
+        missingTasks = missingTasks.filter { entry in items.contains { $0.taskID == entry.key && $0.state.hasTransfer } }
         restoring = false; persist(); pump()
+        if !missingTasks.isEmpty && observeSystem {
+            orphanCheck?.cancel()
+            orphanCheck = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                self?.reconnect()
+            }
+        }
     }
     func updateConnection(_ value: OfflineDownloadConnection, now: Date = Date()) {
         let previous = connection; connection = value
@@ -247,7 +267,7 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     private func fail(at i: Int, issue: OfflineDownloadIssue, message: String? = nil) {
         items[i].state = .failed; items[i].taskID = nil; items[i].retryAt = nil
         items[i].issue = issue; items[i].message = message ?? issue.message
-        rates.removeValue(forKey: items[i].id); persist()
+        rates.removeValue(forKey: items[i].id); samples.removeValue(forKey: items[i].id); persist()
     }
     private func retry(at i: Int, issue: OfflineDownloadIssue, discardPartial: Bool = false, retryAfter: TimeInterval? = nil, now: Date = Date()) {
         guard (items[i].retryCount ?? 0) < OfflineDownloadRecovery.maximumRetries else { fail(at: i, issue: issue); return }
@@ -370,7 +390,8 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     }
     func reset() async {
         resetting = true; snapshotGeneration = UUID(); cancellationTokens.removeAll(); items.removeAll()
-        healthTask?.cancel(); healthTask = nil; rates.removeAll(); samples.removeAll()
+        healthTask?.cancel(); healthTask = nil; orphanCheck?.cancel(); orphanCheck = nil
+        missingTasks.removeAll(); rates.removeAll(); samples.removeAll()
         let all = await session.allTasks; all.forEach { $0.cancel() }; tasks.removeAll()
         try? FileManager.default.removeItem(at: directory)
         loadFailed = false; resetting = false; restoring = false
