@@ -5,7 +5,7 @@ final class LibraryCustomizationTests: XCTestCase {
     func testDefaultFocusesHomeExploreAndLibrary() {
         let value = AppTabPreferences()
         XCTAssertEqual(value.visible, [.home, .explore, .library])
-        XCTAssertEqual(value.hidden, []); XCTAssertEqual(value.selection(for: .manga), .explore)
+        XCTAssertEqual(value.hidden, [.downloads]); XCTAssertEqual(value.selection(for: .manga), .explore)
         XCTAssertFalse(value.order.contains(.schedule)); XCTAssertFalse(value.order.contains(.news))
     }
     func testReorderHideAndRelaunchPreserveRemainingTabsAndHomeFallback() {
@@ -25,8 +25,8 @@ final class LibraryCustomizationTests: XCTestCase {
         value.setVisible(.schedule, true); value.setVisible(.news, true)
         XCTAssertEqual(value.visible, [.home])
         let old = AppTabPreferences(saved: #"{"order":["news","news","retired-tab"],"hidden":["manga","retired-tab"]}"#)
-        XCTAssertEqual(old.order, [.home, .explore, .library])
-        XCTAssertEqual(old.hidden, [])
+        XCTAssertEqual(old.order, [.home, .explore, .library, .downloads])
+        XCTAssertEqual(old.hidden, [.downloads])
         let hidden = AppTabPreferences(saved: #"{"order":[],"hidden":["explore","library","manga","schedule","news"]}"#)
         XCTAssertEqual(hidden.visible, [.home])
         XCTAssertEqual(AppTabPreferences(saved: "invalid"), AppTabPreferences())

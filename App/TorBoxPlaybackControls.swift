@@ -129,6 +129,10 @@ struct TorBoxPlaybackControls: View {
                         }.buttonStyle(.plain).disabled(busy || provider == nil)
                             .accessibilityLabel("Play in \(playback.player.label) · \(file.name) · \(StreamAudioInfo(texts: [file.name]).label)")
                             .accessibilityIdentifier("torbox-file-\(file.id)")
+                        OfflineFileDownloadButton(title: file.name, filename: file.name, provider: "Seanime / TorBox",
+                            anime: anime, episode: cloud.videoFiles.count == 1 ? episode : nil, adult: provider?.adult == true,
+                            resolve: { try seanime.torBox().playbackURL(torrent: cloud, fileID: file.id) })
+                            .disabled(busy || provider == nil)
                         if file.id != cloud.videoFiles.last?.id { Divider() }
                     }
                 }

@@ -269,6 +269,8 @@ struct AddonVideoSourcesView: View {
                             Button("Choose subtitles") { subtitleSource = source }
                         }
                     }
+                OfflineDownloadButton(stream: source.stream, title: title, provider: source.addonName,
+                    adult: enabled.first(where: { $0.id == source.id.addonID })?.addon.manifest.behaviorHints?.adult == true)
             }
             if let message = playback.playerMessage { Text(message).font(.caption).accessibilityIdentifier("addon-video-player-message") }
         }.navigationTitle("Add-on sources").navigationBarTitleDisplayMode(.inline)
