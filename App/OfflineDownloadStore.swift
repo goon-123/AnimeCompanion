@@ -105,7 +105,10 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
             if let i = items.firstIndex(where: { $0.sourceURL == url ||
                 ($0.title == item.title && $0.episode == item.episode && $0.filename == filename && $0.provider == provider) }) {
                 if [.failed, .paused].contains(items[i].state) {
-                    items[i].sourceURL = url; discardResume(items[i].id); resetAttempt(at: i)
+                    items[i].sourceURL = url; discardResume(items[i].id)
+                    items[i].received = 0; items[i].expected = 0
+                    rates.removeValue(forKey: items[i].id); samples.removeValue(forKey: items[i].id)
+                    resetAttempt(at: i)
                     notice = "Updated the source for this download."; if persist() { pump() }; return
                 }
                 notice = "This file is already in Downloads."; return
@@ -118,7 +121,7 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     func setActive(_ active: Bool, now: Date = Date()) {
         healthTask?.cancel(); healthTask = nil
         guard active else { foregroundSince = nil; persist(); return }
-        foregroundSince = now
+        foregroundSince = now; rates.removeAll(); samples.removeAll()
         guard observeSystem else { return }
         reconnect()
         healthTask = Task { [weak self] in
@@ -318,7 +321,12 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
         guard let i = index(taskID: taskID) else { pump(); return }
         let status = response?.statusCode ?? 0
         items[i].taskID = nil; rates.removeValue(forKey: items[i].id)
-        if let error, OfflineDownloadRecovery.isStorage(error) { fail(at: i, issue: .storage) }
+        if let error, error.domain == NSURLErrorDomain, error.code == URLError.cancelled.rawValue {
+            saveResume(error.userInfo[NSURLSessionDownloadTaskResumeData] as? Data, id: items[i].id)
+            items[i].state = .paused; items[i].retryAt = nil
+            items[i].message = "iOS interrupted this transfer. Tap Resume to continue or Restart for a fresh transfer."
+            persist()
+        } else if let error, OfflineDownloadRecovery.isStorage(error) { fail(at: i, issue: .storage) }
         else if status == 416 || (OfflineDownloadRecovery.isExpiredHTTP(status) &&
             OfflineDownloadRecovery.canRefreshRedirect(original: items[i].sourceURL, response: response?.url)) {
             retry(at: i, issue: .expiredSource, discardPartial: true)

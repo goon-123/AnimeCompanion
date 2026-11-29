@@ -70,11 +70,13 @@ final class OfflineDownloadStoreTests: XCTestCase {
         let id = store.items[0].id
         store.finish(taskID: captured.values[0].taskIdentifier, response: nil, error: URLError(.networkConnectionLost) as NSError)
         XCTAssertEqual(store.items[0].retryCount, 1); XCTAssertEqual(captured.values.count, 2)
+        store.recordProgress(taskID: captured.values[1].taskIdentifier, received: 200, expected: 1000)
         store.finish(taskID: captured.values[1].taskIdentifier, response: response(403), error: nil)
         XCTAssertEqual(store.items[0].state, .failed); XCTAssertEqual(store.items[0].issue, .expiredSource)
         add(store, url: "https://video.example/episode.mkv?fresh=1")
         XCTAssertEqual(store.items.count, 1); XCTAssertEqual(store.items[0].id, id)
         XCTAssertEqual(store.items[0].state, .preparing); XCTAssertEqual(store.items[0].retryCount, 0)
+        XCTAssertEqual(store.items[0].received, 0); XCTAssertEqual(store.items[0].expected, 0)
     }
     @MainActor func testExpiredTorBoxCDNRedirectCanRetryTheOriginalPermalink() throws {
         let (store, captured, _) = try makeStore()
@@ -139,6 +141,15 @@ final class OfflineDownloadStoreTests: XCTestCase {
         store.reconcile([], now: now.addingTimeInterval(6))
         XCTAssertEqual(store.items[0].state, .ready)
         XCTAssertTrue(FileManager.default.fileExists(atPath: store.fileURL(store.items[0]).path))
+    }
+
+    @MainActor func testIOSCancellationOffersResumeWithoutBlamingTheSource() throws {
+        let (store, captured, _) = try makeStore(); add(store)
+        store.finish(taskID: captured.values[0].taskIdentifier, response: nil, error: URLError(.cancelled) as NSError)
+        XCTAssertEqual(store.items[0].state, .paused); XCTAssertNil(store.items[0].retryCount)
+        XCTAssertTrue(store.items[0].message?.contains("iOS interrupted") == true)
+        store.resume(store.items[0].id)
+        XCTAssertEqual(store.items[0].state, .preparing); XCTAssertEqual(captured.values.count, 2)
     }
 
 }

@@ -98,7 +98,7 @@ struct DownloadsView: View {
             ForEach(visible) { item in
                 downloadRow(item)
             }
-        }.navigationTitle("Downloads").searchable(text: $query, prompt: "Search downloads")
+        }.navigationTitle("Downloads").navigationBarTitleDisplayMode(.inline).searchable(text: $query, prompt: "Search downloads")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
