@@ -1,6 +1,5 @@
 import SwiftUI
 import AnimeCore
-import CryptoKit
 
 @MainActor
 final class AniyomiStreamClient: ExtensionStreamClient {
@@ -191,7 +190,10 @@ struct ExtensionTorBoxVideo: View {
     @State private var job: TorBoxJob?
     @State private var busy = false
     @State private var error: String?
-    private var savedKey: String { "extensions.torbox." + SHA256.hash(data: Data(video.url.utf8)).map { String(format: "%02x", $0) }.joined() }
+    private var torrentReference: SeanimeTorrent? {
+        guard let data = try? JSONSerialization.data(withJSONObject: ["name": video.title ?? title, "magnetLink": video.url]) else { return nil }
+        return try? JSONDecoder().decode(SeanimeTorrent.self, from: data)
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(video.title ?? video.quality).font(.headline)
@@ -205,7 +207,9 @@ struct ExtensionTorBoxVideo: View {
                 ForEach(torrent.videoFiles) { file in
                     Button(file.short_name ?? file.name) { Task {
                         do {
+                            let account = seanime.revision
                             let url = try await seanime.torBox().download(torrent: torrent, fileID: file.id)
+                            guard account == seanime.revision else { return }
                             let data = try JSONSerialization.data(withJSONObject: ["url": url.absoluteString, "name": "TorBox"])
                             let stream = try JSONDecoder().decode(StremioStream.self, from: data)
                             if let anime { await playback.play(stream: stream, anime: anime, episode: episode, subtitle: nil, restart: restart) }
@@ -216,18 +220,25 @@ struct ExtensionTorBoxVideo: View {
             } else if job != nil { Text("TorBox is preparing this release. Refresh to check its files; the request is saved if you leave.").font(.caption).foregroundStyle(.secondary) }
             if let error { Text(error).font(.caption).foregroundStyle(.orange) }
         }.padding().background(.quaternary, in: RoundedRectangle(cornerRadius: 14))
-            .task { if let data = UserDefaults.standard.data(forKey: savedKey) { job = try? JSONDecoder().decode(TorBoxJob.self, from: data) } }
+            .task(id: seanime.revision) { job = torrentReference.flatMap { seanime.job(for: $0) }; torrent = nil; error = nil }
     }
     private func resolve(cachedOnly: Bool) async {
         busy = true; error = nil
         defer { busy = false }
         do {
+            let account = seanime.revision
             let client = try seanime.torBox()
+            guard let reference = torrentReference, reference.magnet != nil else { throw TorBoxError.invalidTorrent }
             if job == nil {
-                job = try await client.add(magnet: video.url, cachedOnly: cachedOnly)
-                if let job { UserDefaults.standard.set(try JSONEncoder().encode(job), forKey: savedKey) }
+                let submitted = try await client.add(magnet: video.url, cachedOnly: cachedOnly)
+                guard account == seanime.revision else { return }
+                guard seanime.recordJob(submitted, for: reference) else { throw ServiceError.message("The TorBox request could not be saved. Check your dashboard before retrying.") }
+                job = submitted
             }
-            if let job { torrent = try await client.resolve(job) }
+            if let job {
+                let resolved = try await client.resolve(job)
+                guard account == seanime.revision else { return }; torrent = resolved
+            }
         } catch { self.error = error.localizedDescription }
     }
 }
