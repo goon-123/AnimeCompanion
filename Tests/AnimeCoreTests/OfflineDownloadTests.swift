@@ -45,4 +45,43 @@ final class OfflineDownloadTests: XCTestCase {
         XCTAssertEqual(restored.state, .ready)
         XCTAssertEqual(OfflineDownloadPolicy.fileExtension(filename: "episode.MP4", url: url), "mp4")
     }
+    func testOldDownloadIndexStillDecodesAndIncompleteFilesAreRejected() throws {
+        var item = try OfflineDownload(url: XCTUnwrap(URL(string: "https://example.com/video")), title: "Story", filename: "episode.mp4", provider: "Fixture")
+        item.state = .downloading; item.received = 125; item.expected = 1000
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(item)) as? [String: Any])
+        for key in ["retryCount", "lastActivityAt", "retryAt", "issue"] { object.removeValue(forKey: key) }
+        let restored = try JSONDecoder().decode(OfflineDownload.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertEqual(restored.state, .downloading); XCTAssertNil(restored.retryCount)
+        XCTAssertThrowsError(try OfflineDownloadPolicy.validateResponse(status: 200, mime: "video/mp4", prefix: Data(repeating: 0, count: 32), size: 125, expectedSize: 1000))
+    }
+    func testWatchdogDoesNotFightOfflineWaitingBackgroundOrScheduledBackoff() {
+        let start = Date(timeIntervalSince1970: 1000), now = start.addingTimeInterval(120)
+        XCTAssertTrue(OfflineDownloadRecovery.isStalled(lastActivity: start, foregroundSince: start, now: now, connection: .wifi))
+        for connection in [OfflineDownloadConnection.offline, .cellular, .checking] {
+            XCTAssertFalse(OfflineDownloadRecovery.isStalled(lastActivity: start, foregroundSince: start, now: now, connection: connection))
+        }
+        XCTAssertFalse(OfflineDownloadRecovery.isStalled(lastActivity: start, foregroundSince: now.addingTimeInterval(-5), now: now, connection: .wifi))
+        XCTAssertFalse(OfflineDownloadRecovery.isStalled(lastActivity: start, foregroundSince: start, now: now, connection: .wifi, retryAt: now.addingTimeInterval(10)))
+        XCTAssertFalse(OfflineDownloadRecovery.isStalled(lastActivity: now.addingTimeInterval(-2), foregroundSince: start, now: now, connection: .wifi))
+    }
+    func testRetryBackoffHonorsServerDelayAndClassifiesTerminalErrors() {
+        XCTAssertEqual((1...3).map { OfflineDownloadRecovery.retryDelay(attempt: $0) }, [5, 15, 45])
+        XCTAssertEqual(OfflineDownloadRecovery.retryDelay(attempt: 1, retryAfter: 120), 120)
+        XCTAssertEqual(OfflineDownloadRecovery.retryDelay(attempt: 2, retryAfter: 3600), 300)
+        XCTAssertTrue(OfflineDownloadRecovery.isTransientHTTP(429)); XCTAssertTrue(OfflineDownloadRecovery.isTransientHTTP(503))
+        XCTAssertFalse(OfflineDownloadRecovery.isTransientHTTP(403)); XCTAssertTrue(OfflineDownloadRecovery.isExpiredHTTP(403))
+        XCTAssertTrue(OfflineDownloadRecovery.isTransient(URLError(.timedOut) as NSError))
+        XCTAssertFalse(OfflineDownloadRecovery.isTransient(URLError(.userAuthenticationRequired) as NSError))
+        XCTAssertTrue(OfflineDownloadRecovery.isStorage(NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)))
+        XCTAssertFalse(OfflineDownloadRecovery.isStorage(URLError(.timedOut) as NSError))
+    }
+    func testOnlyTorBoxPermalinksCanRegenerateAnExpiredCDNRedirect() throws {
+        let permalink = try XCTUnwrap(URL(string: "https://api.torbox.app/v1/api/torrents/requestdl?token=owned-key&torrent_id=7&file_id=9&redirect=true"))
+        let cdn = URL(string: "https://cdn.example/expired.mkv")!
+        XCTAssertTrue(OfflineDownloadRecovery.canRefreshRedirect(original: permalink, response: cdn))
+        XCTAssertFalse(OfflineDownloadRecovery.canRefreshRedirect(original: permalink, response: permalink))
+        XCTAssertFalse(OfflineDownloadRecovery.canRefreshRedirect(original: cdn, response: cdn))
+        XCTAssertFalse(OfflineDownloadRecovery.canRefreshRedirect(original: URL(string: "https://example.com/v1/api/torrents/requestdl"), response: cdn))
+    }
+
 }

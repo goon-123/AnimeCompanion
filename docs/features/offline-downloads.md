@@ -4,7 +4,13 @@ Enable **Settings → Downloads → Show Downloads in dock**. The same destinati
 
 Choose **Download for offline** below a direct AIOStreams/add-on source, a ready Seanime/TorBox file, or a video in TorBox files. This saves a second copy **on this device**, rather than only preparing a cloud torrent. Uncached torrents still need the existing explicit TorBox submission, then a ready file selection.
 
-The Downloads screen shows queued, active, paused, failed and ready files, byte progress and used storage. Two transfers run at once over Wi-Fi. Pause, resume/retry and delete work per file. Some servers cannot resume; those transfers restart. Expired signed URLs need a fresh source selection. iOS manages background scheduling, and force-quitting can interrupt transfers.
+The Downloads screen distinguishes queued, connecting, transferring, waiting for Wi-Fi, automatic recovery, paused, failed and ready files. It shows byte progress, transfer speed, estimated time and used storage. Two transfers run at once over Wi-Fi. Pause, resume/retry, restart from beginning and delete work per file. A new selection of the same failed/paused file replaces its old source in the existing row.
+
+Downloads continue after switching apps or locking the screen, using iOS's background download service. Swiping AniNext away can cancel transfers; reopening reconnects to surviving tasks and offers Resume for interrupted ones. Foreground checks run every five seconds, with a 30-second grace period after opening. After 90 seconds without data on usable Wi-Fi, recovery starts a fresh transfer. Three automatic attempts use bounded backoff; repeated failures stop with an actionable message. Network loss waits for Wi-Fi without consuming the watchdog's retry budget. The foreground watchdog does not claim to run while iOS suspends the app.
+
+Transient network/server errors retry automatically. HTTP access/expiry failures stop, except expired TorBox CDN redirects can be regenerated from the original TorBox permalink. Resume data from rejected ranges or fresh restarts is discarded. iOS schedules background retry dates, so recovery does not depend on a UI timer. Some servers cannot resume. Generic expired signed URLs need a fresh source selection.
+
+Final file size is checked against known transfer/response lengths before it becomes ready. A completed file moved just before an interrupted metadata commit can be recovered on next launch. Storage, access and source failures use separate messages; late callbacks from cancelled tasks cannot modify a replacement attempt.
 
 Ready MP4/M4V/MOV files use a local AVPlayer with on-device episode resume/completion. **Open in…** passes the local file through the iOS share sheet to compatible players, including MKV files. The installed player's import support determines available destinations and may create another copy. Importing a file into another app does not report progress back to AniNext. Download playback does not automatically update AniList. Batch and WebDAV downloads do not guess an episode number.
 
@@ -20,4 +26,9 @@ Videos, resumable transfer data and source links stay in protected Application S
 4. Enable Airplane Mode. Play the ready MP4, close and resume it. Use Open in… on the MKV and select an installed player.
 5. Delete a file and verify storage usage falls without removing the TorBox cloud copy.
 6. Try an expired source and a playlist; verify an explanatory failure instead of an offline-ready file.
-7. Reset All with a queued transfer; verify the queue/files stay empty after relaunch.
+7. Leave a zero-byte transfer open on Wi-Fi. Verify connecting/recovery states appear, retries stop after the third attempt, and Restart starts a new transfer.
+8. Turn Wi-Fi off, then back on. Verify waiting is explicit, the watchdog does not consume retries while offline, and a surviving task reconnects.
+9. Force-quit during a transfer, reopen and verify surviving tasks reconnect or an interrupted item offers Resume. Re-select a fresh link for a failed file and verify its row is reused.
+10. Reset All with a queued transfer; verify the queue/files stay empty after relaunch.
+
+Automated checks include network-free iOS lifecycle tests with controlled URLSession task callbacks, plus core policy tests for retry bounds, connection/grace handling, index migration and file validation. Real provider behavior and iOS background scheduling still need the device checks above.

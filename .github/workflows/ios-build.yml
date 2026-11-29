@@ -46,6 +46,44 @@ jobs:
           else
             echo 'changed=true' >> "$GITHUB_OUTPUT"
           fi
+  offline-download-regressions:
+    if: ${{ github.event_name == 'pull_request' }}
+    needs: [manga-runtime]
+    name: Offline download lifecycle regressions
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build bundled JavaScript resources
+        run: npm --prefix Tools/SeanimeRuntime ci --ignore-scripts --no-audit --no-fund && npm --prefix Tools/SeanimeRuntime run build
+      - uses: actions/download-artifact@v4
+        with:
+          name: AnimeCompanion-manga-runtime
+          path: build/MangaRuntime.xcframework
+      - uses: actions/download-artifact@v4
+        with:
+          name: AnimeCompanion-manga-licenses
+          path: App
+      - uses: actions/download-artifact@v4
+        with:
+          name: AnimeCompanion-manga-fixtures
+          path: Tests/MangaRuntimeTests/Fixtures
+      - name: Generate Xcode project
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen && xcodegen generate
+      - name: Check stalled, interrupted and completed download recovery
+        run: bash scripts/check-simulator.sh iphone downloads
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AniNext-download-regressions
+          path: |
+            build/Downloads-iphone.xcresult
+            build/downloads-iphone-diagnostics
+          if-no-files-found: ignore
+          retention-days: 14
   dock-gallery-fixes:
     if: ${{ github.event_name == 'pull_request' && needs['dock-gallery-scope'].outputs.changed == 'true' }}
     needs: [manga-runtime, dock-gallery-scope]

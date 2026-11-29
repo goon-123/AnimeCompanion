@@ -78,6 +78,7 @@ struct AppSessionView: View {
                 .task { if !artworkPreview { await deviceSync.start(session: sessionStores) } }
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     guard !artworkPreview else { return }
+                    OfflineDownloadStore.shared.setActive(phase == .active)
                     deviceSync.setActive(phase == .active)
                     if phase == .background { Task { await deviceSync.pause() } }
                 }

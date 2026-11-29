@@ -1,0 +1,127 @@
+import XCTest
+import AnimeCore
+@testable import AnimeCompanion
+
+final class OfflineDownloadStoreTests: XCTestCase {
+    @MainActor private final class CapturedTasks { var values: [URLSessionDownloadTask] = [] }
+    @MainActor private func makeStore(items: [OfflineDownload] = []) throws -> (OfflineDownloadStore, CapturedTasks, URL) {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("offline-tests-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try JSONEncoder().encode(items).write(to: directory.appendingPathComponent("index.json"))
+        let captured = CapturedTasks()
+        let store = OfflineDownloadStore(directory: directory, configuration: .ephemeral, observeSystem: false, launchTask: { captured.values.append($0) })
+        addTeardownBlock { await store.reset(); try? FileManager.default.removeItem(at: directory) }
+        return (store, captured, directory)
+    }
+    @MainActor private func add(_ store: OfflineDownloadStore, url: String = "https://video.example/episode.mkv") {
+        store.enqueue(url: URL(string: url)!, title: "Owned fixture", filename: "episode.mkv", provider: "Fixture")
+    }
+    private func response(_ status: Int, url: String = "https://video.example/episode.mkv", size: Int? = nil) -> HTTPURLResponse {
+        var headers = ["Content-Type": "video/x-matroska", "Content-Disposition": "attachment; filename=episode.mkv"]
+        if let size { headers["Content-Length"] = String(size) }
+        return HTTPURLResponse(url: URL(string: url)!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+    }
+    @MainActor func testZeroBytesShowConnectingAndPauseCallbacksCannotChangeANewAttempt() throws {
+        let (store, captured, _) = try makeStore(); add(store)
+        let id = try XCTUnwrap(store.items.first?.id), first = captured.values[0].taskIdentifier
+        XCTAssertEqual(store.items[0].state, .preparing)
+        store.recordProgress(taskID: first, received: 0, expected: 1000)
+        XCTAssertEqual(store.items[0].state, .preparing)
+        store.pause(id); XCTAssertEqual(store.items[0].state, .paused)
+        store.resume(id)
+        let second = captured.values.last!.taskIdentifier
+        XCTAssertNotEqual(first, second)
+        store.finish(taskID: first, response: nil, error: URLError(.cancelled) as NSError)
+        store.recordProgress(taskID: first, received: 999, expected: 1000)
+        XCTAssertEqual(store.items[0].taskID, second); XCTAssertEqual(store.items[0].received, 0)
+        store.recordProgress(taskID: second, received: 200, expected: 1000)
+        XCTAssertEqual(store.items[0].state, .downloading); XCTAssertEqual(store.items[0].received, 200)
+        store.remove(id)
+        store.finish(taskID: second, response: nil, error: URLError(.cancelled) as NSError)
+        XCTAssertTrue(store.items.isEmpty)
+    }
+    @MainActor func testStallsRecoverThreeTimesThenStopWithoutAnInfiniteSpinner() throws {
+        let (store, captured, _) = try makeStore(); add(store)
+        let start = Date(); store.setActive(true, now: start)
+        for attempt in 1...3 {
+            store.checkHealth(now: start.addingTimeInterval(Double(attempt) * 300))
+            XCTAssertEqual(store.items[0].retryCount, attempt)
+            XCTAssertEqual(store.items[0].state, .retrying)
+        }
+        store.checkHealth(now: start.addingTimeInterval(1200))
+        XCTAssertEqual(store.items[0].state, .failed); XCTAssertEqual(store.items[0].issue, .stalled)
+        XCTAssertNil(store.items[0].taskID); XCTAssertEqual(captured.values.count, 4)
+        store.checkHealth(now: start.addingTimeInterval(1800)); XCTAssertEqual(captured.values.count, 4)
+    }
+    @MainActor func testWiFiLossWaitsWithoutUsingUpRetriesAndReconnectGetsGrace() throws {
+        let (store, _, _) = try makeStore(); add(store)
+        let start = Date(); store.setActive(true, now: start)
+        store.updateConnection(.offline, now: start)
+        store.checkHealth(now: start.addingTimeInterval(600))
+        XCTAssertEqual(store.items[0].state, .waiting); XCTAssertNil(store.items[0].retryCount)
+        store.updateConnection(.wifi, now: start.addingTimeInterval(601))
+        store.checkHealth(now: start.addingTimeInterval(620))
+        XCTAssertEqual(store.items[0].state, .preparing); XCTAssertNil(store.items[0].retryCount)
+        store.setActive(false)
+        store.checkHealth(now: start.addingTimeInterval(1200)); XCTAssertNil(store.items[0].retryCount)
+    }
+    @MainActor func testTransientFailureRetriesButDeniedSourceStopsAndFreshSelectionReusesTheRow() throws {
+        let (store, captured, _) = try makeStore(); add(store)
+        let id = store.items[0].id
+        store.finish(taskID: captured.values[0].taskIdentifier, response: nil, error: URLError(.networkConnectionLost) as NSError)
+        XCTAssertEqual(store.items[0].retryCount, 1); XCTAssertEqual(captured.values.count, 2)
+        store.finish(taskID: captured.values[1].taskIdentifier, response: response(403), error: nil)
+        XCTAssertEqual(store.items[0].state, .failed); XCTAssertEqual(store.items[0].issue, .expiredSource)
+        add(store, url: "https://video.example/episode.mkv?fresh=1")
+        XCTAssertEqual(store.items.count, 1); XCTAssertEqual(store.items[0].id, id)
+        XCTAssertEqual(store.items[0].state, .preparing); XCTAssertEqual(store.items[0].retryCount, 0)
+    }
+    @MainActor func testExpiredTorBoxCDNRedirectCanRetryTheOriginalPermalink() throws {
+        let (store, captured, _) = try makeStore()
+        add(store, url: "https://api.torbox.app/v1/api/torrents/requestdl?token=owned-key&torrent_id=7&file_id=9&redirect=true")
+        store.finish(taskID: captured.values[0].taskIdentifier, response: response(403, url: "https://cdn.example/old.mkv"), error: nil)
+        XCTAssertEqual(store.items[0].state, .retrying); XCTAssertEqual(store.items[0].retryCount, 1)
+        XCTAssertEqual(captured.values.last?.originalRequest?.url?.host, "api.torbox.app")
+        XCTAssertEqual(store.items[0].received, 0)
+    }
+    @MainActor func testRelaunchWithoutASystemTaskOffersResumeAndRestartDiscardsOldPartialData() throws {
+        var saved = try OfflineDownload(url: URL(string: "https://video.example/episode.mkv")!, title: "Owned fixture", filename: "episode.mkv", provider: "Fixture")
+        saved.state = .downloading; saved.taskID = 999; saved.received = 500; saved.expected = 1000
+        let (store, captured, directory) = try makeStore(items: [saved])
+        store.reconcile([])
+        XCTAssertEqual(store.items[0].state, .paused); XCTAssertNil(store.items[0].taskID)
+        let resume = directory.appendingPathComponent(saved.id.uuidString + ".resume")
+        try Data("old-resume".utf8).write(to: resume)
+        store.restart(saved.id)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: resume.path))
+        XCTAssertEqual(store.items[0].received, 0); XCTAssertEqual(store.items[0].expected, 0)
+        XCTAssertEqual(captured.values.count, 1)
+    }
+    @MainActor func testTruncatedFilesRetryAndOnlyCompleteFilesBecomeReady() throws {
+        let (store, captured, directory) = try makeStore(); add(store)
+        let first = captured.values[0].taskIdentifier
+        store.recordProgress(taskID: first, received: 100, expected: 200)
+        let partial = directory.appendingPathComponent("partial.tmp"); try Data(repeating: 0, count: 100).write(to: partial)
+        store.acceptFile(taskID: first, response: response(200, size: 200), location: partial)
+        XCTAssertEqual(store.items[0].state, .retrying)
+        store.finish(taskID: first, response: response(200, size: 200), error: nil)
+        let second = captured.values.last!.taskIdentifier
+        let complete = directory.appendingPathComponent("complete.tmp"); try Data(repeating: 0, count: 200).write(to: complete)
+        store.recordProgress(taskID: second, received: 200, expected: 200)
+        store.acceptFile(taskID: second, response: response(200, size: 200), location: complete)
+        store.finish(taskID: second, response: response(200, size: 200), error: nil)
+        XCTAssertEqual(store.items[0].state, .ready); XCTAssertNil(store.items[0].sourceURL)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.fileURL(store.items[0]).path))
+    }
+    @MainActor func testInterruptedMetadataCommitRecoversTheAlreadyCompletedFile() throws {
+        var item = try OfflineDownload(url: URL(string: "https://video.example/episode.mkv")!, title: "Owned fixture", filename: "episode.mkv", provider: "Fixture")
+        item.state = .preparing; item.taskID = 123; item.expected = 200
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("offline-recovery-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try JSONEncoder().encode([item]).write(to: directory.appendingPathComponent("index.json"))
+        try Data(repeating: 0, count: 200).write(to: directory.appendingPathComponent(item.localFilename))
+        let store = OfflineDownloadStore(directory: directory, configuration: .ephemeral, observeSystem: false, launchTask: { _ in XCTFail("Must recover the existing file") })
+        addTeardownBlock { await store.reset(); try? FileManager.default.removeItem(at: directory) }
+        XCTAssertEqual(store.items[0].state, .ready); XCTAssertNil(store.items[0].sourceURL)
+    }
+}

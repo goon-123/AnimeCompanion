@@ -1,44 +1,81 @@
 import Foundation
 import UIKit
 import Combine
+import Network
 import AnimeCore
 
-/// One background session survives tab changes, app suspension and system relaunch.
+/// The background session owns transfers. Foreground checks repair stalled or
+/// orphaned tasks, without depending on the Downloads screen staying mounted.
 @MainActor
 final class OfflineDownloadStore: NSObject, ObservableObject {
-    static let shared = OfflineDownloadStore()
     static let sessionIdentifier = "com.animecompanion.offline-downloads.v1"
+    static let shared = OfflineDownloadStore(directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("OfflineVideos", isDirectory: true), configuration: backgroundConfiguration())
     @Published private(set) var items: [OfflineDownload] = []
+    @Published private(set) var connection = OfflineDownloadConnection.checking
     @Published var notice: String?
     @Published private(set) var restoring = true
+    @Published private(set) var rates: [UUID: Double] = [:]
     var backgroundCompletion: (() -> Void)?
     private let directory: URL
+    private let configuration: URLSessionConfiguration
+    private let launchTask: (URLSessionDownloadTask) -> Void
+    private let observeSystem: Bool
     private var tasks: [Int: URLSessionDownloadTask] = [:]
-    private var pauseTokens: [UUID: UUID] = [:]
+    private var cancellationTokens: [UUID: UUID] = [:]
+    private var samples: [UUID: (date: Date, bytes: Int64)] = [:]
+    private var monitor: NWPathMonitor?
+    private var healthTask: Task<Void, Never>?
+    private var foregroundSince: Date?
     private var resetting = false
-    private lazy var session: URLSession = {
-        let config = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
+    private var loadFailed = false
+    private var snapshotGeneration = UUID()
+    private lazy var session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
+
+    private static func backgroundConfiguration() -> URLSessionConfiguration {
+        let config = URLSessionConfiguration.background(withIdentifier: sessionIdentifier)
         config.sessionSendsLaunchEvents = true; config.isDiscretionary = false
         config.httpMaximumConnectionsPerHost = 2; config.allowsCellularAccess = false
         config.httpCookieStorage = nil; config.urlCache = nil
-        config.timeoutIntervalForResource = 7 * 24 * 60 * 60
-        return URLSession(configuration: config, delegate: self, delegateQueue: .main)
-    }()
-    private override init() {
-        directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("OfflineVideos", isDirectory: true)
+        config.timeoutIntervalForRequest = 60
+        config.timeoutIntervalForResource = 24 * 60 * 60
+        return config
+    }
+    /// Injectable task launching keeps recovery tests deterministic and network-free.
+    init(directory: URL, configuration: URLSessionConfiguration, observeSystem: Bool = true,
+         launchTask: @escaping (URLSessionDownloadTask) -> Void = { $0.resume() }) {
+        self.directory = directory; self.configuration = configuration
+        self.observeSystem = observeSystem; self.launchTask = launchTask
         super.init()
+        loadIndex()
+        if observeSystem {
+            let monitor = NWPathMonitor(); self.monitor = monitor
+            monitor.pathUpdateHandler = { [weak self] path in
+                let value: OfflineDownloadConnection = path.status != .satisfied ? .offline :
+                    (path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet)) ? .wifi : .cellular
+                Task { @MainActor in self?.updateConnection(value) }
+            }
+            monitor.start(queue: DispatchQueue(label: "com.animecompanion.download-network"))
+            reconnect()
+        } else { restoring = false; connection = .wifi }
+    }
+    private func loadIndex() {
         do {
             try prepareDirectory()
             let index = directory.appendingPathComponent("index.json")
             if FileManager.default.fileExists(atPath: index.path) {
                 items = try JSONDecoder().decode([OfflineDownload].self, from: Data(contentsOf: index))
             }
-            for i in items.indices where items[i].state == .ready && !FileManager.default.fileExists(atPath: fileURL(items[i]).path) {
-                items[i].state = .failed; items[i].message = "The saved file is missing. Download it again from its source."
+            loadFailed = false
+            for i in items.indices {
+                if items[i].state == .ready && !FileManager.default.fileExists(atPath: fileURL(items[i]).path) {
+                    items[i].state = .failed; items[i].message = "The saved file is missing. Choose its source to download again."
+                } else if items[i].state != .ready { recoverCompletedFile(at: i) }
             }
-        } catch { notice = "Saved downloads could not be loaded. Unlock your device and reopen AniNext."; return }
-        reconnect()
+        } catch {
+            loadFailed = true
+            notice = "Saved downloads could not be loaded. Unlock the device, then tap Reconnect. Existing files have been kept."
+        }
     }
     private func prepareDirectory() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
@@ -49,22 +86,26 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     func fileURL(_ item: OfflineDownload) -> URL { directory.appendingPathComponent(item.localFilename) }
     private func resumeURL(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString + ".resume") }
     @discardableResult private func persist() -> Bool {
-        guard !resetting else { return false }
+        guard !resetting, !loadFailed else { return false }
         do {
             try prepareDirectory()
             try JSONEncoder().encode(items).write(to: directory.appendingPathComponent("index.json"),
                 options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             return true
-        } catch { notice = "Downloads could not be saved. Check available storage and unlock this device."; return false }
+        } catch { notice = "Downloads could not be saved. Check available storage and unlock the device."; return false }
     }
     func enqueue(url: URL, title: String, filename: String, provider: String, anime: Anime? = nil,
                  episode: Int? = nil, adult: Bool = false) {
-        guard !resetting, !restoring else { notice = "Downloads are reconnecting. Try again in a moment."; return }
+        guard !resetting, !restoring, !loadFailed else { notice = "Downloads are reconnecting. Try again in a moment."; return }
         do {
-            // A batch file must remain untracked unless an episode was explicitly selected.
             let item = try OfflineDownload(url: url, title: anime?.displayTitle ?? title, filename: filename,
                 provider: provider, animeID: anime?.id, episode: anime == nil ? nil : episode, adult: adult || anime?.isAdult == true)
-            if items.contains(where: { ($0.sourceURL == url || ($0.title == item.title && $0.episode == item.episode && $0.filename == filename && $0.provider == provider)) && $0.state != .failed }) {
+            if let i = items.firstIndex(where: { $0.sourceURL == url ||
+                ($0.title == item.title && $0.episode == item.episode && $0.filename == filename && $0.provider == provider) }) {
+                if [.failed, .paused].contains(items[i].state) {
+                    items[i].sourceURL = url; discardResume(items[i].id); resetAttempt(at: i)
+                    notice = "Updated the source for this download."; if persist() { pump() }; return
+                }
                 notice = "This file is already in Downloads."; return
             }
             items.insert(item, at: 0)
@@ -72,165 +113,290 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
             notice = "Added to Downloads."; pump()
         } catch { notice = error.localizedDescription }
     }
-    private func reconnect() {
-        session.getAllTasks { [weak self] existing in
-            Task { @MainActor in
-                guard let self, !self.resetting else { return }
-                for task in existing {
-                    guard let task = task as? URLSessionDownloadTask,
-                          let id = task.taskDescription.flatMap(UUID.init(uuidString:)),
-                          let index = self.items.firstIndex(where: { $0.id == id && $0.taskID == task.taskIdentifier && $0.state == .downloading }) else {
-                        task.cancel(); continue
-                    }
-                    self.tasks[task.taskIdentifier] = task
-                    self.items[index].received = task.countOfBytesReceived
-                    if task.state == .suspended { task.resume() }
-                }
-                for i in self.items.indices where self.items[i].state == .downloading && self.tasks[self.items[i].taskID ?? -1] == nil {
-                    self.items[i].taskID = nil; self.items[i].state = .paused
-                    self.items[i].message = "Interrupted. Tap Resume to continue."
-                }
-                self.restoring = false; self.persist(); self.pump()
+    func setActive(_ active: Bool, now: Date = Date()) {
+        healthTask?.cancel(); healthTask = nil
+        guard active else { foregroundSince = nil; persist(); return }
+        foregroundSince = now
+        guard observeSystem else { return }
+        reconnect()
+        healthTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                guard let self else { return }; self.checkHealth()
             }
         }
     }
+    func reconnect() {
+        guard !resetting else { return }
+        if loadFailed { loadIndex(); guard !loadFailed else { restoring = false; return } }
+        restoring = true
+        let generation = UUID(); snapshotGeneration = generation
+        session.getAllTasks { [weak self] existing in
+            Task { @MainActor in
+                guard let self, !self.resetting, self.snapshotGeneration == generation else { return }
+                self.reconcile(existing)
+            }
+        }
+    }
+    func reconcile(_ existing: [URLSessionTask], now: Date = Date()) {
+        guard !loadFailed, !resetting else { return }
+        // Rebuild from a single system snapshot; discard stale in-memory handles.
+        var connected: [Int: URLSessionDownloadTask] = [:]
+        for candidate in existing {
+            guard let task = candidate as? URLSessionDownloadTask,
+                  let id = task.taskDescription.flatMap(UUID.init(uuidString:)),
+                  let i = items.firstIndex(where: { $0.id == id && $0.taskID == task.taskIdentifier && $0.state.hasTransfer }),
+                  task.state != .completed, task.state != .canceling else { candidate.cancel(); continue }
+            connected[task.taskIdentifier] = task
+            if task.countOfBytesReceived > items[i].received {
+                items[i].received = task.countOfBytesReceived; items[i].lastActivityAt = now
+            }
+            if task.countOfBytesExpectedToReceive > 0 { items[i].expected = max(items[i].expected, task.countOfBytesExpectedToReceive) }
+            if task.state == .suspended { launchTask(task) }
+        }
+        tasks = connected
+        for i in items.indices where items[i].state.hasTransfer && tasks[items[i].taskID ?? -1] == nil {
+            items[i].taskID = nil; items[i].state = .paused; items[i].retryAt = nil
+            items[i].message = "Interrupted by iOS or an app restart. Tap Resume to continue, or Restart for a fresh transfer."
+        }
+        restoring = false; persist(); pump()
+    }
+    func updateConnection(_ value: OfflineDownloadConnection, now: Date = Date()) {
+        let previous = connection; connection = value
+        for i in items.indices where items[i].state.hasTransfer {
+            if value.allowsTransfer && !previous.allowsTransfer {
+                items[i].state = items[i].retryAt.map { $0 > now } == true ? .retrying : .preparing
+                items[i].lastActivityAt = now; items[i].message = "Reconnecting after Wi-Fi returned…"
+            } else if value != .checking && !value.allowsTransfer {
+                items[i].state = .waiting; items[i].message = value.label; rates.removeValue(forKey: items[i].id)
+            }
+        }
+        persist(); pump()
+    }
     private func pump() {
-        guard !resetting, !restoring else { return }
-        for item in items.reversed() where item.state == .queued {
+        guard !resetting, !restoring, !loadFailed else { return }
+        for item in items.reversed() where (item.state == .queued || item.state == .retrying) && item.taskID == nil {
             guard tasks.count < 2 else { break }
             start(item.id)
         }
     }
     private func start(_ id: UUID) {
         guard let i = items.firstIndex(where: { $0.id == id }), let url = items[i].sourceURL else { return }
+        if let free = try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
+           free < max(40 * 1024 * 1024, items[i].expected - items[i].received) {
+            fail(at: i, issue: .storage); return
+        }
         let task: URLSessionDownloadTask
         if let data = try? Data(contentsOf: resumeURL(id)) { task = session.downloadTask(withResumeData: data) }
         else {
-            var requestURL = url
-            var authorization: String?
+            var requestURL = url; var authorization: String?
             if var parts = URLComponents(url: url, resolvingAgainstBaseURL: false), let user = parts.user {
                 authorization = "Basic " + Data((user + ":" + (parts.password ?? "")).utf8).base64EncodedString()
-                parts.user = nil; parts.password = nil
-                if let cleanURL = parts.url { requestURL = cleanURL }
+                parts.user = nil; parts.password = nil; if let cleanURL = parts.url { requestURL = cleanURL }
             }
-            var request = URLRequest(url: requestURL, cachePolicy: .reloadIgnoringLocalCacheData)
-            request.setValue(authorization, forHTTPHeaderField: "Authorization")
-            request.allowsCellularAccess = false
+            var request = URLRequest(url: requestURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
+            request.setValue(authorization, forHTTPHeaderField: "Authorization"); request.allowsCellularAccess = false
             task = session.downloadTask(with: request)
         }
-        task.taskDescription = id.uuidString
-        items[i].state = .downloading; items[i].taskID = task.taskIdentifier; items[i].message = nil
+        task.taskDescription = id.uuidString; task.earliestBeginDate = items[i].retryAt
+        items[i].state = items[i].retryAt.map { $0 > Date() } == true ? .retrying : .preparing
+        if connection != .checking && !connection.allowsTransfer { items[i].state = .waiting; items[i].message = connection.label }
+        else if items[i].state == .preparing { items[i].message = "Waiting for the source to send video data…" }
+        items[i].taskID = task.taskIdentifier; items[i].lastActivityAt = Date()
         guard persist() else { items[i].state = .paused; items[i].taskID = nil; task.cancel(); return }
-        tasks[task.taskIdentifier] = task; task.resume()
+        tasks[task.taskIdentifier] = task; launchTask(task)
     }
     func pause(_ id: UUID) {
-        guard let i = items.firstIndex(where: { $0.id == id }), [.queued, .downloading].contains(items[i].state) else { return }
-        let task = items[i].taskID.flatMap { tasks.removeValue(forKey: $0) }
-        items[i].state = .paused; items[i].taskID = nil
-        let token = UUID(); pauseTokens[id] = token
-        persist()
-        task?.cancel(byProducingResumeData: { [weak self] data in
-            Task { @MainActor in
-                guard let self, !self.resetting, self.pauseTokens[id] == token,
-                      self.items.contains(where: { $0.id == id && $0.state == .paused }) else { return }
-                if let data { try? data.write(to: self.resumeURL(id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
-            }
-        })
-        pump()
+        guard let i = items.firstIndex(where: { $0.id == id }), items[i].state.canPause else { return }
+        items[i].state = .paused; items[i].retryAt = nil; items[i].message = nil
+        cancelTransfer(at: i, preserveResume: true); persist(); pump()
     }
     func resume(_ id: UUID) {
         guard !restoring, let i = items.firstIndex(where: { $0.id == id }), [.paused, .failed].contains(items[i].state), items[i].sourceURL != nil else { return }
-        pauseTokens.removeValue(forKey: id); items[i].state = .queued; items[i].message = nil
+        // Invalidate a pending pause callback before starting another generation.
+        cancellationTokens.removeValue(forKey: id); resetAttempt(at: i)
         if persist() { pump() }
     }
-    func remove(_ id: UUID) {
-        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
-        let item = items[i]
-        pauseTokens.removeValue(forKey: id)
-        if let taskID = item.taskID { tasks.removeValue(forKey: taskID)?.cancel() }
-        items[i].taskID = nil
-        do {
-            for url in [fileURL(item), resumeURL(id)] where FileManager.default.fileExists(atPath: url.path) {
-                try FileManager.default.removeItem(at: url)
+    func restart(_ id: UUID) {
+        guard !restoring, let i = items.firstIndex(where: { $0.id == id }), items[i].state != .ready, items[i].sourceURL != nil else { return }
+        cancelTransfer(at: i, preserveResume: false); discardResume(id)
+        items[i].received = 0; items[i].expected = 0; resetAttempt(at: i)
+        if persist() { pump() }
+    }
+    private func resetAttempt(at i: Int) {
+        items[i].state = .queued; items[i].retryAt = nil; items[i].retryCount = 0; items[i].issue = nil; items[i].message = nil
+    }
+    private func cancelTransfer(at i: Int, preserveResume: Bool) {
+        let id = items[i].id, token = UUID(); cancellationTokens[id] = token
+        let task = items[i].taskID.flatMap { tasks.removeValue(forKey: $0) }; items[i].taskID = nil
+        rates.removeValue(forKey: id); samples.removeValue(forKey: id)
+        guard preserveResume else { task?.cancel(); return }
+        task?.cancel(byProducingResumeData: { [weak self] data in
+            Task { @MainActor in
+                guard let self, !self.resetting, self.cancellationTokens[id] == token,
+                      self.items.contains(where: { $0.id == id && $0.state == .paused }) else { return }
+                self.saveResume(data, id: id)
             }
-            items.removeAll { $0.id == id }; persist()
-        } catch {
-            items[i].state = .failed
-            items[i].message = "This file could not be deleted. Unlock the device and try Delete again."
-            notice = items[i].message; persist()
+        })
+    }
+    private func saveResume(_ data: Data?, id: UUID) {
+        if let data { try? data.write(to: resumeURL(id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+        else { discardResume(id) }
+    }
+    private func discardResume(_ id: UUID) { try? FileManager.default.removeItem(at: resumeURL(id)) }
+    private func fail(at i: Int, issue: OfflineDownloadIssue, message: String? = nil) {
+        items[i].state = .failed; items[i].taskID = nil; items[i].retryAt = nil
+        items[i].issue = issue; items[i].message = message ?? issue.message
+        rates.removeValue(forKey: items[i].id); persist()
+    }
+    private func retry(at i: Int, issue: OfflineDownloadIssue, discardPartial: Bool = false, retryAfter: TimeInterval? = nil, now: Date = Date()) {
+        guard (items[i].retryCount ?? 0) < OfflineDownloadRecovery.maximumRetries else { fail(at: i, issue: issue); return }
+        let attempt = (items[i].retryCount ?? 0) + 1
+        items[i].retryCount = attempt; items[i].retryAt = now.addingTimeInterval(OfflineDownloadRecovery.retryDelay(attempt: attempt, retryAfter: retryAfter))
+        items[i].state = .retrying; items[i].taskID = nil; items[i].issue = issue
+        items[i].message = "Automatic recovery \(attempt) of \(OfflineDownloadRecovery.maximumRetries). Waiting briefly before reconnecting…"
+        if discardPartial { discardResume(items[i].id); items[i].received = 0; items[i].expected = 0 }
+        persist()
+    }
+    func checkHealth(now: Date = Date()) {
+        guard let foregroundSince, !resetting, !restoring else { return }
+        for id in Array(tasks.keys) {
+            guard let task = tasks[id], let i = index(taskID: id) else { continue }
+            if task.countOfBytesReceived > items[i].received {
+                recordProgress(taskID: id, received: task.countOfBytesReceived, expected: task.countOfBytesExpectedToReceive, now: now)
+            }
+            if items[i].state == .downloading, now.timeIntervalSince(items[i].lastActivityAt ?? now) > 15 {
+                rates.removeValue(forKey: items[i].id)
+                items[i].message = "Waiting for more data from the source. Automatic recovery will try reconnecting if it stays stalled."
+            }
+            if OfflineDownloadRecovery.isStalled(lastActivity: items[i].lastActivityAt ?? items[i].createdAt,
+                foregroundSince: foregroundSince, now: now, connection: connection, retryAt: items[i].retryAt) {
+                // A fresh request avoids repeatedly resuming a poisoned or expired CDN link.
+                cancelTransfer(at: i, preserveResume: false)
+                retry(at: i, issue: .stalled, discardPartial: true, now: now)
+            }
         }
         pump()
     }
-    func reset() async {
-        resetting = true; pauseTokens.removeAll(); items.removeAll()
-        let all = await session.allTasks
-        all.forEach { $0.cancel() }; tasks.removeAll()
-        try? FileManager.default.removeItem(at: directory)
-        resetting = false; restoring = false
+    func recordProgress(taskID: Int, received: Int64, expected: Int64, now: Date = Date()) {
+        guard let i = index(taskID: taskID) else { return }
+        let id = items[i].id
+        if received > items[i].received { items[i].lastActivityAt = now }
+        items[i].received = max(0, received); if expected > 0 { items[i].expected = expected }
+        items[i].state = received > 0 ? .downloading : .preparing
+        items[i].retryAt = nil; items[i].message = received > 0 ? nil : "Waiting for the source to send video data…"
+        if let previous = samples[id], now.timeIntervalSince(previous.date) >= 1 {
+            rates[id] = max(0, Double(received - previous.bytes) / now.timeIntervalSince(previous.date))
+            samples[id] = (now, received)
+        } else if samples[id] == nil { samples[id] = (now, received) }
+        // Persist progress at most every five seconds, not on every data callback.
+        if now.timeIntervalSince(lastPersistedProgress) >= 5 { lastPersistedProgress = now; persist() }
     }
-    private func index(for task: URLSessionTask) -> Int? {
-        guard !resetting, let id = task.taskDescription.flatMap(UUID.init(uuidString:)) else { return nil }
-        return items.firstIndex { $0.id == id && $0.taskID == task.taskIdentifier && $0.state == .downloading }
+    private var lastPersistedProgress = Date.distantPast
+    func finish(taskID: Int, response: HTTPURLResponse?, error: NSError?) {
+        tasks.removeValue(forKey: taskID)
+        guard let i = index(taskID: taskID) else { pump(); return }
+        let status = response?.statusCode ?? 0
+        items[i].taskID = nil; rates.removeValue(forKey: items[i].id)
+        if let error, OfflineDownloadRecovery.isStorage(error) { fail(at: i, issue: .storage) }
+        else if status == 416 || (OfflineDownloadRecovery.isExpiredHTTP(status) &&
+            OfflineDownloadRecovery.canRefreshRedirect(original: items[i].sourceURL, response: response?.url)) {
+            retry(at: i, issue: .expiredSource, discardPartial: true)
+        } else if OfflineDownloadRecovery.isExpiredHTTP(status) { discardResume(items[i].id); fail(at: i, issue: .expiredSource) }
+        else if OfflineDownloadRecovery.isTransientHTTP(status) {
+            saveResume(error?.userInfo[NSURLSessionDownloadTaskResumeData] as? Data, id: items[i].id)
+            retry(at: i, issue: .server, retryAfter: response?.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init))
+        } else if let error, OfflineDownloadRecovery.isTransient(error) {
+            saveResume(error.userInfo[NSURLSessionDownloadTaskResumeData] as? Data, id: items[i].id)
+            retry(at: i, issue: .network)
+        } else { discardResume(items[i].id); fail(at: i, issue: status > 0 ? .invalidFile : .server) }
+        pump()
+    }
+    func acceptFile(taskID: Int, response: HTTPURLResponse?, location: URL) {
+        guard let i = index(taskID: taskID) else { return }
+        // HTTP errors are handled by finish(), including retry/backoff, rather than
+        // consuming an error page as a successful video download.
+        guard let response, (200...299).contains(response.statusCode) else { return }
+        do {
+            let size = try validateFile(location, response: response, expected: items[i].expected)
+            if let suggested = response.suggestedFilename {
+                items[i].fileExtension = OfflineDownloadPolicy.fileExtension(filename: suggested, url: URL(fileURLWithPath: items[i].filename))
+            }
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: location.path)
+            let destination = fileURL(items[i])
+            if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
+            try FileManager.default.moveItem(at: location, to: destination)
+            markReady(at: i, size: size); persist()
+        } catch {
+            if let error = error as? OfflineDownloadError, case .incompleteFile = error {
+                retry(at: i, issue: .network, discardPartial: true)
+            } else {
+                fail(at: i, issue: OfflineDownloadRecovery.isStorage(error as NSError) ? .storage : .invalidFile,
+                     message: (error as? OfflineDownloadError)?.localizedDescription)
+            }
+        }
+    }
+    private func validateFile(_ url: URL, response: HTTPURLResponse? = nil, expected: Int64 = 0) throws -> Int64 {
+        let size = (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
+        let handle = try FileHandle(forReadingFrom: url); defer { try? handle.close() }
+        let prefix = try handle.read(upToCount: 512) ?? Data()
+        let rangeSize = response?.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap { Int64($0) }
+        let contentSize = response?.value(forHTTPHeaderField: "Content-Encoding") == nil && response?.statusCode == 200 ? response?.expectedContentLength : nil
+        let knownSize = rangeSize ?? (expected > 0 ? expected : contentSize ?? 0)
+        try OfflineDownloadPolicy.validateResponse(status: response?.statusCode ?? 200, mime: response?.mimeType,
+            prefix: prefix, size: size, expectedSize: knownSize > 0 ? knownSize : nil)
+        return size
+    }
+    private func markReady(at i: Int, size: Int64) {
+        items[i].received = size; items[i].expected = size; items[i].state = .ready; items[i].taskID = nil
+        items[i].sourceURL = nil; items[i].message = nil; items[i].issue = nil; items[i].retryAt = nil
+        rates.removeValue(forKey: items[i].id); discardResume(items[i].id)
+    }
+    private func recoverCompletedFile(at i: Int) {
+        let prefix = items[i].id.uuidString + "."
+        guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil),
+              let file = files.first(where: { $0.lastPathComponent.hasPrefix(prefix) && $0.pathExtension != "resume" }),
+              let size = try? validateFile(file, expected: items[i].expected) else { return }
+        items[i].fileExtension = file.pathExtension; markReady(at: i, size: size)
+    }
+    func remove(_ id: UUID) {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
+        cancelTransfer(at: i, preserveResume: false); cancellationTokens.removeValue(forKey: id)
+        do {
+            for url in [fileURL(items[i]), resumeURL(id)] where FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            items.removeAll { $0.id == id }; persist()
+        } catch { fail(at: i, issue: .storage, message: "This file could not be deleted. Unlock the device and try Delete again.") }
+        pump()
+    }
+    func reset() async {
+        resetting = true; snapshotGeneration = UUID(); cancellationTokens.removeAll(); items.removeAll()
+        healthTask?.cancel(); healthTask = nil; rates.removeAll(); samples.removeAll()
+        let all = await session.allTasks; all.forEach { $0.cancel() }; tasks.removeAll()
+        try? FileManager.default.removeItem(at: directory)
+        loadFailed = false; resetting = false; restoring = false
+    }
+    private func index(taskID: Int) -> Int? {
+        guard !resetting, !loadFailed else { return nil }
+        return items.firstIndex { $0.taskID == taskID && $0.state.hasTransfer }
     }
 }
 
 extension OfflineDownloadStore: URLSessionDownloadDelegate {
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
                                 didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        // The delegate runs on the main operation queue; synchronous updates keep
-        // completion, reset and background-finish events ordered.
-        MainActor.assumeIsolated {
-            guard let i = index(for: downloadTask) else { return }
-            items[i].received = totalBytesWritten; items[i].expected = totalBytesExpectedToWrite
-        }
+        MainActor.assumeIsolated { recordProgress(taskID: downloadTask.taskIdentifier, received: totalBytesWritten, expected: totalBytesExpectedToWrite) }
+    }
+    nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didResumeAtOffset fileOffset: Int64, expectedTotalBytes: Int64) {
+        MainActor.assumeIsolated { recordProgress(taskID: downloadTask.taskIdentifier, received: fileOffset, expected: expectedTotalBytes) }
     }
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        MainActor.assumeIsolated {
-            guard let i = index(for: downloadTask) else { return }
-            do {
-                let size = (try FileManager.default.attributesOfItem(atPath: location.path)[.size] as? NSNumber)?.int64Value ?? 0
-                let handle = try FileHandle(forReadingFrom: location); defer { try? handle.close() }
-                let prefix = try handle.read(upToCount: 512) ?? Data()
-                let response = downloadTask.response as? HTTPURLResponse
-                try OfflineDownloadPolicy.validateResponse(status: response?.statusCode ?? 0, mime: response?.mimeType, prefix: prefix, size: size)
-                if let suggested = response?.suggestedFilename {
-                    items[i].fileExtension = OfflineDownloadPolicy.fileExtension(filename: suggested, url: URL(fileURLWithPath: items[i].filename))
-                }
-                let destination = fileURL(items[i])
-                if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
-                try FileManager.default.moveItem(at: location, to: destination)
-                try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: destination.path)
-                items[i].received = size; items[i].expected = size; items[i].state = .ready; items[i].taskID = nil
-                // Completed files no longer need signed links or API credentials.
-                items[i].sourceURL = nil; items[i].message = nil
-                try? FileManager.default.removeItem(at: resumeURL(items[i].id))
-                persist()
-            } catch {
-                items[i].state = .failed; items[i].taskID = nil
-                items[i].message = (error as? OfflineDownloadError)?.localizedDescription ?? "The file could not be saved. Check available storage and try again."
-                persist()
-            }
-        }
+        MainActor.assumeIsolated { acceptFile(taskID: downloadTask.taskIdentifier, response: downloadTask.response as? HTTPURLResponse, location: location) }
     }
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        MainActor.assumeIsolated {
-            tasks.removeValue(forKey: task.taskIdentifier)
-            if let i = index(for: task) {
-                items[i].taskID = nil; items[i].state = .failed
-                let failure = error as NSError?
-                if let data = failure?.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
-                    try? data.write(to: resumeURL(items[i].id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-                } else { try? FileManager.default.removeItem(at: resumeURL(items[i].id)) }
-                items[i].message = "Download stopped. Check Wi-Fi and free space, then retry. If the link expired, select a fresh source. Sources that cannot resume restart from the beginning."
-                persist()
-            }
-            pump()
-        }
+        MainActor.assumeIsolated { finish(taskID: task.taskIdentifier, response: task.response as? HTTPURLResponse, error: error as NSError?) }
     }
     nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
-        MainActor.assumeIsolated {
-            persist(); let completion = backgroundCompletion; backgroundCompletion = nil; completion?()
-        }
+        MainActor.assumeIsolated { persist(); let completion = backgroundCompletion; backgroundCompletion = nil; completion?() }
     }
 }
 

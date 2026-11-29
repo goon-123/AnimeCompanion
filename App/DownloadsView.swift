@@ -54,6 +54,7 @@ struct DownloadsView: View {
     @State private var playing: OfflineDownload?
     @State private var sharing: OfflineDownload?
     @State private var removing: OfflineDownload?
+    @State private var restarting: OfflineDownload?
     private enum Filter: String, CaseIterable { case all = "All", active = "Downloading", ready = "Offline" }
     private var visible: [OfflineDownload] {
         downloads.items.filter {
@@ -76,7 +77,9 @@ struct DownloadsView: View {
                 Picker("Show downloads", selection: $filter) {
                     ForEach(Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }.pickerStyle(.segmented)
-            } footer: { Text("Downloads use Wi-Fi. Ready files play without a source connection. Embedded audio and subtitles stay in the file; online subtitle links are not downloaded.") }
+                Label(downloads.connection.label, systemImage: downloads.connection.allowsTransfer ? "wifi" : "wifi.slash")
+                    .font(.caption).foregroundStyle(.secondary)
+            } footer: { Text("Downloads continue when you leave the app or lock your screen. Keep AniNext in the app switcher. Wi-Fi is required.") }
             if downloads.restoring { ProgressView("Reconnecting downloads…") }
             if let notice = downloads.notice {
                 Section {
@@ -93,49 +96,18 @@ struct DownloadsView: View {
                     description: Text(query.isEmpty ? "Choose Download for offline below an AIOStreams source or a ready TorBox video file." : "Try another title or filename."))
             }
             ForEach(visible) { item in
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(item.title).font(.headline).lineLimit(2)
-                    if let episode = item.episode { Text("Episode \(episode)").font(.subheadline).foregroundStyle(.secondary) }
-                    Text(item.filename).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    HStack {
-                        Label(item.state.label, systemImage: item.state == .ready ? "checkmark.circle.fill" : "arrow.down.circle")
-                            .foregroundStyle(item.state == .ready ? Color.green : Theme.accent)
-                        Spacer()
-                        Text(bytes(item.received) + (item.expected > 0 && item.state != .ready ? " / " + bytes(item.expected) : ""))
-                    }.font(.caption)
-                    if item.state == .downloading {
-                        if let fraction = item.fraction { ProgressView(value: fraction) }
-                        else { ProgressView() }
-                    }
-                    if let message = item.message { Text(message).font(.caption).foregroundStyle(.orange) }
-                    HStack(spacing: 18) {
-                        if item.state == .ready {
-                            if item.playsInApp {
-                                Button { playing = item } label: { Label("Play", systemImage: "play.fill") }
-                            }
-                            Button { sharing = item } label: { Label("Open in…", systemImage: "square.and.arrow.up") }
-                        } else if [.downloading, .queued].contains(item.state) {
-                            Button { downloads.pause(item.id) } label: { Label("Pause", systemImage: "pause.fill") }
-                        } else if item.sourceURL != nil {
-                            Button { downloads.resume(item.id) } label: { Label(item.state == .failed ? "Retry" : "Resume", systemImage: "arrow.clockwise") }
-                        }
-                        Spacer(minLength: 0)
-                        Button(role: .destructive) { removing = item } label: { Image(systemName: "trash") }
-                            .accessibilityLabel("Delete \(item.title) download")
-                    }.buttonStyle(.borderless).font(.subheadline)
-                    if item.state == .ready && !item.playsInApp {
-                        Text("Use Open in… to send this file to a compatible player such as VidHub or Infuse.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }.padding(.vertical, 8)
-                    .accessibilityIdentifier("offline-download-" + item.id.uuidString)
+                downloadRow(item)
             }
         }.navigationTitle("Downloads").searchable(text: $query, prompt: "Search downloads")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { navigation.settings.open() } label: { Image(systemName: "gearshape") }.accessibilityLabel("Settings")
+                    Menu {
+                        Button("Reconnect downloads", systemImage: "arrow.clockwise") { downloads.reconnect() }
+                        Button("Settings", systemImage: "gearshape") { navigation.settings.open() }
+                    } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("Download options")
                 }
             }
+            .refreshable { downloads.reconnect() }
             .sheet(item: $sharing) { item in OfflineFileShare(url: downloads.fileURL(item)) }
             .fullScreenCover(item: $playing) { item in OfflinePlaybackView(item: item, url: downloads.fileURL(item)) }
             .confirmationDialog("Delete this download?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
@@ -143,6 +115,62 @@ struct DownloadsView: View {
                     Button("Delete download", role: .destructive) { downloads.remove(item.id); removing = nil }
                 }
             } message: { Text("Removes the file and any partial download from this device. Your TorBox cloud copy stays available.") }
+            .confirmationDialog("Restart this download?", isPresented: Binding(get: { restarting != nil }, set: { if !$0 { restarting = nil } }), titleVisibility: .visible) {
+                if let item = restarting { Button("Restart from beginning") { downloads.restart(item.id); restarting = nil } }
+            } message: { Text("Discards the partial transfer and reconnects using its original source link.") }
+    }
+    private func downloadRow(_ item: OfflineDownload) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(item.title).font(.headline).lineLimit(2)
+            if let episode = item.episode { Text("Episode \(episode)").font(.subheadline).foregroundStyle(.secondary) }
+            Text(item.filename).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            HStack {
+                Label(item.state.label, systemImage: item.state == .ready ? "checkmark.circle.fill" : item.state == .waiting ? "wifi.slash" : "arrow.down.circle")
+                    .foregroundStyle(item.state == .ready ? Color.green : Theme.accent)
+                Spacer()
+                Text(bytes(item.received) + (item.expected > 0 && item.state != .ready ? " / " + bytes(item.expected) : ""))
+            }.font(.caption)
+            if item.state == .downloading {
+                if let fraction = item.fraction { ProgressView(value: fraction) }
+                if let rate = downloads.rates[item.id], rate > 0 {
+                    HStack {
+                        Text(bytes(Int64(rate)) + "/s")
+                        Spacer()
+                        if item.expected > item.received {
+                            Text(Duration.seconds(Double(item.expected - item.received) / rate).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated)) + " left")
+                        }
+                    }.font(.caption).foregroundStyle(.secondary)
+                }
+            } else if item.state == .preparing {
+                ProgressView().controlSize(.small)
+            }
+            if let message = item.message { Text(message).font(.caption).foregroundStyle(item.state == .failed ? Color.orange : .secondary) }
+            HStack(spacing: 18) {
+                if item.state == .ready {
+                    if item.playsInApp { Button { playing = item } label: { Label("Play", systemImage: "play.fill") } }
+                    Button { sharing = item } label: { Label("Open in…", systemImage: "square.and.arrow.up") }
+                } else {
+                    if item.state.canPause { Button { downloads.pause(item.id) } label: { Label("Pause", systemImage: "pause.fill") } }
+                    else if item.sourceURL != nil {
+                        Button { downloads.resume(item.id) } label: { Label(item.state == .failed ? "Retry" : "Resume", systemImage: "arrow.clockwise") }
+                    }
+                    if item.sourceURL != nil {
+                        Menu {
+                            Button("Restart from beginning", systemImage: "arrow.counterclockwise") { restarting = item }
+                            if let animeID = item.animeID {
+                                NavigationLink { AnimeDetailView(mediaID: animeID) } label: { Label("Find another source", systemImage: "magnifyingglass") }
+                            }
+                        } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("Recovery options")
+                    }
+                }
+                Spacer(minLength: 0)
+                Button(role: .destructive) { removing = item } label: { Image(systemName: "trash") }
+                    .accessibilityLabel("Delete \(item.title) download")
+            }.buttonStyle(.borderless).font(.subheadline)
+            if item.state == .ready && !item.playsInApp {
+                Text("Use Open in… to send this file to a compatible player such as VidHub or Infuse.").font(.caption).foregroundStyle(.secondary)
+            }
+        }.padding(.vertical, 8).accessibilityIdentifier("offline-download-" + item.id.uuidString)
     }
     private func bytes(_ value: Int64) -> String { ByteCountFormatter.string(fromByteCount: value, countStyle: .file) }
 }
@@ -163,7 +191,9 @@ struct DownloadsSettingsView: View {
                 Label("Wi-Fi downloads", systemImage: "wifi")
                 Text("Save direct video files from AIOStreams or ready Seanime/TorBox files. TorBox must finish preparing an uncached release before you can save it to this device.")
                 Text("MP4/MOV files can play inside AniNext when their codecs are supported. Use Open in… for MKV and other formats. External players may import their own copy and use extra storage.")
-                Text("Downloads belong to this device and are excluded from iCloud sync and backup. Force-quitting AniNext can interrupt downloads; reopen the app and tap Resume.")
+                Text("You can switch apps or lock the screen while downloads continue. iOS schedules background transfers. Swiping AniNext away can stop them; reopen it and tap Resume.")
+                Text("Connecting means no video bytes have arrived yet. With Wi-Fi available, AniNext checks stalled transfers while open and attempts recovery up to three times. Use Restart to discard a stuck partial transfer, or choose a fresh source if its link expired.")
+                Text("Downloads belong to this device and are excluded from iCloud sync and backup. Files keep embedded subtitles; separate online subtitle tracks are not downloaded.")
             }.font(.subheadline)
         }.navigationTitle("Downloads").navigationBarTitleDisplayMode(.inline)
     }

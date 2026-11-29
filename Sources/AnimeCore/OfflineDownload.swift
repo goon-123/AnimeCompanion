@@ -1,10 +1,15 @@
 import Foundation
 
 public enum OfflineDownloadState: String, Codable, Sendable {
-    case queued, downloading, paused, failed, ready
+    case queued, preparing, downloading, waiting, retrying, paused, failed, ready
+    public var hasTransfer: Bool { [.preparing, .downloading, .waiting, .retrying].contains(self) }
+    public var canPause: Bool { self == .queued || hasTransfer }
     public var label: String {
         switch self {
         case .queued: return "Queued"
+        case .preparing: return "Connecting to source"
+        case .waiting: return "Waiting for connection"
+        case .retrying: return "Retrying connection"
         case .downloading: return "Downloading"
         case .paused: return "Paused"
         case .failed: return "Needs attention"
@@ -30,6 +35,11 @@ public struct OfflineDownload: Codable, Identifiable, Sendable {
     public var taskID: Int?
     public var message: String?
     public var fileExtension: String
+    // Optional additions preserve existing build 153 indexes.
+    public var lastActivityAt: Date?
+    public var retryCount: Int?
+    public var retryAt: Date?
+    public var issue: OfflineDownloadIssue?
     public init(url: URL, title: String, filename: String, provider: String, animeID: Int? = nil,
                 episode: Int? = nil, adult: Bool = false, id: UUID = UUID()) throws {
         try OfflineDownloadPolicy.validate(url: url, filename: filename)
@@ -58,7 +68,7 @@ public enum OfflineDownloadPolicy {
             .first(where: supported.contains) ?? "mp4"
     }
     /// Catch error pages and manifests served with HTTP 200 before marking a file ready.
-    public static func validateResponse(status: Int, mime: String?, prefix: Data, size: Int64) throws {
+    public static func validateResponse(status: Int, mime: String?, prefix: Data, size: Int64, expectedSize: Int64? = nil) throws {
         guard (200...299).contains(status) else { throw OfflineDownloadError.http(status) }
         let type = (mime ?? "").lowercased()
         let text = String(decoding: prefix.prefix(512), as: UTF8.self)
@@ -69,15 +79,17 @@ public enum OfflineDownloadPolicy {
         guard size >= 16, !type.hasPrefix("text/"), !type.contains("json"), !type.contains("xml"),
               !text.hasPrefix("<!doctype"), !text.hasPrefix("<html"), !text.hasPrefix("<?xml"),
               !text.hasPrefix("{"), !text.hasPrefix("[") else { throw OfflineDownloadError.invalidFile }
+        if let expectedSize, expectedSize > 0, size != expectedSize { throw OfflineDownloadError.incompleteFile }
     }
 }
 
 public enum OfflineDownloadError: LocalizedError {
-    case unsupported, playlist, invalidFile, http(Int)
+    case unsupported, playlist, invalidFile, incompleteFile, http(Int)
     public var errorDescription: String? {
         switch self {
         case .unsupported: return "Choose a direct HTTP video source. Webpages and torrent links cannot be saved for offline playback."
         case .playlist: return "This source is a streaming playlist. Choose a direct MP4 or MKV file to download."
+        case .incompleteFile: return "The file is incomplete. Retry the download before playing it offline."
         case .invalidFile: return "The source returned an empty file or an error page. Refresh its sources and try another link."
         case .http(let code): return "The source returned HTTP \(code). Its link may have expired. Refresh the source and download again."
         }
