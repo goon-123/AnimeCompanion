@@ -12,11 +12,11 @@ Discover anime, manga and novels. Keep your place. Make it yours.
 
 **Built with AI assistance.** An early community release for iPhone and iPad, with Peach accents, Classic backgrounds/cards, and customizable colors and layouts.
 
-[Download IPA](https://github.com/goon-123/AnimeCompanion/releases/tag/v0.61.6) · [Features](#made-for-your-daily-watch-and-read) · [Sources & players](#your-sources-your-player) · [Setup](#get-started)
+[Download IPA](https://github.com/goon-123/AnimeCompanion/releases/tag/v0.61.7) · [Features](#made-for-your-daily-watch-and-read) · [Sources & players](#your-sources-your-player) · [Setup](#get-started)
 
 </div>
 
-This is an early preview. See [release notes and known limitations](https://github.com/goon-123/AnimeCompanion/releases/tag/v0.61.6) before installing. The IPA requires signing/sideloading.
+This is an early preview. See [release notes and known limitations](https://github.com/goon-123/AnimeCompanion/releases/tag/v0.61.7) before installing. The IPA requires signing/sideloading.
 
 ## A closer look
 
@@ -81,11 +81,12 @@ The selected player must be installed separately. The included Safari → VidHub
 
 ## Get started
 
-1. **Install a build.** Download the unsigned IPA from [Releases](https://github.com/goon-123/AnimeCompanion/releases/tag/v0.61.6), then sign and install it using your preferred method. Supports iOS/iPadOS 17 or later; the optional Safari extension requires 18 or later.
-2. **Make it yours.** Follow the setup guide, connect AniList and/or MangaBaka, and choose your player. Public catalog browsing is available without signing in.
-3. **Set up watching.** Configure AIOStreams/Stremio, or enable a Seanime torrent extension **and** connect TorBox. Install and select VidHub, Infuse or Outplayer for either route.
-4. **Set up reading.** Add Keiyoushi, then install and enable a manga source.
-5. **Choose your colors.** Start with the Peach accent and Classic backgrounds/cards, or choose your own accents, backgrounds and light/dark mode in Settings → Appearance & layout. Reopen the guided checklist anytime through Settings → Setup Guide.
+1. **Install a build.** Download the unsigned IPA from [Releases](https://github.com/goon-123/AnimeCompanion/releases/tag/v0.61.7), then sign and install it using your preferred method. Supports iOS/iPadOS 17 or later; the optional Safari extension requires 18 or later.
+2. **Connect your libraries.** Follow the setup guide and connect AniList and/or MangaBaka if you want account tracking. Public catalog browsing is available without signing in.
+3. **Choose your content.** The new third setup page asks whether to enable adult content. It stays hidden by default; enabling it applies to adult anime, mature manga/novel ratings and mature reading-source visibility. Change it later in Settings → Content preferences.
+4. **Choose your colors.** Start with the Peach accent and Classic backgrounds/cards, or choose your own accents, backgrounds and light/dark mode in Settings → Appearance & layout.
+5. **Set up watching.** Configure AIOStreams/Stremio, or enable a Seanime torrent extension **and** connect TorBox. Install and select VidHub, Infuse or Outplayer for either route.
+6. **Set up reading.** Add Keiyoushi, then install and enable a manga source. Reopen the guided checklist anytime through Settings → Setup Guide.
 
 AniNext is a client for your configured services and sources. It does not include a streaming subscription or host anime or manga content.
 
