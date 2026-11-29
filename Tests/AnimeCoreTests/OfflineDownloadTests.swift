@@ -65,7 +65,7 @@ final class OfflineDownloadTests: XCTestCase {
         XCTAssertFalse(OfflineDownloadRecovery.isStalled(lastActivity: now.addingTimeInterval(-2), foregroundSince: start, now: now, connection: .wifi))
     }
     func testRetryBackoffHonorsServerDelayAndClassifiesTerminalErrors() {
-        XCTAssertEqual((1...3).map { OfflineDownloadRecovery.retryDelay(attempt: $0) }, [5, 15, 45])
+        XCTAssertEqual((1...3).map { OfflineDownloadRecovery.retryDelay(attempt: $0) }, [2, 5, 15])
         XCTAssertEqual(OfflineDownloadRecovery.retryDelay(attempt: 1, retryAfter: 120), 120)
         XCTAssertEqual(OfflineDownloadRecovery.retryDelay(attempt: 2, retryAfter: 3600), 300)
         XCTAssertTrue(OfflineDownloadRecovery.isTransientHTTP(429)); XCTAssertTrue(OfflineDownloadRecovery.isTransientHTTP(503))
@@ -82,6 +82,25 @@ final class OfflineDownloadTests: XCTestCase {
         XCTAssertFalse(OfflineDownloadRecovery.canRefreshRedirect(original: permalink, response: permalink))
         XCTAssertFalse(OfflineDownloadRecovery.canRefreshRedirect(original: cdn, response: cdn))
         XCTAssertFalse(OfflineDownloadRecovery.canRefreshRedirect(original: URL(string: "https://example.com/v1/api/torrents/requestdl"), response: cdn))
+    }
+
+    func testPermissionsAndGenericWritesAreDifferentFromActualOutOfSpace() {
+        let permission = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError)
+        XCTAssertFalse(OfflineDownloadRecovery.isStorage(permission)); XCTAssertTrue(OfflineDownloadRecovery.isFileAccess(permission))
+        let generic = URLError(.cannotWriteToFile) as NSError
+        XCTAssertFalse(OfflineDownloadRecovery.isStorage(generic)); XCTAssertTrue(OfflineDownloadRecovery.isFileWrite(generic))
+        let full = NSError(domain: NSURLErrorDomain, code: URLError.cannotWriteToFile.rawValue,
+            userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: 28)])
+        XCTAssertTrue(OfflineDownloadRecovery.isStorage(full)); XCTAssertFalse(OfflineDownloadRecovery.isFileAccess(full))
+        let denied = NSError(domain: NSURLErrorDomain, code: URLError.cannotWriteToFile.rawValue,
+            userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: 13)])
+        XCTAssertFalse(OfflineDownloadRecovery.isStorage(denied)); XCTAssertTrue(OfflineDownloadRecovery.isFileAccess(denied))
+    }
+    func testZeroByteStallsRecoverSoonerThanInterruptedActiveTransfers() {
+        let start = Date(timeIntervalSince1970: 1000), now = start.addingTimeInterval(50)
+        XCTAssertTrue(OfflineDownloadRecovery.isStalled(lastActivity: start, foregroundSince: start, now: now, connection: .wifi, receivedBytes: 0))
+        XCTAssertFalse(OfflineDownloadRecovery.isStalled(lastActivity: start, foregroundSince: start, now: now, connection: .wifi, receivedBytes: 100))
+        XCTAssertFalse(OfflineDownloadRecovery.isStalled(lastActivity: start, foregroundSince: start, now: now, connection: .offline, receivedBytes: 0))
     }
 
 }

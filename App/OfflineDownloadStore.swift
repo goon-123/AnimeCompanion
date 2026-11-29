@@ -21,6 +21,7 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     private let configuration: URLSessionConfiguration
     private let launchTask: (URLSessionDownloadTask) -> Void
     private let observeSystem: Bool
+    private let fileInstaller: OfflineDownloadFileInstaller
     private var tasks: [Int: URLSessionDownloadTask] = [:]
     private var cancellationTokens: [UUID: UUID] = [:]
     private var samples: [UUID: (date: Date, bytes: Int64)] = [:]
@@ -45,9 +46,10 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     }
     /// Injectable task launching keeps recovery tests deterministic and network-free.
     init(directory: URL, configuration: URLSessionConfiguration, observeSystem: Bool = true,
+         fileInstaller: OfflineDownloadFileInstaller = OfflineDownloadFileInstaller(),
          launchTask: @escaping (URLSessionDownloadTask) -> Void = { $0.resume() }) {
         self.directory = directory; self.configuration = configuration
-        self.observeSystem = observeSystem; self.launchTask = launchTask
+        self.observeSystem = observeSystem; self.launchTask = launchTask; self.fileInstaller = fileInstaller
         super.init()
         loadIndex()
         if observeSystem {
@@ -70,6 +72,12 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
             }
             loadFailed = false
             for i in items.indices {
+                if items[i].issue == .storage && items[i].message == "The file could not be written. Free up storage, unlock the device, then retry." {
+                    // Build 154 used one message for disk-full and permissions.
+                    // Its saved records do not prove the device was out of space.
+                    items[i].issue = .fileSave
+                    items[i].message = "This earlier attempt could not save the video file. Tap Retry to download it again."
+                }
                 if items[i].state == .ready && !FileManager.default.fileExists(atPath: fileURL(items[i]).path) {
                     items[i].state = .failed; items[i].message = "The saved file is missing. Choose its source to download again."
                 } else if items[i].state != .ready { recoverCompletedFile(at: i) }
@@ -87,6 +95,9 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     }
     func fileURL(_ item: OfflineDownload) -> URL { directory.appendingPathComponent(item.localFilename) }
     private func resumeURL(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString + ".resume") }
+    private func pendingURL(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString + ".pending") }
+    func hasRetainedFile(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: pendingURL(id).path) }
+    private func discardRetainedFile(_ id: UUID) { try? FileManager.default.removeItem(at: pendingURL(id)) }
     @discardableResult private func persist() -> Bool {
         guard !resetting, !loadFailed else { return false }
         do {
@@ -105,7 +116,7 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
             if let i = items.firstIndex(where: { $0.sourceURL == url ||
                 ($0.title == item.title && $0.episode == item.episode && $0.filename == filename && $0.provider == provider) }) {
                 if [.failed, .paused].contains(items[i].state) {
-                    items[i].sourceURL = url; discardResume(items[i].id)
+                    items[i].sourceURL = url; discardResume(items[i].id); discardRetainedFile(items[i].id)
                     items[i].received = 0; items[i].expected = 0
                     rates.removeValue(forKey: items[i].id); samples.removeValue(forKey: items[i].id)
                     resetAttempt(at: i)
@@ -212,6 +223,9 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
         let task: URLSessionDownloadTask
         if let data = try? Data(contentsOf: resumeURL(id)) { task = session.downloadTask(withResumeData: data) }
         else {
+            // A fresh request has no partial bytes, even when a previous attempt
+            // reached 100% and failed while importing its temporary file.
+            items[i].received = 0
             var requestURL = url; var authorization: String?
             if var parts = URLComponents(url: url, resolvingAgainstBaseURL: false), let user = parts.user {
                 authorization = "Basic " + Data((user + ":" + (parts.password ?? "")).utf8).base64EncodedString()
@@ -221,7 +235,11 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
             request.setValue(authorization, forHTTPHeaderField: "Authorization"); request.allowsCellularAccess = false
             task = session.downloadTask(with: request)
         }
-        task.taskDescription = id.uuidString; task.earliestBeginDate = items[i].retryAt
+        task.taskDescription = id.uuidString
+        task.priority = URLSessionTask.highPriority
+        task.earliestBeginDate = items[i].retryAt.flatMap { $0 > Date() ? $0 : nil }
+        task.countOfBytesClientExpectsToSend = 512
+        if items[i].expected > 0 { task.countOfBytesClientExpectsToReceive = items[i].expected }
         items[i].state = items[i].retryAt.map { $0 > Date() } == true ? .retrying : .preparing
         if connection != .checking && !connection.allowsTransfer { items[i].state = .waiting; items[i].message = connection.label }
         else if items[i].state == .preparing { items[i].message = "Waiting for the source to send video data…" }
@@ -235,14 +253,16 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
         cancelTransfer(at: i, preserveResume: true); persist(); pump()
     }
     func resume(_ id: UUID) {
-        guard !restoring, let i = items.firstIndex(where: { $0.id == id }), [.paused, .failed].contains(items[i].state), items[i].sourceURL != nil else { return }
+        guard !restoring, let i = items.firstIndex(where: { $0.id == id }), [.paused, .failed].contains(items[i].state) else { return }
+        if hasRetainedFile(id) { recoverCompletedFile(at: i); persist(); return }
+        guard items[i].sourceURL != nil else { return }
         // Invalidate a pending pause callback before starting another generation.
         cancellationTokens.removeValue(forKey: id); resetAttempt(at: i)
         if persist() { pump() }
     }
     func restart(_ id: UUID) {
         guard !restoring, let i = items.firstIndex(where: { $0.id == id }), items[i].state != .ready, items[i].sourceURL != nil else { return }
-        cancelTransfer(at: i, preserveResume: false); discardResume(id)
+        cancelTransfer(at: i, preserveResume: false); discardResume(id); discardRetainedFile(id)
         items[i].received = 0; items[i].expected = 0; resetAttempt(at: i)
         if persist() { pump() }
     }
@@ -293,7 +313,7 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
                 items[i].message = "Waiting for more data from the source. Automatic recovery will try reconnecting if it stays stalled."
             }
             if OfflineDownloadRecovery.isStalled(lastActivity: items[i].lastActivityAt ?? items[i].createdAt,
-                foregroundSince: foregroundSince, now: now, connection: connection, retryAt: items[i].retryAt) {
+                foregroundSince: foregroundSince, now: now, connection: connection, retryAt: items[i].retryAt, receivedBytes: items[i].received) {
                 // A fresh request avoids repeatedly resuming a poisoned or expired CDN link.
                 cancelTransfer(at: i, preserveResume: false)
                 retry(at: i, issue: .stalled, discardPartial: true, now: now)
@@ -327,6 +347,8 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
             items[i].message = "iOS interrupted this transfer. Tap Resume to continue or Restart for a fresh transfer."
             persist()
         } else if let error, OfflineDownloadRecovery.isStorage(error) { fail(at: i, issue: .storage) }
+        else if let error, OfflineDownloadRecovery.isFileAccess(error) { fail(at: i, issue: .fileAccess) }
+        else if let error, OfflineDownloadRecovery.isFileWrite(error) { fail(at: i, issue: .fileSave) }
         else if status == 416 || (OfflineDownloadRecovery.isExpiredHTTP(status) &&
             OfflineDownloadRecovery.canRefreshRedirect(original: items[i].sourceURL, response: response?.url)) {
             retry(at: i, issue: .expiredSource, discardPartial: true)
@@ -350,17 +372,18 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
             if let suggested = response.suggestedFilename {
                 items[i].fileExtension = OfflineDownloadPolicy.fileExtension(filename: suggested, url: URL(fileURLWithPath: items[i].filename))
             }
-            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: location.path)
-            let destination = fileURL(items[i])
-            if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
-            try FileManager.default.moveItem(at: location, to: destination)
+            // Retain the finished bytes first. URLSession deletes its temporary
+            // file when this delegate returns, including after a metadata error.
+            try prepareDirectory()
+            try fileInstaller.capture(location, pending: pendingURL(items[i].id))
+            items[i].received = size; items[i].expected = size
+            try fileInstaller.install(pending: pendingURL(items[i].id), destination: fileURL(items[i]))
             markReady(at: i, size: size); persist()
         } catch {
             if let error = error as? OfflineDownloadError, case .incompleteFile = error {
                 retry(at: i, issue: .network, discardPartial: true)
             } else {
-                fail(at: i, issue: OfflineDownloadRecovery.isStorage(error as NSError) ? .storage : .invalidFile,
-                     message: (error as? OfflineDownloadError)?.localizedDescription)
+                failFileSave(at: i, error: error)
             }
         }
     }
@@ -380,10 +403,26 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
         items[i].sourceURL = nil; items[i].message = nil; items[i].issue = nil; items[i].retryAt = nil
         rates.removeValue(forKey: items[i].id); discardResume(items[i].id)
     }
+    private func failFileSave(at i: Int, error: Error) {
+        let failure = error as NSError
+        let issue: OfflineDownloadIssue = OfflineDownloadRecovery.isStorage(failure) ? .storage :
+            OfflineDownloadRecovery.isFileAccess(failure) ? .fileAccess : error is OfflineDownloadError ? .invalidFile : .fileSave
+        fail(at: i, issue: issue, message: (error as? OfflineDownloadError)?.localizedDescription)
+    }
     private func recoverCompletedFile(at i: Int) {
-        let prefix = items[i].id.uuidString + "."
+        let id = items[i].id, pending = pendingURL(id)
+        if FileManager.default.fileExists(atPath: pending.path) {
+            do {
+                let size = try validateFile(pending, expected: items[i].expected)
+                try fileInstaller.install(pending: pending, destination: fileURL(items[i]))
+                markReady(at: i, size: size)
+            } catch { failFileSave(at: i, error: error) }
+            return
+        }
+        let prefix = id.uuidString + "."
         guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil),
-              let file = files.first(where: { $0.lastPathComponent.hasPrefix(prefix) && $0.pathExtension != "resume" }),
+              let file = files.first(where: { $0.lastPathComponent.hasPrefix(prefix) &&
+                !["resume", "pending", "incoming", "owned"].contains($0.pathExtension) }),
               let size = try? validateFile(file, expected: items[i].expected) else { return }
         items[i].fileExtension = file.pathExtension; markReady(at: i, size: size)
     }
@@ -391,7 +430,7 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
         cancelTransfer(at: i, preserveResume: false); cancellationTokens.removeValue(forKey: id)
         do {
-            for url in [fileURL(items[i]), resumeURL(id)] where FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            for url in [fileURL(items[i]), resumeURL(id), pendingURL(id), pendingURL(id).appendingPathExtension("owned"), pendingURL(id).appendingPathExtension("incoming")] where FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
             items.removeAll { $0.id == id }; persist()
         } catch { fail(at: i, issue: .storage, message: "This file could not be deleted. Unlock the device and try Delete again.") }
         pump()

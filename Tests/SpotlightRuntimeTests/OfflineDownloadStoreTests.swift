@@ -4,12 +4,12 @@ import AnimeCore
 
 final class OfflineDownloadStoreTests: XCTestCase {
     @MainActor private final class CapturedTasks { var values: [URLSessionDownloadTask] = [] }
-    @MainActor private func makeStore(items: [OfflineDownload] = []) throws -> (OfflineDownloadStore, CapturedTasks, URL) {
+    @MainActor private func makeStore(items: [OfflineDownload] = [], fileInstaller: OfflineDownloadFileInstaller = OfflineDownloadFileInstaller()) throws -> (OfflineDownloadStore, CapturedTasks, URL) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("offline-tests-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try JSONEncoder().encode(items).write(to: directory.appendingPathComponent("index.json"))
         let captured = CapturedTasks()
-        let store = OfflineDownloadStore(directory: directory, configuration: .ephemeral, observeSystem: false, launchTask: { captured.values.append($0) })
+        let store = OfflineDownloadStore(directory: directory, configuration: .ephemeral, observeSystem: false, fileInstaller: fileInstaller, launchTask: { captured.values.append($0) })
         addTeardownBlock { await store.reset(); try? FileManager.default.removeItem(at: directory) }
         return (store, captured, directory)
     }
@@ -150,6 +150,84 @@ final class OfflineDownloadStoreTests: XCTestCase {
         XCTAssertTrue(store.items[0].message?.contains("iOS interrupted") == true)
         store.resume(store.items[0].id)
         XCTAssertEqual(store.items[0].state, .preparing); XCTAssertEqual(captured.values.count, 2)
+    }
+
+    @MainActor func testSystemTemporaryFileIsMovedBeforeProtectionAndRestrictedOwnershipFallsBackToACopy() throws {
+        var protectedURLs: [URL] = []
+        let installer = OfflineDownloadFileInstaller(protect: { url in
+            protectedURLs.append(url)
+            if url.pathExtension == "pending" { throw NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError) }
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: url.path)
+        })
+        let (store, captured, directory) = try makeStore(fileInstaller: installer); add(store)
+        let source = directory.appendingPathComponent("system-download.tmp")
+        let data = Data(repeating: 0x1a, count: 200); try data.write(to: source)
+        store.acceptFile(taskID: captured.values[0].taskIdentifier, response: response(200, size: 200), location: source)
+        XCTAssertEqual(store.items[0].state, .ready)
+        XCTAssertFalse(protectedURLs.contains(source), "Never change metadata on URLSession's temporary source")
+        XCTAssertEqual(protectedURLs.map(\.pathExtension), ["pending", "owned"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertEqual(try Data(contentsOf: store.fileURL(store.items[0])), data)
+        XCTAssertFalse(store.hasRetainedFile(store.items[0].id))
+    }
+    @MainActor func testFailedFileProtectionRetainsTheCompleteVideoAndRetryDoesNotDownloadItAgain() throws {
+        var allowsProtection = false
+        let installer = OfflineDownloadFileInstaller(protect: { url in
+            guard allowsProtection else { throw NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError) }
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: url.path)
+        })
+        let (store, captured, directory) = try makeStore(fileInstaller: installer); add(store)
+        let source = directory.appendingPathComponent("finished.tmp")
+        try Data(repeating: 0x1a, count: 200).write(to: source)
+        let first = captured.values[0].taskIdentifier, id = store.items[0].id
+        store.acceptFile(taskID: first, response: response(200, size: 200), location: source)
+        store.finish(taskID: first, response: response(200, size: 200), error: nil)
+        XCTAssertEqual(store.items[0].state, .failed); XCTAssertEqual(store.items[0].issue, .fileAccess)
+        XCTAssertEqual(store.items[0].received, 200); XCTAssertTrue(store.hasRetainedFile(id))
+        XCTAssertFalse(store.items[0].message?.contains("Free") == true)
+        allowsProtection = true
+        store.resume(id)
+        XCTAssertEqual(store.items[0].state, .ready); XCTAssertEqual(captured.values.count, 1)
+        XCTAssertFalse(store.hasRetainedFile(id))
+    }
+    @MainActor func testRetainedFileCanFinishSavingAfterAnAppRelaunch() throws {
+        let denied = OfflineDownloadFileInstaller(protect: { _ in throw NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError) })
+        let (store, captured, directory) = try makeStore(fileInstaller: denied); add(store)
+        let source = directory.appendingPathComponent("finished.tmp")
+        try Data(repeating: 0x1a, count: 200).write(to: source)
+        store.acceptFile(taskID: captured.values[0].taskIdentifier, response: response(200, size: 200), location: source)
+        XCTAssertTrue(store.hasRetainedFile(store.items[0].id))
+        let reopened = OfflineDownloadStore(directory: directory, configuration: .ephemeral, observeSystem: false,
+            launchTask: { _ in XCTFail("A complete retained file must not need another transfer") })
+        addTeardownBlock { await reopened.reset() }
+        XCTAssertEqual(reopened.items[0].state, .ready); XCTAssertNil(reopened.items[0].sourceURL)
+    }
+    @MainActor func testGenericWriteFailuresDoNotTellTheUserTheDiskIsFull() throws {
+        let (store, captured, _) = try makeStore(); add(store)
+        store.finish(taskID: captured.values[0].taskIdentifier, response: nil, error: URLError(.cannotMoveFile) as NSError)
+        XCTAssertEqual(store.items[0].issue, .fileSave)
+        XCTAssertFalse(store.items[0].message?.contains("Free") == true)
+    }
+    @MainActor func testFreshAndManualRequestsStartWithoutRetryDelayOrStaleCompletedBytes() throws {
+        var old = try OfflineDownload(url: URL(string: "https://video.example/episode.mkv")!, title: "Owned fixture", filename: "episode.mkv", provider: "Fixture")
+        old.state = .failed; old.received = 200; old.expected = 200; old.issue = .storage
+        let (store, captured, _) = try makeStore(items: [old])
+        store.resume(old.id)
+        XCTAssertEqual(store.items[0].received, 0); XCTAssertEqual(store.items[0].state, .preparing)
+        XCTAssertNil(captured.values[0].earliestBeginDate)
+        XCTAssertEqual(captured.values[0].priority, URLSessionTask.highPriority)
+        XCTAssertEqual(captured.values[0].countOfBytesClientExpectsToReceive, 200)
+        store.restart(old.id)
+        XCTAssertNil(captured.values.last!.earliestBeginDate)
+    }
+
+    @MainActor func testLegacyGenericStorageMessageIsNoLongerPresentedAsConfirmedDiskFull() throws {
+        var old = try OfflineDownload(url: URL(string: "https://video.example/episode.mkv")!, title: "Owned fixture", filename: "episode.mkv", provider: "Fixture")
+        old.state = .failed; old.issue = .storage; old.received = 200; old.expected = 200
+        old.message = "The file could not be written. Free up storage, unlock the device, then retry."
+        let (store, _, _) = try makeStore(items: [old])
+        XCTAssertEqual(store.items[0].issue, .fileSave)
+        XCTAssertFalse(store.items[0].message?.contains("Free up storage") == true)
     }
 
 }

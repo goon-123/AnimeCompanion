@@ -6,7 +6,7 @@ Choose **Download for offline** below a direct AIOStreams/add-on source, a ready
 
 The Downloads screen distinguishes queued, connecting, transferring, waiting for Wi-Fi, automatic recovery, paused, failed and ready files. It shows byte progress, transfer speed, estimated time and used storage. Two transfers run at once over Wi-Fi. Pause, resume/retry, restart from beginning and delete work per file. A new selection of the same failed/paused file replaces its old source in the existing row.
 
-Downloads continue after switching apps or locking the screen, using iOS's background download service. Swiping AniNext away can cancel transfers; reopening reconnects to surviving tasks and offers Resume for interrupted ones. Foreground checks run every five seconds, with a 30-second grace period after opening. After 90 seconds without data on usable Wi-Fi, recovery starts a fresh transfer. Three automatic attempts use bounded backoff; repeated failures stop with an actionable message. Network loss waits for Wi-Fi without consuming the watchdog's retry budget. The foreground watchdog does not claim to run while iOS suspends the app.
+Downloads continue after switching apps or locking the screen, using iOS's background download service. Swiping AniNext away can cancel transfers; reopening reconnects to surviving tasks and offers Resume for interrupted ones. Foreground checks run every five seconds, with a 30-second grace period after opening. After 45 seconds without a first byte, or 90 seconds without further data, on usable Wi-Fi, recovery starts a fresh transfer. Three automatic attempts use bounded 2/5/15-second backoff (respecting longer server retry hints); repeated failures stop with an actionable message. Network loss waits for Wi-Fi without consuming the watchdog's retry budget. The foreground watchdog does not claim to run while iOS suspends the app.
 
 Transient network/server errors retry automatically. HTTP access/expiry failures stop, except expired TorBox CDN redirects can be regenerated from the original TorBox permalink. Resume data from rejected ranges or fresh restarts is discarded. iOS schedules background retry dates, so recovery does not depend on a UI timer. Some servers cannot resume. Generic expired signed URLs need a fresh source selection.
 
@@ -32,3 +32,11 @@ Videos, resumable transfer data and source links stay in protected Application S
 10. Reset All with a queued transfer; verify the queue/files stay empty after relaunch.
 
 Automated checks include network-free iOS lifecycle tests with controlled URLSession task callbacks, plus core policy tests for retry bounds, connection/grace handling, index migration and file validation. Real provider behavior and iOS background scheduling still need the device checks above.
+
+## Build 155: completed-file handoff and start latency
+
+The completed URLSession file is moved into an app-owned staging location before changing file protection. If the moved file retains restricted ownership, an app-owned copy is protected and installed instead. A failed save keeps a complete `.pending` copy; Retry saving and relaunch recovery finish that local operation without downloading the video again. Permissions and generic move/write failures are reported separately from a confirmed disk-full condition, including underlying POSIX errors.
+
+Fresh requests and manual retries have no retry delay and use a high-priority scheduling hint. Known transfer sizes are passed to iOS. Zero-byte stalls recover after 45 seconds rather than 90, and automatic retry waits are shorter. These are scheduling/recovery changes, not a measured increase in provider bandwidth; iOS and the source still control actual start time.
+
+Existing build-154 failures occurred before the completed file was retained, so those items may need a fresh transfer after installing build 155. Do not reinstall or clear app data as part of this check.

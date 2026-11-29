@@ -152,7 +152,7 @@ struct DownloadsView: View {
                 } else {
                     if item.state.canPause { Button { downloads.pause(item.id) } label: { Label("Pause", systemImage: "pause.fill") } }
                     else if item.sourceURL != nil {
-                        Button { downloads.resume(item.id) } label: { Label(item.state == .failed ? "Retry" : "Resume", systemImage: "arrow.clockwise") }
+                        Button { downloads.resume(item.id) } label: { Label(downloads.hasRetainedFile(item.id) ? "Retry saving" : item.state == .failed ? "Retry" : "Resume", systemImage: "arrow.clockwise") }
                     }
                     if item.sourceURL != nil {
                         Menu {
