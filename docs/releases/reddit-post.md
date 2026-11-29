@@ -8,4 +8,4 @@ It has customizable Home widgets, themes, schedules and library tracking. You'll
 
 **GitHub + screenshots:** https://github.com/goon-123/AnimeCompanion
 
-**IPA download (unsigned; requires signing/sideloading):** https://github.com/goon-123/AnimeCompanion/releases/tag/v0.61.6
+**IPA download (unsigned; requires signing/sideloading):** https://github.com/goon-123/AnimeCompanion/releases/tag/v0.61.7
