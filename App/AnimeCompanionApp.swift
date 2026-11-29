@@ -542,17 +542,19 @@ struct AppTabs: View {
         }
     }
     @ViewBuilder private func pane(_ tab: AppTab) -> some View {
-        switch tab {
-        case .home: AnimeTabPane(state: navigation.home, layout: .fullWidth) { HomeView() }
-        case .explore:
-            AnimeTabPane(state: navigation.explore, layout: paneLayout(tab)) { MediaExploreView() }
-        case .library:
-            AnimeTabPane(state: navigation.library, layout: paneLayout(tab)) { MediaLibraryView() }
-        case .manga: AnimeTabPane(state: navigation.explore, layout: .fullWidth) { MediaExploreView() }
-        case .schedule: AnimeTabPane(state: navigation.schedule, layout: navigation.tabletLayout) { ScheduleView() }
-        case .downloads: AnimeTabPane(state: navigation.downloads, layout: .fullWidth) { DownloadsView() }
-        case .news: AnimeTabPane(state: navigation.news, layout: .fullWidth) { NewsView().animeNavigation() }
-        }
+        Group {
+            switch tab {
+            case .home: AnimeTabPane(state: navigation.home, layout: .fullWidth) { HomeView() }
+            case .explore:
+                AnimeTabPane(state: navigation.explore, layout: paneLayout(tab)) { MediaExploreView() }
+            case .library:
+                AnimeTabPane(state: navigation.library, layout: paneLayout(tab)) { MediaLibraryView() }
+            case .manga: AnimeTabPane(state: navigation.explore, layout: .fullWidth) { MediaExploreView() }
+            case .schedule: AnimeTabPane(state: navigation.schedule, layout: navigation.tabletLayout) { ScheduleView() }
+            case .downloads: AnimeTabPane(state: navigation.downloads, layout: .fullWidth) { DownloadsView() }
+            case .news: AnimeTabPane(state: navigation.news, layout: .fullWidth) { NewsView().animeNavigation() }
+            }
+        }.background(CompanionDockScrollToTopBridge(reduceMotion: reduceMotion))
     }
     @ViewBuilder private func supplementary(_ kind: SupplementaryDestination.Kind) -> some View {
         switch kind {

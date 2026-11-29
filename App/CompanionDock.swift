@@ -230,6 +230,7 @@ struct CompanionNativeTabs<Content: View>: UIViewControllerRepresentable {
         controller.view.backgroundColor = UIColor(Theme.background)
         controller.view.tintColor = UIColor(Theme.accent)
         controller.tabBar.accessibilityIdentifier = "companion-dock"
+        CompanionDockScrollToTop.install(in: controller, reduceMotion: reduceMotion)
         update(controller, context: context)
         return controller
     }
@@ -239,6 +240,7 @@ struct CompanionNativeTabs<Content: View>: UIViewControllerRepresentable {
     }
     private func update(_ controller: UITabBarController, context: Context) {
         let coordinator = context.coordinator
+        CompanionDockScrollToTop.install(in: controller, reduceMotion: reduceMotion)
         _ = themeSaved
         controller.view.backgroundColor = UIColor(Theme.background)
         controller.view.tintColor = UIColor(Theme.accent)

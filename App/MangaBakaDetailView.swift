@@ -19,6 +19,7 @@ struct MangaBakaDetailView: View {
     @State private var preview: AnimeImagePreview?
     @State private var selectedTab = MangaTab.read
     @State private var arranging = false
+    @State private var navigationTitleVisible = true
     private enum MangaTab: String, CaseIterable { case read = "Read", info = "More Info", similar = "Similar" }
     private var tabs: [MangaTab] {
         var result: [MangaTab] = [.info]
@@ -48,7 +49,17 @@ struct MangaBakaDetailView: View {
         detailScroll.seriesPosterSizing().ignoresSafeArea(.container, edges: .top)
             .background(Theme.background).navigationTitle(series.displayTitle).navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar).companionDockHidden()
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { optionsMenu } }
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(series.displayTitle).font(.headline).lineLimit(1)
+                        .opacity(navigationTitleVisible ? 1 : 0)
+                        .accessibilityHidden(!navigationTitleVisible)
+                        .accessibilityIdentifier("mangabaka-navigation-title")
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: navigationTitleVisible)
+                }
+                ToolbarItem(placement: .topBarTrailing) { optionsMenu }
+            }
+            .onChange(of: series.id) { _, _ in navigationTitleVisible = true }
             .navigationDestination(for: MangaBakaAnimeRoute.self) { route in
                 AnimeDetailView(mediaID: route.id).id(route.id)
                     .environment(\.animeDetailContext, true).toolbar(.visible, for: .navigationBar)
@@ -84,7 +95,9 @@ struct MangaBakaDetailView: View {
                         MangaBakaAttribution(providers: series.providers)
                     }.id(selectedTab).transition(AppMotion.replacement(reduceMotion))
                         .padding(20).padding(.bottom, 28).readableContent(width: 1060)
-                }
+                }.background(SeriesScrollTitleObserver { visible in
+                    navigationTitleVisible = visible
+                }.id(series.id))
             } else { ContentUnavailableView("Hidden by content settings", systemImage: "eye.slash").padding(.top, 120) }
         }.ignoresSafeArea(.container, edges: .top).contentMargins(.top, 0, for: .scrollContent)
             .accessibilityIdentifier("mangabaka-detail-scroll")
