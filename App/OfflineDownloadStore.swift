@@ -144,11 +144,21 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
         if persist() { pump() }
     }
     func remove(_ id: UUID) {
-        guard let item = items.first(where: { $0.id == id }) else { return }
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
+        let item = items[i]
         pauseTokens.removeValue(forKey: id)
         if let taskID = item.taskID { tasks.removeValue(forKey: taskID)?.cancel() }
-        items.removeAll { $0.id == id }; persist()
-        try? FileManager.default.removeItem(at: fileURL(item)); try? FileManager.default.removeItem(at: resumeURL(id))
+        items[i].taskID = nil
+        do {
+            for url in [fileURL(item), resumeURL(id)] where FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.removeItem(at: url)
+            }
+            items.removeAll { $0.id == id }; persist()
+        } catch {
+            items[i].state = .failed
+            items[i].message = "This file could not be deleted. Unlock the device and try Delete again."
+            notice = items[i].message; persist()
+        }
         pump()
     }
     func reset() async {
@@ -210,11 +220,8 @@ extension OfflineDownloadStore: URLSessionDownloadDelegate {
                 let failure = error as NSError?
                 if let data = failure?.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
                     try? data.write(to: resumeURL(items[i].id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-                }
-                items[i].message = failure?.code == NSURLErrorCannotResume
-                    ? "This source cannot resume. Tap Retry to start again."
-                    : "Download stopped. Check Wi-Fi and free space, then retry. If the link expired, select a fresh source."
-                if failure?.code == NSURLErrorCannotResume { try? FileManager.default.removeItem(at: resumeURL(items[i].id)) }
+                } else { try? FileManager.default.removeItem(at: resumeURL(items[i].id)) }
+                items[i].message = "Download stopped. Check Wi-Fi and free space, then retry. If the link expired, select a fresh source. Sources that cannot resume restart from the beginning."
                 persist()
             }
             pump()
