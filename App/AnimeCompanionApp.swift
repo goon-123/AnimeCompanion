@@ -497,6 +497,7 @@ struct AppTabs: View {
             ForEach(navigation.tabPreferences.visible) { tab in
                 pane(tab)
                     .environment(\.companionDockTab, tab)
+                    .background(CompanionDockScrollToTopBridge(reduceMotion: reduceMotion))
                     .tabItem { Label(tab.title, systemImage: tab.symbol) }.tag(tab)
             }
         }
@@ -542,19 +543,17 @@ struct AppTabs: View {
         }
     }
     @ViewBuilder private func pane(_ tab: AppTab) -> some View {
-        Group {
-            switch tab {
-            case .home: AnimeTabPane(state: navigation.home, layout: .fullWidth) { HomeView() }
-            case .explore:
-                AnimeTabPane(state: navigation.explore, layout: paneLayout(tab)) { MediaExploreView() }
-            case .library:
-                AnimeTabPane(state: navigation.library, layout: paneLayout(tab)) { MediaLibraryView() }
-            case .manga: AnimeTabPane(state: navigation.explore, layout: .fullWidth) { MediaExploreView() }
-            case .schedule: AnimeTabPane(state: navigation.schedule, layout: navigation.tabletLayout) { ScheduleView() }
-            case .downloads: AnimeTabPane(state: navigation.downloads, layout: .fullWidth) { DownloadsView() }
-            case .news: AnimeTabPane(state: navigation.news, layout: .fullWidth) { NewsView().animeNavigation() }
-            }
-        }.background(CompanionDockScrollToTopBridge(reduceMotion: reduceMotion))
+        switch tab {
+        case .home: AnimeTabPane(state: navigation.home, layout: .fullWidth) { HomeView() }
+        case .explore:
+            AnimeTabPane(state: navigation.explore, layout: paneLayout(tab)) { MediaExploreView() }
+        case .library:
+            AnimeTabPane(state: navigation.library, layout: paneLayout(tab)) { MediaLibraryView() }
+        case .manga: AnimeTabPane(state: navigation.explore, layout: .fullWidth) { MediaExploreView() }
+        case .schedule: AnimeTabPane(state: navigation.schedule, layout: navigation.tabletLayout) { ScheduleView() }
+        case .downloads: AnimeTabPane(state: navigation.downloads, layout: .fullWidth) { DownloadsView() }
+        case .news: AnimeTabPane(state: navigation.news, layout: .fullWidth) { NewsView().animeNavigation() }
+        }
     }
     @ViewBuilder private func supplementary(_ kind: SupplementaryDestination.Kind) -> some View {
         switch kind {
