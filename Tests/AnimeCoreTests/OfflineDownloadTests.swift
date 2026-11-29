@@ -49,7 +49,7 @@ final class OfflineDownloadTests: XCTestCase {
         var item = try OfflineDownload(url: XCTUnwrap(URL(string: "https://example.com/video")), title: "Story", filename: "episode.mp4", provider: "Fixture")
         item.state = .downloading; item.received = 125; item.expected = 1000
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(item)) as? [String: Any])
-        for key in ["retryCount", "lastActivityAt", "retryAt", "issue"] { object.removeValue(forKey: key) }
+        for key in ["retryCount", "lastActivityAt", "retryAt", "issue", "failure", "compatibilityMode"] { object.removeValue(forKey: key) }
         let restored = try JSONDecoder().decode(OfflineDownload.self, from: JSONSerialization.data(withJSONObject: object))
         XCTAssertEqual(restored.state, .downloading); XCTAssertNil(restored.retryCount)
         XCTAssertThrowsError(try OfflineDownloadPolicy.validateResponse(status: 200, mime: "video/mp4", prefix: Data(repeating: 0, count: 32), size: 125, expectedSize: 1000))
@@ -101,6 +101,20 @@ final class OfflineDownloadTests: XCTestCase {
         XCTAssertTrue(OfflineDownloadRecovery.isStalled(lastActivity: start, foregroundSince: start, now: now, connection: .wifi, receivedBytes: 0))
         XCTAssertFalse(OfflineDownloadRecovery.isStalled(lastActivity: start, foregroundSince: start, now: now, connection: .wifi, receivedBytes: 100))
         XCTAssertFalse(OfflineDownloadRecovery.isStalled(lastActivity: start, foregroundSince: start, now: now, connection: .offline, receivedBytes: 0))
+    }
+
+    func testFailureDetailsKeepOnlyKnownDomainsAndCodesWithoutSourceSecrets() throws {
+        let underlying = NSError(domain: NSPOSIXErrorDomain, code: 13, userInfo: [NSFilePathErrorKey: "/private/account/video"])
+        let error = NSError(domain: NSURLErrorDomain, code: URLError.cannotMoveFile.rawValue,
+            userInfo: [NSUnderlyingErrorKey: underlying, NSURLErrorFailingURLStringErrorKey: "https://cdn.example/video?token=secret-key",
+                       NSLocalizedDescriptionKey: "secret-key /private/account/video"])
+        let detail = OfflineDownloadFailure(stage: .capture, error: error)
+        XCTAssertEqual(detail.summary, "Retaining downloaded file · URL -3005 → POSIX 13")
+        let data = try JSONEncoder().encode(detail), encoded = String(decoding: data, as: UTF8.self)
+        for secret in ["secret-key", "/private", "cdn.example", "token"] { XCTAssertFalse(encoded.contains(secret)) }
+        XCTAssertEqual(try JSONDecoder().decode(OfflineDownloadFailure.self, from: data).summary, detail.summary)
+        XCTAssertEqual(OfflineDownloadFailure(stage: .install, error: NSError(domain: "secret-key", code: 7)).summary,
+                       "Saving retained file · Other 7")
     }
 
 }

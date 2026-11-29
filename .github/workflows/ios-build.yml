@@ -73,7 +73,7 @@ jobs:
           path: Tests/MangaRuntimeTests/Fixtures
       - name: Generate Xcode project
         run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen && xcodegen generate
-      - name: Check stalled, interrupted and completed download recovery
+      - name: Check real HTTP transfers and download recovery
         run: bash scripts/check-simulator.sh iphone downloads
       - uses: actions/upload-artifact@v4
         if: always()

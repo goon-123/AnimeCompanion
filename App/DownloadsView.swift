@@ -79,7 +79,9 @@ struct DownloadsView: View {
                 }.pickerStyle(.segmented)
                 Label(downloads.connection.label, systemImage: downloads.connection.allowsTransfer ? "wifi" : "wifi.slash")
                     .font(.caption).foregroundStyle(.secondary)
-            } footer: { Text("Downloads continue when you leave the app or lock your screen. Keep AniNext in the app switcher. Wi-Fi is required.") }
+            } footer: { Text(downloads.items.contains(where: { $0.compatibilityMode == true && $0.state != .ready })
+                ? "A transfer is using compatibility mode. Keep AniNext open until it finishes. Wi-Fi is required."
+                : "Downloads continue when you leave the app or lock your screen. Keep AniNext in the app switcher. Wi-Fi is required.") }
             if downloads.restoring { ProgressView("Reconnecting downloads…") }
             if let notice = downloads.notice {
                 Section {
@@ -144,7 +146,14 @@ struct DownloadsView: View {
             } else if item.state == .preparing {
                 ProgressView().controlSize(.small)
             }
+            if item.compatibilityMode == true && item.state != .ready {
+                Label("Compatibility download · Keep AniNext open to finish", systemImage: "iphone")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if let message = item.message { Text(message).font(.caption).foregroundStyle(item.state == .failed ? Color.orange : .secondary) }
+            if item.state == .failed, let failure = item.failure {
+                Text(failure.summary).font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
+            }
             HStack(spacing: 18) {
                 if item.state == .ready {
                     if item.playsInApp { Button { playing = item } label: { Label("Play", systemImage: "play.fill") } }
@@ -157,6 +166,12 @@ struct DownloadsView: View {
                     if item.sourceURL != nil {
                         Menu {
                             Button("Restart from beginning", systemImage: "arrow.counterclockwise") { restarting = item }
+                            if item.compatibilityMode != true {
+                                Button("Try compatibility download", systemImage: "iphone") { downloads.useCompatibilityDownload(item.id) }
+                            }
+                            if let failure = item.failure {
+                                Button("Copy error details", systemImage: "doc.on.doc") { UIPasteboard.general.string = failure.summary }
+                            }
                             if let animeID = item.animeID {
                                 NavigationLink { AnimeDetailView(mediaID: animeID) } label: { Label("Find another source", systemImage: "magnifyingglass") }
                             }

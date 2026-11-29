@@ -10,7 +10,7 @@ import AnimeCore
 final class OfflineDownloadStore: NSObject, ObservableObject {
     static let sessionIdentifier = "com.animecompanion.offline-downloads.v1"
     static let shared = OfflineDownloadStore(directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("OfflineVideos", isDirectory: true), configuration: backgroundConfiguration())
+        .appendingPathComponent("OfflineVideos", isDirectory: true), configuration: backgroundConfiguration(identifier: sessionIdentifier))
     @Published private(set) var items: [OfflineDownload] = []
     @Published private(set) var connection = OfflineDownloadConnection.checking
     @Published var notice: String?
@@ -29,14 +29,28 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     private var orphanCheck: Task<Void, Never>?
     private var monitor: NWPathMonitor?
     private var healthTask: Task<Void, Never>?
+    private var retryWake: Task<Void, Never>?
     private var foregroundSince: Date?
     private var resetting = false
     private var loadFailed = false
     private var snapshotGeneration = UUID()
     private lazy var session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
+    private lazy var compatibilitySession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.allowsCellularAccess = false; config.waitsForConnectivity = true
+        config.httpCookieStorage = nil; config.urlCache = nil
+        config.timeoutIntervalForRequest = 60; config.timeoutIntervalForResource = 24 * 60 * 60
+        return URLSession(configuration: config, delegate: self, delegateQueue: .main)
+    }()
+    private var backgroundLease: UIBackgroundTaskIdentifier = .invalid
+    private func taskKey(_ task: URLSessionTask, in transport: URLSession) -> Int {
+        // Task IDs are only unique within one URLSession. Separate namespaces
+        // prevent a compatibility attempt from modifying another background task.
+        transport === session ? task.taskIdentifier : -task.taskIdentifier
+    }
 
-    private static func backgroundConfiguration() -> URLSessionConfiguration {
-        let config = URLSessionConfiguration.background(withIdentifier: sessionIdentifier)
+    static func backgroundConfiguration(identifier: String) -> URLSessionConfiguration {
+        let config = URLSessionConfiguration.background(withIdentifier: identifier)
         config.sessionSendsLaunchEvents = true; config.isDiscretionary = false
         config.httpMaximumConnectionsPerHost = 2; config.allowsCellularAccess = false
         config.httpCookieStorage = nil; config.urlCache = nil
@@ -131,7 +145,12 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     }
     func setActive(_ active: Bool, now: Date = Date()) {
         healthTask?.cancel(); healthTask = nil
-        guard active else { foregroundSince = nil; persist(); return }
+        guard active else {
+            foregroundSince = nil; persist()
+            if observeSystem && UIApplication.shared.applicationState == .background { protectCompatibilityTransfers() }
+            return
+        }
+        endBackgroundLease()
         foregroundSince = now; rates.removeAll(); samples.removeAll()
         guard observeSystem else { return }
         reconnect()
@@ -157,7 +176,7 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     func reconcile(_ existing: [URLSessionTask], now: Date = Date()) {
         guard !loadFailed, !resetting else { return }
         // Rebuild from a single system snapshot; discard stale in-memory handles.
-        var connected: [Int: URLSessionDownloadTask] = [:]
+        var connected = tasks.filter { $0.key < 0 && index(taskID: $0.key) != nil }
         for candidate in existing {
             guard let task = candidate as? URLSessionDownloadTask,
                   let id = task.taskDescription.flatMap(UUID.init(uuidString:)),
@@ -209,9 +228,25 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     }
     private func pump() {
         guard !resetting, !restoring, !loadFailed else { return }
+        retryWake?.cancel(); retryWake = nil
+        var nextRetry: Date?
         for item in items.reversed() where (item.state == .queued || item.state == .retrying) && item.taskID == nil {
             guard tasks.count < 2 else { break }
+            if item.compatibilityMode == true {
+                // An in-process session cannot run indefinitely while suspended,
+                // and earliestBeginDate only schedules background session tasks.
+                if observeSystem && UIApplication.shared.applicationState == .background { continue }
+                if let date = item.retryAt, date > Date() {
+                    nextRetry = min(nextRetry ?? date, date); continue
+                }
+            }
             start(item.id)
+        }
+        if let nextRetry {
+            retryWake = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(max(0, nextRetry.timeIntervalSinceNow))) } catch { return }
+                self?.pump()
+            }
         }
     }
     private func start(_ id: UUID) {
@@ -220,8 +255,10 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
            free < max(40 * 1024 * 1024, items[i].expected - items[i].received) {
             fail(at: i, issue: .storage); return
         }
+        let compatibility = items[i].compatibilityMode == true
+        let transport = compatibility ? compatibilitySession : session
         let task: URLSessionDownloadTask
-        if let data = try? Data(contentsOf: resumeURL(id)) { task = session.downloadTask(withResumeData: data) }
+        if let data = try? Data(contentsOf: resumeURL(id)) { task = transport.downloadTask(withResumeData: data) }
         else {
             // A fresh request has no partial bytes, even when a previous attempt
             // reached 100% and failed while importing its temporary file.
@@ -233,19 +270,20 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
             }
             var request = URLRequest(url: requestURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
             request.setValue(authorization, forHTTPHeaderField: "Authorization"); request.allowsCellularAccess = false
-            task = session.downloadTask(with: request)
+            task = transport.downloadTask(with: request)
         }
         task.taskDescription = id.uuidString
         task.priority = URLSessionTask.highPriority
-        task.earliestBeginDate = items[i].retryAt.flatMap { $0 > Date() ? $0 : nil }
+        task.earliestBeginDate = compatibility ? nil : items[i].retryAt.flatMap { $0 > Date() ? $0 : nil }
         task.countOfBytesClientExpectsToSend = 512
         if items[i].expected > 0 { task.countOfBytesClientExpectsToReceive = items[i].expected }
         items[i].state = items[i].retryAt.map { $0 > Date() } == true ? .retrying : .preparing
         if connection != .checking && !connection.allowsTransfer { items[i].state = .waiting; items[i].message = connection.label }
         else if items[i].state == .preparing { items[i].message = "Waiting for the source to send video data…" }
-        items[i].taskID = task.taskIdentifier; items[i].lastActivityAt = Date()
+        let key = compatibility ? -task.taskIdentifier : task.taskIdentifier
+        items[i].taskID = key; items[i].lastActivityAt = Date()
         guard persist() else { items[i].state = .paused; items[i].taskID = nil; task.cancel(); return }
-        tasks[task.taskIdentifier] = task; launchTask(task)
+        tasks[key] = task; launchTask(task)
     }
     func pause(_ id: UUID) {
         guard let i = items.firstIndex(where: { $0.id == id }), items[i].state.canPause else { return }
@@ -256,9 +294,46 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
         guard !restoring, let i = items.firstIndex(where: { $0.id == id }), [.paused, .failed].contains(items[i].state) else { return }
         if hasRetainedFile(id) { recoverCompletedFile(at: i); persist(); return }
         guard items[i].sourceURL != nil else { return }
+        if items[i].issue == .fileSave && items[i].failure == nil && items[i].compatibilityMode != true {
+            // Older builds did not record the failing operation. Their completed
+            // but unretained attempts should not repeat the same transport first.
+            enableCompatibility(at: i); if persist() { pump() }; return
+        }
         // Invalidate a pending pause callback before starting another generation.
         cancellationTokens.removeValue(forKey: id); resetAttempt(at: i)
         if persist() { pump() }
+    }
+    func useCompatibilityDownload(_ id: UUID) {
+        guard let i = items.firstIndex(where: { $0.id == id }), items[i].state != .ready, items[i].sourceURL != nil else { return }
+        cancelTransfer(at: i, preserveResume: false)
+        enableCompatibility(at: i)
+        persist(); pump()
+    }
+    private func enableCompatibility(at i: Int) {
+        discardResume(items[i].id); discardRetainedFile(items[i].id)
+        items[i].compatibilityMode = true; items[i].received = 0
+        items[i].retryAt = nil; items[i].retryCount = 0; items[i].taskID = nil; items[i].state = .queued
+        items[i].message = "Retrying the download inside AniNext. Keep the app open until it finishes."
+    }
+    private func protectCompatibilityTransfers() {
+        guard backgroundLease == .invalid, tasks.keys.contains(where: { $0 < 0 }) else { return }
+        backgroundLease = UIApplication.shared.beginBackgroundTask(withName: "Finish compatibility downloads") { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                let ids = self.items.filter { $0.compatibilityMode == true && $0.state.hasTransfer }.map(\.id)
+                for id in ids {
+                    self.pause(id)
+                    if let i = self.items.firstIndex(where: { $0.id == id }) {
+                        self.items[i].message = "Paused to preserve this transfer. Open AniNext and tap Resume to finish."
+                    }
+                }
+                self.persist(); self.endBackgroundLease()
+            }
+        }
+    }
+    private func endBackgroundLease() {
+        guard backgroundLease != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundLease); backgroundLease = .invalid
     }
     func restart(_ id: UUID) {
         guard !restoring, let i = items.firstIndex(where: { $0.id == id }), items[i].state != .ready, items[i].sourceURL != nil else { return }
@@ -267,7 +342,7 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
         if persist() { pump() }
     }
     private func resetAttempt(at i: Int) {
-        items[i].state = .queued; items[i].retryAt = nil; items[i].retryCount = 0; items[i].issue = nil; items[i].message = nil
+        items[i].state = .queued; items[i].retryAt = nil; items[i].retryCount = 0; items[i].issue = nil; items[i].message = nil; items[i].failure = nil
     }
     private func cancelTransfer(at i: Int, preserveResume: Bool) {
         let id = items[i].id, token = UUID(); cancellationTokens[id] = token
@@ -338,8 +413,10 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     private var lastPersistedProgress = Date.distantPast
     func finish(taskID: Int, response: HTTPURLResponse?, error: NSError?) {
         tasks.removeValue(forKey: taskID)
+        if !tasks.keys.contains(where: { $0 < 0 }) { endBackgroundLease() }
         guard let i = index(taskID: taskID) else { pump(); return }
         let status = response?.statusCode ?? 0
+        if let error { items[i].failure = OfflineDownloadFailure(stage: .systemHandoff, error: error) }
         items[i].taskID = nil; rates.removeValue(forKey: items[i].id)
         if let error, error.domain == NSURLErrorDomain, error.code == URLError.cancelled.rawValue {
             saveResume(error.userInfo[NSURLSessionDownloadTaskResumeData] as? Data, id: items[i].id)
@@ -347,8 +424,11 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
             items[i].message = "iOS interrupted this transfer. Tap Resume to continue or Restart for a fresh transfer."
             persist()
         } else if let error, OfflineDownloadRecovery.isStorage(error) { fail(at: i, issue: .storage) }
+        else if let error, OfflineDownloadRecovery.isFileWrite(error) {
+            if items[i].compatibilityMode != true { enableCompatibility(at: i); persist() }
+            else { fail(at: i, issue: .fileSave) }
+        }
         else if let error, OfflineDownloadRecovery.isFileAccess(error) { fail(at: i, issue: .fileAccess) }
-        else if let error, OfflineDownloadRecovery.isFileWrite(error) { fail(at: i, issue: .fileSave) }
         else if status == 416 || (OfflineDownloadRecovery.isExpiredHTTP(status) &&
             OfflineDownloadRecovery.canRefreshRedirect(original: items[i].sourceURL, response: response?.url)) {
             retry(at: i, issue: .expiredSource, discardPartial: true)
@@ -367,6 +447,7 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
         // HTTP errors are handled by finish(), including retry/backoff, rather than
         // consuming an error page as a successful video download.
         guard let response, (200...299).contains(response.statusCode) else { return }
+        var stage = OfflineDownloadFailure.Stage.validation
         do {
             let size = try validateFile(location, response: response, expected: items[i].expected)
             if let suggested = response.suggestedFilename {
@@ -374,17 +455,19 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
             }
             // Retain the finished bytes first. URLSession deletes its temporary
             // file when this delegate returns, including after a metadata error.
-            try prepareDirectory()
-            try fileInstaller.capture(location, pending: pendingURL(items[i].id))
+            stage = .directory; try prepareDirectory()
+            stage = .capture; try fileInstaller.capture(location, pending: pendingURL(items[i].id))
             items[i].received = size; items[i].expected = size
-            try fileInstaller.install(pending: pendingURL(items[i].id), destination: fileURL(items[i]))
+            stage = .install; try fileInstaller.install(pending: pendingURL(items[i].id), destination: fileURL(items[i]))
             markReady(at: i, size: size); persist()
         } catch {
+            items[i].failure = OfflineDownloadFailure(stage: stage, error: error as NSError)
             if let error = error as? OfflineDownloadError, case .incompleteFile = error {
                 retry(at: i, issue: .network, discardPartial: true)
-            } else {
-                failFileSave(at: i, error: error)
-            }
+            } else if !(error is OfflineDownloadError), !hasRetainedFile(items[i].id),
+                      !OfflineDownloadRecovery.isStorage(error as NSError), items[i].compatibilityMode != true {
+                enableCompatibility(at: i); persist()
+            } else { failFileSave(at: i, error: error) }
         }
     }
     private func validateFile(_ url: URL, response: HTTPURLResponse? = nil, expected: Int64 = 0) throws -> Int64 {
@@ -400,7 +483,7 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     }
     private func markReady(at i: Int, size: Int64) {
         items[i].received = size; items[i].expected = size; items[i].state = .ready; items[i].taskID = nil
-        items[i].sourceURL = nil; items[i].message = nil; items[i].issue = nil; items[i].retryAt = nil
+        items[i].sourceURL = nil; items[i].message = nil; items[i].issue = nil; items[i].retryAt = nil; items[i].failure = nil
         rates.removeValue(forKey: items[i].id); discardResume(items[i].id)
     }
     private func failFileSave(at i: Int, error: Error) {
@@ -416,7 +499,10 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
                 let size = try validateFile(pending, expected: items[i].expected)
                 try fileInstaller.install(pending: pending, destination: fileURL(items[i]))
                 markReady(at: i, size: size)
-            } catch { failFileSave(at: i, error: error) }
+            } catch {
+                items[i].failure = OfflineDownloadFailure(stage: .install, error: error as NSError)
+                failFileSave(at: i, error: error)
+            }
             return
         }
         let prefix = id.uuidString + "."
@@ -438,8 +524,11 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     func reset() async {
         resetting = true; snapshotGeneration = UUID(); cancellationTokens.removeAll(); items.removeAll()
         healthTask?.cancel(); healthTask = nil; orphanCheck?.cancel(); orphanCheck = nil
+        retryWake?.cancel(); retryWake = nil
         missingTasks.removeAll(); rates.removeAll(); samples.removeAll()
-        let all = await session.allTasks; all.forEach { $0.cancel() }; tasks.removeAll()
+        let all = await session.allTasks; all.forEach { $0.cancel() }
+        let foreground = await compatibilitySession.allTasks; foreground.forEach { $0.cancel() }
+        tasks.removeAll(); endBackgroundLease()
         try? FileManager.default.removeItem(at: directory)
         loadFailed = false; resetting = false; restoring = false
     }
@@ -452,16 +541,16 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
 extension OfflineDownloadStore: URLSessionDownloadDelegate {
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
                                 didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        MainActor.assumeIsolated { recordProgress(taskID: downloadTask.taskIdentifier, received: totalBytesWritten, expected: totalBytesExpectedToWrite) }
+        MainActor.assumeIsolated { recordProgress(taskID: taskKey(downloadTask, in: session), received: totalBytesWritten, expected: totalBytesExpectedToWrite) }
     }
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didResumeAtOffset fileOffset: Int64, expectedTotalBytes: Int64) {
-        MainActor.assumeIsolated { recordProgress(taskID: downloadTask.taskIdentifier, received: fileOffset, expected: expectedTotalBytes) }
+        MainActor.assumeIsolated { recordProgress(taskID: taskKey(downloadTask, in: session), received: fileOffset, expected: expectedTotalBytes) }
     }
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        MainActor.assumeIsolated { acceptFile(taskID: downloadTask.taskIdentifier, response: downloadTask.response as? HTTPURLResponse, location: location) }
+        MainActor.assumeIsolated { acceptFile(taskID: taskKey(downloadTask, in: session), response: downloadTask.response as? HTTPURLResponse, location: location) }
     }
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        MainActor.assumeIsolated { finish(taskID: task.taskIdentifier, response: task.response as? HTTPURLResponse, error: error as NSError?) }
+        MainActor.assumeIsolated { finish(taskID: taskKey(task, in: session), response: task.response as? HTTPURLResponse, error: error as NSError?) }
     }
     nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
         MainActor.assumeIsolated { persist(); let completion = backgroundCompletion; backgroundCompletion = nil; completion?() }

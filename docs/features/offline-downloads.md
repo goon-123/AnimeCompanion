@@ -31,7 +31,7 @@ Videos, resumable transfer data and source links stay in protected Application S
 9. Force-quit during a transfer, reopen and verify surviving tasks reconnect or an interrupted item offers Resume. Re-select a fresh link for a failed file and verify its row is reused.
 10. Reset All with a queued transfer; verify the queue/files stay empty after relaunch.
 
-Automated checks include network-free iOS lifecycle tests with controlled URLSession task callbacks, plus core policy tests for retry bounds, connection/grace handling, index migration and file validation. Real provider behavior and iOS background scheduling still need the device checks above.
+Automated checks include iOS lifecycle tests with controlled URLSession task callbacks, real HTTP transfers through background and in-process sessions, and core policy tests for retry bounds, connection/grace handling, index migration and file validation. Real provider behavior and locked-device background scheduling still need the device checks above.
 
 ## Build 155: completed-file handoff and start latency
 
@@ -40,3 +40,13 @@ The completed URLSession file is moved into an app-owned staging location before
 Fresh requests and manual retries have no retry delay and use a high-priority scheduling hint. Known transfer sizes are passed to iOS. Zero-byte stalls recover after 45 seconds rather than 90, and automatic retry waits are shorter. These are scheduling/recovery changes, not a measured increase in provider bandwidth; iOS and the source still control actual start time.
 
 Existing build-154 failures occurred before the completed file was retained, so those items may need a fresh transfer after installing build 155. Do not reinstall or clear app data as part of this check.
+
+## Build 156: alternate transport and actionable diagnostics
+
+The build-155 report still reached 100% without retaining a file. That screenshot does not identify which filesystem operation or iOS handoff failed. Failed rows now show the exact stage and safe numeric error chain; **Copy error details** copies only those values, excluding source links, keys and local paths.
+
+If iOS reports a file handoff/write error without confirmed disk exhaustion, the downloader switches once to an in-process compatibility session. File import failures before a complete file was retained use the same fallback. Completed staging files continue to use local Retry saving. You can also select **… → Try compatibility download** on an existing failed row. Switching transport starts a fresh transfer; it cannot reuse a temporary file that iOS never handed over.
+
+**Keep AniNext open for compatibility downloads.** Normal transfers still use the background service. Compatibility mode gets a limited iOS background grace period, then pauses and saves resume data when available. It does not promise indefinite background downloading. Compatibility requests honor retry delays and have a separate task identifier namespace so late callbacks cannot affect another transfer. The source and iOS still determine actual download speed.
+
+The focused iOS suite now performs real 2 MiB loopback HTTP downloads, verifies every installed byte through actual URLSession delegates, and covers both transports, explicit compatibility switching, late cancellation, diagnostic redaction, and confirmed disk-full handling. These fixtures do not reproduce every provider or a physical device's lock state.

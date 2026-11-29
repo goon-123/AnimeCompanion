@@ -40,6 +40,8 @@ public struct OfflineDownload: Codable, Identifiable, Sendable {
     public var retryCount: Int?
     public var retryAt: Date?
     public var issue: OfflineDownloadIssue?
+    public var failure: OfflineDownloadFailure?
+    public var compatibilityMode: Bool?
     public init(url: URL, title: String, filename: String, provider: String, animeID: Int? = nil,
                 episode: Int? = nil, adult: Bool = false, id: UUID = UUID()) throws {
         try OfflineDownloadPolicy.validate(url: url, filename: filename)

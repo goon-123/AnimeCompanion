@@ -205,7 +205,14 @@ final class OfflineDownloadStoreTests: XCTestCase {
     @MainActor func testGenericWriteFailuresDoNotTellTheUserTheDiskIsFull() throws {
         let (store, captured, _) = try makeStore(); add(store)
         store.finish(taskID: captured.values[0].taskIdentifier, response: nil, error: URLError(.cannotMoveFile) as NSError)
+        XCTAssertEqual(store.items[0].compatibilityMode, true)
+        XCTAssertEqual(store.items[0].state, .preparing)
+        let fallback = try XCTUnwrap(store.items[0].taskID)
+        XCTAssertLessThan(fallback, 0)
+        store.finish(taskID: fallback, response: nil, error: URLError(.cannotMoveFile) as NSError)
+        XCTAssertEqual(captured.values.count, 2, "Switch transport once; never loop on a file handoff failure")
         XCTAssertEqual(store.items[0].issue, .fileSave)
+        XCTAssertEqual(store.items[0].failure?.summary, "iOS download handoff · URL -3005")
         XCTAssertFalse(store.items[0].message?.contains("Free") == true)
     }
     @MainActor func testFreshAndManualRequestsStartWithoutRetryDelayOrStaleCompletedBytes() throws {
@@ -228,6 +235,67 @@ final class OfflineDownloadStoreTests: XCTestCase {
         let (store, _, _) = try makeStore(items: [old])
         XCTAssertEqual(store.items[0].issue, .fileSave)
         XCTAssertFalse(store.items[0].message?.contains("Free up storage") == true)
+        store.resume(old.id)
+        XCTAssertEqual(store.items[0].compatibilityMode, true)
+        XCTAssertEqual(store.items[0].state, .preparing)
+    }
+
+    @MainActor func testCompatibilityTaskIdentifiersCannotModifyABackgroundDownload() throws {
+        let (store, _, _) = try makeStore(); add(store)
+        let first = store.items[0].id, firstKey = try XCTUnwrap(store.items[0].taskID)
+        store.enqueue(url: URL(string: "https://video.example/other.mkv")!, title: "Other fixture", filename: "other.mkv", provider: "Fixture")
+        let other = store.items[0].id, otherKey = try XCTUnwrap(store.items[0].taskID)
+        store.useCompatibilityDownload(first)
+        let compatibilityKey = try XCTUnwrap(store.items.first { $0.id == first }?.taskID)
+        XCTAssertLessThan(compatibilityKey, 0)
+        store.recordProgress(taskID: compatibilityKey, received: 50, expected: 200)
+        store.recordProgress(taskID: firstKey, received: 999, expected: 1000)
+        store.finish(taskID: firstKey, response: nil, error: URLError(.cancelled) as NSError)
+        store.reconcile([])
+        XCTAssertEqual(store.items.first { $0.id == first }?.taskID, compatibilityKey)
+        XCTAssertEqual(store.items.first { $0.id == first }?.received, 50)
+        XCTAssertEqual(store.items.first { $0.id == other }?.taskID, otherKey)
+        XCTAssertEqual(store.items.first { $0.id == other }?.received, 0)
+    }
+
+    @MainActor func testConfirmedDiskFullDoesNotWasteBandwidthOnCompatibilityRetry() throws {
+        let (store, captured, _) = try makeStore(); add(store)
+        let error = NSError(domain: NSURLErrorDomain, code: URLError.cannotWriteToFile.rawValue,
+            userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: 28)])
+        store.finish(taskID: captured.values[0].taskIdentifier, response: nil, error: error)
+        XCTAssertEqual(store.items[0].issue, .storage); XCTAssertEqual(store.items[0].state, .failed)
+        XCTAssertNotEqual(store.items[0].compatibilityMode, true); XCTAssertEqual(captured.values.count, 1)
+    }
+
+    @MainActor private func verifyRealDownload(background: Bool, compatibility: Bool = false) async throws {
+        let fixture = OfflineDownloadHTTPFixture(), url = try await fixture.start()
+        defer { fixture.stop() }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("offline-http-" + UUID().uuidString)
+        let configuration = background ? OfflineDownloadStore.backgroundConfiguration(identifier: "com.animecompanion.tests." + UUID().uuidString) : .ephemeral
+        let store = OfflineDownloadStore(directory: directory, configuration: configuration, observeSystem: false)
+        addTeardownBlock { await store.reset(); try? FileManager.default.removeItem(at: directory) }
+        store.enqueue(url: url, title: "HTTP fixture", filename: "episode.mkv", provider: "Local fixture")
+        if compatibility { store.useCompatibilityDownload(try XCTUnwrap(store.items.first?.id)) }
+        let deadline = Date().addingTimeInterval(60)
+        while Date() < deadline && store.items[0].state != .ready && store.items[0].state != .failed {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let item = try XCTUnwrap(store.items.first)
+        XCTAssertEqual(item.state, .ready, "\(item.message ?? "No message"); \(item.failure?.summary ?? "No error code")")
+        guard item.state == .ready else { return }
+        XCTAssertEqual(item.compatibilityMode == true, compatibility, "The real background path must succeed without silently using its fallback")
+        XCTAssertEqual(try Data(contentsOf: store.fileURL(item)), fixture.payload)
+        XCTAssertEqual(item.received, Int64(fixture.payload.count)); XCTAssertNil(item.sourceURL)
+        XCTAssertFalse(store.hasRetainedFile(item.id))
+    }
+    @MainActor func testRealBackgroundHTTPDownloadInstallsEveryByte() async throws {
+        try await verifyRealDownload(background: true)
+    }
+    @MainActor func testRealInProcessHTTPDownloadInstallsEveryByte() async throws {
+        try await verifyRealDownload(background: false)
+    }
+    @MainActor func testRealCompatibilityHTTPDownloadInstallsEveryByteAndIgnoresCancelledOriginal() async throws {
+        try await verifyRealDownload(background: true, compatibility: true)
     }
 
 }
