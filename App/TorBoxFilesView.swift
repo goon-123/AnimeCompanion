@@ -74,6 +74,8 @@ private struct TorBoxFolderView: View {
                             Button { play(entry) } label: { row(entry) }
                                 .disabled(playback.openingPlayer)
                                 .accessibilityIdentifier("torbox-webdav-video-\(entry.url.lastPathComponent)")
+                            OfflineFileDownloadButton(title: entry.name, filename: entry.name, provider: "TorBox files",
+                                anime: anime, resolve: { try seanime.webDAV().playbackURL(for: entry) })
                         } else { row(entry).foregroundStyle(.secondary) }
                     }
                 } header: { Text((TorBoxWebDAVSort(rawValue: sortValue) ?? .newest).label).accessibilityIdentifier("torbox-webdav-sort-label") }

@@ -48,6 +48,7 @@ final class AppResetCoordinator: ObservableObject {
         Task {
             // Remove the old UI and cancel its view tasks before clearing data.
             await Task.yield()
+            await OfflineDownloadStore.shared.reset()
             await AppNetworkSessions.shared.cancelAndClear()
             LiveChartPageTransport.cancelAllForReset()
             await MangaRuntimeBrowser.closeAllForReset()

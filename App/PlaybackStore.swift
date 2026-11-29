@@ -173,6 +173,13 @@ final class PlaybackStore: ObservableObject {
         collection = updated; addonRevision = UUID()
     }
     func saved(animeID: Int, episode: Int) -> PlaybackProgress? { progress[PlaybackEpisode(animeID: animeID, episode: episode).key] }
+    func saveOfflineProgress(animeID: Int, episode: Int, position: Double, duration: Double) {
+        guard position.isFinite, duration.isFinite, position >= 0, duration > 0 else { return }
+        let key = PlaybackEpisode(animeID: animeID, episode: episode).key
+        let finished = progress[key]?.finished == true || (autoMarkEpisodes && position / duration >= Double(completionThreshold) / 100)
+        progress[key] = PlaybackProgress(position: min(position, duration), duration: duration, finished: finished)
+        if let data = try? JSONEncoder().encode(progress) { defaults.set(data, forKey: "playback.positions") }
+    }
     func resumeEpisode(animeID: Int) -> Int? {
         progress.filter { $0.key.hasPrefix("\(animeID):") && !$0.value.finished && $0.value.position > 0 }
             .max { $0.value.updatedAt < $1.value.updatedAt }?.key.split(separator: ":").last.flatMap { Int($0) }

@@ -4,6 +4,7 @@ import AnimeCore
 
 @main
 struct AnimeCompanionApp: App {
+    @UIApplicationDelegateAdaptor(OfflineDownloadAppDelegate.self) private var downloadDelegate
     var body: some Scene {
         WindowGroup { AppSessionHost() }
     }
@@ -42,6 +43,7 @@ struct AppSessionView: View {
                 .environmentObject(store).environmentObject(store.exploreDubs).environmentObject(discoveryFilters).tint(Theme.accent)
                 .onAppear {
                     ThemeSelection.shared.reload()
+                    _ = OfflineDownloadStore.shared
                     reset.prepareForReset = { [weak store, weak mangaBaka, weak deviceSync] in
                         deviceSync?.stop()
                         store?.prepareForAppReset(); mangaBaka?.prepareForAppReset()
@@ -320,6 +322,7 @@ final class AppNavigationStore: ObservableObject {
     let schedule = TabNavigationState()
     let library = TabNavigationState()
     let news = TabNavigationState()
+    let downloads = TabNavigationState()
     var manga: TabNavigationState { explore } // Compatibility for older reading routes.
 
     func openAccountLibrary(_ account: TrackingAccount) {
@@ -337,7 +340,7 @@ final class AppNavigationStore: ObservableObject {
     func applyLayoutPreference() {
         let value = TabletLayout(preference: UserDefaults.standard.string(forKey: TabletLayout.preferenceKey))
         guard value != tabletLayout else { return }
-        for state in [home, explore, schedule, library, news] {
+        for state in [home, explore, schedule, library, news, downloads] {
             state.path = NavigationPath(); state.detailPath = NavigationPath()
             state.animeID = nil; state.column = .sidebar; state.visibility = .all
         }
@@ -351,6 +354,7 @@ final class AppNavigationStore: ObservableObject {
         case .schedule: return schedule
         case .library: return library
         case .news: return news
+        case .downloads: return downloads
         case .manga: return explore
         }
     }
@@ -424,7 +428,7 @@ struct AppTabs: View {
                 navigation.selectedTab = ProcessInfo.processInfo.arguments.contains("--ui-redesign-preview") ? .home : .explore
             }
             if ProcessInfo.processInfo.arguments.contains("--ui-reset-content-preferences") {
-                var hidden: Set<AppTab> = ProcessInfo.processInfo.arguments.contains("--ui-customization-preview") ? [.manga] : []
+                var hidden: Set<AppTab> = ProcessInfo.processInfo.arguments.contains("--ui-customization-preview") ? [.manga, .downloads] : [.downloads]
                 if ProcessInfo.processInfo.arguments.contains("--ui-account-hidden-library") { hidden.insert(.library) }
                 if !ProcessInfo.processInfo.arguments.contains("--ui-redesign-preview") { hidden.insert(.home) }
                 UserDefaults.standard.removeObject(forKey: TrackingAccount.storageKey)
@@ -437,7 +441,7 @@ struct AppTabs: View {
                 UserDefaults.standard.set(ProcessInfo.processInfo.arguments.contains("--ui-customization-preview") ? "all" : "anime", forKey: "library.mediaSection")
                 UserDefaults.standard.set("anime", forKey: "app.mediaSection")
             } else if !LibraryCustomizationPreview.active && (MangaReaderPreview.active || ProcessInfo.processInfo.arguments.contains("--ui-phase2-preview")) {
-                UserDefaults.standard.set(AppTabPreferences(hidden: [.home]).saved, forKey: AppTabPreferences.storageKey)
+                UserDefaults.standard.set(AppTabPreferences(hidden: [.home, .downloads]).saved, forKey: AppTabPreferences.storageKey)
                 UserDefaults.standard.set("anime", forKey: "library.mediaSection")
             }
             #endif
@@ -545,6 +549,7 @@ struct AppTabs: View {
             AnimeTabPane(state: navigation.library, layout: paneLayout(tab)) { MediaLibraryView() }
         case .manga: AnimeTabPane(state: navigation.explore, layout: .fullWidth) { MediaExploreView() }
         case .schedule: AnimeTabPane(state: navigation.schedule, layout: navigation.tabletLayout) { ScheduleView() }
+        case .downloads: AnimeTabPane(state: navigation.downloads, layout: .fullWidth) { DownloadsView() }
         case .news: AnimeTabPane(state: navigation.news, layout: .fullWidth) { NewsView().animeNavigation() }
         }
     }
@@ -563,6 +568,7 @@ struct AppTabs: View {
             case .library: MediaLibraryView()
             case .manga: MangaHubView(destination: .saved)
             case .schedule: ScheduleView()
+            case .downloads: DownloadsView()
             case .news: NewsView()
             }
         }

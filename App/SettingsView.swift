@@ -95,6 +95,11 @@ struct SettingsDirectoryView: View {
                 }
             }
             Section("Preferences") {
+                if matches("Downloads offline storage Wi-Fi dock") {
+                    NavigationLink { DownloadsSettingsView() } label: {
+                        SettingsCategoryLabel(title: "Downloads", detail: "Offline videos, storage & dock shortcut", symbol: "arrow.down.circle", tint: Theme.accent)
+                    }.accessibilityIdentifier("settings-downloads")
+                }
                 if matches("Safari VidHub extension website videos") {
                     NavigationLink { SafariVideoSettingsView() } label: {
                         SettingsCategoryLabel(title: "Safari → VidHub", detail: "Play videos from websites", symbol: "safari", tint: .blue)

@@ -222,6 +222,9 @@ struct WatchAnimeView: View {
                                     }
                                 }
                             }
+                        OfflineDownloadButton(stream: stream, anime: anime, episode: sourceEpisode,
+                            provider: choice.source.addonName,
+                            adult: playback.installations.first(where: { $0.id == choice.source.id.addonID })?.addon.manifest.behaviorHints?.adult == true)
                     }
                 }
             }
