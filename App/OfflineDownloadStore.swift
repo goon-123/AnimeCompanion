@@ -106,7 +106,15 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
         let task: URLSessionDownloadTask
         if let data = try? Data(contentsOf: resumeURL(id)) { task = session.downloadTask(withResumeData: data) }
         else {
-            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+            var requestURL = url
+            var authorization: String?
+            if var parts = URLComponents(url: url, resolvingAgainstBaseURL: false), let user = parts.user {
+                authorization = "Basic " + Data((user + ":" + (parts.password ?? "")).utf8).base64EncodedString()
+                parts.user = nil; parts.password = nil
+                if let cleanURL = parts.url { requestURL = cleanURL }
+            }
+            var request = URLRequest(url: requestURL, cachePolicy: .reloadIgnoringLocalCacheData)
+            request.setValue(authorization, forHTTPHeaderField: "Authorization")
             request.allowsCellularAccess = false
             task = session.downloadTask(with: request)
         }
@@ -179,6 +187,7 @@ extension OfflineDownloadStore: URLSessionDownloadDelegate {
                     items[i].fileExtension = OfflineDownloadPolicy.fileExtension(filename: suggested, url: URL(fileURLWithPath: items[i].filename))
                 }
                 let destination = fileURL(items[i])
+                if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
                 try FileManager.default.moveItem(at: location, to: destination)
                 try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: destination.path)
                 items[i].received = size; items[i].expected = size; items[i].state = .ready; items[i].taskID = nil
