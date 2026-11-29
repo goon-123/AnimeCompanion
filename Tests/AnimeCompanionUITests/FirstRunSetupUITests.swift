@@ -10,6 +10,9 @@ final class FirstRunSetupUITests: XCTestCase {
         XCTAssertTrue(app.buttons["setup-continue"].waitForExistence(timeout: 20))
         app.buttons["setup-continue"].tap()
         app.buttons["setup-continue"].tap()
+        XCTAssertTrue(app.staticTexts["Enable adult content?"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["setup-adult-hide"].isSelected)
+        app.buttons["setup-continue"].tap()
         XCTAssertTrue(app.buttons["theme-accent-ocean"].waitForExistence(timeout: 10))
         app.buttons["theme-accent-ocean"].tap()
         app.buttons["setup-continue"].tap()
@@ -36,6 +39,29 @@ final class FirstRunSetupUITests: XCTestCase {
         app.buttons["setup-start-exploring"].tap()
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15)
             || app.descendants(matching: .any).matching(identifier: "companion-sidebar").firstMatch.exists)
+    }
+
+    @MainActor func testAdultChoiceIsStepThreeAndSurvivesGoingBack() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-onboarding-preview", "--ui-phase2-preview", "--ui-redesign-preview"]
+        app.launch()
+        XCTAssertTrue(app.buttons["setup-continue"].waitForExistence(timeout: 20))
+        app.buttons["setup-continue"].tap()
+        XCTAssertTrue(app.staticTexts["Bring your libraries."].waitForExistence(timeout: 10))
+        app.buttons["setup-continue"].tap()
+        XCTAssertTrue(app.staticTexts["Enable adult content?"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["3 of 7"].exists)
+        XCTAssertTrue(app.buttons["setup-adult-hide"].isSelected)
+        app.buttons["setup-adult-enable"].tap()
+        XCTAssertTrue(app.buttons["setup-adult-enable"].isSelected)
+        app.buttons["setup-continue"].tap()
+        XCTAssertTrue(app.staticTexts["Make yourself at home."].waitForExistence(timeout: 10))
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.buttons["setup-adult-enable"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["setup-adult-enable"].isSelected)
+        app.buttons["setup-adult-hide"].tap()
+        XCTAssertTrue(app.buttons["setup-adult-hide"].isSelected)
     }
 
     @MainActor

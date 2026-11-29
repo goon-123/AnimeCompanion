@@ -158,6 +158,10 @@ final class AppStore: ObservableObject {
         UserDefaults.standard.set(mangaBakaContent.allowsMatureSources, forKey: "manga.showMatureSources")
     }
 
+    func setAdultContentEnabled(_ enabled: Bool) {
+        includeAdult = enabled
+        mangaBakaContent.setAdultContentEnabled(enabled)
+    }
     func isVisible(_ anime: Anime) -> Bool { includeAdult || anime.isAdult != true }
     var visibleEntries: [LibraryEntry] { entries.filter { $0.media.map(isVisible) ?? true } }
     var watching: [LibraryEntry] { visibleEntries.filter { $0.status == .watching || $0.status == .rewatching } }
