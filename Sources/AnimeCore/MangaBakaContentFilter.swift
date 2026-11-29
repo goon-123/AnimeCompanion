@@ -9,6 +9,13 @@ public struct MangaBakaContentFilter: Hashable, Sendable {
     /// MangaBaka's individual ratings. Use the same saved rating selection.
     public var allowsMatureSources: Bool { ratings.contains(where: \.isMature) }
 
+    /// The setup opt-in changes mature ratings without discarding the user's
+    /// non-adult rating choices or independent unrated-title preference.
+    public mutating func setAdultContentEnabled(_ enabled: Bool) {
+        let mature = Set(MangaBakaContentRating.allCases.filter(\.isMature))
+        if enabled { ratings.formUnion(mature) } else { ratings.subtract(mature) }
+    }
+
     public init(ratings: Set<MangaBakaContentRating> = [.safe, .suggestive], includeUnrated: Bool = false) {
         self.ratings = ratings; self.includeUnrated = includeUnrated
     }

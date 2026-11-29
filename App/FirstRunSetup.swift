@@ -21,9 +21,11 @@ final class FirstRunSetupState: ObservableObject {
             defaults.set(0, forKey: stepKey)
             defaults.removeObject(forKey: resultsKey)
             defaults.removeObject(forKey: SetupStage.storageKey)
+            defaults.removeObject(forKey: SetupStage.guidedStorageKey)
             defaults.removeObject(forKey: SetupStage.previousStorageKey)
             defaults.removeObject(forKey: "setup.player.confirmed.v1")
             defaults.set(false, forKey: "content.includeAdult")
+            defaults.removeObject(forKey: MangaBakaContentFilter.storageKey)
             return true
         }
         // Keep existing UI snapshots and interaction tests at their normal entry point.
@@ -71,7 +73,8 @@ struct FirstRunSetupView: View {
         _stage = State(initialValue: revisiting ? .welcome : SetupStage.restoring(
             savedStep: defaults.object(forKey: SetupStage.storageKey) as? Int,
             legacyStep: defaults.integer(forKey: FirstRunSetupState.stepKey),
-            previousStep: defaults.object(forKey: SetupStage.previousStorageKey) as? Int))
+            previousStep: defaults.object(forKey: SetupStage.previousStorageKey) as? Int,
+            guidedStep: defaults.object(forKey: SetupStage.guidedStorageKey) as? Int))
     }
     var body: some View {
         NavigationStack {
@@ -138,6 +141,13 @@ struct FirstRunSetupView: View {
                 Text("Each person connects their own account. Keys are entered here and stored in this device’s Keychain.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+        case .adultContent:
+            VStack(alignment: .leading, spacing: 18) {
+                adultContentChoice(false, title: "Keep adult content hidden", detail: "Browse without adult-rated anime, manga, novels or mature reading sources.", symbol: "eye.slash")
+                adultContentChoice(true, title: "Enable adult content (18+)", detail: "Include adult anime and mature manga/novel ratings, and show compatible mature reading sources.", symbol: "eye")
+                Text("Hidden by default. Your choice is saved across the app; individual ratings can be adjusted later in Content preferences.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }.accessibilityIdentifier("setup-adult-content")
         case .preferences:
             VStack(alignment: .leading, spacing: 20) {
                 ThemeSettingsControls().companionPanel(padding: 18)
@@ -188,6 +198,19 @@ struct FirstRunSetupView: View {
                     .accessibilityIdentifier("setup-anilist-connect")
             }
         }.companionPanel(padding: 18)
+    }
+    private var adultContentEnabled: Bool { store.includeAdult || store.mangaBakaContent.allowsMatureSources }
+    private func adultContentChoice(_ enabled: Bool, title: String, detail: String, symbol: String) -> some View {
+        Button { store.setAdultContentEnabled(enabled) } label: {
+            HStack(alignment: .top, spacing: 12) {
+                feature(title, detail: detail, symbol: symbol)
+                Image(systemName: adultContentEnabled == enabled ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(adultContentEnabled == enabled ? Theme.accent : Color.secondary)
+                    .font(.title3).accessibilityHidden(true)
+            }.companionPanel(padding: 18).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityIdentifier(enabled ? "setup-adult-enable" : "setup-adult-hide")
+            .accessibilityAddTraits(adultContentEnabled == enabled ? .isSelected : [])
     }
     private func feature(_ title: String, detail: String, symbol: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
