@@ -19,6 +19,7 @@ struct StreamPickerFilters: View {
     @Binding var query: String
     var englishSummary: String? = nil
     var hasEnglish = false
+    var showsAniyomi = false
     var showsSearch = true
     var audioID = "playback-audio-filter"
     @FocusState private var editing: Bool
@@ -29,6 +30,7 @@ struct StreamPickerFilters: View {
                     Text("All").tag("all")
                     Text("Streaming").tag("streaming")
                     Text("Torrents").tag("torrents")
+                    if showsAniyomi { Text("Aniyomi").tag("aniyomi") }
                 }.pickerStyle(.segmented).accessibilityIdentifier("playback-source-kind")
             }
             if showsSearch {

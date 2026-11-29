@@ -1,4 +1,6 @@
-# AnymeX integration paused
+# AnymeX integration archived
+
+Aniyomi anime support is selectively restored in 0.63.0 through the new Find streams tab. See [Aniyomi workflow](ANIYOMI_FIND_STREAMS.md). The former multi-system hub and reading screens remain archived. The historical rollback and restoration reference below are retained.
 
 The complete implementation is retained on [`archive/anymex-0.60.6-build141`](https://github.com/goon-123/AnimeCompanion/tree/archive/anymex-0.60.6-build141), commit `9bdab22031d3049cd2bac0ac5b66b11b1009abae`. This includes all source managers, repository setup fixes, the stream-picker integration, tests, pinned SDK/backend inputs and rebuild scripts. The former IPA is retained as version 0.60.6 / build 141.
 

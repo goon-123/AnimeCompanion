@@ -7,6 +7,7 @@ struct WatchAnimeView: View {
     @EnvironmentObject private var seanime: SeanimeStore
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var torrents = SeanimeSearchModel()
+    @StateObject private var aniyomi = ExtensionStreamModel()
     @Environment(\.dismiss) private var dismiss
     let anime: Anime
     var requestedEpisode: Int? = nil
@@ -55,11 +56,13 @@ struct WatchAnimeView: View {
     }
     private var englishTorrents: Int { torrents.results.filter { $0.audio.english }.count }
     private var hasEnglishReports: Bool {
+        if sourceKind == "aniyomi" { return aniyomi.englishDirect > 0 }
         if sourceKind == "streaming" { return englishDirect > 0 }
         if sourceKind == "torrents" { return englishTorrents > 0 }
         return englishDirect + englishTorrents > 0
     }
     private var englishSummary: String? {
+        if sourceKind == "aniyomi" { return nil }
         if playback.ready && sourceKind != "torrents" && !searched { return nil }
         guard searched || torrents.searched else { return nil }
         if sourceKind == "torrents" || !playback.ready {
@@ -76,7 +79,7 @@ struct WatchAnimeView: View {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     episodeHeader
                     StreamPickerFilters(kind: $sourceKind, audio: $audioFilterValue, query: $filter,
-                        englishSummary: englishSummary, hasEnglish: hasEnglishReports)
+                        englishSummary: englishSummary, hasEnglish: hasEnglishReports, showsAniyomi: true)
                     if let message = playback.playerMessage {
                         StreamPickerCard {
                             Text(message).font(.subheadline).accessibilityIdentifier("playback-player-message")
@@ -87,8 +90,11 @@ struct WatchAnimeView: View {
                             if let trackingError { Text(trackingError).font(.caption).foregroundStyle(.orange).accessibilityIdentifier("playback-tracking-error") }
                         }
                     }
-                    if sourceKind != "torrents" { streamingSources }
-                    if initialized && sourceKind != "streaming" {
+                    if sourceKind == "aniyomi" {
+                        ExtensionStreamSources(model: aniyomi, anime: anime, episode: episode, restart: restart,
+                            kind: "all", query: filter, audio: audioFilter, playableOnly: playableOnly, reload: loadAniyomi)
+                    } else if sourceKind != "torrents" { streamingSources }
+                    if initialized && sourceKind != "streaming" && sourceKind != "aniyomi" {
                         SeanimeSourcesSections(search: torrents, anime: anime, episode: episode, restart: restart,
                             resultFilter: filter, showsAudioControls: false)
                     }
@@ -98,8 +104,8 @@ struct WatchAnimeView: View {
                 .navigationTitle("Find streams").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button { loadSources(); torrents.search() } label: { Image(systemName: "arrow.clockwise") }
-                            .disabled(!initialized || loading || playback.openingPlayer).accessibilityLabel("Reload sources")
+                        Button { if sourceKind == "aniyomi" { loadAniyomi() } else { loadSources(); torrents.search() } } label: { Image(systemName: "arrow.clockwise") }
+                            .disabled(!initialized || (sourceKind == "aniyomi" ? aniyomi.loading : loading) || playback.openingPlayer).accessibilityLabel("Reload sources")
                             .accessibilityIdentifier("reload-playback-sources")
                     }
                     ToolbarItem(placement: .topBarTrailing) {
@@ -117,6 +123,10 @@ struct WatchAnimeView: View {
                     }
                 }
                 .task(id: initializationKey) { initializeEpisode() }
+                .task(id: "\(anime.id):\(episode):\(initialized):\(store.includeAdult):\(sourceKind)") {
+                    if initialized && sourceKind == "aniyomi" { loadAniyomi() }
+                    else { aniyomi.cancel() }
+                }
                 .sheet(item: $sourceInformation) { source in SourceInformationView(stream: source.stream, addonName: source.addonName) }
                 .sheet(isPresented: $torBoxFiles) { TorBoxFilesView(anime: anime, episode: episode, restart: restart) }
                 .sheet(isPresented: $options) { AppNavigationStack { StreamPickerOptionsView(playableOnly: $playableOnly) } }
@@ -124,7 +134,7 @@ struct WatchAnimeView: View {
                 .onChange(of: playback.enabled) { _, _ in resetSources(); loadSources() }
                 .onChange(of: playback.addonRevision) { _, _ in resetSources(); loadSources() }
                 .onDisappear {
-                    searchTask?.cancel(); torrents.stop()
+                    searchTask?.cancel(); torrents.stop(); aniyomi.cancel()
                     if loading { lookupID = UUID(); loading = false }
                 }
                 .onChange(of: scenePhase) { _, phase in
@@ -267,7 +277,12 @@ struct WatchAnimeView: View {
         episodeText = String(episode)
     }
     private func commitEpisode() { episodeFocused = false; selectEpisode(Int(episodeText) ?? episode) }
+    private func loadAniyomi() {
+        guard initialized, sourceKind == "aniyomi" else { return }
+        aniyomi.search(anime: anime, episode: episode, includeAdult: store.includeAdult)
+    }
     private func resetSources() {
+        aniyomi.cancel(clear: true)
         searchTask?.cancel(); lookupID = UUID(); sourceResults = nil; searched = false; loading = false; error = nil; trackingError = nil; filter = ""
     }
     private func loadSources() {
