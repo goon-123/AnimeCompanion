@@ -124,9 +124,17 @@ live reading still need verification.
 The largest observed groups were Android WebView mixed-content settings
 (29 packages), Kotlin `Instant.DISTANT_PAST` (12 packages, including 10
 inspection failures), and Kotlin `Function7` resolution (11 packages).
-Reproduce these against the pinned APKs, then replay catalog, title details,
-chapters, ordered pages and image transport to prove each fix. Prioritize
-replays on the iPhone and iPad for the WebKit-dependent paths.
+
+The Kotlin batch implements the exact `DISTANT_PAST` sentinel and epoch-second
+getter. A rerun of the 15 affected APKs loaded all 39 declared source IDs,
+including 27 across the 10 packages that previously failed inspection. It
+cleared the observed getter errors. The Blank now reaches a missing
+Kotlin Instant subtraction method, and MangaToon reaches a missing Java
+`TreeMap.entrySet()` method. This run used generic offline responses.
+
+Verify full reading through catalog, title details, chapters, ordered pages
+and image transport using owned fixtures. Prioritize iPhone and iPad replays
+for WebKit-dependent paths.
 
 Both audit commands resolve SHA-256 digests from the exact GitHub release
 assets and verify the downloaded APK bytes before handing them to the runtime.

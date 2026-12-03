@@ -133,6 +133,11 @@ fn instant_from_seconds_int(vm: &mut Vm, args: &[JValue]) -> R {
         &[args[0], args[1], JValue::Long(i64::from(args[2].as_int()))],
     )
 }
+fn instant_distant_past(vm: &mut Vm, _args: &[JValue]) -> R {
+    charge(vm, 1)?;
+    // Kotlin's DISTANT_PAST is -100001-12-31T23:59:59.999999999Z.
+    kotlin_instant(vm, -3_217_862_419_201 * 1_000_000_000 + 999_999_999)
+}
 fn kotlin_instant_nanos(vm: &mut Vm, value: JValue) -> Result<i128, NatErr> {
     let Some(Native::EpochMillis(millis)) = vm.payload_of(value) else {
         return Err(NatErr::Throw(vm.err_npe()));
@@ -142,6 +147,11 @@ fn kotlin_instant_nanos(vm: &mut Vm, value: JValue) -> Result<i128, NatErr> {
         .first()
         .map_or(0, |v| v.as_int());
     Ok(i128::from(millis) * 1_000_000 + i128::from(extra))
+}
+fn instant_epoch_seconds(vm: &mut Vm, args: &[JValue]) -> R {
+    charge(vm, 1)?;
+    let nanos = kotlin_instant_nanos(vm, args[0])?;
+    Ok(JValue::Long(nanos.div_euclid(1_000_000_000) as i64))
 }
 fn instant_compare(vm: &mut Vm, args: &[JValue]) -> R {
     charge(vm, 1)?;
@@ -360,10 +370,16 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     })?;
     for (name, sig, instance, f) in [
         (
+            "getDISTANT_PAST",
+            "()Lkotlin/time/Instant;",
+            true,
+            instant_distant_past as dexvm::vm::NativeFn,
+        ),
+        (
             "fromEpochSeconds",
             "(JJ)Lkotlin/time/Instant;",
             true,
-            instant_from_seconds as dexvm::vm::NativeFn,
+            instant_from_seconds,
         ),
         (
             "fromEpochSeconds",
@@ -386,6 +402,13 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             f,
         })?;
     }
+    vm.register_native(NativeEntry {
+        class: "Lkotlin/time/Instant;",
+        name: "getEpochSeconds",
+        sig: "()J",
+        instance: true,
+        f: instant_epoch_seconds,
+    })?;
     for sig in ["(Lkotlin/time/Instant;)I", "(Ljava/lang/Object;)I"] {
         vm.register_native(NativeEntry {
             class: "Lkotlin/time/Instant;",
@@ -505,6 +528,34 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn kotlin_distant_past_and_epoch_seconds_match_stdlib() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let companion = vm
+            .alloc_native("Lkotlin/time/Instant$Companion;", Native::Opaque)
+            .unwrap();
+        let distant_past = vm
+            .invoke_virtual(companion, "getDISTANT_PAST", "()Lkotlin/time/Instant;")
+            .unwrap();
+        assert_eq!(
+            kotlin_instant_nanos(&mut vm, distant_past).unwrap(),
+            -3_217_862_419_200_000_000_001
+        );
+        assert_eq!(
+            vm.invoke_virtual(distant_past, "getEpochSeconds", "()J")
+                .unwrap(),
+            JValue::Long(-3_217_862_419_201)
+        );
+        for (nanos, seconds) in [(-1_000_000_001, -2), (-1, -1), (0, 0), (1_999_999_999, 1)] {
+            let instant = kotlin_instant(&mut vm, nanos).unwrap();
+            assert_eq!(
+                vm.invoke_virtual(instant, "getEpochSeconds", "()J")
+                    .unwrap(),
+                JValue::Long(seconds)
+            );
+        }
+    }
     #[test]
     fn kotlin_epoch_second_defaults_normalize_adjustments_and_compare_submilliseconds() {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
