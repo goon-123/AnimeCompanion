@@ -6,160 +6,23 @@ evidence is recorded separately from static candidates and generic preflights.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
-import gzip
 import hashlib
-import io
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
 import time
-import urllib.parse
-import urllib.request
 
-from manga_audit.dex import Dex, apk_inventory, unmatched_references, MAX_APK
+from manga_audit.catalog import catalog, resolve_apk_digests, verified_apk
+from manga_audit.dex import Dex, apk_inventory, unmatched_references
 from manga_audit.dependencies import dependency_families
 from manga_audit.report import fixture_evidence, passing_tests, write_report
 from manga_audit.runtime import probe, safe_reference
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "Tools/MangaRuntime/support/compatibility-fixtures.json"
-ALLOWED_HOSTS = {"github.com", "raw.githubusercontent.com", "release-assets.githubusercontent.com",
-                 "objects.githubusercontent.com"}
-
-
-class HTTPSRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, request, fp, code, message, headers, newurl):
-        validate_url(newurl)
-        return super().redirect_request(request, fp, code, message, headers, newurl)
-
-
-def validate_url(url):
-    parts = urllib.parse.urlsplit(url)
-    if (parts.scheme != "https" or parts.hostname not in ALLOWED_HOSTS
-            or parts.username or parts.password or parts.port not in (None, 443)):
-        raise ValueError("Audit download must use an approved HTTPS host")
-
-
-def fetch(url, limit):
-    validate_url(url)
-    opener = urllib.request.build_opener(HTTPSRedirect())
-    with opener.open(url, timeout=30) as response:
-        data = response.read(limit + 1)
-    if len(data) > limit:
-        raise ValueError("Audit download exceeds limit")
-    return data
-
-
-def protobuf(data):
-    pos = 0
-
-    def varint():
-        nonlocal pos
-        result = 0
-        for shift in range(0, 70, 7):
-            if pos >= len(data):
-                raise ValueError("Truncated protobuf")
-            value = data[pos]
-            pos += 1
-            result |= (value & 127) << shift
-            if not value & 128:
-                return result
-        raise ValueError("Invalid protobuf integer")
-
-    fields = {}
-    while pos < len(data):
-        key = varint()
-        if key >> 3 == 0:
-            raise ValueError("Invalid protobuf field")
-        if key & 7 == 0:
-            value = varint()
-        elif key & 7 == 2:
-            size = varint()
-            if size > len(data) - pos:
-                raise ValueError("Truncated protobuf field")
-            value = data[pos:pos + size]
-            pos += size
-        else:
-            raise ValueError("Unsupported protobuf wire type")
-        fields.setdefault(key >> 3, []).append(value)
-    return fields
-
-
-def catalog(ref):
-    if not re.fullmatch(r"[0-9a-f]{40}", ref):
-        raise ValueError("Catalog revision must be a full commit SHA")
-    base = f"https://raw.githubusercontent.com/keiyoushi/extensions/{ref}"
-    raw = fetch(base + "/index.pb", 4 * 1024 * 1024)
-    checksums = fetch(base + "/release-assets.json", 8 * 1024 * 1024)
-    if raw[:2] == b"\x1f\x8b":
-        with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
-            expanded = stream.read(8 * 1024 * 1024 + 1)
-    else:
-        expanded = raw
-    if len(expanded) > 8 * 1024 * 1024:
-        raise ValueError("Expanded catalog exceeds limit")
-    index = protobuf(protobuf(expanded)[101][0])[1]
-    assets = json.loads(checksums)
-    entries = []
-    for encoded in index:
-        entry = protobuf(encoded)
-        package = entry[2][0].decode()
-        resources = protobuf(entry[3][0])
-        apk = assets.get(package, {}).get("apk")
-        if not apk:
-            raise ValueError("Catalog package lacks published APK checksum")
-        name, digest, url = apk["name"], apk["sha256"], resources[1][0].decode()
-        if (not re.fullmatch(r"eu\.kanade\.tachiyomi\.extension\.[A-Za-z0-9_.]+", package)
-                or not re.fullmatch(r"tachiyomi-[A-Za-z0-9_.-]+\.apk", name)
-                or not re.fullmatch(r"[0-9a-f]{64}", digest)):
-            raise ValueError("Invalid catalog identifiers")
-        validate_url(url)
-        if not url.startswith("https://github.com/keiyoushi/extensions/releases/download/"):
-            raise ValueError("Unexpected catalog APK origin")
-        public_sources = []
-        for encoded_source in entry.get(8, []):
-            source = protobuf(encoded_source)
-            source_id = source[1][0]
-            if source_id >= 1 << 63:
-                source_id -= 1 << 64
-            source_name, language = source[2][0].decode(), source[3][0].decode()
-            if len(source_name) > 240 or not re.fullmatch(r"[A-Za-z0-9-]{1,12}", language):
-                raise ValueError("Invalid public source metadata")
-            # Names come from the public frozen catalog, never guest responses;
-            # home URLs and arbitrary guest display strings stay out of reports.
-            public_sources.append({"id": str(source_id), "name": source_name, "language": language})
-        display_name = entry[1][0].decode()
-        if len(display_name) > 240 or len(public_sources) > 512:
-            raise ValueError("Catalog display metadata exceeds limit")
-        entries.append({"package": package, "name": name, "sha256": digest,
-                        "url": url, "api": entry[4][0].decode(),
-                        "displayName": display_name, "version": entry[6][0].decode(),
-                        "declaredSources": public_sources})
-    if len({entry["package"] for entry in entries}) != len(entries):
-        raise ValueError("Duplicate catalog package")
-    return entries, {"indexSHA256": hashlib.sha256(raw).hexdigest(),
-                     "assetManifestSHA256": hashlib.sha256(checksums).hexdigest()}
-
-
-def verified_apk(entry, cache):
-    path = cache / (entry["sha256"] + ".apk")
-    if path.exists():
-        data = path.read_bytes()
-    else:
-        data = fetch(entry["url"], MAX_APK)
-    if hashlib.sha256(data).hexdigest() != entry["sha256"]:
-        raise ValueError("APK checksum mismatch")
-    if not path.exists():
-        # Cache names are validated content digests, never repository paths.
-        with tempfile.NamedTemporaryFile(dir=cache, delete=False) as stream:
-            stream.write(data)
-            temporary = Path(stream.name)
-        temporary.replace(path)
-    return path, data
 
 
 def read_probe(path):
@@ -208,7 +71,7 @@ def audit_entry(entry, args, capabilities, bundled, fixtures, passed):
     try:
         path, data = verified_apk(entry, args.cache)
     except Exception as error:
-        row.update(inventoryStatus="downloadFailure", failureType=type(error).__name__)
+        row.update(inventoryStatus="checksumUnavailable" if not entry["sha256"] else "downloadFailure", failureType=type(error).__name__)
         return row
     try:
         inventory = apk_inventory(data)
@@ -256,6 +119,7 @@ def main():
             for suffix in args.packages)]
         if not entries:
             parser.error("No requested packages in pinned catalog")
+    snapshot["assetManifestSHA256"] = resolve_apk_digests(entries)
     args.cache.mkdir(parents=True, exist_ok=True)
     args.output.mkdir(parents=True, exist_ok=True)
     args.library = args.library.resolve()

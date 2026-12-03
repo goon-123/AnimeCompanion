@@ -9,8 +9,6 @@ requests (never chapter/image downloads) and keeps cookies within one source.
 import argparse
 import base64
 import ctypes
-import gzip
-import hashlib
 import json
 from pathlib import Path
 import sys
@@ -18,52 +16,7 @@ import urllib.error
 import urllib.request
 import http.cookiejar
 
-
-def fields(data):
-    offset = 0
-
-    def varint():
-        nonlocal offset
-        result = 0
-        for shift in range(0, 70, 7):
-            byte = data[offset]
-            offset += 1
-            result |= (byte & 127) << shift
-            if not byte & 128:
-                return result
-        raise ValueError("Invalid protobuf")
-
-    result = {}
-    while offset < len(data):
-        key = varint()
-        if key & 7 == 0:
-            value = varint()
-        elif key & 7 == 2:
-            length = varint()
-            value = data[offset:offset + length]
-            offset += length
-        else:
-            raise ValueError("Unsupported protobuf field")
-        result.setdefault(key >> 3, []).append(value)
-    return result
-
-
-def fetch(url):
-    with urllib.request.urlopen(url, timeout=40) as response:
-        return response.read(32 * 1024 * 1024 + 1)
-
-
-def catalog():
-    raw = fetch("https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb")
-    root = fields(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
-    checksums = json.loads(fetch("https://raw.githubusercontent.com/keiyoushi/extensions/repo/release-assets.json"))
-    for raw_entry in fields(root[101][0])[1]:
-        entry = fields(raw_entry)
-        pkg = entry[2][0].decode()
-        resources = fields(entry[3][0])
-        if pkg in checksums:
-            yield {"package": pkg, "api": entry[4][0].decode(),
-                   "url": resources[1][0].decode(), **checksums[pkg]["apk"]}
+from manga_audit.catalog import catalog, resolve_apk_digests, verified_apk
 
 
 class Runtime:
@@ -135,18 +88,21 @@ def main():
     args = parser.parse_args()
     runtime = Runtime(args.library)
     args.cache.mkdir(parents=True, exist_ok=True)
-    entries = list(catalog())
+    entries, _ = catalog("repo", allow_moving_ref=True)
+    by_suffix = {e["package"].split(".extension.", 1)[1]: e for e in entries}
+    selected = {name: by_suffix[name] for name in args.packages if name in by_suffix}
+    resolve_apk_digests(selected.values())
+    missing_digest = False
     for name in args.packages:
-        entry = next((e for e in entries if e["package"].endswith(".extension." + name)), None)
+        entry = selected.get(name)
         if entry is None:
             print(json.dumps({"package": name, "error": "Not in current catalog"}), flush=True)
             continue
-        path = args.cache / entry["name"]
-        if not path.exists():
-            path.write_bytes(fetch(entry["url"]))
-        apk = path.read_bytes()
-        if hashlib.sha256(apk).hexdigest() != entry["sha256"]:
-            raise ValueError("Package checksum mismatch: " + name)
+        if not entry["sha256"]:
+            print(json.dumps({"package": name, "error": "Published APK checksum unavailable"}), flush=True)
+            missing_digest = True
+            continue
+        _, apk = verified_apk(entry, args.cache)
         inspected = runtime.execute(apk, {"op": "inspect"})
         sources = inspected.get("data", {}).get("sources", [])
         source = next((s for s in sources if s["language"] == "en"), sources[0] if sources else None)
@@ -161,7 +117,8 @@ def main():
                 mangas = output["catalog"].pop("data", {}).get("mangas", [])
                 output["catalog"]["entries"] = len(mangas)
         print(json.dumps(output), flush=True)
+    return 2 if missing_digest else 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

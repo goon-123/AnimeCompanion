@@ -91,6 +91,7 @@ def render(report):
         f"- Catalog revision: `{report['catalogRef']}`",
         f"- Runtime code revision: `{report['runtimeRevision']}`",
         f"- Catalog packages: {counts['catalogPackages']}; inventoried: {counts['inventoriedPackages']}.",
+        f"- Catalog-declared source IDs: {counts['declaredSources']}; packages with a published APK digest: {counts['checksummedPackages']}.",
         f"- Sources enumerated by runtime: {counts['enumeratedSources']}; operation probes: {counts['operationProbes']}.",
         f"- Exact-version sources with complete owned-flow evidence: {counts['completeOwnedSources']}.",
         f"- Observed API-gap groups: {len(report['observedGaps'])}; unmatched static reference groups: {len(report['potentialGaps'])}.",
@@ -159,6 +160,8 @@ def write_report(output, rows, metadata):
         "schemaVersion": 1, **metadata,
         "summary": {
             "catalogPackages": len(rows),
+            "declaredSources": len({source["id"] for row in rows for source in row.get("declaredSources", [])}),
+            "checksummedPackages": sum(bool(row["sha256"]) for row in rows),
             "inventoriedPackages": sum(row.get("inventoryStatus") == "complete" for row in rows),
             "enumeratedSources": sum(len(row.get("probe", {}).get("sources", [])) for row in rows),
             "operationProbes": sum(op["status"] != "notAdvertised" for row in rows

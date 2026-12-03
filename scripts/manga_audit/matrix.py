@@ -33,18 +33,17 @@ def source_rows(report):
         declared = package.get("declaredSources", [])
         declared_by_id = {item["id"]: item for item in declared}
         indices = sorted(set(probe.get("sources", [])) | {int(i) for i in evidence})
-        # A failed inspection cannot enumerate indices. Keep a package-level
-        # row rather than assigning guessed source indices to catalog entries.
-        for index in indices or [None]:
+        loaded_ids = {metadata[index]["id"] for index in indices if index in metadata}
+        identities = [(index, declared_by_id.get(metadata.get(index, {}).get("id"), {}))
+                      for index in indices]
+        identities.extend((None, source) for source in declared if source["id"] not in loaded_ids)
+        for index, public in identities or [(None, {})]:
             proof = evidence.get(str(index), {}) if index is not None else {}
             verified = set(proof.get("stages", []))
             operations = [op for op in probe.get("operations", [])
                           if op.get("source") is None or op.get("source") == index]
             observed = [op for op in operations if op["status"] in BLOCKERS]
             identity = metadata.get(index, {})
-            public = declared_by_id.get(identity.get("id"), {})
-            if not public and len(declared) == 1 and len(indices) == 1:
-                public = declared[0]
             display = package.get("displayName") or package["package"].rsplit(".", 1)[-1]
             name = public.get("name") or display
             if index is not None and not public:
@@ -80,13 +79,14 @@ def source_rows(report):
             rows.append({
                 "package": package["package"], "apk": package["name"], "sha256": package["sha256"],
                 "extension": display, "name": name, "sourceIndex": index,
-                "sourceID": identity.get("id"), "language": public.get("language") or identity.get("language", ""),
+                "sourceID": public.get("id") or identity.get("id"),
+                "language": public.get("language") or identity.get("language", ""),
                 "version": package.get("version", ""), "status": status, "stages": stages,
                 "verifiedStages": sorted(verified), "tests": proof.get("tests", []),
                 "runtimeGaps": gaps, "gapFamilies": sorted({family_for_class(gap) for gap in gaps}),
                 "dependencies": sorted(package.get("dependencyFamilies", {})),
                 "probeOutcomes": dict(sorted(Counter(op["status"] for op in operations).items())),
-                "incomplete": probe.get("processStatus") != "completed" or probe.get("unexecutedOperationCells", 0) > 0,
+                "incomplete": index is None or probe.get("processStatus") != "completed" or probe.get("unexecutedOperationCells", 0) > 0,
                 "historicalEvidence": bool(package.get("evidence", {}).get("historical")),
             })
     return sorted(rows, key=lambda row: (row["name"].casefold(), row["package"], row["sourceIndex"] or 0))
@@ -102,7 +102,8 @@ def make_matrix(report):
     return {"schemaVersion": 1, "catalogRef": report["catalogRef"], "runtimeRevision": report["runtimeRevision"],
             "scope": report.get("scope", "unknown"), "summary": summary,
             "sourceStatuses": dict(Counter(row["status"] for row in rows)),
-            "packageOnlyRows": sum(row["sourceIndex"] is None for row in rows),
+            "packageOnlyRows": sum(row["sourceIndex"] is None and row["sourceID"] is None for row in rows),
+            "notEnumeratedSources": sum(row["sourceIndex"] is None and row["sourceID"] is not None for row in rows),
             "dependencyInventoryPackages": sum("dependencyFamilies" in row for row in report["packages"]),
             "dependencySummary": report.get("dependencySummary", []),
             "observedGaps": [{key: gap[key] for key in ("api", "packageCount", "operations")} for gap in report["observedGaps"]],
@@ -120,13 +121,13 @@ def render_html(matrix):
 def render_csv(matrix):
     stream = io.StringIO(newline="")
     writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow(["Source", "Extension", "Language", "Source index", "Status", "Catalog", "Details", "Chapters", "Pages", "Images", "APK", "SHA-256", "Runtime gaps", "Evidence tests", "Incomplete probes"])
+    writer.writerow(["Source", "Extension", "Language", "Source index", "Status", "Catalog", "Details", "Chapters", "Pages", "Images", "APK", "SHA-256", "Runtime gaps", "Evidence tests", "Incomplete probes", "Source ID"])
     def safe(value):
         text = str(value)
         return "'" + text if text.lstrip().startswith(("=", "+", "-", "@")) or text.startswith(("\t", "\r", "\n")) else text
     for row in matrix["rows"]:
         writer.writerow([safe(value) for value in [row["name"], row["extension"], row["language"], row["sourceIndex"] if row["sourceIndex"] is not None else "not enumerated",
-            LABELS[row["status"]], *[row["stages"][stage] for stage in STAGES], row["apk"], row["sha256"], "; ".join(row["runtimeGaps"]), "; ".join(row["tests"]), row["incomplete"]]])
+            LABELS[row["status"]], *[row["stages"][stage] for stage in STAGES], row["apk"], row["sha256"], "; ".join(row["runtimeGaps"]), "; ".join(row["tests"]), row["incomplete"], row["sourceID"] or ""]])
     return stream.getvalue()
 
 

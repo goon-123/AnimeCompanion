@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogRef": "b00de1d361ab08eb38567ecacfd267c154130592",
+  "catalogRef": "22534905cbf3362f1bff658a05cb9d37795817ba",
   "meaning": "Exact APK/version and source-index evidence from passing owned-fixture tests. No live verification is implied.",
   "fixtures": [
     {

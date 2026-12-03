@@ -170,7 +170,11 @@ if not DESTINATION.exists():
         directory = Path(temporary) / "source"
         directory.mkdir()
         git(directory, "init", "--quiet")
-        git(directory, "fetch", "--quiet", "--depth=1", "https://github.com/tachibana-shin/dexvm", REVISION)
+        try:
+            git(directory, "fetch", "--quiet", "--depth=1", "https://github.com/tachibana-shin/dexvm", REVISION)
+        except subprocess.CalledProcessError:
+            print("Fetching the same pinned interpreter revision from the public fork", flush=True)
+            git(directory, "fetch", "--quiet", "--depth=1", "https://github.com/Volkor3-16/dexvm", REVISION)
         git(directory, "checkout", "--quiet", "--detach", "FETCH_HEAD")
         git(directory, "apply", "--check", str(PATCH))
         git(directory, "apply", str(PATCH))
