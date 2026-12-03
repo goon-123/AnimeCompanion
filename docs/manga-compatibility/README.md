@@ -99,7 +99,7 @@ The committed build-53 snapshot inventories all 1,444 packages, enumerates 2,042
 | Runtime blocker | A loading or reading probe reached a missing runtime API or interpreter decoding error in this build |
 | Unverified | Representative reading evidence is insufficient; an empty-response failure or acceptance does not establish support |
 
-Each stage is shown separately. Generic accepted responses say **Probe only**; browser, execution-limit and unexecuted paths remain visible. Failed package inspection produces one package row instead of invented source indexes. Languages and names join to the public catalog by source ID where available. A package update or another source language cannot inherit previous fixture results.
+Each stage is shown separately. Generic accepted responses say **Probe only**; browser, execution-limit and unexecuted paths remain visible. Current reports keep each catalog source's name and ID even when it has no runtime index. The build-53 snapshot collapsed these into package rows. A package update or another source language cannot inherit previous fixture results.
 
 The **Shared dependencies** tab groups actual external DEX references, distinguishing dependency use from observed API blockers. The **Runtime backlog** ranks confirmed gaps by distinct affected packages; selecting one filters the source matrix. Static unmatched references remain investigation candidates in the machine-readable audit, not confirmed failures.
 
@@ -108,6 +108,31 @@ Build 53 fixes the largest remaining HTTP groups: multipart request serializatio
 Build 54 adds the source marker, monotonic clock, typed preference snapshots/title getters, generated custom-URL migration fix and enum serializer contracts. The next batches should address coroutine-context construction, remaining browser behavior, typed arrays, cryptography/TLS, additional serializers and remaining date APIs. Every batch should reproduce a real APK failure, add the shared contract, replay a complete owned flow and refresh the relevant matrix. Website sign-in, server configuration, optional encrypted readers and live availability need separate evidence.
 
 ## Reproduce and refresh
+
+The audit target is Keiyoushi revision
+[`22534905`](https://github.com/keiyoushi/extensions/tree/22534905cbf3362f1bff658a05cb9d37795817ba),
+with 1,727 packages and 2,835 declared source IDs. The Linux audit of runtime
+`ac2011c` verified and inventoried all 1,727 APKs. Inspection loaded 2,795
+source IDs from 1,708 packages. The other 19 packages encountered runtime
+errors at inspection, leaving 40 declared sources without a runtime index.
+The run recorded 20,319 offline probes and left 543 MangaDot operation cells
+unexecuted. Across loading and reading operations, 165 sources had observed
+runtime blockers. No existing complete reading fixture matched the current APK
+bytes. The release audit uses Linux and owned responses, so native iOS and
+live reading still need verification.
+
+The largest observed groups were Android WebView mixed-content settings
+(29 packages), Kotlin `Instant.DISTANT_PAST` (12 packages, including 10
+inspection failures), and Kotlin `Function7` resolution (11 packages).
+Reproduce these against the pinned APKs, then replay catalog, title details,
+chapters, ordered pages and image transport to prove each fix. Prioritize
+replays on the iPhone and iPad for the WebKit-dependent paths.
+
+Both audit commands resolve SHA-256 digests from the exact GitHub release
+assets and verify the downloaded APK bytes before handing them to the runtime.
+The upstream `release-assets.json` publishes build-content fingerprints for
+this revision. Reports preserve the resolved byte digest per package and a
+hash of the URL-to-digest mapping, since release assets may be replaced.
 
 ```bash
 mkdir -p build/manga-audit
