@@ -452,6 +452,10 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         f: instant_plus,
     })?;
     super::kotlin_type_compat::marker(vm, "Lkotlin/jvm/functions/Function5;");
+    // Higher arities (Kotlin defines up to 22): guest lambdas implement invoke.
+    for arity in 6..=22 {
+        super::kotlin_type_compat::marker(vm, &format!("Lkotlin/jvm/functions/Function{arity};"));
+    }
     vm.register_native(NativeEntry {
         class: "Lkotlin/coroutines/jvm/internal/Boxing;",
         name: "boxFloat",

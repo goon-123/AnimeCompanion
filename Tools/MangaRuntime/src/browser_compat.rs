@@ -179,6 +179,10 @@ fn multiple_windows(vm: &mut Vm, args: &[JValue]) -> R {
     // WebKit's navigation delegate refuses new ad windows for this source.
     Ok(JValue::Null)
 }
+/// WebKit never loads insecure subresources on HTTPS pages; the mode is accepted and ignored.
+fn mixed_content(_vm: &mut Vm, _args: &[JValue]) -> R {
+    Ok(JValue::Null)
+}
 fn javascript_enabled(vm: &mut Vm, args: &[JValue]) -> R {
     set(vm, args[0], 2, args[1]);
     Ok(JValue::Null)
@@ -735,6 +739,7 @@ pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
         n!(WEB,"stopLoading","()V",true,web_stop),
         n!("Landroid/webkit/WebSettings;","setUserAgentString","(Ljava/lang/String;)V",true,user_agent_set),
         n!("Landroid/webkit/WebSettings;","setSupportMultipleWindows","(Z)V",true,multiple_windows),
+        n!("Landroid/webkit/WebSettings;","setMixedContentMode","(I)V",true,mixed_content),
         n!("Landroid/webkit/WebSettings;","setJavaScriptEnabled","(Z)V",true,javascript_enabled),
         n!("Landroid/webkit/WebSettings;","setDomStorageEnabled","(Z)V",true,storage_enabled),
         n!("Landroid/webkit/WebSettings;","setBlockNetworkImage","(Z)V",true,images_blocked),

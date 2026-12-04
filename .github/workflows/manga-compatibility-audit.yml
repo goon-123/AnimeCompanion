@@ -57,7 +57,10 @@ jobs:
             --library Tools/MangaRuntime/target/release/libanime_manga_runtime.so
       - name: Export in-app compatibility badges
         if: always()
-        run: python3 scripts/export-manga-compatibility.py --output build/manga-audit/MangaCompatibility.json
+        run: |
+          python3 scripts/export-manga-compatibility.py --output build/manga-audit/MangaCompatibility.json
+          # Also in the log, for environments that can read logs but not artifacts.
+          echo "MANGA_COMPATIBILITY_GZIP $(gzip -9c build/manga-audit/MangaCompatibility.json | base64 -w0)"
       - name: Verify the searchable matrix in a real browser
         run: |
           npm --prefix Tools/MangaAudit ci --ignore-scripts --no-audit --no-fund

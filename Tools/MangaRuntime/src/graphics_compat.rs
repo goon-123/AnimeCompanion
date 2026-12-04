@@ -438,6 +438,13 @@ fn rect(vm: &mut Vm, value: JValue) -> Result<(i64, i64, i64, i64), NatErr> {
         _ => Err(NatErr::Throw(vm.err_npe())),
     }
 }
+/// `android.graphics.Point(x, y)` / `set(x, y)`: plain public int fields.
+fn point_set(vm: &mut Vm, args: &[JValue]) -> R {
+    let id = args[0].as_obj();
+    vm.instance_field_set(id, "x", args[1]);
+    vm.instance_field_set(id, "y", args[2]);
+    Ok(JValue::Null)
+}
 fn rect_initialize(vm: &mut Vm, args: &[JValue]) -> R {
     let (left, top, right, bottom) = match args.len() {
         1 => (0, 0, 0, 0),
@@ -579,6 +586,20 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
                 },
             )?;
             super::multipart_compat::static_value(vm, class, name, class, value)?;
+        }
+    }
+    for name in ["<init>", "set"] {
+        vm.register_native(NativeEntry { class: "Landroid/graphics/Point;", name, sig: "(II)V", instance: true, f: point_set })?;
+    }
+    let point = vm.ensure_class_by_desc("Landroid/graphics/Point;")?;
+    vm.classes[point as usize].superclass = Some(vm.ensure_class_by_desc("Ljava/lang/Object;")?);
+    for field in ["x", "y"] {
+        let (name, ty) = (vm.intern(field), vm.intern("I"));
+        let class = &mut vm.classes[point as usize];
+        if !class.field_offsets.contains_key(&(name, ty)) {
+            let offset = class.instance_fields.len() as u32;
+            class.instance_fields.push((name, ty, 1));
+            class.field_offsets.insert((name, ty), offset);
         }
     }
     for (name, sig, f) in [
@@ -849,5 +870,15 @@ mod tests {
         assert_eq!(recycled(&mut vm, &[bitmap]).unwrap(), JValue::Int(1));
         assert!(get_pixel(&mut vm, &[bitmap, JValue::Int(0), JValue::Int(0)]).is_err());
         assert!(decode(&mut vm, b"broken image").unwrap().is_null_ref());
+    }
+    #[test]
+    fn points_store_public_coordinates() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let class = vm.ensure_class_by_desc("Landroid/graphics/Point;").unwrap();
+        let point = vm.alloc_instance(class).unwrap();
+        point_set(&mut vm, &[JValue::Obj(point), JValue::Int(390), JValue::Int(844)]).unwrap();
+        assert_eq!(vm.instance_field(point, "x"), Some(JValue::Int(390)));
+        assert_eq!(vm.instance_field(point, "y"), Some(JValue::Int(844)));
     }
 }
