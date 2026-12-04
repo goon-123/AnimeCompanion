@@ -50,6 +50,9 @@ fn debug_directory_probe() {
             command["modern"] = json!(true);
             command["source"] = json!(0);
             command["timeZoneID"] = json!("UTC");
+            if let Ok(cache) = std::env::var("MANGA_DEBUG_CACHE") {
+                command["cacheDirectory"] = json!(format!("{cache}/{name}"));
+            }
             let body = body.clone();
             let label = command["op"].as_str().unwrap().to_owned();
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

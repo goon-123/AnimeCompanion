@@ -10,6 +10,18 @@ import FoundationNetworking
 /// boundary exchanges owned JSON; VM object pointers never escape a call.
 enum MangaRuntime {
     static func sessionKey(apkSHA256: String, sourceID: String) -> String { apkSHA256 + ":" + sourceID }
+    /// A source's own cache folder in Library/Caches. The runtime grants file
+    /// access only inside it (64 MB cap), so sources can keep tokens or keys
+    /// between calls; the folder outlives extension updates, not removal.
+    static func cacheDirectory(sourceID: String) -> URL? {
+        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+        let name = SHA256.hash(data: Data(sourceID.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+        return caches.appendingPathComponent("MangaSourceCache", isDirectory: true).appendingPathComponent(name, isDirectory: true)
+    }
+    static func removeCache(sourceID: String) {
+        guard let folder = cacheDirectory(sourceID: sourceID) else { return }
+        try? FileManager.default.removeItem(at: folder)
+    }
     private static let queue = DispatchQueue(label: "com.animecompanion.manga-runtime", qos: .userInitiated)
     static func inspect(_ apk: Data, modern: Bool) async throws -> MangaExtensionInspection {
         try await run(apk, command: ["op": "inspect", "modern": modern], networking: false)
@@ -62,6 +74,7 @@ enum MangaRuntime {
             guard let object = try JSONSerialization.jsonObject(with: encoded) as? [String: Any] else { throw MangaExtensionError.invalidSourceSettings }
             command["settingsSourceID"] = sourceID
             command["settings"] = object["values"]
+            if let folder = cacheDirectory(sourceID: sourceID) { command["cacheDirectory"] = folder.path }
         }
         let input = try JSONSerialization.data(withJSONObject: command)
         guard let json = String(data: input, encoding: .utf8) else { throw MangaExtensionError.runtimeFailure }

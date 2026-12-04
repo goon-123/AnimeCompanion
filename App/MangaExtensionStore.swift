@@ -176,6 +176,7 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
                     MangaWebsiteProfiles.stores[key] = nil
                 }
             }
+            for source in previous?.sources ?? [] { MangaRuntime.removeCache(sourceID: source.id) }
         } catch { self.error = error.localizedDescription }
     }
     func removeRepository() async {

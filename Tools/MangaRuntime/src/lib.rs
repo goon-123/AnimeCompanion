@@ -72,6 +72,7 @@ mod catalog_gap_compat;
 mod android_data_compat;
 mod image_filter_compat;
 mod security_compat;
+mod file_compat;
 mod redirect_compat;
 mod sequence_compat;
 mod serialization_compat;
@@ -664,6 +665,20 @@ struct Command {
     settings_source_id: Option<String>,
     #[serde(default)]
     settings: std::collections::HashMap<String, source_settings::SettingValue>,
+    /// A folder the host keeps for this source; `Context.getCacheDir()`
+    /// points there and file access is granted inside it only.
+    #[serde(default, rename = "cacheDirectory")]
+    cache_directory: Option<String>,
+}
+
+/// Trims a source's cache folder once its operation ends, however it ends.
+struct CacheFolderTrim(Option<String>);
+impl Drop for CacheFolderTrim {
+    fn drop(&mut self) {
+        if let Some(folder) = &self.0 {
+            file_compat::trim_folder(folder, file_compat::FOLDER_BUDGET);
+        }
+    }
 }
 fn first_page() -> i32 {
     1
@@ -1082,6 +1097,12 @@ where
         ext.ctx().revoke(&permission);
     }
     ext.ctx().grant(Permission::Network(NetworkPermission::Any));
+    let cache_folder = command.cache_directory.as_deref().map(file_compat::cache_folder).transpose()?;
+    let _trim = CacheFolderTrim(cache_folder.clone());
+    if let Some(folder) = cache_folder {
+        ext.ctx().vm().cache_root = Some(folder.clone());
+        ext.ctx().grant(Permission::Filesystem(FilesystemPermission::Path(folder)));
+    }
     ext.ctx().vm().budget = 30_000_000;
     ext.ctx().vm().depth_limit = 256;
     // Load the bundled boot class first so registration replaces its default
@@ -1207,6 +1228,7 @@ where
     android_data_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     image_filter_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     security_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    file_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     source_settings::seed(
         &mut ext,
         command.settings_source_id.as_deref(),

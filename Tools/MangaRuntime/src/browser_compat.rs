@@ -174,6 +174,18 @@ fn user_agent_set(vm: &mut Vm, args: &[JValue]) -> R {
     set(vm, web, 2, args[1]);
     Ok(JValue::Null)
 }
+/// `postVisualStateCallback(id, callback)`: the host's page is already
+/// committed when the guest asks, so the callback completes right away.
+fn visual_state(vm: &mut Vm, args: &[JValue]) -> R {
+    if !args[2].is_null_ref() {
+        invoke(vm, args[2], "onComplete", "(J)V", vec![JValue::Long(args[1].as_long())])?;
+    }
+    Ok(JValue::Null)
+}
+fn resource_error_description(vm: &mut Vm, args: &[JValue]) -> R {
+    let message = vm.str_of_jvalue(args[0]).unwrap_or_else(|| "net::ERR_FAILED".into());
+    Ok(vm.alloc_string(&message))
+}
 fn multiple_windows(vm: &mut Vm, args: &[JValue]) -> R {
     set(vm, args[0], 1, args[1]);
     // WebKit's navigation delegate refuses new ad windows for this source.
@@ -739,6 +751,11 @@ pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
         n!(WEB,"stopLoading","()V",true,web_stop),
         n!("Landroid/webkit/WebSettings;","setUserAgentString","(Ljava/lang/String;)V",true,user_agent_set),
         n!("Landroid/webkit/WebSettings;","setSupportMultipleWindows","(Z)V",true,multiple_windows),
+        // WebKit's navigation delegate already refuses script-opened windows.
+        n!("Landroid/webkit/WebSettings;","setJavaScriptCanOpenWindowsAutomatically","(Z)V",true,noop),
+        n!(WEB,"postVisualStateCallback","(JLandroid/webkit/WebView$VisualStateCallback;)V",true,visual_state),
+        n!("Landroid/webkit/WebView$VisualStateCallback;","<init>","()V",true,noop),
+        n!("Landroid/webkit/WebResourceError;","getDescription","()Ljava/lang/CharSequence;",true,resource_error_description),
         n!("Landroid/webkit/WebSettings;","setMixedContentMode","(I)V",true,mixed_content),
         n!("Landroid/webkit/WebSettings;","setJavaScriptEnabled","(Z)V",true,javascript_enabled),
         n!("Landroid/webkit/WebSettings;","setDomStorageEnabled","(Z)V",true,storage_enabled),

@@ -109,6 +109,21 @@ fn builder_get(vm: &mut Vm, args: &[JValue]) -> R {
 fn builder_self(_vm: &mut Vm, args: &[JValue]) -> R {
     Ok(args[0])
 }
+/// `HttpSource.headersBuilder()`: a builder holding the host's User-Agent.
+fn default_headers(vm: &mut Vm, _args: &[JValue]) -> Result<JValue, NatErr> {
+    let agent = host_agent(vm).unwrap_or_else(|| "Mozilla/5.0".to_string());
+    vm.alloc_native("Lokhttp3/Headers$Builder;", Native::Headers(vec![("User-Agent".to_string(), agent)]))
+        .map_err(NatErr::Fatal)
+}
+
+fn host_agent(vm: &mut Vm) -> Option<String> {
+    let class = vm.ensure_class_by_desc("Ljava/lang/System;").ok()?;
+    let key = (vm.intern("$acHttpAgent"), vm.intern("Ljava/lang/String;"));
+    let (_, offset) = *vm.classes[class as usize].static_fields.get(&key)?;
+    let value = vm.classes[class as usize].statics[offset as usize];
+    vm.str_of_jvalue(value)
+}
+
 pub(super) fn install(vm: &mut Vm, user_agent: &str) -> Result<(), JvmError> {
     vm.register_native(NativeEntry {
         class: "Lokhttp3/Headers$Builder;",
@@ -161,6 +176,15 @@ pub(super) fn install(vm: &mut Vm, user_agent: &str) -> Result<(), JvmError> {
                 .map_err(|_| JvmError::Resolution("Invalid property helper table".into()))?,
         );
     }
+    // Tachiyomi's HttpSource.headersBuilder() starts with the app's
+    // User-Agent; sources copy it into WebViews and signed requests.
+    vm.register_native(NativeEntry {
+        class: "Leu/kanade/tachiyomi/source/online/HttpSource;",
+        name: "headersBuilder",
+        sig: "()Lokhttp3/Headers$Builder;",
+        instance: true,
+        f: default_headers,
+    })?;
     let agent = vm.alloc_string(user_agent);
     super::multipart_compat::static_value(
         vm,
