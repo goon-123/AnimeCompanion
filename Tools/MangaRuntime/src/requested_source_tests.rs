@@ -144,6 +144,14 @@ fn toonily_owned_reading_flow() {
 fn mangaball_owned_reading_flow() {
     flow("tachiyomi-all.mangaball-v1.6.5.apk", "mangaball", 8)
 }
+/// 1.6.8 parses through Keiyoushi's `parseAs`, i.e. Mihon's injected
+/// `Json { explicitNulls = false }`. Its ImageDto declares nullable CDN and
+/// cover members without defaults that the owned catalog omits; they must
+/// decode as null instead of failing the whole catalog.
+#[test]
+fn mangaball_absent_nullable_fields_reading_flow() {
+    flow("tachiyomi-all.mangaball-v1.6.8.apk", "mangaball", 8)
+}
 #[test]
 fn invalid_title_metadata_is_rejected_before_any_source_request() {
     let apk = std::fs::read(format!(

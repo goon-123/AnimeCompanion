@@ -157,7 +157,11 @@ struct HomeWidgetContent: View {
     }
     private var readingSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionHeading(.reading, destination: .library)
+            HStack {
+                CompanionSectionHeading(title: HomeSection.reading.title)
+                Button("History") { navigation.openReadingHistory() }.font(visuals.actionTextFont).frame(minHeight: 44)
+                    .accessibilityLabel("Reading history").accessibilityIdentifier("home-reading-see-history")
+            }
             if recent.isEmpty && trackedBooks.isEmpty && (reading.loading || books.restoring || books.loadingLibrary || (!reading.state.records.isEmpty && extensions.loading)) {
                 HomeRowPlaceholder(height: visuals.value(104, 144))
             } else if recent.isEmpty && trackedBooks.isEmpty {

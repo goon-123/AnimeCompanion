@@ -182,75 +182,7 @@ struct MangaHubView: View {
         }.accessibilityIdentifier("manga-history")
     }
     private var sourceList: some View {
-        ScrollView {
-          LazyVStack(alignment: .leading, spacing: 24) {
-            pageHeading("Explore your sources", subtitle: "Browse a favorite or discover something new.")
-            discoverCard
-            HStack {
-                Label("\(sources.count) available", systemImage: "square.stack.3d.up")
-                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                Spacer(minLength: 8)
-                Picker("Language", selection: $language) {
-                    Text("All languages").tag("")
-                    ForEach(Array(Set(extensions.state.installations.flatMap(\.activeSources).map(\.language) + ["en"])).filter { $0 != "all" }.sorted(), id: \.self) {
-                        Text(Locale.current.localizedString(forLanguageCode: $0) ?? $0.uppercased()).tag($0)
-                    }
-                }.pickerStyle(.menu).tint(MangaStyle.accent)
-                    .accessibilityIdentifier("manga-source-language")
-            }.padding(12).background(MangaStyle.surface, in: RoundedRectangle(cornerRadius: 14))
-            if extensions.loading { ProgressView("Loading sources…") }
-            else if extensions.state.installations.isEmpty {
-                ContentUnavailableView {
-                    Label("Add your first source", systemImage: "puzzlepiece.extension")
-                } description: { Text("Connect Keiyoushi and install a manga or manhwa extension.") }
-                actions: { Button("Add extensions") { manage = true }.buttonStyle(.borderedProminent) }
-            } else if sources.isEmpty {
-                ContentUnavailableView("No matching sources", systemImage: "magnifyingglass",
-                    description: Text("Try another language or enable a source in Extensions."))
-            } else {
-                let pinned = sources.filter { reading.state.pinnedSources.contains($0.id) }
-                let recent = reading.state.recentSources.compactMap { id in sources.first { $0.id == id && !reading.state.pinnedSources.contains(id) } }
-                let others = sources.filter { !reading.state.pinnedSources.contains($0.id) && !recent.contains($0) }
-                if !pinned.isEmpty { sourceGroup("Pinned", items: pinned) }
-                if !recent.isEmpty { sourceGroup("Recently used", items: recent) }
-                if !others.isEmpty { sourceGroup("All sources", items: others) }
-            }
-            Button { manage = true } label: {
-                Label("Manage sources", systemImage: "puzzlepiece.extension")
-                    .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(14)
-            }.buttonStyle(.bordered).clipShape(RoundedRectangle(cornerRadius: 14))
-          }.padding(18).frame(maxWidth: 1100).frame(maxWidth: .infinity)
-        }.accessibilityIdentifier("manga-sources")
-    }
-    private func sourceGroup(_ title: String, items: [MangaSourceReference]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionHeading(title, count: items.count)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 270, maximum: 520), spacing: 12)], spacing: 12) {
-                ForEach(items) { sourceRow($0) }
-            }
-        }
-    }
-    private func sourceRow(_ source: MangaSourceReference) -> some View {
-        HStack(spacing: 12) {
-            NavigationLink { MangaSourceBrowseView(source: source) } label: {
-                HStack(spacing: 13) {
-                    if let entry = extensions.installed(source.extensionID)?.descriptor { MangaExtensionIcon(entry: entry) }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(source.name).font(.headline)
-                        Text(source.language == "all" ? "Multilingual" : Locale.current.localizedString(forLanguageCode: source.language) ?? source.language)
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
-                }.padding(.vertical, 8).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityIdentifier("manga-source-\(source.sourceID)")
-            Button { Task { await reading.pin(source) } } label: {
-                Image(systemName: reading.state.pinnedSources.contains(source.id) ? "pin.fill" : "pin")
-                    .foregroundStyle(reading.state.pinnedSources.contains(source.id) ? MangaStyle.accent : .secondary)
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel(reading.state.pinnedSources.contains(source.id) ? "Unpin source" : "Pin source")
-        }.padding(.leading, 14).padding(.trailing, 6)
-            .background(MangaStyle.surface, in: RoundedRectangle(cornerRadius: 18))
+        MangaInstalledSourcesView(query: query) { manage = true }
     }
 }
 

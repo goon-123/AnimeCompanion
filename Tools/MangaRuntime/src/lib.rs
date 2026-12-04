@@ -59,6 +59,8 @@ mod regex_compat;
 mod request_body_compat;
 #[cfg(test)]
 mod requested_source_tests;
+#[cfg(test)]
+mod live_probe_tests;
 mod sequence_compat;
 mod serialization_compat;
 mod serialization_elements_compat;
@@ -1171,6 +1173,7 @@ where
             })
             .map_err(|e| e.to_string())?;
     }
+    serialization_compat::install_absent_required(ext.ctx().vm())?;
     jsoup_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     okio_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     okio_peek_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;

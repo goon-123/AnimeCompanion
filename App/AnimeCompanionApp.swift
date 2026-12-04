@@ -250,6 +250,7 @@ struct ScheduleHomeRoute: Hashable {
 enum HomeDestination: Hashable {
     case schedule(ScheduleHomeRoute)
     case news(NewsCollection)
+    case readingHistory
 }
 
 @MainActor
@@ -308,6 +309,7 @@ final class AppNavigationStore: ObservableObject {
         openHomeDestination(.schedule(ScheduleHomeRoute(day: day ?? ScheduleClock.now, page: page)))
     }
     func openNews(_ collection: NewsCollection = .latest) { openHomeDestination(.news(collection)) }
+    func openReadingHistory() { openHomeDestination(.readingHistory) }
     private func openHomeDestination(_ destination: HomeDestination) {
         // Explicit feature links get a normal Back path within Home. Calls
         // from another tab start fresh instead of reviving an unrelated detail.

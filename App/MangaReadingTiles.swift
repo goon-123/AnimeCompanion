@@ -11,7 +11,8 @@ enum MangaReadingDestination: String, Hashable {
 private struct MangaReadingNavigation: ViewModifier {
     func body(content: Content) -> some View {
         content.navigationDestination(for: MangaReadingDestination.self) { destination in
-            MangaHubView(destination: destination).toolbar(.visible, for: .navigationBar)
+            if destination == .history { MangaReadingHistoryView() }
+            else { MangaHubView(destination: destination).toolbar(.visible, for: .navigationBar) }
         }.navigationDestination(for: MangaSearchRoute.self) { route in
             MangaTitleSearchView(titles: route.titles, linkingTo: route.linkingTo).id(route.id)
                 .toolbar(.visible, for: .navigationBar)

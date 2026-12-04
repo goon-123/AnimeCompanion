@@ -227,7 +227,9 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
             let headers = response.allHeaderFields.compactMap { key, value -> [String]? in
                 guard let key = key as? String else { return nil }; return [key, String(describing: value)]
             }.filter { !["content-encoding", "content-length"].contains($0[0].lowercased()) }
-            if response.statusCode >= 400 { record(ServiceError.http(response.statusCode)) }
+            if response.statusCode >= 400 {
+                record(MangaWebsiteCheck.isChallenge(response) ? MangaExtensionError.websiteVerification : ServiceError.http(response.statusCode))
+            }
             let result = try JSONSerialization.data(withJSONObject: ["code": response.statusCode, "headers": headers, "bodyBase64": data.base64EncodedString()])
             return String(data: result, encoding: .utf8).flatMap { strdup($0) }
         } catch {
@@ -291,5 +293,16 @@ enum MangaRuntimeRequestBody {
         guard let text else { return nil }
         guard text.utf8.count <= limit else { throw MangaExtensionError.oversized }
         return Data(text.utf8)
+    }
+}
+
+/// Recognises bot-check pages (Cloudflare and similar) so the reader can ask
+/// for website verification instead of reporting a generic HTTP error.
+enum MangaWebsiteCheck {
+    static func isChallenge(_ response: HTTPURLResponse) -> Bool {
+        guard [403, 429, 503].contains(response.statusCode) else { return false }
+        if response.value(forHTTPHeaderField: "cf-mitigated")?.lowercased() == "challenge" { return true }
+        let server = response.value(forHTTPHeaderField: "Server")?.lowercased() ?? ""
+        return server.contains("cloudflare") || server.contains("ddos-guard")
     }
 }

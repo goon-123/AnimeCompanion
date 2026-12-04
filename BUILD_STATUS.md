@@ -1,3 +1,28 @@
+## Reading history, sources and Manga Ball — version 0.62.5 / build 160
+
+Built on 0.62.4 (build 159). Link to My Library searches MangaBaka for the
+source's title and can add the chosen series to the library before linking it.
+Installing a multi-language extension asks which languages to keep; the choice
+can be changed from the extension's details and only kept languages appear in
+source lists, search and counts.
+
+Home's Continue reading heading now opens a Reading history screen (also in the
+Home menu and the manga reading menu). History is grouped by day, searchable,
+and entries can be removed one at a time or cleared; saved series and chapter
+progress are kept. Installed sources has a summary, language chips, pinned
+tiles, a recent row and A–Z, language or extension grouping with badges for
+same-named sources in different languages.
+
+Manga Ball 1.6.8 parses through Keiyoushi's `parseAs`, which relies on Mihon's
+injected `Json { explicitNulls = false }`. The runtime treated absent nullable
+members without defaults as missing, so every catalog without CDN cover fields
+failed. Absent required members are now reported once and decode as null;
+non-nullable reads of them still raise a missing-field error. A pinned 1.6.8
+owned reading flow covers catalog, details, chapters, pages and images. From
+this cloud environment mangaball.net answered with a Cloudflare block, so live
+reading is unverified; bot-check responses now show a website-verification
+message instead of a generic HTTP error.
+
 ## Dusk branding — version 0.61.5 / build 150
 
 Adopt the approved 4B peach sparkle on plum for the app icon, onboarding logo,

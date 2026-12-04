@@ -4,6 +4,8 @@ public enum MangaExtensionError: LocalizedError, Equatable {
     case invalidSourceSettings
     case invalidChecksums
     case invalidRepository, invalidCatalog, oversized, checksumUnavailable, checksumMismatch, packageMismatch, unsupportedAPI, sourceUnavailable, runtimeUnavailable, runtimeFailure
+    /// The website answered with a bot check (for example Cloudflare) instead of content.
+    case websiteVerification
     public var errorDescription: String? {
         switch self {
         case .invalidSourceSettings: return "These source settings could not be saved. Check the values and try again."
@@ -18,6 +20,7 @@ public enum MangaExtensionError: LocalizedError, Equatable {
         case .sourceUnavailable: return "This source is unavailable or has been removed. Refresh the extension catalog."
         case .runtimeUnavailable: return "The on-device manga runtime is missing from this build. Install a build that includes it."
         case .runtimeFailure: return "This source could not run on this device. It may need a runtime update or the website may be unavailable."
+        case .websiteVerification: return "This website wants a quick security check. Tap Open website / verify, finish the check, then tap Use session."
         }
     }
 }
