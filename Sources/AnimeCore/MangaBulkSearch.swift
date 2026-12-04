@@ -14,7 +14,7 @@ public enum MangaBulkSearch {
                                pinned: Set<String>, pinnedOnly: Bool) -> [MangaSourceReference] {
         var seen = Set<String>()
         return installations.filter { $0.enabled && (allowMature || !$0.descriptor.adult) }
-            .flatMap { entry in entry.sources.map { MangaSourceReference(installation: entry, source: $0) } }
+            .flatMap { entry in entry.activeSources.map { MangaSourceReference(installation: entry, source: $0) } }
             .filter { (!pinnedOnly || pinned.contains($0.id)) && seen.insert($0.id).inserted }
             .sorted {
                 if pinned.contains($0.id) != pinned.contains($1.id) { return pinned.contains($0.id) }

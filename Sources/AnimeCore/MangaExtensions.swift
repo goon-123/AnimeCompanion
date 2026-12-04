@@ -81,6 +81,8 @@ public struct MangaExtensionDescriptor: Codable, Equatable, Identifiable, Sendab
     public var modernAPI: Bool { apiVersion == "1.6" }
     public var adult: Bool { contentWarning == 2 || contentWarning == 3 }
     public var languages: [String] { Array(Set(sources.map(\.language))).sorted() }
+    /// Languages a person can choose between when installing, multilingual excluded.
+    public var selectableLanguages: [String] { InstalledMangaExtension.selectableLanguages(sources.map(\.language)) }
     public func matches(query: String, language: String, includeAdult: Bool) -> Bool {
         guard includeAdult || !adult else { return false }
         guard language.isEmpty || sources.contains(where: { $0.language == language || $0.language == "all" }) else { return false }
@@ -120,12 +122,35 @@ public struct InstalledMangaExtension: Codable, Identifiable, Sendable {
     public let sources: [MangaRuntimeSource]
     public let installedAt: Date
     public var enabled: Bool
+    /// Languages the person chose to keep. `nil` keeps every language, which is
+    /// also how installations saved before language selection decode.
+    public var languages: Set<String>?
     /// Content-addressed filename: no repository-controlled path reaches the filesystem.
     public var filename: String { (descriptor.sha256 ?? "missing") + ".apk" }
-    public init(descriptor: MangaExtensionDescriptor, inspection: MangaExtensionInspection, installedAt: Date = Date(), enabled: Bool = true) throws {
+    /// Every language this package offers, multilingual ("all") excluded.
+    public var availableLanguages: [String] { Self.selectableLanguages(sources.map(\.language)) }
+    /// Sources shown for browsing and searching. Multilingual sources are always kept.
+    public var activeSources: [MangaRuntimeSource] {
+        guard let languages else { return sources }
+        return sources.filter { $0.language == "all" || languages.contains($0.language) }
+    }
+    public init(descriptor: MangaExtensionDescriptor, inspection: MangaExtensionInspection, installedAt: Date = Date(), enabled: Bool = true,
+                languages: Set<String>? = nil) throws {
         try inspection.validate(against: descriptor)
         guard let digest = descriptor.sha256, digest.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil else { throw MangaExtensionError.checksumUnavailable }
         self.descriptor = descriptor; sources = inspection.sources; self.installedAt = installedAt; self.enabled = enabled
+        self.languages = Self.normalized(languages, available: Self.selectableLanguages(inspection.sources.map(\.language)))
+    }
+    public static func selectableLanguages(_ values: [String]) -> [String] {
+        Array(Set(values)).filter { $0 != "all" && !$0.isEmpty }.sorted()
+    }
+    /// A selection covering every language is stored as `nil`, so languages a
+    /// later update adds stay visible. An empty selection is never stored.
+    public static func normalized(_ selection: Set<String>?, available: [String]) -> Set<String>? {
+        guard let selection, available.count > 1 else { return nil }
+        let kept = selection.intersection(available)
+        if kept.isEmpty || kept.count == available.count { return nil }
+        return kept
     }
 }
 

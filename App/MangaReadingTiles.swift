@@ -32,7 +32,7 @@ struct MangaReadingTiles: View {
     @Environment(\.dynamicTypeSize) private var textSize
     private var mature: Bool { preferences.mangaBakaContent.allowsMatureSources }
     private var sourceCount: Int {
-        extensions.state.installations.filter { $0.enabled && (mature || !$0.descriptor.adult) }.reduce(0) { $0 + $1.sources.count }
+        extensions.state.installations.filter { $0.enabled && (mature || !$0.descriptor.adult) }.reduce(0) { $0 + $1.activeSources.count }
     }
     private var records: [MangaReadingRecord] { reading.state.records.filter { mature || !$0.title.source.adult } }
     private var savedCount: Int { records.filter(\.saved).count }
