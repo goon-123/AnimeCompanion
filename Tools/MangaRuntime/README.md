@@ -6,6 +6,9 @@ The runtime is bundled into the iPhone/iPad app. It interprets each downloaded A
 
 Installation enumerates the actual bytecode's sources before saving. Updating writes a new content-addressed APK and atomically replaces saved state before removing the old file. Corrupt state is preserved instead of overwritten. Cancellation, request/depth/instruction/response-size limits and fresh contexts keep source work off the UI thread. Extensions have no guest filesystem, process or environment access. HTTPS is limited to public-looking DNS names on port 443, including redirects; this is not a DNS-rebinding defense or an OS process sandbox. Each operation has its own ephemeral, credential-free URLSession; no Safari cookies or app account credentials are supplied.
 
+
+To use this runtime in another app, see [EMBEDDING.md](EMBEDDING.md): the C API, command JSON, HTTP callback, results and how to keep sources updated from a repository.
+
 ## Compatibility and reader scope
 
 This is an **experimental extension layer**, not a universal compatibility claim. Matching extension API versions establishes eligibility to try a package, not full support for every source. The manager explicitly labels this distinction. Manga provides source popular/latest/search catalogs, cover grids, combined title details/chapters, a local library and reading history, and a continuous vertical webtoon reader. Private website sessions and extension-driven JavaScript are available; downloads and AniList manga tracking are not included.
@@ -190,7 +193,7 @@ xcodegen generate
 
 CI builds the XCFramework once and shares it, test-only APK fixtures and license notices with native build/test jobs. The layout checks and dedicated reader checks run `MangaRuntimeTests` on both iPhone and iPad simulators, exercising the actual Swift/C/Rust bridge and a 1.6 catalog. Reader checks also verify long-strip decoding, cache isolation, invalid-image retry, covers, relaunch/resume, chapter switching and settings. The reader's UI fixtures use owned geometric artwork generated only in Debug builds. Test APKs are resources of the test bundle only. Third-party license notices are generated from Cargo's resolved dependency metadata and displayed in About → Runtime licenses.
 
-`support/serialization-decoder.dex` contains unmodified Apache-2.0 classes from JetBrains' kotlinx.serialization 1.9.0 (AbstractDecoder, serialization kinds and protobuf annotations), filling missing host types. It does not contain website-specific logic. Rebuild with `python3 scripts/rebuild-manga-support.py` (Java 17); both input artifacts and resulting bytecode are hash-pinned. Standard Kotlin progression iteration and Java functional/map APIs are implemented in the host bridge; unsupported abstract calls fail explicitly.
+`support/serialization-decoder.dex` contains unmodified Apache-2.0 classes from JetBrains' kotlinx.serialization 1.9.0 (AbstractDecoder, AbstractEncoder, serialization kinds and protobuf annotations), filling missing host types. It does not contain website-specific logic. Rebuild with `python3 scripts/rebuild-manga-support.py` (Java 17); both input artifacts and resulting bytecode are hash-pinned. Standard Kotlin progression iteration and Java functional/map APIs are implemented in the host bridge; unsupported abstract calls fail explicitly.
 
 
 ## Shared Java/Kotlin continuation (build 55)

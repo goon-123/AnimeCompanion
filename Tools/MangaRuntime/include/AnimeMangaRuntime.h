@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// Contract (command JSON, HTTP callback, results): Tools/MangaRuntime/EMBEDDING.md.
 // Calls are synchronous. Run off the main thread. Each call owns a fresh VM.
 // The host owns callback responses and releases them using its own allocator.
 typedef char *(*ACMangaHTTP)(void *context, const char *request_json);
