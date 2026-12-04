@@ -10,12 +10,13 @@ struct MangaHubView: View {
     @State private var query = ""
     @State private var language = ""
     @State private var manage = false
+    @AppStorage("manga.sources.tab") private var sourcesTab = "read"
     @State private var confirmClearHistory = false
     @State private var clearingHistory = false
     private var sources: [MangaSourceReference] {
         extensions.state.installations.filter { $0.enabled && (showMature || !$0.descriptor.adult) }.flatMap { entry in
             entry.activeSources.map { MangaSourceReference(installation: entry, source: $0) }
-        }.filter { (language.isEmpty || $0.language == language || $0.language == "all") &&
+        }.filter { MangaLanguages.matches($0.language, filter: language) &&
             (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -34,14 +35,16 @@ struct MangaHubView: View {
             else if destination == .history { historyList }
             else { library }
         }.background(Theme.background).navigationTitle(destination.title).navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar).tint(MangaStyle.accent)
-            .searchable(text: $query, prompt: destination == .sources ? "Find a source" : "Find a title")
+            .searchable(text: $query, prompt: destination == .sources ? "Find a source or extension" : "Find a title")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         NavigationLink(value: MangaSearchRoute(titles: [])) { Label("Search installed sources", systemImage: "magnifyingglass") }
                         NavigationLink(value: MangaReadingDestination.sources) { Label("Installed sources", systemImage: "square.stack.3d.up") }
                         NavigationLink(value: MangaReadingDestination.history) { Label("Reading history", systemImage: "clock") }
-                        Button("Manage sources", systemImage: "puzzlepiece.extension") { manage = true }
+                        Button("Manage sources", systemImage: "puzzlepiece.extension") {
+                            if destination == .sources { sourcesTab = "manage" } else { manage = true }
+                        }
                     } label: { Image(systemName: "ellipsis") }
                         .accessibilityLabel("Reading options").accessibilityIdentifier("local-reading-options")
                 }
@@ -182,7 +185,7 @@ struct MangaHubView: View {
         }.accessibilityIdentifier("manga-history")
     }
     private var sourceList: some View {
-        MangaInstalledSourcesView(query: query) { manage = true }
+        MangaInstalledSourcesView(query: query)
     }
 }
 

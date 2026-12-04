@@ -1,3 +1,23 @@
+## One page for sources, grouped languages, verification fix — version 0.62.9 / build 164
+
+Installed sources is one page with three tabs. Read keeps pinned, recent and
+all sources. Manage shows the single Keiyoushi repository and every installed
+extension with its sources, languages and version; each row updates in place
+and its menu (or a long press) chooses languages, turns the extension off,
+opens the website or removes it. Add lists every extension not yet installed,
+with Install on each row and a language prompt for multi-language packages.
+
+Languages are grouped: `es`, `es-419`, `es-ES` and other regional codes are one
+Spanish chip, filters start at All languages, and multilingual sources match
+every language.
+
+Website verification now reuses the verifying browser's identity: the web
+view keeps WebKit's own user agent and source requests that carry its
+Cloudflare session send the same string (the old fixed agent was malformed
+and did not match). Verification opens on the page that was challenged, such
+as SubManhwa's search, instead of only the home page. Checks stay manual;
+AniNext does not solve them automatically.
+
 ## Animated images, persistent source caches and more extension APIs — version 0.62.8 / build 163
 
 Covers in source catalogs and library grids, and reader pages in both the

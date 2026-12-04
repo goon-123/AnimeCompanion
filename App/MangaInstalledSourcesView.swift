@@ -1,15 +1,19 @@
 import SwiftUI
 import AnimeCore
 
-/// Installed sources: pinned favourites as large tiles, recent sources as a
-/// quick row, then every source either A–Z or grouped by language.
+/// One page for sources. Read: pinned favourites, recent sources, then every
+/// source A–Z or grouped. Manage: the repository and installed extensions
+/// (update, languages, turn off, remove). Add: install from the repository.
 struct MangaInstalledSourcesView: View {
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var contentPreferences: AppStore
     let query: String
-    let onManage: () -> Void
     @AppStorage("manga.sources.language") private var language = ""
+    @AppStorage("manga.sources.tab") private var tab = Tab.read.rawValue
+
+    enum Tab: String, CaseIterable { case read, manage, add }
+    private var selectedTab: Tab { Tab(rawValue: tab) ?? .read }
     @AppStorage("manga.sources.grouping") private var grouping = Grouping.alphabetical.rawValue
 
     enum Grouping: String, CaseIterable {
@@ -26,12 +30,18 @@ struct MangaInstalledSourcesView: View {
     private var allSources: [MangaSourceReference] {
         enabled.flatMap { entry in entry.activeSources.map { MangaSourceReference(installation: entry, source: $0) } }
     }
-    private var languages: [String] {
-        Array(Set(allSources.map(\.language))).filter { $0 != "all" }
-            .sorted { Self.languageName($0).localizedStandardCompare(Self.languageName($1)) == .orderedAscending }
+    private var languages: [String] { MangaLanguages.options(allSources.map(\.language)) }
+    /// Languages offered by the chips on the current tab.
+    private var tabLanguages: [String] {
+        switch selectedTab {
+        case .read: return allSources.map(\.language)
+        case .manage: return extensions.state.installations.flatMap { $0.activeSources.map(\.language) }
+        case .add: return (extensions.catalog?.extensions ?? []).flatMap { $0.sources.map(\.language) }
+        }
     }
+    private var updateCount: Int { extensions.updates.filter { showMature || !$0.adult }.count }
     private var sources: [MangaSourceReference] {
-        allSources.filter { (language.isEmpty || $0.language == language || $0.language == "all") &&
+        allSources.filter { MangaLanguages.matches($0.language, filter: language) &&
             (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) }
             .sorted {
                 let order = $0.name.localizedStandardCompare($1.name)
@@ -57,18 +67,34 @@ struct MangaInstalledSourcesView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22, pinnedViews: []) {
                 summary
+                tabPicker
+                MangaLanguageChips(selection: $language, codes: tabLanguages)
+                switch selectedTab {
+                case .read: readContent
+                case .manage: MangaManageExtensionsPanel(query: query, language: language) { tab = Tab.add.rawValue }
+                case .add: MangaAddExtensionsPanel(query: query, language: language)
+                }
+            }.padding(18).frame(maxWidth: 1100).frame(maxWidth: .infinity)
+        }
+        .accessibilityIdentifier("manga-sources")
+        .task { await extensions.load() }
+        .onChange(of: MangaLanguages.options(tabLanguages)) { _, options in
+            if !language.isEmpty && !options.isEmpty && !options.contains(MangaLanguages.base(language)) { language = "" }
+        }
+    }
+
+    @ViewBuilder private var readContent: some View {
                 searchCard
                 if extensions.loading { ProgressView("Loading sources…").frame(maxWidth: .infinity).padding(.top, 30) }
                 else if extensions.state.installations.isEmpty {
                     ContentUnavailableView {
                         Label("Add your first source", systemImage: "puzzlepiece.extension")
-                    } description: { Text("Connect Keiyoushi and install a manga or manhwa extension.") }
-                    actions: { Button("Add extensions", action: onManage).buttonStyle(.borderedProminent) }
+                    } description: { Text("Install a manga or manhwa extension from Keiyoushi.") }
+                    actions: { Button("Add sources") { tab = Tab.add.rawValue }.buttonStyle(.borderedProminent) }
                 } else {
-                    if languages.count > 1 { languageChips }
                     if sources.isEmpty {
                         ContentUnavailableView("No matching sources", systemImage: "magnifyingglass",
-                            description: Text(query.isEmpty ? "Try another language, or enable an extension in Manage sources." : "No source is named “\(query)”."))
+                            description: Text(query.isEmpty ? "Try another language, or turn an extension on in Manage." : "No source is named “\(query)”."))
                         if !language.isEmpty { Button("Show all languages") { language = "" }.frame(maxWidth: .infinity) }
                     } else {
                         if !pinned.isEmpty { pinnedSection }
@@ -76,17 +102,13 @@ struct MangaInstalledSourcesView: View {
                         allSection
                     }
                 }
-                Button(action: onManage) {
-                    Label("Manage extensions", systemImage: "puzzlepiece.extension")
-                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(14)
-                }.buttonStyle(.bordered).clipShape(RoundedRectangle(cornerRadius: 14))
-                    .accessibilityIdentifier("manga-manage-sources")
-            }.padding(18).frame(maxWidth: 1100).frame(maxWidth: .infinity)
-        }
-        .accessibilityIdentifier("manga-sources")
-        .onChange(of: languages) { _, available in
-            if !language.isEmpty && !available.contains(language) { language = "" }
-        }
+    }
+    private var tabPicker: some View {
+        Picker("Sources", selection: $tab) {
+            Text("Read").tag(Tab.read.rawValue)
+            Text(updateCount > 0 ? "Manage (\(updateCount))" : "Manage").tag(Tab.manage.rawValue)
+            Text("Add").tag(Tab.add.rawValue)
+        }.pickerStyle(.segmented).accessibilityIdentifier("manga-sources-tab")
     }
 
     // MARK: Header
@@ -123,24 +145,6 @@ struct MangaInstalledSourcesView: View {
                 .overlay(RoundedRectangle(cornerRadius: 18).stroke(MangaStyle.accent.opacity(0.18)))
         }.buttonStyle(.plain).accessibilityIdentifier("manga-discover-stories")
     }
-    private var languageChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip("All", selected: language.isEmpty) { language = "" }
-                ForEach(languages, id: \.self) { code in
-                    chip(Self.languageName(code), selected: language == code) { language = language == code ? "" : code }
-                }
-            }.padding(.horizontal, 1)
-        }.accessibilityIdentifier("manga-source-language")
-    }
-    private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.subheadline.weight(.medium)).padding(.horizontal, 14).padding(.vertical, 8)
-                .foregroundStyle(selected ? Color.black : .primary)
-                .background(selected ? AnyShapeStyle(MangaStyle.accent) : AnyShapeStyle(MangaStyle.surface), in: Capsule())
-        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
     // MARK: Sections
 
     private var pinnedSection: some View {
@@ -224,7 +228,7 @@ struct MangaInstalledSourcesView: View {
             if remaining.count < 12 { return [SourceGroup(title: "", items: remaining)] }
             return grouped.keys.sorted { $0 == "#" ? false : $1 == "#" ? true : $0 < $1 }.map { SourceGroup(title: $0, items: grouped[$0] ?? []) }
         case .language:
-            let grouped = Dictionary(grouping: remaining) { Self.languageLabel($0.language) }
+            let grouped = Dictionary(grouping: remaining) { MangaLanguages.name($0.language) }
             return grouped.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { SourceGroup(title: $0, items: grouped[$0] ?? []) }
         case .extensionPackage:
             let names = Dictionary(uniqueKeysWithValues: enabled.map { ($0.id, $0.descriptor.name) })
@@ -285,7 +289,7 @@ struct MangaInstalledSourcesView: View {
         if let url = URL(string: source.homeURL), url.scheme == "https" {
             Link(destination: url) { Label("Open website", systemImage: "safari") }
         }
-        Button(action: onManage) { Label("Manage extensions", systemImage: "puzzlepiece.extension") }
+        Button { tab = Tab.manage.rawValue } label: { Label("Manage extensions", systemImage: "puzzlepiece.extension") }
     }
     private func heading(_ title: String, count: Int) -> some View {
         HStack {

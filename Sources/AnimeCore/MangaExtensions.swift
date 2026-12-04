@@ -95,9 +95,14 @@ public struct MangaExtensionDescriptor: Codable, Equatable, Identifiable, Sendab
     public var languages: [String] { Array(Set(sources.map(\.language))).sorted() }
     /// Languages a person can choose between when installing, multilingual excluded.
     public var selectableLanguages: [String] { InstalledMangaExtension.selectableLanguages(sources.map(\.language)) }
+    /// "es", "es-419", "es-ES" and "es_MX" are all Spanish.
+    public static func baseLanguage(_ code: String) -> String {
+        let lower = code.lowercased()
+        return String(lower.split(whereSeparator: { $0 == "-" || $0 == "_" }).first ?? Substring(lower))
+    }
     public func matches(query: String, language: String, includeAdult: Bool) -> Bool {
         guard includeAdult || !adult else { return false }
-        guard language.isEmpty || sources.contains(where: { $0.language == language || $0.language == "all" }) else { return false }
+        guard language.isEmpty || sources.contains(where: { $0.language == "all" || Self.baseLanguage($0.language) == Self.baseLanguage(language) }) else { return false }
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty || name.localizedCaseInsensitiveContains(text) || sources.contains { $0.name.localizedCaseInsensitiveContains(text) }
     }
