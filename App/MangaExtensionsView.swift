@@ -15,6 +15,7 @@ struct MangaExtensionsView: View {
     @State private var filtering = false
     @State private var updateTask: Task<Void, Never>?
     @State private var choosingLanguages: MangaExtensionDescriptor?
+    @AppStorage("manga.extensions.hideKnownIssues") private var hideKnownIssues = false
     private var languages: [String] {
         let sources = (store.catalog?.extensions.flatMap(\.sources) ?? []) + store.state.installations.flatMap { $0.descriptor.sources }
         return Array(Set(sources.map(\.language) + ["en"])).filter { $0 != "all" }.sorted()
@@ -26,7 +27,10 @@ struct MangaExtensionsView: View {
     private var updates: [MangaExtensionDescriptor] { store.updates.filter(matches) }
     private var rows: [MangaExtensionDescriptor] { switch mode { case .available: return available; case .installed: return installed; case .updates: return updates } }
     private var updateable: [MangaExtensionDescriptor] { store.updates.filter { $0.supportsRuntime && (showMature || !$0.adult) } }
-    private func matches(_ entry: MangaExtensionDescriptor) -> Bool { entry.matches(query: query, language: language, includeAdult: showMature) }
+    private func matches(_ entry: MangaExtensionDescriptor) -> Bool {
+        entry.matches(query: query, language: language, includeAdult: showMature)
+            && !(hideKnownIssues && MangaCompatibilityData.status(entry) == .knownIssue)
+    }
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
@@ -115,6 +119,12 @@ struct MangaExtensionsView: View {
                             ForEach(languages, id: \.self) { Text(Locale.current.localizedString(forLanguageCode: $0) ?? $0.uppercased()).tag($0) }
                         }
                         MangaBakaContentButton().accessibilityIdentifier("manga-mature-sources")
+                        Section {
+                            Toggle("Hide sources with known issues", isOn: $hideKnownIssues)
+                                .accessibilityIdentifier("manga-hide-known-issues")
+                        } footer: {
+                            Text("Badges come from AniNext’s offline test of every Keiyoushi extension. Tested means a full reading flow passed for that version.")
+                        }
                     }.navigationTitle("Filter sources").navigationBarTitleDisplayMode(.inline)
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { filtering = false } } }
                 }.presentationDetents([.medium, .large])
@@ -210,6 +220,7 @@ private struct MangaExtensionLabel: View {
                 Text(entry.name).foregroundStyle(.primary)
                 Text("\(entry.languages.prefix(4).map { $0 == "all" ? "Multilingual" : $0.uppercased() }.joined(separator: " · ")) · \(entry.versionName)")
                     .font(.caption).foregroundStyle(.secondary)
+                if let compatibility = MangaCompatibilityData.status(entry) { MangaCompatibilityBadge(status: compatibility) }
                 if let status { Text(status).font(.caption.weight(.medium)).foregroundStyle(.mint) }
                 if !entry.supportsRuntime { Text("Needs a runtime update").font(.caption).foregroundStyle(.orange) }
             }.padding(.vertical, 4)
@@ -265,6 +276,7 @@ private struct MangaExtensionDetailView: View {
                 if !entry.supportsRuntime { Text("This source’s extension format needs a newer runtime.") }
                 else { Text("Packages are verified before loading. Updates are installed only when you choose them.") }
             }
+            MangaCompatibilitySection(entry: entry)
             if let message = store.notice { Section { Text(message).foregroundStyle(Theme.accent) } }
             if let error = store.error { Section { Text(error).font(.subheadline).foregroundStyle(.orange).textSelection(.enabled) } }
             if !canShow {
@@ -285,7 +297,12 @@ private struct MangaExtensionDetailView: View {
                                 MangaExtensionIcon(entry: entry)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(source.name)
-                                    Text(source.language == "all" ? "Multilingual" : source.language.uppercased()).font(.caption).foregroundStyle(.secondary)
+                                    HStack(spacing: 6) {
+                                        Text(source.language == "all" ? "Multilingual" : source.language.uppercased()).font(.caption).foregroundStyle(.secondary)
+                                        if let compatibility = MangaCompatibilityData.status(entry, sourceID: source.id) {
+                                            MangaCompatibilityBadge(status: compatibility, compact: true)
+                                        }
+                                    }
                                 }
                             }
                         }.disabled(!installed.enabled || store.installing != nil)
@@ -294,7 +311,14 @@ private struct MangaExtensionDetailView: View {
             } else {
                 Section("Included sources") {
                     ForEach(entry.sources.prefix(12)) { source in
-                        LabeledContent(source.name, value: source.language.uppercased())
+                        LabeledContent {
+                            HStack(spacing: 6) {
+                                if let compatibility = MangaCompatibilityData.status(entry, sourceID: source.id) {
+                                    MangaCompatibilityBadge(status: compatibility, compact: true)
+                                }
+                                Text(source.language.uppercased())
+                            }
+                        } label: { Text(source.name) }
                     }
                     if entry.sources.count > 12 { Text("\(entry.sources.count - 12) more sources").foregroundStyle(.secondary) }
                 }

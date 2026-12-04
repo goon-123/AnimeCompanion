@@ -251,7 +251,12 @@ struct MangaInstalledSourcesView: View {
                                     .background(Color.red.opacity(0.18), in: Capsule()).foregroundStyle(.red)
                             }
                         }
-                        Text(subtitle(source)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        HStack(spacing: 6) {
+                            if let compatibility = MangaCompatibilityData.status(source, extensions: extensions) {
+                                MangaCompatibilityBadge(status: compatibility, compact: true)
+                            }
+                            Text(subtitle(source)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
                     Spacer(minLength: 0)
                 }.padding(.vertical, 10).contentShape(Rectangle())
