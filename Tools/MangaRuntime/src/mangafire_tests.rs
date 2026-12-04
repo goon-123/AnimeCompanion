@@ -83,6 +83,6 @@ fn mangafire_1_6_41_reports_captcha_for_manual_verification() {
         body: Some(br#"{"error":"captcha_required"}"#.to_vec()),
     })
     .unwrap_err();
-    eprintln!("captcha error: {error}");
     assert!(error.contains("captcha"), "{error}");
+    assert_eq!(crate::diagnostics::diagnostic(&error).unwrap()["kind"], "websiteVerification");
 }

@@ -7,11 +7,12 @@ final class MangaBookModel: ObservableObject {
     @Published var chapters: [SourceMangaChapter] = []
     @Published var loading = false
     @Published var error: String?
+    @Published var needsVerification = false
     private var attempted = false
     init(_ title: MangaTitleReference) { manga = title.manga }
     func load(_ title: MangaTitleReference, extensions: MangaExtensionStore, reading: MangaReadingStore, force: Bool = false) async {
         guard !loading, !attempted || force else { return }
-        attempted = true; loading = true; error = nil
+        attempted = true; loading = true; error = nil; needsVerification = false
         defer { loading = false }
         do {
             let book = try await extensions.book(title)
@@ -20,7 +21,10 @@ final class MangaBookModel: ObservableObject {
             chapters = MangaChapterSequence.readingOrder(book.chapters)
             await reading.metadata(MangaTitleReference(source: title.source, manga: manga))
         } catch is CancellationError { attempted = false }
-        catch { self.error = error.localizedDescription }
+        catch {
+            self.error = error.localizedDescription
+            needsVerification = MangaExtensionError.needsWebsiteVerification(error)
+        }
     }
 }
 
@@ -57,6 +61,7 @@ struct MangaTitleDetailView: View {
     @State private var jumpToken = UUID()
     @State private var reader: MangaReaderRoute?
     @State private var showWebsite = false
+    @State private var autoVerified = false
     @State private var manageExtensions = false
     @State private var resumed = false
     @State private var navigationTitleVisible = true
@@ -125,9 +130,14 @@ struct MangaTitleDetailView: View {
             }
             .fullScreenCover(item: $reader) { WebtoonReaderView(route: $0) }
             .sheet(isPresented: $showWebsite) {
-                MangaSourceSessionView(source: source) {
+                MangaSourceSessionView(source: source, verifying: model.needsVerification) {
                     Task { await loadChapters(force: true) }
                 }
+            }
+            .onChange(of: model.needsVerification) { _, needed in
+                guard needed, !autoVerified, reader == nil, !manageExtensions else { return }
+                autoVerified = true
+                showWebsite = true
             }
             .sheet(isPresented: $manageExtensions) { MangaExtensionSheet() }
     }
@@ -233,7 +243,8 @@ struct MangaTitleDetailView: View {
             if model.loading { ProgressView("Loading chapters…").font(.subheadline) }
             if let error = model.error {
                 Text(error).font(.subheadline).foregroundStyle(.secondary)
-                Button("Open source website / verify") { showWebsite = true }
+                Button(model.needsVerification ? "Verify on website" : "Open source website / verify") { showWebsite = true }
+                    .accessibilityIdentifier("manga-book-verify")
                 Button("Try again") { Task { await loadChapters(force: true) } }
             }
             if let error = reading.error { Text(error).font(.caption).foregroundStyle(.orange) }

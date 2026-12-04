@@ -15,4 +15,13 @@ final class MangaRuntimeIssueTests: XCTestCase {
         XCTAssertTrue(MangaRuntimeIssue(kind: "sourceResponse").localizedDescription.contains("Open the source website"))
         XCTAssertEqual(MangaRuntimeIssue(kind: "private unknown message").errorDescription, MangaExtensionError.runtimeFailure.errorDescription)
     }
+    func testWebsiteChecksFromHostOrExtensionAskForVerification() throws {
+        let issue = try JSONDecoder().decode(MangaRuntimeIssue.self, from: Data(#"{"kind":"websiteVerification","api":null}"#.utf8))
+        XCTAssertEqual(issue.errorDescription, MangaExtensionError.websiteVerification.errorDescription)
+        XCTAssertTrue(MangaExtensionError.needsWebsiteVerification(issue))
+        XCTAssertTrue(MangaExtensionError.needsWebsiteVerification(MangaExtensionError.websiteVerification))
+        XCTAssertFalse(MangaExtensionError.needsWebsiteVerification(MangaExtensionError.runtimeFailure))
+        XCTAssertFalse(MangaExtensionError.needsWebsiteVerification(MangaRuntimeIssue(kind: "sourceResponse")))
+        XCTAssertFalse(MangaExtensionError.needsWebsiteVerification(URLError(.timedOut)))
+    }
 }

@@ -11,6 +11,8 @@ final class MangaBrowseModel: ObservableObject {
     @Published private(set) var pagination = MangaCatalogPagination()
     @Published private(set) var loading = false
     @Published private(set) var error: String?
+    /// The last failure was a captcha or bot check that the website wants solved.
+    @Published private(set) var needsVerification = false
     var mangas: [SourceManga] { pagination.mangas }
     var hasNext: Bool { pagination.continuation == .more }
     var stalled: Bool { pagination.continuation == .stalled }
@@ -28,7 +30,7 @@ final class MangaBrowseModel: ObservableObject {
         if reset { generation = UUID(); selection = key(source, mode, query); pagination = MangaCatalogPagination() }
         else if loading || selection != key(source, mode, query) || pagination.continuation == .end || (automatic && (stalled || error != nil)) { return }
         let token = generation, next = pagination.page + 1
-        loading = true; error = nil
+        loading = true; error = nil; needsVerification = false
         defer { if token == generation { loading = false } }
         do {
             let result = try await extensions.browse(extensionID: source.extensionID, sourceID: source.sourceID,
@@ -37,7 +39,10 @@ final class MangaBrowseModel: ObservableObject {
             guard token == generation else { return }
             pagination.append(result)
         } catch is CancellationError {} catch {
-            if token == generation && !Task.isCancelled { self.error = error.localizedDescription }
+            if token == generation && !Task.isCancelled {
+                self.error = error.localizedDescription
+                needsVerification = MangaExtensionError.needsWebsiteVerification(error)
+            }
         }
     }
 }
@@ -55,6 +60,8 @@ struct MangaSourceBrowseView: View {
     @State private var submitted = ""
     @State private var showSettings = false
     @State private var showWebsite = false
+    /// Opens the website on its own once per screen, so cancelling it does not loop.
+    @State private var autoVerified = false
     init(source: MangaSourceReference, initialQuery: String = "", linkingTo: MangaSourceLinkTarget? = nil) {
         self.source = source; self.linkingTo = linkingTo
         let text = initialQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -93,9 +100,14 @@ struct MangaSourceBrowseView: View {
                 }
             }
             .sheet(isPresented: $showWebsite) {
-                MangaSourceSessionView(source: source) {
+                MangaSourceSessionView(source: source, verifying: model.needsVerification) {
                     Task { await model.load(source, extensions: extensions, mode: mode, query: submitted, reset: true) }
                 }
+            }
+            .onChange(of: model.needsVerification) { _, needed in
+                guard needed, !autoVerified, !showSettings else { return }
+                autoVerified = true
+                showWebsite = true
             }
             .task(id: key) {
                 guard showMature || !source.adult else { return }
@@ -137,7 +149,8 @@ struct MangaSourceBrowseView: View {
                 Text(error).font(.subheadline).foregroundStyle(.secondary)
                 Button("Try again") { Task { await model.load(source, extensions: extensions, mode: mode, query: submitted, reset: model.pagination.page == 0) } }
                     .buttonStyle(.bordered).accessibilityIdentifier("manga-catalog-retry")
-                Button("Open website / verify") { showWebsite = true }.font(.subheadline)
+                Button(model.needsVerification ? "Verify on website" : "Open website / verify") { showWebsite = true }
+                    .font(.subheadline).accessibilityIdentifier("manga-catalog-verify")
             } else if model.stalled {
                 Text("This source returned no new titles. Automatic loading is paused.")
                     .font(.subheadline).foregroundStyle(.secondary).accessibilityIdentifier("manga-catalog-stalled")

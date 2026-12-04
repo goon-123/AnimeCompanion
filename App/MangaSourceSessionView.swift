@@ -19,6 +19,8 @@ struct MangaSourceSessionView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var extensions: MangaExtensionStore
     let source: MangaSourceReference
+    /// Opened because the source hit a captcha or bot check.
+    var verifying = false
     var onContinue: () -> Void
     @State private var saving = false
     @State private var browserID = UUID()
@@ -34,8 +36,18 @@ struct MangaSourceSessionView: View {
     var body: some View {
         AppNavigationStack {
             VStack(spacing: 0) {
-                Text("If this website asks you to sign in or verify, complete it here. Then tap Use session to retry the source. This private session stays on your iPhone until the app closes.")
-                    .font(.footnote).foregroundStyle(.secondary).padding()
+                if verifying {
+                    Label {
+                        Text("\(source.name) wants a quick security check. Complete it below. If no check appears, open any title on the site. Then tap Use session and AniNext will try again.")
+                    } icon: { Image(systemName: "checkmark.shield").foregroundStyle(Theme.accent) }
+                        .font(.footnote).padding()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.accent.opacity(0.12))
+                        .accessibilityIdentifier("manga-source-verification-notice")
+                } else {
+                    Text("If this website asks you to sign in or verify, complete it here. Then tap Use session to retry the source. This private session stays on your iPhone until the app closes.")
+                        .font(.footnote).foregroundStyle(.secondary).padding()
+                }
                 if let key, let home {
                     MangaWebsiteBrowser(key: key, home: home).id(browserID)
                 } else {

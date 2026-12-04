@@ -87,6 +87,8 @@ enum MangaRuntime {
                         guard envelope.ok, let value = envelope.data else {
                             // Raw VM errors can contain credentials. The diagnostic
                             // contains only a bounded host API identifier and kind.
+                            // A recorded bot-check answer explains any later parse failure.
+                            if let failure = host.failure, MangaExtensionError.needsWebsiteVerification(failure) { throw failure }
                             if let diagnostic = envelope.diagnostic { throw diagnostic }
                             throw host.failure ?? MangaExtensionError.runtimeFailure
                         }
@@ -228,7 +230,7 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
                 guard let key = key as? String else { return nil }; return [key, String(describing: value)]
             }.filter { !["content-encoding", "content-length"].contains($0[0].lowercased()) }
             if response.statusCode >= 400 {
-                record(MangaWebsiteCheck.isChallenge(response) ? MangaExtensionError.websiteVerification : ServiceError.http(response.statusCode))
+                record(MangaWebsiteCheck.isChallenge(response, body: data) ? MangaExtensionError.websiteVerification : ServiceError.http(response.statusCode))
             }
             let result = try JSONSerialization.data(withJSONObject: ["code": response.statusCode, "headers": headers, "bodyBase64": data.base64EncodedString()])
             return String(data: result, encoding: .utf8).flatMap { strdup($0) }
@@ -299,10 +301,19 @@ enum MangaRuntimeRequestBody {
 /// Recognises bot-check pages (Cloudflare and similar) so the reader can ask
 /// for website verification instead of reporting a generic HTTP error.
 enum MangaWebsiteCheck {
-    static func isChallenge(_ response: HTTPURLResponse) -> Bool {
+    static func isChallenge(_ response: HTTPURLResponse, body: Data = Data()) -> Bool {
         guard [403, 429, 503].contains(response.statusCode) else { return false }
         if response.value(forHTTPHeaderField: "cf-mitigated")?.lowercased() == "challenge" { return true }
         let server = response.value(forHTTPHeaderField: "Server")?.lowercased() ?? ""
-        return server.contains("cloudflare") || server.contains("ddos-guard")
+        if server.contains("cloudflare") || server.contains("ddos-guard") { return true }
+        return isChallengeBody(body)
+    }
+
+    /// Only the start of the page is inspected: challenge pages and API
+    /// captcha answers (MangaFire's `captcha_required`) announce themselves early.
+    static func isChallengeBody(_ body: Data) -> Bool {
+        let text = String(decoding: body.prefix(4_096), as: UTF8.self).lowercased()
+        return ["\"captcha_required\"", "<title>just a moment", "challenge-platform", "cf-chl-", "ddos-guard"]
+            .contains { text.contains($0) }
     }
 }

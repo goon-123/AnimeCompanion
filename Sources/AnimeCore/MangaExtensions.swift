@@ -20,8 +20,17 @@ public enum MangaExtensionError: LocalizedError, Equatable {
         case .sourceUnavailable: return "This source is unavailable or has been removed. Refresh the extension catalog."
         case .runtimeUnavailable: return "The on-device manga runtime is missing from this build. Install a build that includes it."
         case .runtimeFailure: return "This source could not run on this device. It may need a runtime update or the website may be unavailable."
-        case .websiteVerification: return "This website wants a quick security check. Tap Open website / verify, finish the check, then tap Use session."
+        case .websiteVerification: return "This website wants a quick security check. Finish it on the website, then tap Use session to try again."
         }
+    }
+}
+
+public extension MangaExtensionError {
+    /// True when a source failed because its website wants a captcha or bot
+    /// check, reported either by the HTTP host or by the extension itself.
+    static func needsWebsiteVerification(_ error: Error) -> Bool {
+        if (error as? MangaExtensionError) == .websiteVerification { return true }
+        return (error as? MangaRuntimeIssue)?.kind == "websiteVerification"
     }
 }
 

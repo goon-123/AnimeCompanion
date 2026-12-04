@@ -12,6 +12,8 @@ public struct MangaRuntimeIssue: Decodable, LocalizedError, Equatable, Sendable 
             return "This extension needs a runtime API that this build does not support. Update AniNext to try the latest compatibility fixes." + detail
         case "executionLimit":
             return "This extension exceeded the device’s execution limit. Try again or use another source."
+        case "websiteVerification":
+            return MangaExtensionError.websiteVerification.errorDescription
         case "sourceResponse":
             return "This extension could not read the website’s response. Open the source website to check access, then use the session and try again."
         default: return MangaExtensionError.runtimeFailure.errorDescription
