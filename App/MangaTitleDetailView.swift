@@ -243,6 +243,7 @@ struct MangaTitleDetailView: View {
             if model.loading { ProgressView("Loading chapters…").font(.subheadline) }
             if let error = model.error {
                 Text(error).font(.subheadline).foregroundStyle(.secondary)
+                MangaSourceUpdateButton(source: title.source) { await loadChapters(force: true) }
                 Button(model.needsVerification ? "Verify on website" : "Open source website / verify") { showWebsite = true }
                     .accessibilityIdentifier("manga-book-verify")
                 Button("Try again") { Task { await loadChapters(force: true) } }

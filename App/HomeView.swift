@@ -52,7 +52,7 @@ private struct HomeDashboardView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
-                if editing { editorBar }
+                if editing { editorBar } else { HomeExtensionUpdatesBanner() }
                 ForEach(preferences.visible) { section in
                     if shouldDisplay(section) {
                         HomeWidgetFrame(section: section, saved: $sections, editing: $editing, dragging: $dragging) {
@@ -108,13 +108,17 @@ private struct HomeDashboardView: View {
                 Task { await anime.refreshLibraryIfNeeded() }
             }
             .onChange(of: scenePhase) { previous, current in
-                if current == .active && previous != .active { homeVisitID += 1 }
+                if current == .active && previous != .active {
+                    homeVisitID += 1
+                    Task { await extensions.checkForUpdates() }
+                }
             }
             .task {
                 async let records: Void = reading.load()
                 async let links: Void = sourceLinks.load()
                 _ = await (records, links)
-                if !reading.state.records.isEmpty { await extensions.load() }
+                // Look for newer versions of installed sources on launch.
+                await extensions.checkForUpdates()
             }
             .task(id: "\(preferences.visible)-\(anime.includeAdult)-\(communitySource)", priority: .utility) {
                 async let headlines: Void = warmHeadlines()

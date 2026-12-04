@@ -181,6 +181,7 @@ struct WebtoonReaderView: View {
                         Text(error).accessibilityIdentifier("webtoon-error-description")
                     }
                 } actions: {
+                    MangaSourceUpdateButton(source: model.title.source) { await model.load(extensions: extensions, reading: reading) }
                     Button("Try again") { Task { await model.load(extensions: extensions, reading: reading) } }.buttonStyle(.bordered)
                     Button(model.needsVerification ? "Verify on website" : "Open source website", systemImage: "globe") { website = true }
                         .accessibilityIdentifier("webtoon-source-website")

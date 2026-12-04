@@ -147,6 +147,7 @@ struct MangaSourceBrowseView: View {
                     .accessibilityIdentifier("manga-catalog-loading")
             } else if let error = model.error {
                 Text(error).font(.subheadline).foregroundStyle(.secondary)
+                MangaSourceUpdateButton(source: source) { await model.load(source, extensions: extensions, mode: mode, query: submitted, reset: model.pagination.page == 0) }
                 Button("Try again") { Task { await model.load(source, extensions: extensions, mode: mode, query: submitted, reset: model.pagination.page == 0) } }
                     .buttonStyle(.bordered).accessibilityIdentifier("manga-catalog-retry")
                 Button(model.needsVerification ? "Verify on website" : "Open website / verify") { showWebsite = true }

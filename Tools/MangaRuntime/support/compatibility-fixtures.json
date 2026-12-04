@@ -1654,6 +1654,27 @@
           ]
         }
       ]
+    },
+    {
+      "name": "tachiyomi-en.mangakatana-v1.6.2.apk",
+      "sha256": "6e468060bdc3e67fe7408541d3a9b865a281192cbd1a1701042783cc86e1a979",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/b4f9106-1/tachiyomi-en.mangakatana-v1.6.2.apk",
+      "package": "eu.kanade.tachiyomi.extension.en.mangakatana",
+      "cases": [{"test":"search_regression_tests::mangakatana_search_passes_its_default_filters","stages":["search"],"sources":[0]},{"test":"search_regression_tests::mangakatana_reading_flow","stages":["details","chapters","pages"],"sources":[0]}]
+    },
+    {
+      "name": "tachiyomi-es.submanhwa-v1.6.5.apk",
+      "sha256": "38090a9f5ca3f5ac7a1c1d8b371726bf430d7791d37f31f525095517a73b6ee9",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/b4f9106-1/tachiyomi-es.submanhwa-v1.6.5.apk",
+      "package": "eu.kanade.tachiyomi.extension.es.submanhwa",
+      "cases": [{"test":"search_regression_tests::submanhwa_search_and_reading_flow","stages":["search","details","chapters","pages"],"sources":[0]}]
+    },
+    {
+      "name": "tachiyomi-en.mangakakalot-v1.6.32.apk",
+      "sha256": "a87bc6775b2d3b009cc4f53a2cbea238484e602bd34d4c7f39400e7cffc99d9f",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/5582de7/tachiyomi-en.mangakakalot-v1.6.32.apk",
+      "package": "eu.kanade.tachiyomi.extension.en.mangakakalot",
+      "cases": [{"test":"search_regression_tests::mangakakalot_chapter_pages_and_images","stages":["pages","images"],"sources":[0]}]
     }
   ]
 }

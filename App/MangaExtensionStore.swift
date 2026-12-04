@@ -74,9 +74,12 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
             self.error = "Saved manga extensions could not be read. Existing files have been kept. Reopen the app before changing them."
         }
     }
-    func refresh(link: String = "https://keiyoushi.github.io") async {
+    /// `quiet` is the automatic launch check: it leaves the extension
+    /// manager's notice and error alone, and a failure (offline) is silent.
+    func refresh(link: String = "https://keiyoushi.github.io", quiet: Bool = false) async {
         guard !refreshing, installing == nil, !updatingAll, !unreadableState, !loading else { return }
-        refreshing = true; error = nil; notice = nil
+        refreshing = true
+        if !quiet { error = nil; notice = nil }
         defer { refreshing = false }
         do {
             let repository = try MangaRepository(link)
@@ -85,8 +88,24 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
             let cached = CachedMangaCatalog(catalog: value)
             state = try await storage.saveCatalog(cached)
             catalog = value; lastRefresh = cached.fetchedAt
-            notice = updates.isEmpty ? "Extensions are up to date." : "\(updates.count) extension update(s) available."
-        } catch is CancellationError {} catch { self.error = error.localizedDescription }
+            if !quiet { notice = updates.isEmpty ? "Extensions are up to date." : "\(updates.count) extension update(s) available." }
+        } catch is CancellationError {} catch { if !quiet { self.error = error.localizedDescription } }
+    }
+    /// Checks the repository for newer versions of installed extensions when
+    /// the app starts or returns after a while, at most every 30 minutes.
+    func checkForUpdates() async {
+        await load(refreshCatalog: false)
+        #if DEBUG
+        if MangaReaderPreview.active { return }
+        #endif
+        guard state.repositoryAdded, !state.installations.isEmpty, !unreadableState,
+              Date().timeIntervalSince(lastRefresh ?? .distantPast) > 30 * 60 else { return }
+        await refresh(quiet: true)
+    }
+    /// Updates the Home banner offers: ones this runtime can run, without
+    /// mature extensions unless the person shows them.
+    func availableUpdates(includeAdult: Bool) -> [MangaExtensionDescriptor] {
+        updates.filter { $0.supportsRuntime && (includeAdult || !$0.adult) }
     }
     /// `languages` applies to a new installation; `nil` keeps every language.
     /// Updates keep whatever languages the person already chose.

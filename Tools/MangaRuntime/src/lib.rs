@@ -65,6 +65,9 @@ mod live_probe_tests;
 mod mangafire_tests;
 #[cfg(test)]
 mod debug_probe_tests;
+#[cfg(test)]
+mod search_regression_tests;
+mod redirect_compat;
 mod sequence_compat;
 mod serialization_compat;
 mod serialization_elements_compat;
@@ -985,6 +988,9 @@ mod image_header_contract_tests {
 #[serde(rename_all = "camelCase")]
 struct HostResponse {
     code: i32,
+    /// Where the host's redirect chain ended, when it followed any.
+    #[serde(default)]
+    url: Option<String>,
     #[serde(default)]
     headers: Vec<(String, String)>,
     #[serde(default)]
@@ -1142,6 +1148,7 @@ where
     time_source_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     multipart_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     headers_compat::install(ext.ctx().vm(), &command.http_user_agent).map_err(|e| e.to_string())?;
+    redirect_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     regex_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     uri_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     json_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
@@ -1395,10 +1402,13 @@ pub unsafe extern "C" fn ac_manga_execute(
             let Ok(body) = STANDARD.decode(response.body_base64) else {
                 return fallback();
             };
+            let mut headers = response.headers;
+            headers.retain(|(k, _)| !k.eq_ignore_ascii_case(redirect_compat::FINAL_URL_HEADER));
+            headers.extend(redirect_compat::final_url_header(&request.url, response.url.as_deref()));
             HttpResp {
                 code: response.code,
                 message: "HTTP response".into(),
-                headers: response.headers,
+                headers,
                 body: Some(body),
             }
         })

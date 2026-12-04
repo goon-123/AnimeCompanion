@@ -207,7 +207,7 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
             }
             guard let url = validURL(request.url), ["GET", "POST", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"].contains(request.method) else { throw MangaExtensionError.sourceUnavailable }
             lock.lock(); requestCount += 1; let count = requestCount; lock.unlock()
-            guard count <= 24 else { throw MangaExtensionError.oversized }
+            guard count <= 64 else { throw MangaExtensionError.oversized }
             var outbound = URLRequest(url: url); outbound.httpMethod = request.method
             outbound.httpBody = body
             outbound.timeoutInterval = max(1, min(20, deadline.timeIntervalSinceNow))
@@ -232,7 +232,11 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
             if response.statusCode >= 400 {
                 record(MangaWebsiteCheck.isChallenge(response, body: data) ? MangaExtensionError.websiteVerification : ServiceError.http(response.statusCode))
             }
-            let result = try JSONSerialization.data(withJSONObject: ["code": response.statusCode, "headers": headers, "bodyBase64": data.base64EncodedString()])
+            var payload: [String: Any] = ["code": response.statusCode, "headers": headers, "bodyBase64": data.base64EncodedString()]
+            // Where any redirects ended: extensions read response.request.url
+            // (MangaKatana's single-result search lands on the series page).
+            if let final = response.url?.absoluteString, final != request.url { payload["url"] = final }
+            let result = try JSONSerialization.data(withJSONObject: payload)
             return String(data: result, encoding: .utf8).flatMap { strdup($0) }
         } catch {
             record(error)
