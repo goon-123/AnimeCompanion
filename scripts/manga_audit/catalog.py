@@ -3,6 +3,7 @@ import gzip
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import tempfile
@@ -20,7 +21,10 @@ APK_PATH = re.compile(r"/keiyoushi/extensions/releases/download/([A-Za-z0-9_-]+)
 class HTTPSRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, fp, code, message, headers, newurl):
         validate_url(newurl)
-        return super().redirect_request(request, fp, code, message, headers, newurl)
+        redirected = super().redirect_request(request, fp, code, message, headers, newurl)
+        if redirected is not None and urllib.parse.urlsplit(newurl).hostname != "api.github.com":
+            redirected.remove_header("Authorization")
+        return redirected
 
 
 def validate_url(url):
@@ -36,6 +40,11 @@ def fetch(url, limit):
     request = urllib.request.Request(url)
     if urllib.parse.urlsplit(url).hostname == "api.github.com":
         request.add_header("Accept", "application/vnd.github+json")
+        # CI passes its read-only job token; anonymous calls share a small
+        # per-IP rate limit. Only api.github.com receives it, never redirects.
+        token = os.environ.get("GITHUB_TOKEN", "")
+        if re.fullmatch(r"[A-Za-z0-9_]{20,255}", token):
+            request.add_header("Authorization", "Bearer " + token)
     with opener.open(request, timeout=30) as response:
         data = response.read(limit + 1)
     if len(data) > limit:

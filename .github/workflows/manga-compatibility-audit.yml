@@ -52,6 +52,8 @@ jobs:
       - name: Build the optimized runtime library used for catalog probes
         run: cargo build --release --lib --manifest-path Tools/MangaRuntime/Cargo.toml
       - name: Audit every APK in the frozen catalog without website requests
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           python3 scripts/audit-manga-compatibility.py --workers 4 --deadline-seconds 4800 \
             --library Tools/MangaRuntime/target/release/libanime_manga_runtime.so
