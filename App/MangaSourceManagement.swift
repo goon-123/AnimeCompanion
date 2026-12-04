@@ -101,9 +101,9 @@ struct MangaManageExtensionsPanel: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             Text(entry.descriptor.name).font(.body.weight(.semibold)).lineLimit(1)
-                            if update != nil { tag("Update", color: MangaStyle.accent) }
-                            if !entry.enabled { tag("Off", color: .secondary) }
-                            if entry.descriptor.adult { tag("18+", color: .red) }
+                            if update != nil { pill("Update", color: MangaStyle.accent) }
+                            if !entry.enabled { pill("Off", color: .secondary) }
+                            if entry.descriptor.adult { pill("18+", color: .red) }
                         }
                         Text(summary(entry)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
@@ -144,7 +144,7 @@ struct MangaManageExtensionsPanel: View {
                 MangaLanguages.summary(entry.activeSources.map(\.language)),
                 "v" + entry.descriptor.versionName].joined(separator: " · ")
     }
-    private func tag(_ text: String, color: Color) -> some View {
+    private func pill(_ text: String, color: Color) -> some View {
         Text(text).font(.caption2.weight(.bold)).padding(.horizontal, 6).padding(.vertical, 2)
             .background(color.opacity(0.16), in: Capsule()).foregroundStyle(color)
     }
