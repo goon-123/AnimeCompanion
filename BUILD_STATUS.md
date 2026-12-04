@@ -1,3 +1,40 @@
+## Source updates on Home and broader extension compatibility — version 0.62.7 / build 162
+
+Home checks the Keiyoushi repository for newer versions of installed
+extensions at launch and when the app returns (at most every 30 minutes) and
+shows a banner naming them, with Update all and Review. Error screens in the
+catalog, series and reader offer "Update to …" when the failing source has a
+newer version, so an outdated install no longer needs a manual reinstall.
+
+Mangakakalot and the other MangaBox sources read chapters again
+(`Sequence.mapIndexed`). MangaKatana search passes the source's default
+filters, as Mihon does, and follows the single-result redirect to the series
+page (the host now reports where a redirect chain ended). SubManhwa's search
+page is behind Cloudflare; after one Verify on website, requests carry the
+web view's cookie and user agent. Pinned MangaKatana 1.6.2, SubManhwa 1.6.5
+and Mangakakalot 1.6.32 flows cover search, details, chapters, pages and
+images. Live sites were not reachable from the build environment.
+
+An offline probe of the 44 packages the audit flagged found and filled the
+missing platform calls: custom OkHttp TLS clients (`x509TrustManager`,
+`TrustManager[]` arrays, `Protocol`), `ByteString.of`, `readUtf8Line`,
+`HttpUrl.defaultPort`, `System.getProperties`, `WeakReference`,
+`java.time.Year`, `TimeZone.getID`, `Locale.Builder`, `LocaleList`,
+`ApplicationInfo`/`Configuration`/`DisplayMetrics` fields, the ICU
+`RuleBasedCollator` with numeric ordering, `Matrix`/`ColorMatrix` drawing,
+adapted function references and `Json.Default`. A page that is not JSON now
+throws a catchable `SerializationException` (shown as a source response
+problem) instead of reporting a missing runtime API. The per-operation request
+cap rose from 24 to 64.
+
+The refreshed audit (Keiyoushi `f8311c3`, 1,729 packages) leaves 8 sources
+with a Known issue (was 63): RSA/EC cryptography (Bilibili Manga, Manhuaren,
+Temple Scan ESP, Nexus Scanlation, Emaqi) and custom kotlinx encoders
+(BookWalker, COMIC FUZ, Ganma). Mangakakalot, MangaKatana and SubManhwa are
+badged Partial; 369 sources keep Tested before. Epsilon Scan, Soft Epsilon
+Scan and ReiManga still need a persistent cache folder the runtime does not
+grant.
+
 ## MangaFire, automatic verification and compatibility badges — version 0.62.6 / build 161
 
 MangaFire 1.6.41 (KeiSource) formats series descriptions with Keiyoushi's
