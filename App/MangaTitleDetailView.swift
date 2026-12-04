@@ -36,6 +36,7 @@ struct MangaTitleDetailView: View {
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var contentPreferences: AppStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var showMature: Bool { contentPreferences.mangaBakaContent.allowsMatureSources }
     @AppStorage("manga.chaptersNewestFirst") private var newestFirst = false
     @AppStorage("series.layout.reader.v1") private var sectionOrder = ""
@@ -58,6 +59,7 @@ struct MangaTitleDetailView: View {
     @State private var showWebsite = false
     @State private var manageExtensions = false
     @State private var resumed = false
+    @State private var navigationTitleVisible = true
     init(title: MangaTitleReference, linkingTo: MangaSourceLinkTarget? = nil, resumeOnOpen: Bool = false) {
         self.title = title; self.linkingTo = linkingTo; self.resumeOnOpen = resumeOnOpen
         _model = StateObject(wrappedValue: MangaBookModel(title))
@@ -94,7 +96,18 @@ struct MangaTitleDetailView: View {
             else if !sourceReady && !extensions.loading { unavailableSource }
             else { content }
         }.background(Theme.background).navigationBarTitleDisplayMode(.inline).tint(MangaStyle.accent)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { if showMature || !matureSource { seriesOptions } } }
+            .navigationTitle(showMature || !matureSource ? model.manga.title : "")
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(showMature || !matureSource ? model.manga.title : "").font(.headline).lineLimit(1)
+                        .opacity(navigationTitleVisible ? 1 : 0)
+                        .accessibilityHidden(!navigationTitleVisible)
+                        .accessibilityIdentifier("manga-navigation-title")
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: navigationTitleVisible)
+                }
+                ToolbarItem(placement: .topBarTrailing) { if showMature || !matureSource { seriesOptions } }
+            }
+            .onChange(of: title.id) { _, _ in navigationTitleVisible = true }
             .sheet(isPresented: $sourceSettings) { MangaSourceSettingsView(source: source) { Task { await loadChapters(force: true) } } }
             .sheet(isPresented: $arranging) { AppNavigationStack { SeriesLayoutEditor(page: .reader) } }
             .confirmationDialog("Mark \(marking.count) chapters as read?", isPresented: $confirmMark, titleVisibility: .visible) {
@@ -133,6 +146,9 @@ struct MangaTitleDetailView: View {
                     }
                     ForEach(visibleSections) { section in detailSection(section).id(section.rawValue) }
                 }.padding(.bottom, 100).frame(maxWidth: 1000).frame(maxWidth: .infinity)
+                    .background(SeriesScrollTitleObserver { visible in
+                        navigationTitleVisible = visible
+                    }.id(title.id))
             }.accessibilityIdentifier("manga-title-detail")
                 .refreshable { await loadChapters(force: true) }
                 .task(id: jumpToken) {

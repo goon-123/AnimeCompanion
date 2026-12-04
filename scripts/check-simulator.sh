@@ -247,6 +247,8 @@ if [[ "$test_scope" == dock-gallery ]]; then
   screenshot_path="build/dock-gallery-${device_family}-screenshots"
   diagnostic_path="build/dock-gallery-${device_family}-diagnostics"
   test_arguments=(-only-testing:AnimeCompanionUITests/DockAndGalleryFixUITests
+    -only-testing:AnimeCompanionUITests/SeriesTitleScrollUITests
+    -only-testing:MangaRuntimeTests/CompanionDockScrollToTopTests
     -only-testing:AnimeCompanionUITests/SpotlightPolishUITests
     -only-testing:MangaRuntimeTests/SpotlightLogoBitmapTests
     -only-testing:MangaRuntimeTests/CompanionTabTransitionTests

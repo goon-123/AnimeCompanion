@@ -4,6 +4,26 @@ import XCTest
 /// with LiveChart's current attribute contract; the exact public page is also
 /// exercised by the Core captured-page regression.
 final class DockAndGalleryFixUITests: XCTestCase {
+    @MainActor func testDoubleTapReturnsCurrentAndNewlySelectedTabsToTop() {
+        let app = launch()
+        let explore = app.buttons["dock-tab-explore"]
+        explore.tap()
+        let top = app.buttons["featured-watch-1"]
+        XCTAssertTrue(top.waitForExistence(timeout: 20))
+        for fromAnotherTab in [false, true] {
+            for _ in 0..<3 { app.swipeUp() }
+            XCTAssertFalse(top.isHittable)
+            if fromAnotherTab { app.buttons["dock-tab-home"].tap() }
+            else {
+                explore.tap()
+                XCTAssertFalse(top.isHittable, "Single tap keeps the current scroll position")
+            }
+            explore.doubleTap()
+            let restored = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in top.exists && top.isHittable }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 10), .completed)
+        }
+        XCTAssertEqual(app.tabBars.count, 1)
+    }
     @MainActor func testSelectedDockLabelsStayAboveGlassAcrossEveryTab() {
         let app = launch()
         for tab in ["explore", "library", "home", "explore"] {

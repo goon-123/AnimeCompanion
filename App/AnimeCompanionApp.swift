@@ -497,6 +497,7 @@ struct AppTabs: View {
             ForEach(navigation.tabPreferences.visible) { tab in
                 pane(tab)
                     .environment(\.companionDockTab, tab)
+                    .background(CompanionDockScrollToTopBridge(reduceMotion: reduceMotion))
                     .tabItem { Label(tab.title, systemImage: tab.symbol) }.tag(tab)
             }
         }

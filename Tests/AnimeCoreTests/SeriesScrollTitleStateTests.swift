@@ -2,6 +2,14 @@ import XCTest
 @testable import AnimeCore
 
 final class SeriesScrollTitleStateTests: XCTestCase {
+    func testDockAndStatusBarReturnToTopRestoreTheTitle() {
+        var state = SeriesScrollTitleState()
+        state.update(offset: 0, userScrolling: false)
+        state.update(offset: 80, userScrolling: true)
+        XCTAssertFalse(state.isVisible)
+        state.update(offset: 0, userScrolling: false)
+        XCTAssertTrue(state.isVisible)
+    }
     func testFirstDownwardMovementHidesAndUpwardMovementReveals() {
         var state = SeriesScrollTitleState()
         state.update(offset: 0, userScrolling: false)

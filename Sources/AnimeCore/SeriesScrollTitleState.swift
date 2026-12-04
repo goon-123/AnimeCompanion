@@ -11,8 +11,8 @@ public struct SeriesScrollTitleState: Equatable, Sendable {
         guard offset.isFinite else { return }
         let offset = max(0, offset)
         defer { previous = offset }
-        guard let previous, userScrolling else { travel = 0; return }
         if offset <= 1 { isVisible = true; travel = 0; return }
+        guard let previous, userScrolling else { travel = 0; return }
         let delta = offset - previous
         guard delta != 0 else { return }
         if (travel > 0 && delta < 0) || (travel < 0 && delta > 0) { travel = 0 }

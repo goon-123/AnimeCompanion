@@ -320,6 +320,8 @@ struct CompanionNativeTabs<Content: View>: UIViewControllerRepresentable {
         var scenePhase = ScenePhase.active
         var rootReassignments = 0
         var warmup: Task<Void, Never>?
+        private var lastTappedTab: AppTab?
+        private var lastTapTime: CFTimeInterval = 0
         #if DEBUG
         private var probe: DockSwitchProbe?
         #endif
@@ -347,6 +349,25 @@ struct CompanionNativeTabs<Content: View>: UIViewControllerRepresentable {
             return view.subviews.contains { isScrolling($0) }
         }
         func tabBarController(_ controller: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
+            if let index = controller.viewControllers?.firstIndex(of: viewController), order.indices.contains(index) {
+                let tab = order[index]
+                let now = CACurrentMediaTime()
+                let doubleTapped = lastTappedTab == tab && now - lastTapTime <= 0.4
+                lastTappedTab = doubleTapped ? nil : tab
+                lastTapTime = now
+                if doubleTapped {
+                    // The Liquid Glass lens can replace its touched control
+                    // when the first tap switches tabs. Native selection events
+                    // survive that change; a two-tap recognizer does not.
+                    let animated = !parent.reduceMotion
+                    DispatchQueue.main.async { [weak controller, weak viewController] in
+                        guard let controller, let viewController,
+                              controller.selectedViewController === viewController,
+                              controller.presentedViewController == nil else { return }
+                        CompanionDockScrollToTop.perform(in: viewController, animated: animated)
+                    }
+                }
+            }
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--ui-tab-performance"), viewController !== controller.selectedViewController {
                 probe?.cancel()
