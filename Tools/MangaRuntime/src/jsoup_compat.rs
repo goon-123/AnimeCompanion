@@ -66,6 +66,20 @@ static ENTRIES: &[NativeEntry] = &[
 ];
 
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    // In jsoup an Element (and so a Document) is a Node. Extensions pass
+    // elements to helpers declared on Node, such as Keiyoushi's
+    // MarkdownDescription, which check-cast them. Node's natives already
+    // accept element payloads.
+    let node = vm.ensure_class_by_desc("Lorg/jsoup/nodes/Node;")?;
+    let element = vm.ensure_class_by_desc("Lorg/jsoup/nodes/Element;")?;
+    vm.classes[element as usize].superclass = Some(node);
+    vm.register_native(NativeEntry {
+        class: "Lorg/jsoup/nodes/Element;",
+        name: "isBlock",
+        sig: "()Z",
+        instance: true,
+        f: element_is_block,
+    })?;
     for class in [
         "Lorg/jsoup/select/Evaluator$Class;",
         "Lorg/jsoup/select/Evaluator$Id;",
@@ -224,6 +238,29 @@ fn element_data(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     };
     let data = raw_data(vm, NodeRef::new(id, &doc.doc.tree), &mut 0)?;
     Ok(vm.alloc_string(&data))
+}
+
+/// jsoup's block-level tags (`Tag.blockTags`); other and unknown tags are inline.
+const BLOCK_TAGS: &[&str] = &[
+    "html", "head", "body", "frameset", "script", "noscript", "style", "meta", "link", "title",
+    "frame", "noframes", "section", "nav", "aside", "hgroup", "header", "footer", "p", "h1",
+    "h2", "h3", "h4", "h5", "h6", "ul", "ol", "pre", "div", "blockquote", "hr", "address",
+    "figure", "figcaption", "form", "fieldset", "ins", "del", "dl", "dt", "dd", "li", "table",
+    "caption", "thead", "tfoot", "tbody", "colgroup", "col", "tr", "th", "td", "video", "audio",
+    "canvas", "details", "menu", "plaintext", "template", "article", "main", "svg", "math",
+    "center", "dir", "applet", "marquee", "listing",
+];
+
+fn element_is_block(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let block = match vm.payload_of(args[0]) {
+        Some(Native::JsoupDoc(_)) => true,
+        Some(Native::JsoupElement { doc, id }) => {
+            let name = NodeRef::new(id, &doc.doc.tree).node_name().unwrap_or_default().to_lowercase();
+            BLOCK_TAGS.contains(&name.as_str())
+        }
+        _ => return Err(invalid(vm, "Invalid Jsoup element receiver")),
+    };
+    Ok(JValue::Int(i32::from(block)))
 }
 
 fn invalid(vm: &mut Vm, reason: &str) -> NatErr {

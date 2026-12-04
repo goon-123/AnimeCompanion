@@ -246,6 +246,27 @@ fn json_quote(vm: &mut Vm, args: &[JValue]) -> ResultValue {
         .map_err(|e| NatErr::Fatal(JvmError::Resolution(e.to_string())))?;
     Ok(vm.alloc_string(&quoted))
 }
+/// `StringBuilder.insert(int, char)` at a UTF-16 offset, as Java counts it.
+fn string_builder_insert_char(vm: &mut Vm, args: &[JValue]) -> ResultValue {
+    let offset = args[1].as_int();
+    let unit = args[2].as_int() as u16;
+    let Some(Native::StringBuilder(value)) =
+        vm.arena.objects[args[0].as_obj() as usize].native.as_ref()
+    else {
+        return Err(exception(vm, "Ljava/lang/IllegalStateException;", "Invalid string builder"));
+    };
+    let mut units: Vec<u16> = value.encode_utf16().collect();
+    if offset < 0 || offset as usize > units.len() {
+        return Err(exception(vm, "Ljava/lang/StringIndexOutOfBoundsException;", "offset out of range"));
+    }
+    units.insert(offset as usize, unit);
+    let text = String::from_utf16_lossy(&units);
+    if let Some(Native::StringBuilder(value)) = vm.arena.objects[args[0].as_obj() as usize].native.as_mut() {
+        *value = text;
+    }
+    Ok(args[0])
+}
+
 fn string_builder_append(vm: &mut Vm, args: &[JValue]) -> ResultValue {
     let text = if args[1].is_null_ref() {
         "null".into()
@@ -707,6 +728,13 @@ const TABLE: &[NativeEntry] = &[
         "(Ljava/lang/String;)Ljava/lang/StringBuilder;",
         true,
         string_builder_append
+    ),
+    entry!(
+        "Ljava/lang/StringBuilder;",
+        "insert",
+        "(IC)Ljava/lang/StringBuilder;",
+        true,
+        string_builder_insert_char
     ),
     entry!(
         "Leu/kanade/tachiyomi/AppInfo;",

@@ -61,6 +61,8 @@ mod request_body_compat;
 mod requested_source_tests;
 #[cfg(test)]
 mod live_probe_tests;
+#[cfg(test)]
+mod mangafire_tests;
 mod sequence_compat;
 mod serialization_compat;
 mod serialization_elements_compat;

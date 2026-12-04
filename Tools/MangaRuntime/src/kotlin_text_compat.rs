@@ -110,7 +110,74 @@ fn random(vm: &mut Vm, args: &[JValue]) -> R {
     }
     Ok(result)
 }
+/// Kotlin's `StringBuilder.append(vararg Any?)` / `append(vararg String?)`:
+/// each item goes through `StringBuilder.append(Object)`, so characters and
+/// other boxes use their `toString()` and null appends "null".
+fn append_all(vm: &mut Vm, args: &[JValue]) -> R {
+    let items: Vec<JValue> = match vm.payload_of(args[1]) {
+        Some(Native::Array(data)) => (0..data.len()).map(|i| data.get(i)).collect(),
+        _ => return Err(NatErr::Throw(vm.err_npe())),
+    };
+    let mut text = String::new();
+    for item in items {
+        if item.is_null_ref() {
+            text.push_str("null");
+            continue;
+        }
+        let value = match vm.payload_of(item) {
+            Some(Native::Str(value) | Native::StringBuilder(value)) => value,
+            _ => {
+                let shown = invoke(vm, item, "toString", "()Ljava/lang/String;", vec![])?;
+                vm.str_of_jvalue(shown).unwrap_or_else(|| "null".into())
+            }
+        };
+        charge(vm, value.len())?;
+        text.push_str(&value);
+    }
+    let Some(Native::StringBuilder(target)) = vm.arena.objects[args[0].as_obj() as usize].native.as_mut() else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
+    target.push_str(&text);
+    Ok(args[0])
+}
+/// `CharSequence.lastIndex`: length - 1 in UTF-16 units.
+fn last_index(vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Int(units(vm, args[0])?.len() as i32 - 1))
+}
+/// `CharSequence.lastOrNull()`: the last UTF-16 unit, boxed, or null when empty.
+fn last_or_null(vm: &mut Vm, args: &[JValue]) -> R {
+    match units(vm, args[0])?.last() {
+        Some(&c) => vm.alloc_native("Ljava/lang/Character;", Native::CharBox(c)).map_err(NatErr::Fatal),
+        None => Ok(JValue::Null),
+    }
+}
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    for sig in [
+        "(Ljava/lang/StringBuilder;[Ljava/lang/Object;)Ljava/lang/StringBuilder;",
+        "(Ljava/lang/StringBuilder;[Ljava/lang/String;)Ljava/lang/StringBuilder;",
+    ] {
+        vm.register_native(NativeEntry {
+            class: "Lkotlin/text/StringsKt;",
+            name: "append",
+            sig,
+            instance: false,
+            f: append_all,
+        })?;
+    }
+    vm.register_native(NativeEntry {
+        class: "Lkotlin/text/StringsKt;",
+        name: "lastOrNull",
+        sig: "(Ljava/lang/CharSequence;)Ljava/lang/Character;",
+        instance: false,
+        f: last_or_null,
+    })?;
+    vm.register_native(NativeEntry {
+        class: "Lkotlin/text/StringsKt;",
+        name: "getLastIndex",
+        sig: "(Ljava/lang/CharSequence;)I",
+        instance: false,
+        f: last_index,
+    })?;
     vm.register_native(NativeEntry {
         class: "Lkotlin/text/StringsKt;",
         name: "toList",
