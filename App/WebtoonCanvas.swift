@@ -429,6 +429,8 @@ private final class WebtoonPageView: UIView {
     private let message = UILabel()
     private let button = UIButton(type: .system)
     private var bitmap: MangaBitmap?
+    /// Animated pages play in one view while any part is on screen.
+    private var animated: MangaAnimationView?
     private var tiles: [Int: UIImageView] = [:]
     private var reusableTiles: [UIImageView] = []
     private var tileRange: ClosedRange<Int>?
@@ -453,6 +455,7 @@ private final class WebtoonPageView: UIView {
     func failed() { spinner.stopAnimating(); message.isHidden = false; button.isHidden = false; setNeedsLayout() }
     func show(_ bitmap: MangaBitmap) {
         recycleTiles(except: nil)
+        removeAnimation()
         self.bitmap = bitmap; tileRange = nil
         spinner.stopAnimating(); message.isHidden = true; button.isHidden = true
         hasImage = true
@@ -466,8 +469,26 @@ private final class WebtoonPageView: UIView {
         guard !visible.isNull, !visible.isEmpty else {
             if !tiles.isEmpty { recycleTiles(except: nil) }
             tileRange = nil
+            removeAnimation()
             return
         }
+        if let animation = bitmap.animation, MangaAnimation.enabled {
+            if !tiles.isEmpty { recycleTiles(except: nil) }
+            tileRange = nil
+            let view: MangaAnimationView
+            if let animated { view = animated } else {
+                view = MangaAnimationView()
+                view.gravity = .resize
+                view.isAccessibilityElement = true
+                view.accessibilityLabel = "Page \(number)"
+                view.accessibilityIdentifier = "webtoon-page-image-\(number - 1)"
+                addSubview(view); animated = view
+                view.show(bitmap.image, animation: animation)
+            }
+            view.frame = bounds
+            return
+        }
+        removeAnimation()
         let scale = bounds.width / CGFloat(bitmap.image.width)
         let tileHeight = 2048 * scale
         let first = max(0, min(bitmap.tiles.count - 1, Int(floor(visible.minY / tileHeight))))
@@ -490,6 +511,9 @@ private final class WebtoonPageView: UIView {
             view.frame = CGRect(x: 0, y: CGFloat(index * 2048) * scale,
                                 width: bounds.width, height: CGFloat(bitmap.tiles[index].height) * scale)
         }
+    }
+    private func removeAnimation() {
+        animated?.stop(); animated?.removeFromSuperview(); animated = nil
     }
     private func recycleTiles(except range: ClosedRange<Int>?) {
         for index in Array(tiles.keys) where range?.contains(index) != true {

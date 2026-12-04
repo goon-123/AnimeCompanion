@@ -454,10 +454,11 @@ private struct WebtoonSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var preferences: WebtoonPreferences
     @Binding var autoScroll: Bool
+    @AppStorage(MangaAnimation.enabledKey) private var animatedImages = true
     var body: some View {
         AppNavigationStack {
             Form {
-                Section("Display") {
+                Section {
                     Picker("Background", selection: $preferences.background) {
                         Text("Black").tag(WebtoonPreferences.Background.black)
                         Text("Charcoal").tag(WebtoonPreferences.Background.charcoal)
@@ -467,7 +468,9 @@ private struct WebtoonSettingsView: View {
                         LabeledContent("Side padding", value: "\(Int(preferences.sidePadding * 100))%")
                         Slider(value: $preferences.sidePadding, in: 0...0.12, step: 0.01).accessibilityIdentifier("webtoon-side-padding")
                     }
-                }
+                    Toggle("Play animated images", isOn: $animatedImages).accessibilityIdentifier("webtoon-animated-images")
+                } header: { Text("Display") }
+                footer: { Text("Animated GIF, WebP and PNG pages and covers play while they are on screen.") }
                 Section {
                     Toggle("Automatically load next chapter", isOn: $preferences.autoLoadNextChapter)
                         .accessibilityIdentifier("webtoon-auto-next")
