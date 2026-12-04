@@ -10,6 +10,8 @@ import FoundationNetworking
 /// boundary exchanges owned JSON; VM object pointers never escape a call.
 enum MangaRuntime {
     static func sessionKey(apkSHA256: String, sourceID: String) -> String { apkSHA256 + ":" + sourceID }
+    static func challengedPage(source key: String) -> URL? { MangaWebsiteCheck.challengedURL(source: key) }
+    static func clearChallengedPage(source key: String) { MangaWebsiteCheck.clearChallenge(source: key) }
     /// A source's own cache folder in Library/Caches. The runtime grants file
     /// access only inside it (64 MB cap), so sources can keep tokens or keys
     /// between calls; the folder outlives extension updates, not removal.
@@ -243,7 +245,9 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
                 guard let key = key as? String else { return nil }; return [key, String(describing: value)]
             }.filter { !["content-encoding", "content-length"].contains($0[0].lowercased()) }
             if response.statusCode >= 400 {
-                record(MangaWebsiteCheck.isChallenge(response, body: data) ? MangaExtensionError.websiteVerification : ServiceError.http(response.statusCode))
+                let challenge = MangaWebsiteCheck.isChallenge(response, body: data)
+                if challenge { MangaWebsiteCheck.noteChallenge(source: sourceKey, url: url) }
+                record(challenge ? MangaExtensionError.websiteVerification : ServiceError.http(response.statusCode))
             }
             var payload: [String: Any] = ["code": response.statusCode, "headers": headers, "bodyBase64": data.base64EncodedString()]
             // Where any redirects ended: extensions read response.request.url
@@ -318,6 +322,23 @@ enum MangaRuntimeRequestBody {
 /// Recognises bot-check pages (Cloudflare and similar) so the reader can ask
 /// for website verification instead of reporting a generic HTTP error.
 enum MangaWebsiteCheck {
+    private final class Pages: @unchecked Sendable {
+        let lock = NSLock()
+        var urls: [String: URL] = [:]
+    }
+    private static let pages = Pages()
+    /// The page a source's request was challenged on, so verification opens
+    /// there: some sites only guard search or chapter pages, not the home page.
+    static func noteChallenge(source: String, url: URL) {
+        pages.lock.lock(); pages.urls[source] = url; pages.lock.unlock()
+    }
+    static func challengedURL(source: String) -> URL? {
+        pages.lock.lock(); defer { pages.lock.unlock() }
+        return pages.urls[source]
+    }
+    static func clearChallenge(source: String) {
+        pages.lock.lock(); pages.urls[source] = nil; pages.lock.unlock()
+    }
     static func isChallenge(_ response: HTTPURLResponse, body: Data = Data()) -> Bool {
         guard [403, 429, 503].contains(response.statusCode) else { return false }
         if response.value(forHTTPHeaderField: "cf-mitigated")?.lowercased() == "challenge" { return true }
