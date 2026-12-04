@@ -1,5 +1,6 @@
 """Meaningful checks for untrusted metadata, inheritance and evidence boundaries."""
 import importlib.util
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,7 @@ from manga_audit.report import cell, fixture_evidence, passing_tests, group_gaps
 from manga_audit.runtime import classify
 from manga_audit.matrix import make_matrix, render_html, render_csv, write_matrix
 from manga_audit.dependencies import dependency_families, dependency_summary
+from manga_audit import catalog
 
 spec = importlib.util.spec_from_file_location("audit_cli", ROOT / "scripts/audit-manga-compatibility.py")
 cli = importlib.util.module_from_spec(spec)
@@ -138,11 +140,52 @@ class EvidenceTests(unittest.TestCase):
 
     def test_catalog_parser_rejects_truncation_and_download_origins(self):
         with self.assertRaises(ValueError):
-            cli.protobuf(b"\x0a\x05x")
+            catalog.protobuf(b"\x0a\x05x")
         for url in ["http://github.com/owned", "https://github.com@private.example/x",
                     "https://private.example/x", "https://github.com:444/x"]:
             with self.assertRaises(ValueError):
-                cli.validate_url(url)
+                catalog.validate_url(url)
+
+    def test_apk_digests_use_exact_uploaded_assets_and_one_lookup_per_release(self):
+        base = "https://github.com/keiyoushi/extensions/releases/download/frozen/"
+        names = ["tachiyomi-" + suffix + ".apk" for suffix in ("valid", "duplicate", "missing")]
+        payload = {"tag_name": "frozen", "draft": False, "assets": [
+            {"name": name, "browser_download_url": base + name,
+             "state": "uploaded", "digest": "sha256:" + "A" * 64}
+            for name in (names[0], names[1], names[1])
+        ] + [{"name": names[2], "browser_download_url": base + names[2],
+              "state": "new", "digest": "sha256:" + "B" * 64}]}
+        entries = [{"url": base + name} for name in names]
+        with patch.object(catalog, "fetch", return_value=json.dumps(payload).encode()) as fetch:
+            fingerprint = catalog.resolve_apk_digests(entries)
+            fetch.assert_called_once_with(
+                "https://api.github.com/repos/keiyoushi/extensions/releases/tags/frozen",
+                8 * 1024 * 1024)
+        self.assertEqual([e["sha256"] for e in entries], ["a" * 64, "", ""])
+        self.assertRegex(fingerprint, r"^[a-f0-9]{64}$")
+
+    def test_release_lookup_failure_and_wrong_digest_cannot_supply_apk_bytes(self):
+        url = "https://github.com/keiyoushi/extensions/releases/download/frozen/tachiyomi-test.apk"
+        entry = {"url": url}
+        with patch.object(catalog, "fetch", side_effect=OSError), tempfile.TemporaryDirectory() as tmp:
+            catalog.resolve_apk_digests([entry])
+            with self.assertRaisesRegex(ValueError, "checksum unavailable"):
+                catalog.verified_apk(entry, Path(tmp))
+        with patch.object(catalog, "fetch", return_value=b"wrong APK"), tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                catalog.verified_apk({**entry, "sha256": "a" * 64}, Path(tmp))
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_verified_apk_is_cached_by_its_exact_digest(self):
+        body = b"owned APK fixture"
+        url = "https://github.com/keiyoushi/extensions/releases/download/frozen/tachiyomi-test.apk"
+        digest = hashlib.sha256(body).hexdigest()
+        entry = {"url": url, "sha256": digest}
+        with patch.object(catalog, "fetch", return_value=body) as fetch, tempfile.TemporaryDirectory() as tmp:
+            path, data = catalog.verified_apk(entry, Path(tmp))
+            self.assertEqual((path.name, data), (digest + ".apk", body))
+            self.assertEqual(catalog.verified_apk(entry, Path(tmp)), (path, body))
+            fetch.assert_called_once_with(url, catalog.MAX_APK)
 
     def test_fixture_inventory_checksums_match_the_actual_test_downloader(self):
         import re
@@ -161,7 +204,8 @@ class MatrixTests(unittest.TestCase):
         value = {"package": "eu.kanade.tachiyomi.extension.en.owned", "name": "owned-v1.apk", "sha256": "a" * 64,
                  "displayName": "Owned extension", "evidence": {"sources": {}, "historical": []},
                  "declaredSources": [{"id": "42", "name": "Owned source", "language": "en"}],
-                 "probe": {"sources": [0], "operations": [], "processStatus": "completed"}}
+                 "probe": {"sources": [0], "sourceMetadata": [{"index": 0, "id": "42", "language": "en"}],
+                           "operations": [], "processStatus": "completed"}}
         value.update(changes)
         return value
 
@@ -179,7 +223,8 @@ class MatrixTests(unittest.TestCase):
         value["evidence"]["sources"]["0"]["stages"].append("images")
         self.assertEqual(self.matrix(value)["rows"][0]["status"], "verified")
         value["probe"]["sources"].append(1)
-        self.assertEqual([r["status"] for r in self.matrix(value)["rows"]], ["verified", "unverified"])
+        self.assertEqual({r["sourceIndex"]: r["status"] for r in self.matrix(value)["rows"]},
+                         {0: "verified", 1: "unverified"})
         value["evidence"] = {"sources": {}, "historical": [{"name": "old.apk"}]}
         self.assertTrue(all(r["status"] == "unverified" for r in self.matrix(value)["rows"]))
 
@@ -203,7 +248,21 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual((rows[0]["name"], rows[0]["language"]), ("Owned French", "fr"))
         self.assertEqual(rows[1]["name"], "Owned source")
         value["probe"].pop("sourceMetadata")
-        self.assertTrue(all(r["language"] == "" for r in self.matrix(value)["rows"]))
+        rows = self.matrix(value)["rows"]
+        self.assertTrue(all(r["language"] == "" for r in rows if r["sourceIndex"] is not None))
+        self.assertEqual({r["sourceID"] for r in rows if r["sourceIndex"] is None}, {"17", "42"})
+
+    def test_unloaded_catalog_sources_are_tracked_by_id_without_inventing_indices(self):
+        value = self.entry()
+        value["declaredSources"].append({"id": "17", "name": "Owned French", "language": "fr"})
+        matrix = self.matrix(value)
+        by_id = {row["sourceID"]: row for row in matrix["rows"]}
+        self.assertEqual(by_id["42"]["sourceIndex"], 0)
+        self.assertIsNone(by_id["17"]["sourceIndex"])
+        self.assertEqual(by_id["17"]["language"], "fr")
+        self.assertTrue(by_id["17"]["incomplete"])
+        self.assertEqual(matrix["notEnumeratedSources"], 1)
+        self.assertEqual(matrix["packageOnlyRows"], 0)
 
     def test_library_ranking_counts_packages_once_and_excludes_guest_declarations(self):
         supplied = ("Lkotlin/Owned;", "call", "()V")

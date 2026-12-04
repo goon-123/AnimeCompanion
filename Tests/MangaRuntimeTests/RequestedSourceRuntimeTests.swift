@@ -15,14 +15,18 @@ final class RequestedSourceRuntimeTests: XCTestCase {
             ("tachiyomi-en.toonily-v1.6.72.apk", "toonily", 0,
              ["https://toonily.com/wp-admin/admin-ajax.php", "https://toonily.com/serie/owned", "https://toonily.com/serie/owned/ajax/chapters/", "https://toonily.com/serie/owned/chapter-3/"], 1_709_164_800_000),
             ("tachiyomi-all.mangaball-v1.6.5.apk", "mangaball", 8,
-             ["https://mangaball.com/api/v1/title/search-advanced", "https://mangaball.com/api/v1/title/detail/owned-id", "https://mangaball.com/api/v1/chapter/chapter-listing-by-title-id", "https://mangaball.com/api/v1/chapter-detail"], 1_709_210_096_123)
+             ["https://mangaball.com/api/v1/title/search-advanced", "https://mangaball.com/api/v1/title/detail/owned-id", "https://mangaball.com/api/v1/chapter/chapter-listing-by-title-id", "https://mangaball.com/api/v1/chapter-detail"], 1_709_210_096_123),
+            ("tachiyomi-all.mangaball-v1.6.8.apk", "mangaball-168", 8,
+             ["https://mangaball.net/api/v1/title/search-advanced", "https://mangaball.net/api/v1/title/detail/owned-id", "https://mangaball.net/api/v1/chapter/chapter-listing-by-title-id", "https://mangaball.net/api/v1/chapter-detail"], 1_709_210_096_123)
         ]
         let imageBytes = Data([0, 255, 23, 128])
         for (apk, prefix, source, urls, uploadedAt) in cases {
             var responses = ["https://images.example/owned-page-2.webp": imageBytes,
-                             "https://mangaball.com/api/v1/views/update": Data("{}".utf8)]
+                             "https://mangaball.com/api/v1/views/update": Data("{}".utf8),
+                             "https://mangaball.net/api/v1/views/update": Data("{}".utf8)]
             for (index, stage) in ["catalog", "book", "chapters", "pages"].enumerated() {
-                responses[urls[index]] = try fixture("\(prefix)-\(stage).\(prefix == "toonily" ? "html" : "json")")
+                let fixturePrefix = prefix == "mangaball-168" && stage == "pages" ? "mangaball" : prefix
+                responses[urls[index]] = try fixture("\(fixturePrefix)-\(stage).\(prefix == "toonily" ? "html" : "json")")
             }
             let host = try OwnedExtensionFixtureHTTP(apkName: apk, responses: responses)
             let catalog: SourceMangaPage = try host.execute(["op": "popular", "source": source])
@@ -43,7 +47,7 @@ final class RequestedSourceRuntimeTests: XCTestCase {
                 "image": ["index": image.index, "url": image.url, "imageURL": image.imageURL]])
             XCTAssertEqual(Data(base64Encoded: payload.bodyBase64), imageBytes)
             if prefix == "toonily" { XCTAssertFalse(host.urls.contains("https://toonily.com/?p=7")) }
-            if prefix == "mangaball" {
+            if prefix.hasPrefix("mangaball") {
                 XCTAssertEqual(host.bodiesByURL[urls[2]], Data(#"{"title_id":"owned-id"}"#.utf8))
                 XCTAssertTrue(host.headersByURL[urls[2], default: []].contains { $0[0].lowercased() == "content-type" && $0[1] == "application/json" })
             }

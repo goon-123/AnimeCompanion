@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogRef": "b00de1d361ab08eb38567ecacfd267c154130592",
+  "catalogRef": "22534905cbf3362f1bff658a05cb9d37795817ba",
   "meaning": "Exact APK/version and source-index evidence from passing owned-fixture tests. No live verification is implied.",
   "fixtures": [
     {
@@ -23,6 +23,13 @@
       "url": "https://github.com/keiyoushi/extensions/releases/download/e97033f/tachiyomi-all.mangaball-v1.6.5.apk",
       "package": "eu.kanade.tachiyomi.extension.all.mangaball",
       "cases": [{"test":"requested_source_tests::mangaball_owned_reading_flow","stages":["popular","details","chapters","pages","images"],"sources":[8]}]
+    },
+    {
+      "name": "tachiyomi-all.mangaball-v1.6.8.apk",
+      "sha256": "469684289efc454669060b5a0f6034b0a43a3de4a8915a6a3a5bb1a00dff021c",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/5582de7/tachiyomi-all.mangaball-v1.6.8.apk",
+      "package": "eu.kanade.tachiyomi.extension.all.mangaball",
+      "cases": [{"test":"requested_source_tests::current_mangaball_owned_reading_flow","stages":["inspect","settings","popular","latest","search","details","chapters","pages","images"],"sources":[8]}]
     },
     {
       "name": "tachiyomi-ru.senkuro-v1.6.0.apk",
