@@ -10,7 +10,9 @@ pub(super) fn diagnostic(error: &str) -> Option<Value> {
         "unsupportedAPI"
     } else if matches!(error, "instruction budget exceeded" | "stack overflow") {
         "executionLimit"
-    } else if error.starts_with("resolution error: json:") {
+    } else if error.starts_with("resolution error: json:")
+        || error.starts_with("uncaught kotlinx.serialization.SerializationException:")
+    {
         "sourceResponse"
     } else if asks_for_website_check(error) {
         return Some(json!({"kind":"websiteVerification","api":null}));
@@ -81,6 +83,11 @@ mod tests {
         let bad_json =
             diagnostic("resolution error: json: https://private.example/?token=secret").unwrap();
         assert_eq!(bad_json["kind"], "sourceResponse");
+        let thrown = diagnostic(
+            "uncaught kotlinx.serialization.SerializationException: Unexpected JSON input: <html>",
+        )
+        .unwrap();
+        assert_eq!(thrown["kind"], "sourceResponse");
         assert!(!bad_json.to_string().contains("secret"));
     }
     #[test]

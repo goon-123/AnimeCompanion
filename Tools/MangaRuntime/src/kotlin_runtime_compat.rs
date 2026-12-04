@@ -153,6 +153,14 @@ fn instant_epoch_seconds(vm: &mut Vm, args: &[JValue]) -> R {
     let nanos = kotlin_instant_nanos(vm, args[0])?;
     Ok(JValue::Long(nanos.div_euclid(1_000_000_000) as i64))
 }
+/// `Instant - Instant` as a Duration (the runtime's millisecond ABI).
+fn instant_difference(vm: &mut Vm, args: &[JValue]) -> R {
+    charge(vm, 1)?;
+    let a = kotlin_instant_nanos(vm, args[0])?;
+    let b = kotlin_instant_nanos(vm, args[1])?;
+    let millis = (a - b).div_euclid(1_000_000);
+    Ok(JValue::Long(millis.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64))
+}
 fn instant_compare(vm: &mut Vm, args: &[JValue]) -> R {
     charge(vm, 1)?;
     let a = kotlin_instant_nanos(vm, args[0])?;
@@ -443,6 +451,13 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         sig: "(J)Lkotlin/time/Instant;",
         instance: true,
         f: instant_minus,
+    })?;
+    vm.register_native(NativeEntry {
+        class: "Lkotlin/time/Instant;",
+        name: "minus-UwyO8pc",
+        sig: "(Lkotlin/time/Instant;)J",
+        instance: true,
+        f: instant_difference,
     })?;
     vm.register_native(NativeEntry {
         class: "Lkotlin/time/Instant;",

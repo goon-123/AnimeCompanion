@@ -325,9 +325,29 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     let id = vm.ensure_class_by_desc(unsupported)?;
     vm.classes[id as usize].superclass =
         Some(vm.ensure_class_by_desc("Ljava/time/DateTimeException;")?);
+    // Literal-pattern ISO constants behave like ofPattern formatters.
+    for (name, pattern) in [
+        ("ISO_LOCAL_DATE", "yyyy-MM-dd"),
+        ("ISO_DATE", "yyyy-MM-dd"),
+        ("BASIC_ISO_DATE", "yyyyMMdd"),
+        ("ISO_LOCAL_TIME", "HH:mm:ss"),
+        ("ISO_TIME", "HH:mm:ss"),
+    ] {
+        let value = vm.alloc_native(
+            FORMATTER,
+            Native::DateFormatter {
+                pattern: pattern.into(),
+                zone: String::new(),
+            },
+        )?;
+        super::multipart_compat::static_value(vm, FORMATTER, name, FORMATTER, value)?;
+    }
     for (name, pattern) in [
         ("ISO_DATE_TIME", PATTERN),
         ("ISO_LOCAL_DATE_TIME", LOCAL_PATTERN),
+        ("ISO_OFFSET_DATE_TIME", PATTERN),
+        ("ISO_ZONED_DATE_TIME", PATTERN),
+        ("ISO_INSTANT", PATTERN),
     ] {
         let value = vm.alloc_native(
             FORMATTER,

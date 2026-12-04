@@ -67,6 +67,10 @@ mod mangafire_tests;
 mod debug_probe_tests;
 #[cfg(test)]
 mod search_regression_tests;
+mod platform_compat;
+mod catalog_gap_compat;
+mod android_data_compat;
+mod image_filter_compat;
 mod redirect_compat;
 mod sequence_compat;
 mod serialization_compat;
@@ -1197,6 +1201,10 @@ where
     source_settings::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     browser_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     coroutine_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    platform_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    catalog_gap_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    android_data_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    image_filter_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     source_settings::seed(
         &mut ext,
         command.settings_source_id.as_deref(),
