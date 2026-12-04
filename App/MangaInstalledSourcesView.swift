@@ -198,7 +198,7 @@ struct MangaInstalledSourcesView: View {
                         .padding(.horizontal, 10).padding(.vertical, 6).background(MangaStyle.surface, in: Capsule())
                 }.accessibilityLabel("Group sources").accessibilityIdentifier("manga-source-grouping")
             }
-            ForEach(groups, id: \.title) { group in
+            ForEach(groups) { group in
                 VStack(alignment: .leading, spacing: 6) {
                     if !group.title.isEmpty {
                         Text(group.title).font(.caption.weight(.bold)).foregroundStyle(.secondary).textCase(.uppercase).padding(.top, 6)
@@ -213,22 +213,23 @@ struct MangaInstalledSourcesView: View {
             }
         }
     }
-    private var groups: [(title: String, items: [MangaSourceReference])] {
+    private struct SourceGroup: Identifiable { let title: String; let items: [MangaSourceReference]; var id: String { title } }
+    private var groups: [SourceGroup] {
         switch selectedGrouping {
         case .alphabetical:
             let grouped = Dictionary(grouping: remaining) { source -> String in
                 guard let first = source.name.first else { return "#" }
                 return first.isLetter ? String(first).uppercased() : "#"
             }
-            if remaining.count < 12 { return [("", remaining)] }
-            return grouped.keys.sorted { $0 == "#" ? false : $1 == "#" ? true : $0 < $1 }.map { ($0, grouped[$0] ?? []) }
+            if remaining.count < 12 { return [SourceGroup(title: "", items: remaining)] }
+            return grouped.keys.sorted { $0 == "#" ? false : $1 == "#" ? true : $0 < $1 }.map { SourceGroup(title: $0, items: grouped[$0] ?? []) }
         case .language:
             let grouped = Dictionary(grouping: remaining) { Self.languageLabel($0.language) }
-            return grouped.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { ($0, grouped[$0] ?? []) }
+            return grouped.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { SourceGroup(title: $0, items: grouped[$0] ?? []) }
         case .extensionPackage:
             let names = Dictionary(uniqueKeysWithValues: enabled.map { ($0.id, $0.descriptor.name) })
             let grouped = Dictionary(grouping: remaining) { names[$0.extensionID] ?? $0.name }
-            return grouped.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { ($0, grouped[$0] ?? []) }
+            return grouped.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { SourceGroup(title: $0, items: grouped[$0] ?? []) }
         }
     }
     private func row(_ source: MangaSourceReference) -> some View {

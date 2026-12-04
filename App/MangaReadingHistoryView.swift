@@ -25,7 +25,8 @@ struct MangaReadingHistoryView: View {
 
     private var hasHistory: Bool { reading.state.records.contains { $0.lastReadAt != nil } }
 
-    private var groups: [(title: String, records: [MangaReadingRecord])] {
+    private struct HistoryGroup: Identifiable { let title: String; let records: [MangaReadingRecord]; var id: String { title } }
+    private var groups: [HistoryGroup] {
         let calendar = Calendar.current
         let now = Date()
         var order: [String] = []
@@ -41,7 +42,7 @@ struct MangaReadingHistoryView: View {
             if buckets[key] == nil { order.append(key) }
             buckets[key, default: []].append(record)
         }
-        return order.map { ($0, buckets[$0] ?? []) }
+        return order.map { HistoryGroup(title: $0, records: buckets[$0] ?? []) }
     }
 
     var body: some View {
@@ -55,7 +56,7 @@ struct MangaReadingHistoryView: View {
                 }
             } else {
                 List {
-                    ForEach(groups, id: \.title) { group in
+                    ForEach(groups) { group in
                         Section(group.title) {
                             ForEach(group.records) { record in
                                 NavigationLink { MangaTitleDetailView(title: record.title, resumeOnOpen: true) } label: {
