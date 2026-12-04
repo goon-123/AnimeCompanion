@@ -21,6 +21,15 @@ The compatibility audit now covers Keiyoushi repo `f8311c3` with the release
 runtime library and exports `App/MangaCompatibility.json`. Extension cards,
 extension details and installed sources show Tested, Partly tested, Tested
 earlier version or Known issue badges, and the filter can hide known issues.
+The audit's top runtime gaps were also filled: `WebSettings.setMixedContentMode`
+(29 packages), Kotlin `Function6`–`Function22`, `Headers.Builder.get`, OkHttp
+timeout builders, `android.graphics.Point`, `ConcurrentHashMap.newKeySet` and
+`TimeMark` plus/minus. The final audit (1,729 packages checksummed, 2,826
+sources enumerated, 20,273 operation probes) badges 102 packages: 2 sources
+Tested at their current version (MangaFire 1.6.41, Manga Ball 1.6.8), 366
+Tested earlier version and 63 Known issue. Remaining top gaps are
+`X509TrustManager` (6 packages), `java.time.format.DateTimeFormatter` (5) and
+`System.getProperties` (4).
 
 ## Reading history, sources and Manga Ball — version 0.62.5 / build 160
 
