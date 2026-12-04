@@ -61,6 +61,12 @@ fn mangafire_1_6_41_owned_reading_flow() {
     let pages = run(&apk, json!({"op":"pages","chapter":chapters[0]}), api).unwrap();
     assert_eq!(pages[0]["imageURL"], "https://images.example/owned-page-1.webp");
     assert_eq!(pages[1]["imageURL"], "https://images.example/owned-page-2.webp");
+    let image = run(&apk, json!({"op":"image","image":pages[0]}), |r| {
+        assert_eq!(r.url, "https://images.example/owned-page-1.webp");
+        HttpResp { code: 200, message: "OK".into(), headers: vec![], body: Some(vec![0, 255, 23, 128]) }
+    })
+    .unwrap();
+    assert_eq!(STANDARD.decode(image["bodyBase64"].as_str().unwrap()).unwrap(), [0, 255, 23, 128]);
     let search = run(&apk, json!({"op":"search","query":"owned"}), |r| {
         assert!(r.url.contains("keyword=owned"));
         api(r)

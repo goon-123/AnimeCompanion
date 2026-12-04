@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "catalogRef": "22534905cbf3362f1bff658a05cb9d37795817ba",
+  "catalogRef": "f8311c3fd9e0fe39efb585e8bd1dfbf73a447d85",
   "meaning": "Exact APK/version and source-index evidence from passing owned-fixture tests. No live verification is implied.",
   "fixtures": [
     {
@@ -36,7 +36,7 @@
       "sha256": "4d98fe5f49f03375c578c107aae4055b3b58f691a4e3de9fa5930f9b8344f808",
       "url": "https://github.com/keiyoushi/extensions/releases/download/0793b1b/tachiyomi-all.mangafire-v1.6.41.apk",
       "package": "eu.kanade.tachiyomi.extension.all.mangafire",
-      "cases": [{"test":"mangafire_tests::mangafire_1_6_41_owned_reading_flow","stages":["popular","details","chapters","pages"],"sources":[0]}]
+      "cases": [{"test":"mangafire_tests::mangafire_1_6_41_owned_reading_flow","stages":["popular","search","details","chapters","pages","images"],"sources":[0]}]
     },
     {
       "name": "tachiyomi-ru.senkuro-v1.6.0.apk",

@@ -7,6 +7,7 @@ on:
       - 'scripts/manga_audit/**'
       - 'scripts/tests/test_manga_audit.py'
       - 'scripts/audit-manga-compatibility.py'
+      - 'scripts/export-manga-compatibility.py'
       - 'scripts/render-manga-matrix.py'
       - 'scripts/test-manga-matrix.cjs'
       - 'Tools/MangaAudit/**'
@@ -25,7 +26,7 @@ jobs:
   audit:
     name: Frozen catalog API inventory and reading preflights
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 100
     env:
       RUST_FONTCONFIG_DLOPEN: '1'
       MANGA_RUNTIME_INVENTORY: ${{ github.workspace }}/build/manga-audit/runtime-inventory.json
@@ -48,8 +49,15 @@ jobs:
           bash scripts/test-manga-runtime.sh 2>&1 | tee build/manga-audit/tests.log
       - name: Verify audit parser, evidence and privacy boundaries
         run: python3 -m unittest discover -s scripts/tests -p test_manga_audit.py -v
+      - name: Build the optimized runtime library used for catalog probes
+        run: cargo build --release --lib --manifest-path Tools/MangaRuntime/Cargo.toml
       - name: Audit every APK in the frozen catalog without website requests
-        run: python3 scripts/audit-manga-compatibility.py --workers 4 --deadline-seconds 1200
+        run: |
+          python3 scripts/audit-manga-compatibility.py --workers 4 --deadline-seconds 4800 \
+            --library Tools/MangaRuntime/target/release/libanime_manga_runtime.so
+      - name: Export in-app compatibility badges
+        if: always()
+        run: python3 scripts/export-manga-compatibility.py --output build/manga-audit/MangaCompatibility.json
       - name: Verify the searchable matrix in a real browser
         run: |
           npm --prefix Tools/MangaAudit ci --ignore-scripts --no-audit --no-fund
@@ -67,6 +75,7 @@ jobs:
             build/manga-audit/compatibility.csv
             build/manga-audit/compatibility-matrix.json
             build/manga-audit/runtime-inventory.json
+            build/manga-audit/MangaCompatibility.json
             build/manga-matrix-browser
           if-no-files-found: ignore
           retention-days: 30
