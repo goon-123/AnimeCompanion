@@ -52,6 +52,7 @@ mod method_reflection_compat;
 mod multipart_compat;
 mod okio_compat;
 mod okio_peek_compat;
+mod okio_binary_compat;
 mod property_reference_compat;
 mod reflection_annotations;
 mod reflection_compat;
@@ -72,6 +73,7 @@ mod catalog_gap_compat;
 mod android_data_compat;
 mod image_filter_compat;
 mod security_compat;
+mod encoder_compat;
 mod file_compat;
 mod redirect_compat;
 mod sequence_compat;
@@ -1214,6 +1216,7 @@ where
     jsoup_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     okio_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     okio_peek_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    okio_binary_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     image_io_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     graphics_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     collection_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
@@ -1228,6 +1231,7 @@ where
     android_data_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     image_filter_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     security_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    encoder_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     file_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     source_settings::seed(
         &mut ext,
