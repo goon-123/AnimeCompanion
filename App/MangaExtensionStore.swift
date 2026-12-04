@@ -88,13 +88,19 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
             notice = updates.isEmpty ? "Extensions are up to date." : "\(updates.count) extension update(s) available."
         } catch is CancellationError {} catch { self.error = error.localizedDescription }
     }
-    func install(_ entry: MangaExtensionDescriptor) async {
+    /// `languages` applies to a new installation; `nil` keeps every language.
+    /// Updates keep whatever languages the person already chose.
+    func install(_ entry: MangaExtensionDescriptor, languages: Set<String>? = nil) async {
         guard !busy else { return }
         error = nil; notice = nil
-        do { try await installPackage(entry); notice = "\(entry.name) is ready." }
+        do { try await installPackage(entry, languages: languages); notice = "\(entry.name) is ready." }
         catch is CancellationError {} catch { self.error = error.localizedDescription }
     }
-    private func installPackage(_ entry: MangaExtensionDescriptor) async throws {
+    func setLanguages(_ id: String, _ languages: Set<String>?) async {
+        guard !busy else { return }
+        do { state = try await storage.setLanguages(id, languages: languages) } catch { self.error = error.localizedDescription }
+    }
+    private func installPackage(_ entry: MangaExtensionDescriptor, languages: Set<String>? = nil) async throws {
         installing = entry.id; defer { installing = nil }
         var descriptor = try await client.verifiedDescriptor(entry)
         var apk = try await client.package(descriptor)
@@ -108,7 +114,9 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
         }
         let inspection = try await MangaRuntime.inspect(apk, modern: descriptor.modernAPI)
         try Task.checkCancellation()
-        let installation = try InstalledMangaExtension(descriptor: descriptor, inspection: inspection, enabled: installed(entry.id)?.enabled ?? true)
+        let previous = installed(entry.id)
+        let installation = try InstalledMangaExtension(descriptor: descriptor, inspection: inspection, enabled: previous?.enabled ?? true,
+                                                       languages: previous.map(\.languages) ?? languages)
         state = try await storage.commit(installation, apk: apk)
     }
     func updateAll(includeAdult: Bool) async {

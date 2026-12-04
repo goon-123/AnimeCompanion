@@ -14,6 +14,7 @@ struct MangaExtensionsView: View {
     @State private var opened = false
     @State private var filtering = false
     @State private var updateTask: Task<Void, Never>?
+    @State private var choosingLanguages: MangaExtensionDescriptor?
     private var languages: [String] {
         let sources = (store.catalog?.extensions.flatMap(\.sources) ?? []) + store.state.installations.flatMap { $0.descriptor.sources }
         return Array(Set(sources.map(\.language) + ["en"])).filter { $0 != "all" }.sorted()
@@ -73,6 +74,15 @@ struct MangaExtensionsView: View {
             }.frame(maxWidth: 940, alignment: .leading).padding(18).frame(maxWidth: .infinity)
         }.background(Theme.background).navigationTitle("Manga extensions").navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, prompt: "Find a manga source")
+            .sheet(item: $choosingLanguages) { descriptor in
+                AppNavigationStack {
+                    MangaLanguageSelectionView(name: descriptor.name, languages: descriptor.selectableLanguages,
+                                               initial: MangaLanguageSelectionView.suggested(for: descriptor.selectableLanguages),
+                                               confirmTitle: "Install") { languages in
+                        Task { await store.install(descriptor, languages: languages) }
+                    }
+                }
+            }
             .task {
                 await store.load()
                 if !opened {
@@ -161,6 +171,11 @@ struct MangaExtensionsView: View {
             }
         }.companionPanel()
     }
+    /// Multi-language packages ask which languages to keep before installing.
+    private func beginInstall(_ descriptor: MangaExtensionDescriptor) {
+        if descriptor.selectableLanguages.count > 1 { choosingLanguages = descriptor }
+        else { Task { await store.install(descriptor) } }
+    }
     private func extensionCard(_ descriptor: MangaExtensionDescriptor) -> some View {
         let installed = store.installed(descriptor.id)
         let update = installed.flatMap { store.update(for: $0) }
@@ -175,7 +190,7 @@ struct MangaExtensionsView: View {
                     .disabled(store.busy || !update.supportsRuntime)
                     .accessibilityIdentifier("manga-update-" + descriptor.id)
             } else if installed == nil {
-                Button("Install") { Task { await store.install(descriptor) } }.buttonStyle(.bordered)
+                Button("Install") { beginInstall(descriptor) }.buttonStyle(.bordered)
                     .disabled(store.busy || !descriptor.supportsRuntime)
                     .accessibilityIdentifier("manga-install-" + descriptor.id)
             } else {
@@ -209,6 +224,8 @@ private struct MangaExtensionDetailView: View {
     private var showMature: Bool { contentPreferences.mangaBakaContent.allowsMatureSources }
     @State private var removing = false
     @State private var sourceLanguage = "en"
+    @State private var choosingLanguages = false
+    @State private var editingLanguages = false
     private var installation: InstalledMangaExtension? { store.installed(descriptor.id) }
     private var entry: MangaExtensionDescriptor { installation?.descriptor ?? descriptor }
     private var canShow: Bool { showMature || !entry.adult }
@@ -227,7 +244,15 @@ private struct MangaExtensionDetailView: View {
                 if let installed = installation, let update = store.update(for: installed) {
                     LabeledContent("Available version", value: update.versionName).foregroundStyle(Theme.accent)
                 }
-                LabeledContent("Sources", value: "\(installation?.sources.count ?? entry.sources.count)")
+                LabeledContent("Sources", value: "\(installation?.activeSources.count ?? entry.sources.count)")
+                if let installed = installation, installed.availableLanguages.count > 1 {
+                    Button { editingLanguages = true } label: {
+                        LabeledContent("Languages") {
+                            Text(installed.languages.map { "\($0.count) of \(installed.availableLanguages.count)" } ?? "All \(installed.availableLanguages.count)")
+                                .foregroundStyle(Theme.accent)
+                        }
+                    }.disabled(store.busy).accessibilityIdentifier("manga-extension-languages")
+                }
                 if let installed = installation {
                     Label("Loaded on this device", systemImage: "checkmark.circle.fill").foregroundStyle(.mint)
                     Toggle("Enabled", isOn: Binding(get: { store.installed(entry.id)?.enabled ?? false }, set: { enabled in Task { await store.setEnabled(entry.id, enabled) } }))
@@ -235,7 +260,7 @@ private struct MangaExtensionDetailView: View {
                     if let update = store.update(for: installed) {
                         installButton(update, title: "Update to \(update.versionName)")
                     }
-                } else { installButton(entry, title: "Install extension") }
+                } else { installButton(entry, title: "Install extension", fresh: true) }
             } footer: {
                 if !entry.supportsRuntime { Text("This source’s extension format needs a newer runtime.") }
                 else { Text("Packages are verified before loading. Updates are installed only when you choose them.") }
@@ -246,15 +271,15 @@ private struct MangaExtensionDetailView: View {
                 Section { Text("This collection is hidden by your mature-source preference.").foregroundStyle(.secondary) }
             } else if let installed = installation {
                 Section {
-                    if installed.sources.count > 1 {
+                    if installed.activeSources.count > 1 {
                         Picker("Source language", selection: $sourceLanguage) {
                             Text("All languages").tag("")
-                            ForEach(Array(Set(installed.sources.map(\.language) + ["en"])).filter { $0 != "all" }.sorted(), id: \.self) { code in
+                            ForEach(Array(Set(installed.activeSources.map(\.language) + ["en"])).filter { $0 != "all" }.sorted(), id: \.self) { code in
                                 Text(Locale.current.localizedString(forLanguageCode: code) ?? code.uppercased()).tag(code)
                             }
                         }
                     }
-                    ForEach(installed.sources.filter { sourceLanguage.isEmpty || $0.language == sourceLanguage || $0.language == "all" }, id: \.index) { source in
+                    ForEach(installed.activeSources.filter { sourceLanguage.isEmpty || $0.language == sourceLanguage || $0.language == "all" }, id: \.index) { source in
                             NavigationLink { MangaSourceBrowseView(source: MangaSourceReference(installation: installed, source: source)) } label: {
                             HStack(spacing: 12) {
                                 MangaExtensionIcon(entry: entry)
@@ -283,14 +308,39 @@ private struct MangaExtensionDetailView: View {
                     .disabled(store.busy || !store.state.repositoryAdded).accessibilityLabel("Check for extension updates")
             } }
             .onChange(of: installation?.descriptor.sha256, initial: true) {
-                if let installed = installation, !installed.sources.contains(where: { $0.language == sourceLanguage || $0.language == "all" }) { sourceLanguage = "" }
+                if let installed = installation, !installed.activeSources.contains(where: { $0.language == sourceLanguage || $0.language == "all" }) { sourceLanguage = "" }
+            }
+            .onChange(of: installation?.languages) {
+                if let installed = installation, !installed.activeSources.contains(where: { $0.language == sourceLanguage || $0.language == "all" }) { sourceLanguage = "" }
+            }
+            .sheet(isPresented: $choosingLanguages) {
+                AppNavigationStack {
+                    MangaLanguageSelectionView(name: entry.name, languages: entry.selectableLanguages,
+                                               initial: MangaLanguageSelectionView.suggested(for: entry.selectableLanguages),
+                                               confirmTitle: "Install") { languages in
+                        Task { await store.install(entry, languages: languages) }
+                    }
+                }
+            }
+            .sheet(isPresented: $editingLanguages) {
+                if let installed = installation {
+                    AppNavigationStack {
+                        MangaLanguageSelectionView(name: entry.name, languages: installed.availableLanguages,
+                                                   initial: installed.languages, confirmTitle: "Save") { languages in
+                            Task { await store.setLanguages(entry.id, languages) }
+                        }
+                    }
+                }
             }
             .confirmationDialog("Remove \(entry.name)?", isPresented: $removing) {
                 Button("Remove extension", role: .destructive) { Task { await store.remove(entry.id) } }
             } message: { Text("This deletes the installed source package from this device.") }
     }
-    private func installButton(_ entry: MangaExtensionDescriptor, title: String) -> some View {
-        Button { Task { await store.install(entry) } } label: {
+    private func installButton(_ entry: MangaExtensionDescriptor, title: String, fresh: Bool = false) -> some View {
+        Button {
+            if fresh && entry.selectableLanguages.count > 1 { choosingLanguages = true }
+            else { Task { await store.install(entry) } }
+        } label: {
             HStack { Text(title); if store.installing == entry.id { Spacer(); ProgressView() } }
         }.buttonStyle(.borderedProminent).frame(minHeight: 44)
             .disabled(store.busy || !entry.supportsRuntime || (!showMature && entry.adult))

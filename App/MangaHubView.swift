@@ -14,7 +14,7 @@ struct MangaHubView: View {
     @State private var clearingHistory = false
     private var sources: [MangaSourceReference] {
         extensions.state.installations.filter { $0.enabled && (showMature || !$0.descriptor.adult) }.flatMap { entry in
-            entry.sources.map { MangaSourceReference(installation: entry, source: $0) }
+            entry.activeSources.map { MangaSourceReference(installation: entry, source: $0) }
         }.filter { (language.isEmpty || $0.language == language || $0.language == "all") &&
             (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -192,7 +192,7 @@ struct MangaHubView: View {
                 Spacer(minLength: 8)
                 Picker("Language", selection: $language) {
                     Text("All languages").tag("")
-                    ForEach(Array(Set(extensions.state.installations.flatMap(\.sources).map(\.language) + ["en"])).filter { $0 != "all" }.sorted(), id: \.self) {
+                    ForEach(Array(Set(extensions.state.installations.flatMap(\.activeSources).map(\.language) + ["en"])).filter { $0 != "all" }.sorted(), id: \.self) {
                         Text(Locale.current.localizedString(forLanguageCode: $0) ?? $0.uppercased()).tag($0)
                     }
                 }.pickerStyle(.menu).tint(MangaStyle.accent)
