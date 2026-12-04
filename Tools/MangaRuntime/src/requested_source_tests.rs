@@ -20,6 +20,9 @@ fn run(
 }
 fn respond(prefix: &str, request: &HttpData) -> HttpResp {
     eprintln!("{prefix}: {} {}", request.method, request.url);
+    if prefix == "mangaball-168" {
+        assert!(request.url.starts_with("https://mangaball.net/"));
+    }
     let file = if request.url.contains("search-advanced")
         || request.url.contains("api.omegascans.org/query?")
         || request.url.ends_with("/wp-admin/admin-ajax.php")
@@ -45,7 +48,7 @@ fn respond(prefix: &str, request: &HttpData) -> HttpResp {
     } else {
         panic!("Unexpected {prefix} request: {}", request.url)
     };
-    if prefix == "mangaball" && file == "chapters" {
+    if prefix.starts_with("mangaball") && file == "chapters" {
         assert_eq!(request.method, "POST");
         assert_eq!(request.body.as_deref(), Some("{\"title_id\":\"owned-id\"}"));
         assert!(request
@@ -53,6 +56,11 @@ fn respond(prefix: &str, request: &HttpData) -> HttpResp {
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("Content-Type") && v == "application/json"));
     }
+    let prefix = if prefix == "mangaball-168" && file == "pages" {
+        "mangaball"
+    } else {
+        prefix
+    };
     HttpResp::ok(fixture(&format!(
         "{prefix}-{file}.{}",
         if prefix == "toonily" { "html" } else { "json" }
@@ -65,13 +73,41 @@ fn flow(name: &str, prefix: &'static str, source: usize) {
     ))
     .unwrap();
     for op in ["inspect", "settings"] {
-        run(&apk, json!({"op":op}), source, |_| {
+        let metadata = run(&apk, json!({"op":op}), source, |_| {
             panic!("Metadata must not network")
         });
+        if prefix == "mangaball-168" && op == "inspect" {
+            assert_eq!(metadata["versionName"], "1.6.8");
+            assert_eq!(metadata["sources"][source]["id"], "1448906013733277368");
+            assert_eq!(metadata["sources"][source]["language"], "en");
+        }
     }
     let catalog = run(&apk, json!({"op":"popular"}), source, move |r| {
+        if prefix == "mangaball-168" {
+            assert!(r.url.contains("sort_by=views"));
+            assert!(r.url.contains("chapterLanguage=en"));
+        }
         respond(prefix, r)
     });
+    if prefix == "mangaball-168" {
+        assert_eq!(catalog["mangas"].as_array().unwrap().len(), 1);
+        for (op, expected_query) in [
+            ("latest", "sort_by=lastupdate"),
+            ("search", "keyword=Owned%20story"),
+        ] {
+            let result = run(
+                &apk,
+                json!({"op": op, "query": "Owned story"}),
+                source,
+                move |r| {
+                    assert!(r.url.contains(expected_query));
+                    assert!(r.url.contains("chapterLanguage=en"));
+                    respond(prefix, r)
+                },
+            );
+            assert_eq!(result, catalog);
+        }
+    }
     assert_eq!(catalog["mangas"][0]["title"], "Owned story");
     assert_eq!(catalog["hasNext"], false);
     let title = &catalog["mangas"][0];
@@ -143,6 +179,10 @@ fn toonily_owned_reading_flow() {
 #[test]
 fn mangaball_owned_reading_flow() {
     flow("tachiyomi-all.mangaball-v1.6.5.apk", "mangaball", 8)
+}
+#[test]
+fn current_mangaball_owned_reading_flow() {
+    flow("tachiyomi-all.mangaball-v1.6.8.apk", "mangaball-168", 8)
 }
 #[test]
 fn invalid_title_metadata_is_rejected_before_any_source_request() {
