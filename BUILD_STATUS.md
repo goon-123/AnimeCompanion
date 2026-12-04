@@ -1,3 +1,27 @@
+## MangaFire, automatic verification and compatibility badges — version 0.62.6 / build 161
+
+MangaFire 1.6.41 (KeiSource) formats series descriptions with Keiyoushi's
+MarkdownDescription, so every series page failed in the runtime: jsoup
+`Element` was not a `Node` and lacked `isBlock()`, and Kotlin's vararg
+`StringBuilder.append` dropped characters. Those are fixed, together with
+`CharSequence.lastOrNull/lastIndex` and `StringBuilder.insert(int, char)`.
+A pinned 1.6.41 owned flow covers catalog, search, details (with formatted
+links, bold text and lists), chapters, pages and images, plus its
+`captcha_required` answer. Live mangafire.to was not reachable from the
+build environment.
+
+When a source hits a captcha or bot check, the catalog, series and reader
+screens now open the website session on their own once, explain the check,
+and retry after Use session. The runtime classifies extension IOExceptions
+that name a captcha, Cloudflare or "Open in WebView" as websiteVerification
+(kind only), and the HTTP host recognises challenge pages and API captcha
+answers.
+
+The compatibility audit now covers Keiyoushi repo `f8311c3` with the release
+runtime library and exports `App/MangaCompatibility.json`. Extension cards,
+extension details and installed sources show Tested, Partly tested, Tested
+earlier version or Known issue badges, and the filter can hide known issues.
+
 ## Reading history, sources and Manga Ball — version 0.62.5 / build 160
 
 Built on 0.62.4 (build 159). Link to My Library searches MangaBaka for the
