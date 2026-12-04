@@ -24,10 +24,10 @@ with tempfile.TemporaryDirectory() as temporary:
         for jar in ["serialization-core.jar", "serialization-protobuf.jar"]:
             with zipfile.ZipFile(directory / jar) as source:
                 for name in source.namelist():
-                    if name in ["kotlinx/serialization/encoding/AbstractDecoder.class", "kotlinx/serialization/encoding/AbstractEncoder.class"] or name.startswith(("kotlinx/serialization/descriptors/SerialKind", "kotlinx/serialization/descriptors/StructureKind", "kotlinx/serialization/descriptors/PrimitiveKind")) or name in ["kotlinx/serialization/protobuf/ProtoIntegerType.class", "kotlinx/serialization/protobuf/ProtoType.class", "kotlinx/serialization/protobuf/ProtoNumber.class"]:
+                    if name in ["kotlinx/serialization/encoding/AbstractDecoder.class", "kotlinx/serialization/encoding/AbstractEncoder.class"] or name.startswith(("kotlinx/serialization/descriptors/SerialKind", "kotlinx/serialization/descriptors/StructureKind", "kotlinx/serialization/descriptors/PrimitiveKind")) or name in ["kotlinx/serialization/protobuf/ProtoIntegerType.class", "kotlinx/serialization/protobuf/ProtoType.class", "kotlinx/serialization/protobuf/ProtoNumber.class", "kotlinx/serialization/protobuf/ProtoOneOf.class", "kotlinx/serialization/protobuf/ProtoPacked.class"]:
                         if name.endswith(".class"): output.writestr(name, source.read(name))
     subprocess.run(["java", "-cp", str(directory / "r8.jar"), "com.android.tools.r8.D8", "--min-api", "26", "--no-desugaring", "--output", str(directory / "decoder.zip"), str(directory / "decoder.jar")], check=True)
     with zipfile.ZipFile(directory / "decoder.zip") as archive:
         data = archive.read("classes.dex")
-    assert hashlib.sha256(data).hexdigest() == "8ec210c09c8c0178e8093b0a63101671f1750e77ea4aea2097c5a258d5978180"
+    assert hashlib.sha256(data).hexdigest() == "d1a9925cbb1aeef3ae4c92b71fa4d58cb0237b0fd70e7a792102e42f95c9e5d7"
     (ROOT / "Tools/MangaRuntime/support/serialization-decoder.dex").write_bytes(data)

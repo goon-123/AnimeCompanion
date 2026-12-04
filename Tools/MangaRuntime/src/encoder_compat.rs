@@ -196,6 +196,11 @@ fn list_serialize(vm: &mut Vm, args: &[JValue]) -> R {
     result
 }
 
+/// Value-class descriptors are plugin descriptors that report `isInline`.
+fn inline_descriptor_is_inline(_: &mut Vm, _: &[JValue]) -> R {
+    Ok(JValue::Int(1))
+}
+
 pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     // Load the bundled class first so these replace its invoke-super bodies.
     // A VM without the support library (unit tests) synthesizes the class.
@@ -233,6 +238,20 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     ] {
         vm.register_native(NativeEntry { class: OBJECT_SERIALIZER, name, sig, instance: true, f })?;
     }
+    // Upstream InlineClassDescriptor extends PluginGeneratedSerialDescriptor;
+    // keep its layout so element names, descriptors and annotations resolve.
+    const INLINE: &str = "Lkotlinx/serialization/internal/InlineClassDescriptor;";
+    use super::serialization_compat::{descriptor_add_element, descriptor_init};
+    for (name, sig, f) in [
+        ("<init>", "(Ljava/lang/String;Lkotlinx/serialization/internal/GeneratedSerializer;)V", descriptor_init as dexvm::vm::NativeFn),
+        ("addElement", "(Ljava/lang/String;Z)V", descriptor_add_element),
+        ("isInline", "()Z", inline_descriptor_is_inline),
+    ] {
+        vm.register_native(NativeEntry { class: INLINE, name, sig, instance: true, f })?;
+    }
+    let inline = vm.ensure_class_by_desc(INLINE)?;
+    let parent = vm.ensure_class_by_desc(DESCRIPTOR)?;
+    vm.classes[inline as usize].superclass = Some(parent);
     Ok(())
 }
 
@@ -368,5 +387,21 @@ mod tests {
             ["begin kotlin.collections.ArrayList", "element 0", "value a", "element 1", "value b", "end"]
         );
         assert!(vm.arena.objects[serializer.as_obj() as usize].fields.is_empty());
+    }
+
+    #[test]
+    fn inline_class_descriptors_answer_the_plugin_descriptor_questions() {
+        let mut vm = vm();
+        // Registered on the parent by the runtime's serialization table.
+        let not_nullable: dexvm::vm::NativeFn = |_, _| Ok(JValue::Int(0));
+        vm.register_native(NativeEntry { class: DESCRIPTOR, name: "isNullable", sig: "()Z", instance: true, f: not_nullable }).unwrap();
+        let descriptor = vm.alloc_native("Lkotlinx/serialization/internal/InlineClassDescriptor;", Native::Opaque).unwrap();
+        let name = vm.alloc_string("app.Id");
+        vm.invoke_virtual_args(descriptor, "<init>", "(Ljava/lang/String;Lkotlinx/serialization/internal/GeneratedSerializer;)V", vec![name, JValue::Null]).unwrap();
+        let element = vm.alloc_string("value");
+        vm.invoke_virtual_args(descriptor, "addElement", "(Ljava/lang/String;Z)V", vec![element, JValue::Int(0)]).unwrap();
+        assert_eq!(vm.invoke_virtual(descriptor, "isInline", "()Z").unwrap().as_int(), 1);
+        assert_eq!(vm.invoke_virtual(descriptor, "isNullable", "()Z").unwrap().as_int(), 0);
+        assert!(matches!(vm.payload_of(descriptor), Some(Native::SerialDescriptor { elements, .. }) if elements == ["value"]));
     }
 }
