@@ -124,6 +124,101 @@ fn byte_string_base64_url(vm: &mut Vm, args: &[JValue]) -> R {
     byte_string_base64(vm, args, true)
 }
 
+fn byte_string_digest(vm: &mut Vm, args: &[JValue], algorithm: &str) -> R {
+    use sha2::Digest as _;
+    let data: Vec<u8> = byte_array(vm, args[0]).ok_or_else(|| npe(vm))?.into_iter().map(|b| b as u8).collect();
+    charge(vm, 1 + (data.len() / 1024) as i64)?;
+    let digest = match algorithm {
+        "md5" => md5::Md5::digest(&data).to_vec(),
+        "sha1" => sha1::Sha1::digest(&data).to_vec(),
+        "sha256" => sha2::Sha256::digest(&data).to_vec(),
+        _ => sha2::Sha512::digest(&data).to_vec(),
+    };
+    let bytes: Vec<i8> = digest.into_iter().map(|b| b as i8).collect();
+    byte_string(vm, &bytes, 0, bytes.len() as i32)
+}
+
+fn byte_string_md5(vm: &mut Vm, args: &[JValue]) -> R {
+    byte_string_digest(vm, args, "md5")
+}
+
+fn byte_string_sha1(vm: &mut Vm, args: &[JValue]) -> R {
+    byte_string_digest(vm, args, "sha1")
+}
+
+fn byte_string_sha256(vm: &mut Vm, args: &[JValue]) -> R {
+    byte_string_digest(vm, args, "sha256")
+}
+
+fn byte_string_sha512(vm: &mut Vm, args: &[JValue]) -> R {
+    byte_string_digest(vm, args, "sha512")
+}
+
+fn byte_string_hmac(vm: &mut Vm, args: &[JValue], algorithm: &str) -> R {
+    use hmac::{Hmac, KeyInit as _, Mac as _};
+    let data: Vec<u8> = byte_array(vm, args[0]).ok_or_else(|| npe(vm))?.into_iter().map(|b| b as u8).collect();
+    let key: Vec<u8> = byte_array(vm, args[1]).ok_or_else(|| npe(vm))?.into_iter().map(|b| b as u8).collect();
+    charge(vm, 1 + (data.len() / 1024) as i64)?;
+    macro_rules! mac {
+        ($hash:ty) => {{
+            let mut mac = <Hmac<$hash>>::new_from_slice(&key).map_err(|_| npe(vm))?;
+            mac.update(&data);
+            mac.finalize().into_bytes().to_vec()
+        }};
+    }
+    let digest = match algorithm {
+        "sha1" => mac!(sha1::Sha1),
+        "sha256" => mac!(sha2::Sha256),
+        _ => mac!(sha2::Sha512),
+    };
+    let bytes: Vec<i8> = digest.into_iter().map(|b| b as i8).collect();
+    byte_string(vm, &bytes, 0, bytes.len() as i32)
+}
+
+fn byte_string_hmac_sha1(vm: &mut Vm, args: &[JValue]) -> R {
+    byte_string_hmac(vm, args, "sha1")
+}
+
+fn byte_string_hmac_sha256(vm: &mut Vm, args: &[JValue]) -> R {
+    byte_string_hmac(vm, args, "sha256")
+}
+
+fn byte_string_hmac_sha512(vm: &mut Vm, args: &[JValue]) -> R {
+    byte_string_hmac(vm, args, "sha512")
+}
+
+/// `ByteString.encodeUtf8(text)`, static or through `ByteString.Companion`:
+/// the text is the last argument either way.
+fn byte_string_encode_utf8(vm: &mut Vm, args: &[JValue]) -> R {
+    let text = args.last().and_then(|value| vm.str_of_jvalue(*value)).ok_or_else(|| npe(vm))?;
+    let bytes: Vec<i8> = text.into_bytes().into_iter().map(|b| b as i8).collect();
+    byte_string(vm, &bytes, 0, bytes.len() as i32)
+}
+
+/// `ByteString.decodeBase64(text)`: okio accepts both alphabets, missing
+/// padding and whitespace, and returns null for anything else.
+fn byte_string_decode_base64(vm: &mut Vm, args: &[JValue]) -> R {
+    use base64::Engine as _;
+    let text = args.last().and_then(|value| vm.str_of_jvalue(*value)).ok_or_else(|| npe(vm))?;
+    charge(vm, 1 + (text.len() / 4096) as i64)?;
+    let cleaned: String = text
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| match c { '-' => '+', '_' => '/', c => c })
+        .collect();
+    let engine = base64::engine::GeneralPurpose::new(
+        &base64::alphabet::STANDARD,
+        base64::engine::GeneralPurposeConfig::new().with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent),
+    );
+    match engine.decode(cleaned.trim_end_matches('=')) {
+        Ok(decoded) => {
+            let bytes: Vec<i8> = decoded.into_iter().map(|b| b as i8).collect();
+            byte_string(vm, &bytes, 0, bytes.len() as i32)
+        }
+        Err(_) => Ok(JValue::Null),
+    }
+}
+
 // ---- java.util.TimeZone ----
 
 fn time_zone_id(vm: &mut Vm, args: &[JValue]) -> R {
@@ -520,6 +615,21 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     register(vm, "Lokio/ByteString$Companion;", "of$default", "(Lokio/ByteString$Companion;[BIIILjava/lang/Object;)Lokio/ByteString;", false, byte_string_of_default)?;
     register(vm, "Lokio/ByteString$Companion;", "of", "([BII)Lokio/ByteString;", true, byte_string_of_range)?;
     register(vm, "Lokio/ByteString$Companion;", "of", "([B)Lokio/ByteString;", true, byte_string_of)?;
+    register(vm, "Lokio/ByteString$Companion;", "encodeUtf8", "(Ljava/lang/String;)Lokio/ByteString;", true, byte_string_encode_utf8)?;
+    register(vm, "Lokio/ByteString$Companion;", "decodeBase64", "(Ljava/lang/String;)Lokio/ByteString;", true, byte_string_decode_base64)?;
+    register(vm, BYTE_STRING, "encodeUtf8", "(Ljava/lang/String;)Lokio/ByteString;", false, byte_string_encode_utf8)?;
+    register(vm, BYTE_STRING, "md5", "()Lokio/ByteString;", true, byte_string_md5)?;
+    register(vm, BYTE_STRING, "sha1", "()Lokio/ByteString;", true, byte_string_sha1)?;
+    if existing(vm, BYTE_STRING, "sha256", "()Lokio/ByteString;").is_none() {
+        register(vm, BYTE_STRING, "sha256", "()Lokio/ByteString;", true, byte_string_sha256)?;
+    }
+    if existing(vm, BYTE_STRING, "sha512", "()Lokio/ByteString;").is_none() {
+        register(vm, BYTE_STRING, "sha512", "()Lokio/ByteString;", true, byte_string_sha512)?;
+    }
+    register(vm, BYTE_STRING, "hmacSha1", "(Lokio/ByteString;)Lokio/ByteString;", true, byte_string_hmac_sha1)?;
+    register(vm, BYTE_STRING, "hmacSha256", "(Lokio/ByteString;)Lokio/ByteString;", true, byte_string_hmac_sha256)?;
+    register(vm, BYTE_STRING, "hmacSha512", "(Lokio/ByteString;)Lokio/ByteString;", true, byte_string_hmac_sha512)?;
+    register(vm, BYTE_STRING, "decodeBase64", "(Ljava/lang/String;)Lokio/ByteString;", false, byte_string_decode_base64)?;
     register(vm, BYTE_STRING, "base64", "()Ljava/lang/String;", true, byte_string_base64_std)?;
     register(vm, BYTE_STRING, "base64Url", "()Ljava/lang/String;", true, byte_string_base64_url)?;
 
@@ -595,6 +705,35 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn companion_byte_string_factories_read_their_text_argument() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let companion = vm.alloc_native("Lokio/ByteString$Companion;", Native::Opaque).unwrap();
+        let text = vm.alloc_string("héllo");
+        let encoded = byte_string_encode_utf8(&mut vm, &[companion, text]).unwrap();
+        let bytes: Vec<u8> = byte_array(&vm, encoded).unwrap().into_iter().map(|b| b as u8).collect();
+        assert_eq!(bytes, "héllo".as_bytes());
+        let base64 = vm.alloc_string("aGk_\n-w");
+        let decoded = byte_string_decode_base64(&mut vm, &[companion, base64]).unwrap();
+        let bytes: Vec<u8> = byte_array(&vm, decoded).unwrap().into_iter().map(|b| b as u8).collect();
+        assert_eq!(bytes, [0x68, 0x69, 0x3f, 0xfb]);
+        let abc = vm.alloc_string("abc");
+        let abc = byte_string_encode_utf8(&mut vm, &[abc]).unwrap();
+        let md5 = byte_string_md5(&mut vm, &[abc]).unwrap();
+        let hex: String = byte_array(&vm, md5).unwrap().into_iter().map(|b| format!("{:02x}", b as u8)).collect();
+        assert_eq!(hex, "900150983cd24fb0d6963f7d28e17f72");
+        let key = vm.alloc_string("key");
+        let key = byte_string_encode_utf8(&mut vm, &[key]).unwrap();
+        let fox = vm.alloc_string("The quick brown fox jumps over the lazy dog");
+        let fox = byte_string_encode_utf8(&mut vm, &[fox]).unwrap();
+        let mac = byte_string_hmac_sha1(&mut vm, &[fox, key]).unwrap();
+        let hex: String = byte_array(&vm, mac).unwrap().into_iter().map(|b| format!("{:02x}", b as u8)).collect();
+        assert_eq!(hex, "de7c9b85b8b78aa6bc8a7a36f70a90701c9db4d9");
+        let invalid = vm.alloc_string("***");
+        assert_eq!(byte_string_decode_base64(&mut vm, &[invalid]).unwrap(), JValue::Null);
+    }
 
     fn vm() -> Vm {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
