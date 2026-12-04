@@ -1,3 +1,25 @@
+## Animated images, persistent source caches and more extension APIs — version 0.62.8 / build 163
+
+Covers in source catalogs and library grids, and reader pages in both the
+paged and webtoon readers, play GIF, animated WebP, APNG and HEIC sequences.
+Frames decode on demand at the size the first frame was prepared at, on two
+shared workers; short animations keep their frames and long strips keep none.
+Playback stops off screen, honours loop counts and browser-style minimum frame
+delays, and can be turned off (`manga.animatedImages`).
+
+Each source gets a private, size-capped cache folder (removed with the
+source), so extensions that keep tokens or downloaded keys on disk work.
+`HttpSource.headersBuilder()` carries the host User-Agent by default.
+
+Runtime additions: RSA (PKCS#1, OAEP, raw), P-256 ECDH/ECDSA, key factories
+and generators, AES-CTR, HMAC via `Mac`, okio `ByteString` digests and
+HMACs, kotlin.io file helpers, the encoding half of kotlinx.serialization
+(JetBrains' `AbstractEncoder`, list/object/primitive serializers) and binary
+okio reads and writes. Ganma, COMIC FUZ, Manhuaren, Bilibili, Temple Scan and
+others now get through request building in the offline probe. Remaining
+known gaps: Epsilon Scan's off-screen WebView capture and BookWalker's
+protobuf one-of fields.
+
 ## Source updates on Home and broader extension compatibility — version 0.62.7 / build 162
 
 Home checks the Keiyoushi repository for newer versions of installed
