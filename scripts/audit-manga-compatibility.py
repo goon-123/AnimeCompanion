@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-from manga_audit.catalog import catalog, resolve_apk_digests, verified_apk
+from manga_audit.catalog import catalog, latest_ref, resolve_apk_digests, verified_apk
 from manga_audit.dex import Dex, apk_inventory, unmatched_references
 from manga_audit.dependencies import dependency_families
 from manga_audit.report import fixture_evidence, passing_tests, write_report
@@ -96,7 +96,7 @@ def main():
     parser.add_argument("--test-log", type=Path, default=ROOT / "build/manga-audit/tests.log")
     parser.add_argument("--cache", type=Path, default=ROOT / "Tools/MangaRuntime/target/audit-apks")
     parser.add_argument("--output", type=Path, default=ROOT / "build/manga-audit")
-    parser.add_argument("--catalog-ref")
+    parser.add_argument("--catalog-ref", help="Full commit SHA, or 'latest' for the catalog Keiyoushi publishes now")
     parser.add_argument("--packages", nargs="+")
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--probe-seconds", type=int, default=15)
@@ -112,6 +112,8 @@ def main():
         parser.error("Workers or per-package probe duration outside bounds")
     config = json.loads(CONFIG.read_text())
     ref = args.catalog_ref or config["catalogRef"]
+    if ref == "latest":
+        ref = latest_ref()
     entries, snapshot = catalog(ref)
     if args.packages:
         entries = [entry for entry in entries if any(

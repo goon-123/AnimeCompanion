@@ -178,6 +178,16 @@ class EvidenceTests(unittest.TestCase):
                 catalog.verified_apk({**entry, "sha256": "a" * 64}, Path(tmp))
             self.assertEqual(list(Path(tmp).iterdir()), [])
 
+    def test_latest_catalog_resolves_to_one_pinned_commit(self):
+        sha = "84bc090b9e55ab397dcf865ceb068be6df409e5f"
+        with patch.object(catalog, "fetch", return_value=json.dumps({"sha": sha}).encode()) as fetch:
+            self.assertEqual(catalog.latest_ref(), sha)
+            fetch.assert_called_once_with("https://api.github.com/repos/keiyoushi/extensions/commits/repo", 2 * 1024 * 1024)
+        for bad in ({"sha": "repo"}, {"sha": None}, {}):
+            with patch.object(catalog, "fetch", return_value=json.dumps(bad).encode()):
+                with self.assertRaisesRegex(ValueError, "catalog commit"):
+                    catalog.latest_ref()
+
     def test_verified_apk_is_cached_by_its_exact_digest(self):
         body = b"owned APK fixture"
         url = "https://github.com/keiyoushi/extensions/releases/download/frozen/tachiyomi-test.apk"

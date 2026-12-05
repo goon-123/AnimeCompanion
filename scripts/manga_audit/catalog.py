@@ -89,6 +89,19 @@ def protobuf(data):
     return fields
 
 
+def latest_ref():
+    """The commit Keiyoushi's published catalog (the `repo` branch) is at now.
+
+    A run that follows the latest catalog still pins this one commit, so its
+    report names exactly what it audited.
+    """
+    url = "https://api.github.com/repos/keiyoushi/extensions/commits/repo"
+    sha = json.loads(fetch(url, 2 * 1024 * 1024)).get("sha", "")
+    if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError("Unexpected catalog commit metadata")
+    return sha
+
+
 def catalog(ref, *, allow_moving_ref=False):
     if not re.fullmatch(r"[0-9a-f]{40}", ref) and not (allow_moving_ref and ref == "repo"):
         raise ValueError("Catalog revision must be a full commit SHA")

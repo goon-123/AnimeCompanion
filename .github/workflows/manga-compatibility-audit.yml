@@ -1,6 +1,11 @@
 name: Manga compatibility audit
 on:
   workflow_dispatch:
+    inputs:
+      catalog_ref:
+        description: Keiyoushi catalog commit to audit, or 'latest' (blank uses the pinned commit)
+        type: string
+        default: ''
   pull_request:
     paths:
       - 'Tools/MangaRuntime/**'
@@ -54,9 +59,12 @@ jobs:
       - name: Audit every APK in the frozen catalog without website requests
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          CATALOG_REF: ${{ inputs.catalog_ref }}
         run: |
+          # The input is passed through the environment, never into the script text.
           python3 scripts/audit-manga-compatibility.py --workers 4 --deadline-seconds 4800 \
-            --library Tools/MangaRuntime/target/release/libanime_manga_runtime.so
+            --library Tools/MangaRuntime/target/release/libanime_manga_runtime.so \
+            ${CATALOG_REF:+--catalog-ref "$CATALOG_REF"}
       - name: Export in-app compatibility badges
         if: always()
         run: |
