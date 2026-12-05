@@ -98,6 +98,7 @@ public enum MangaFailureOrigin: String, Codable, Sendable, CaseIterable {
 
     public static func of(_ error: Error) -> MangaFailureOrigin {
         if MangaExtensionError.needsWebsiteVerification(error) { return .website }
+        if error is MangaRepositoryLimit { return .website }
         if let issue = error as? MangaRuntimeIssue {
             switch issue.kind {
             case "unsupportedAPI", "runtimeGap", "executionLimit": return .aniNext

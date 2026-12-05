@@ -136,6 +136,27 @@ final class MangaExtensionTests: XCTestCase {
         XCTAssertEqual(requests.count, 2)
     }
 
+    func testGitHubLimitStopsFurtherReleaseRequestsUntilItResets() async throws {
+        let reset = Int(Date().timeIntervalSince1970) + 600
+        let transport = MangaLimitedTransport(status: 403, headers: ["X-RateLimit-Remaining": "0", "X-RateLimit-Reset": String(reset)])
+        let client = MangaRepositoryClient(transport: transport), entry = try fixtureEntry()
+        for _ in 0..<2 {
+            do { _ = try await client.verifiedDescriptor(entry); XCTFail("A limited request must not verify") }
+            catch let limit as MangaRepositoryLimit {
+                XCTAssertEqual(limit.retryAt.timeIntervalSince1970, Double(reset), accuracy: 2)
+                XCTAssertTrue(limit.errorDescription?.contains("GitHub") == true)
+                XCTAssertEqual(MangaFailureOrigin.of(limit), .website)
+            }
+        }
+        let requests = await transport.requests
+        XCTAssertEqual(requests, 1, "After GitHub's limit, requests wait for the reset instead of extending the block")
+
+        let tooMany = MangaLimitedTransport(status: 429, headers: ["Retry-After": "30"])
+        do { _ = try await MangaRepositoryClient(transport: tooMany).verifiedDescriptor(entry); XCTFail("429 must not verify") }
+        catch let limit as MangaRepositoryLimit { XCTAssertEqual(limit.retryAt.timeIntervalSinceNow, 30, accuracy: 3) }
+        XCTAssertFalse(ServiceError.rateLimited(5).errorDescription?.contains("AniList") == true)
+    }
+
     func testUntrustedReleaseURLIsRejectedBeforeAnyNetworkRequest() async throws {
         let transport = MangaFixtureTransport(index: fixtureIndex())
         let client = MangaRepositoryClient(transport: transport)
@@ -260,6 +281,17 @@ private func fixtureReleaseAsset(digest: String = "sha256:" + String(repeating: 
 }
 private func fixtureRelease(digest: String = "sha256:" + String(repeating: "A", count: 64)) throws -> Data {
     try JSONSerialization.data(withJSONObject: ["tag_name": "fixture", "draft": false, "assets": [fixtureReleaseAsset(digest: digest)]])
+}
+private actor MangaLimitedTransport: HTTPTransport {
+    let status: Int
+    let headers: [String: String]
+    private(set) var requests = 0
+    init(status: Int, headers: [String: String]) { self.status = status; self.headers = headers }
+    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        requests += 1
+        let url = try XCTUnwrap(request.url)
+        return (Data("{\"message\":\"API rate limit exceeded\"}".utf8), HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: headers)!)
+    }
 }
 private actor MangaFixtureTransport: HTTPTransport {
     let index: Data

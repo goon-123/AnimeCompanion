@@ -66,6 +66,8 @@ final class MangaCatalogCheck: ObservableObject {
     @Published private(set) var status = ""
     @Published private(set) var done = 0
     @Published private(set) var total = 0
+    /// Why the last run stopped early, when it was not the reader's choice.
+    @Published private(set) var notice: String?
     private var task: Task<Void, Never>?
     private let history: MangaCatalogCheckHistory
 
@@ -75,6 +77,12 @@ final class MangaCatalogCheck: ObservableObject {
     }
 
     static func key(_ package: String, _ source: String) -> String { package + "/" + source }
+
+    /// A package that could not be downloaded says nothing about its sources,
+    /// so Continue tries it again; every other result stands for its version.
+    static func isFinal(_ record: MangaSourceCheckRecord) -> Bool {
+        !(record.result == .failed && record.stage == packageStage && record.origin == .website)
+    }
 
     /// The sources a run covers: the language filter applies to each source.
     static func plan(_ catalog: [MangaExtensionDescriptor], language: String, includeAdult: Bool) -> [(MangaExtensionDescriptor, [MangaSourceDescriptor])] {
@@ -88,7 +96,10 @@ final class MangaCatalogCheck: ObservableObject {
     /// Sources with no result for the catalog's current version of their package.
     func unchecked(_ plan: [(MangaExtensionDescriptor, [MangaSourceDescriptor])]) -> [(MangaExtensionDescriptor, [MangaSourceDescriptor])] {
         plan.compactMap { entry, sources in
-            let left = sources.filter { entries[Self.key(entry.id, $0.id)]?.record.extensionVersion != entry.versionName }
+            let left = sources.filter { source in
+                guard let record = entries[Self.key(entry.id, source.id)]?.record else { return true }
+                return record.extensionVersion != entry.versionName || !Self.isFinal(record)
+            }
             return left.isEmpty ? nil : (entry, left)
         }
     }
@@ -104,7 +115,7 @@ final class MangaCatalogCheck: ObservableObject {
              pause: Duration = MangaCatalogCheck.pause,
              imageSize: (Data) -> CGSize? = { UIImage(data: $0)?.size }) async {
         guard !running else { return }
-        running = true; done = 0; total = plan.reduce(0) { $0 + $1.1.count }
+        running = true; notice = nil; done = 0; total = plan.reduce(0) { $0 + $1.1.count }
         // A long run keeps the screen on; it pauses if the app leaves the screen.
         UIApplication.shared.isIdleTimerDisabled = true
         defer { running = false; status = ""; UIApplication.shared.isIdleTimerDisabled = false; history.save(entries) }
@@ -118,6 +129,12 @@ final class MangaCatalogCheck: ObservableObject {
                 package = try await load(entry)
             } catch {
                 if Task.isCancelled || error is CancellationError { return }
+                // GitHub's hourly limit would fail every package that follows:
+                // stop, keep the results, and let Continue resume later.
+                if let limit = error as? MangaRepositoryLimit {
+                    notice = (limit.errorDescription ?? "") + " Results so far are kept; tap Continue then."
+                    return
+                }
                 // A package the repository serves wrong is the repository's; one
                 // that downloads but will not load is AniNext's.
                 let repository: [MangaExtensionError] = [.checksumMismatch, .checksumUnavailable, .packageMismatch, .invalidChecksums]
@@ -224,6 +241,10 @@ struct MangaCatalogCheckView: View {
                         .accessibilityIdentifier("catalog-check-progress")
                     Button("Stop", role: .destructive) { check.stop() }.accessibilityIdentifier("catalog-check-stop")
                 } else {
+                    if let notice = check.notice {
+                        Label(notice, systemImage: "clock.badge.exclamationmark").font(.subheadline)
+                            .accessibilityIdentifier("catalog-check-notice")
+                    }
                     Button(leftCount == sourceCount ? "Check \(sourceCount) sources" : "Continue: check \(leftCount) left") {
                         if leftCount > 20 { confirming = left } else { check.start(left, store: extensions) }
                     }.disabled(leftCount == 0 || extensions.catalog == nil).accessibilityIdentifier("catalog-check-run")
@@ -232,7 +253,7 @@ struct MangaCatalogCheckView: View {
                     }
                 }
             } footer: {
-                Text("Keep AniNext open on this screen; the screen stays on while it runs. If it stops, Continue picks up after the last source. Sites that ask for verification are marked and skipped; nothing is solved automatically.")
+                Text("Keep AniNext open on this screen; the screen stays on while it runs. If it stops, Continue picks up after the last source and retries extensions that could not be downloaded. Sites that ask for verification are marked and skipped; nothing is solved automatically.")
             }
             let counts = check.counts
             if !check.entries.isEmpty {
