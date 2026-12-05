@@ -3,6 +3,24 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## Current state (read first)
+
+- `0.62.15` / build 170 is built (Codex checkpoint below). The user has not
+  tested it on a device yet.
+- The Swift `MangaRuntimeTests` had not run to the end for any of the recent
+  commits. They only ran inside the opt-in simulator UI jobs (`reader`,
+  `layout`), and those hit their 30-minute limit first. The UI suites had not
+  been run since at least 2026-11-29 and now fail on Home and Explore screens
+  (`home-open-news`, `home-open-schedule`, `media-section-anime` not found).
+  Those failures do not involve the manga runtime.
+- New CI job **Swift manga runtime tests** (`manga-runtime-swift` in
+  `ios-build.yml`, scope `runtime` in `scripts/check-simulator.sh`) runs only
+  `-only-testing:MangaRuntimeTests` on every manual dispatch. Use it to check
+  the fixture URL keys after the trailing-slash change and the 57 moved
+  fixtures, then fix what fails.
+- `scripts/move-manga-fixture-pin.py` now also updates `scripts/tests/*.py`
+  (the HentaiNexus audit test was missed before).
+
 ## Codex checkpoint for Claude — 0.62.15 / build 170
 
 Codex continued from `ce02e55` on `claude/0.62.6`. The test candidate

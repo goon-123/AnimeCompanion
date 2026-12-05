@@ -10,8 +10,8 @@ result_path="build/SimulatorTests.xcresult"
 screenshot_path="build/screenshots"
 test_class="AppSmokeTests"
 test_scope="${2:-full}"
-if [[ "$test_scope" != full && "$test_scope" != focused && "$test_scope" != weekly && "$test_scope" != schedule && "$test_scope" != presentation && "$test_scope" != fixes && "$test_scope" != streams && "$test_scope" != layout && "$test_scope" != reader && "$test_scope" != visuals && "$test_scope" != customization && "$test_scope" != news && "$test_scope" != explore && "$test_scope" != explore-fixes && "$test_scope" != dock-gallery && "$test_scope" != downloads ]]; then
-  echo "Expected full, focused, weekly, schedule, presentation, fixes, streams, layout, reader, visuals, customization, news, explore explore-fixes or dock-gallery test scope"
+if [[ "$test_scope" != full && "$test_scope" != focused && "$test_scope" != weekly && "$test_scope" != schedule && "$test_scope" != presentation && "$test_scope" != fixes && "$test_scope" != streams && "$test_scope" != layout && "$test_scope" != reader && "$test_scope" != visuals && "$test_scope" != customization && "$test_scope" != news && "$test_scope" != explore && "$test_scope" != explore-fixes && "$test_scope" != dock-gallery && "$test_scope" != downloads && "$test_scope" != runtime ]]; then
+  echo "Expected full, focused, weekly, schedule, presentation, fixes, streams, layout, reader, runtime, visuals, customization, news, explore explore-fixes or dock-gallery test scope"
   exit 2
 fi
 if [[ "$device_family" == ipad ]]; then
@@ -41,6 +41,11 @@ if [[ "$test_scope" == reader ]]; then
   result_path="build/Reader-${device_family}.xcresult"
   screenshot_path="build/reader-${device_family}-screenshots"
   diagnostic_path="build/reader-${device_family}-diagnostics"
+fi
+if [[ "$test_scope" == runtime ]]; then
+  result_path="build/Runtime-${device_family}.xcresult"
+  screenshot_path="build/runtime-${device_family}-screenshots"
+  diagnostic_path="build/runtime-${device_family}-diagnostics"
 fi
 
 if [[ "$test_scope" == customization ]]; then
@@ -221,6 +226,10 @@ if [[ "$test_scope" == reader ]]; then
     -only-testing:MangaRuntimeTests
   )
 fi
+if [[ "$test_scope" == runtime ]]; then
+  # The Swift runtime and fixture tests alone, without the simulator UI journeys.
+  test_arguments=(-only-testing:MangaRuntimeTests)
+fi
 if [[ "$test_scope" == visuals ]]; then
   test_arguments=(-only-testing:AnimeCompanionUITests/NativeVisualGalleryUITests)
 fi
@@ -278,7 +287,7 @@ xcodebuild test -project AnimeCompanion.xcodeproj -scheme AnimeCompanion \
   "${test_retry_arguments[@]}" \
   -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
 }
-if [[ "$test_scope" == fixes || "$test_scope" == streams || "$test_scope" == layout || "$test_scope" == reader || "$test_scope" == visuals || "$test_scope" == customization || "$test_scope" == news || "$test_scope" == explore || "$test_scope" == explore-fixes || "$test_scope" == dock-gallery || "$test_scope" == downloads ]]; then
+if [[ "$test_scope" == fixes || "$test_scope" == streams || "$test_scope" == layout || "$test_scope" == reader || "$test_scope" == runtime || "$test_scope" == visuals || "$test_scope" == customization || "$test_scope" == news || "$test_scope" == explore || "$test_scope" == explore-fixes || "$test_scope" == dock-gallery || "$test_scope" == downloads ]]; then
   # XCTest can otherwise spend the whole job waiting for a process that aborted
   # before its first screen. Keep the actual crash, rather than masking a timeout.
   run_tests &

@@ -11,7 +11,7 @@ NEW_URL       its release URL (the catalog's apk URL for that version)
 It replaces the pinned copy in Tools/MangaRuntime/test-support/pinned-apks,
 the checksum in scripts/test-manga-runtime.sh, the inventory entry in
 Tools/MangaRuntime/support/compatibility-fixtures.json, and every reference in
-the Rust and Swift runtime tests. Then run the runtime suite: a newer version
+the Rust and Swift runtime tests and the audit script tests. Then run the runtime suite: a newer version
 often changes requests or markup, so tests and owned fixtures may need edits.
 """
 import hashlib
@@ -46,7 +46,11 @@ def main(old: str, apk_path: str, url: str) -> None:
         sys.exit(f"{old} is not in the checksum list of {script}")
     script.write_text(text)
 
-    tests = list((ROOT / "Tools/MangaRuntime/src").glob("*.rs")) + list((ROOT / "Tests/MangaRuntimeTests").glob("*.swift"))
+    tests = (
+        list((ROOT / "Tools/MangaRuntime/src").glob("*.rs"))
+        + list((ROOT / "Tests/MangaRuntimeTests").glob("*.swift"))
+        + list((ROOT / "scripts/tests").glob("*.py"))
+    )
     for path in tests:
         text = path.read_text()
         if old in text:
