@@ -12,12 +12,18 @@ work is already on this branch.
 
 The build and native checks for `1342d51` run in
 [GitHub Actions run 47488240305](https://github.com/goon-123/AnimeCompanion/actions/runs/47488240305).
-The native runtime build and C-bridge tests passed. The macOS IPA packaging
-job is queued. Verify the artifact comes from that 0.62.15/170 commit before
-sharing it.
-Check the native fixture tests for request URL mismatches if the Swift
-regressions fail. The follow-up audit test uses HentaiNexus 1.6.22, the
-current pinned APK. All 23 audit-script tests pass with that fixture.
+The native runtime build, C-bridge tests, and IPA packaging passed. The
+[unsigned IPA artifact](https://github.com/goon-123/AnimeCompanion/actions/runs/47488240305/artifacts/15921525905)
+contains version 0.62.15 / build 170 for iPhone and iPad on iOS 17 or later.
+Codex verified the GitHub ZIP digest, IPA integrity, and app metadata.
+IPA SHA-256 is
+`7f9cc0c6c4d913448c19545332fed6235be597201053c5a029f1a44aefb54331`.
+
+The iPad reader and both layout simulator jobs timed out. Explore UI also
+failed. The IPA is ready for a device test while simulator coverage remains
+incomplete. Check the native fixture tests for request URL mismatches when
+the Swift suites can finish. The follow-up audit test uses HentaiNexus
+1.6.22, the current pinned APK. All 23 audit-script tests pass with that fixture.
 
 The local runtime rerun passed 279 tests. Four opt-in probes stayed skipped.
 The focused offline audit of catalog `84bc090` verified the nine updated
