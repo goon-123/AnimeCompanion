@@ -10,7 +10,12 @@ pub(super) fn diagnostic(error: &str) -> Option<Value> {
         || error.starts_with("resolution error: no static field ")
     {
         "unsupportedAPI"
-    } else if matches!(error, "instruction budget exceeded" | "stack overflow") {
+    } else if matches!(
+        error,
+        "instruction budget exceeded"
+            | "stack overflow"
+            | "fatal: interpreter budget exhausted (possible infinite loop)"
+    ) {
         "executionLimit"
     } else if error.starts_with("resolution error: json:")
         || error.starts_with("uncaught kotlinx.serialization.SerializationException:")
@@ -243,6 +248,11 @@ mod tests {
         }
         assert_eq!(
             diagnostic("instruction budget exceeded").unwrap()["kind"],
+            "executionLimit"
+        );
+        assert_eq!(
+            diagnostic("fatal: interpreter budget exhausted (possible infinite loop)").unwrap()
+                ["kind"],
             "executionLimit"
         );
         assert!(diagnostic("Invalid extension input.").is_none());

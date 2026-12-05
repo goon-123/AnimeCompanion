@@ -59,6 +59,30 @@ fn mark_minus(vm: &mut Vm, args: &[JValue]) -> R {
         args[1].as_long().saturating_mul(1_000_000),
     )))
 }
+/// The mark's nanosecond reading, from the inline value or its box.
+fn mark_value(vm: &mut Vm, args: &[JValue]) -> Result<i64, NatErr> {
+    if matches!(args[0], JValue::Long(_)) {
+        return Ok(args[0].as_long());
+    }
+    Ok(unboxed(vm, args)?.as_long())
+}
+/// `hasPassedNow`: Kotlin's `!elapsedNow().isNegative()`, at nanosecond precision.
+fn has_passed(vm: &mut Vm, args: &[JValue]) -> R {
+    charge(vm)?;
+    let mark = mark_value(vm, args)?;
+    Ok(JValue::Int(i32::from(now() >= mark)))
+}
+fn has_not_passed(vm: &mut Vm, args: &[JValue]) -> R {
+    let passed = has_passed(vm, args)?.as_int();
+    Ok(JValue::Int(1 - passed))
+}
+/// `mark - otherMark`: the duration between two readings, in milliseconds.
+fn mark_difference(vm: &mut Vm, args: &[JValue]) -> R {
+    charge(vm)?;
+    Ok(JValue::Long(
+        args[0].as_long().saturating_sub(args[1].as_long()) / 1_000_000,
+    ))
+}
 /// Durations use the runtime's millisecond ABI.
 fn duration_positive(_: &mut Vm, args: &[JValue]) -> R {
     Ok(JValue::Int(i32::from(args[0].as_long() > 0)))
@@ -116,6 +140,11 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         (MARK, "elapsedNow-UwyO8pc", "(J)J", false, elapsed),
         (MARK, "plus-LRDsOJo", "(JJ)J", false, mark_plus),
         (MARK, "minus-LRDsOJo", "(JJ)J", false, mark_minus),
+        (MARK, "minus-6eNON_k", "(JJ)J", false, mark_difference),
+        (MARK, "hasPassedNow-impl", "(J)Z", false, has_passed),
+        (MARK, "hasNotPassedNow-impl", "(J)Z", false, has_not_passed),
+        (MARK, "hasPassedNow", "()Z", true, has_passed),
+        (MARK, "hasNotPassedNow", "()Z", true, has_not_passed),
         (
             "Lkotlin/time/Duration;",
             "isPositive-impl",
@@ -173,6 +202,21 @@ mod tests {
             .as_long();
         assert!((2000..3000).contains(&duration));
         let future = JValue::Long(now() + 2_000_000_000);
+        assert_eq!(has_passed(&mut vm, &[future]).unwrap().as_int(), 0);
+        assert_eq!(has_not_passed(&mut vm, &[future]).unwrap().as_int(), 1);
+        assert_eq!(
+            vm.invoke_virtual_args(past, "hasPassedNow", "()Z", vec![])
+                .unwrap()
+                .as_int(),
+            1
+        );
+        assert_eq!(
+            mark_difference(&mut vm, &[future, JValue::Long(after)])
+                .unwrap()
+                .as_long()
+                / 1000,
+            2
+        );
         assert!((-2000..=-1000).contains(&elapsed(&mut vm, &[future]).unwrap().as_long()));
         vm.budget = 0;
         assert!(matches!(

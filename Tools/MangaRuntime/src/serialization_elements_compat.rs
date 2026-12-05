@@ -23,12 +23,53 @@ fn wrap(vm: &mut Vm, value: JValue) -> R {
     };
     super::method_reflection_compat::boxed(vm, value, ty)
 }
+/// Java collections hold objects only. The pinned decoder stores primitive
+/// map values and list items unboxed (`Map<String, Long>`), which the guest's
+/// `checkcast` cannot read; box them, through nested collections too.
+fn box_contents(vm: &mut Vm, value: JValue, depth: usize) -> Result<(), NatErr> {
+    let JValue::Obj(id) = value else {
+        return Ok(());
+    };
+    if depth > 32 {
+        return Ok(());
+    }
+    match vm.arena.objects[id as usize].native.as_ref() {
+        Some(Native::Map(entries)) => {
+            let entries = entries.clone();
+            let mut boxed = Vec::with_capacity(entries.len());
+            for (key, item) in entries {
+                let (key, item) = (wrap(vm, key)?, wrap(vm, item)?);
+                box_contents(vm, item, depth + 1)?;
+                boxed.push((key, item));
+            }
+            if let Some(Native::Map(entries)) = vm.arena.objects[id as usize].native.as_mut() {
+                *entries = boxed;
+            }
+        }
+        Some(Native::List(items)) => {
+            let items = items.clone();
+            let mut boxed = Vec::with_capacity(items.len());
+            for item in items {
+                let item = wrap(vm, item)?;
+                box_contents(vm, item, depth + 1)?;
+                boxed.push(item);
+            }
+            if let Some(Native::List(items)) = vm.arena.objects[id as usize].native.as_mut() {
+                *items = boxed;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
 fn element(vm: &mut Vm, args: &[JValue]) -> R {
     let value = ELEMENT.get().expect("Original element decoder")(vm, args)?;
+    box_contents(vm, value, 0)?;
     wrap(vm, value)
 }
 fn nullable(vm: &mut Vm, args: &[JValue]) -> R {
     let value = NULLABLE.get().expect("Original nullable decoder")(vm, args)?;
+    box_contents(vm, value, 0)?;
     wrap(vm, value)
 }
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
@@ -147,4 +188,39 @@ pub(super) fn normalize_aliases(vm: &mut Vm, args: &[JValue]) -> Result<(), NatE
         *slot = element;
     }
     Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn decoded_maps_and_lists_hold_boxed_numbers_like_java_collections() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        let key = vm.alloc_string("1");
+        let list = vm
+            .alloc_native(
+                "Ljava/util/ArrayList;",
+                Native::List(vec![JValue::Int(4), JValue::Double(1.5)]),
+            )
+            .unwrap();
+        let map = vm
+            .alloc_native(
+                "Ljava/util/LinkedHashMap;",
+                Native::Map(vec![(key, JValue::Long(1_600_000_000)), (key, list)]),
+            )
+            .unwrap();
+        box_contents(&mut vm, map, 0).unwrap();
+        let Some(Native::Map(entries)) = vm.payload_of(map) else {
+            panic!("Expected a map");
+        };
+        assert!(matches!(
+            vm.payload_of(entries[0].1),
+            Some(Native::LongBox(1_600_000_000))
+        ));
+        assert_eq!(entries[1].1, list);
+        let Some(Native::List(items)) = vm.payload_of(list) else {
+            panic!("Expected a list");
+        };
+        assert!(matches!(vm.payload_of(items[0]), Some(Native::IntBox(4))));
+        assert!(matches!(vm.payload_of(items[1]), Some(Native::DoubleBox(v)) if v == 1.5));
+    }
 }

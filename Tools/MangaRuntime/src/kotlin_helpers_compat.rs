@@ -208,6 +208,36 @@ fn sort_with(vm: &mut Vm, values: Vec<JValue>, comparator: JValue) -> Result<Vec
     merged.extend_from_slice(&right[j..]);
     Ok(merged)
 }
+/// `sortedWith`: the pinned VM's insertion sort makes a 20,000-entry list
+/// (Kemono's creators) run out of instructions.
+fn sorted_with(vm: &mut Vm, args: &[JValue]) -> R {
+    let values = elements(vm, args[0])?;
+    let sorted = sort_with(vm, values, args[1])?;
+    list(vm, sorted)
+}
+/// `list.sortWith(c)`, `Collections.sort(list, c)` and `ArrayList.sort(c)`:
+/// sorts in place without the VM's insertion sort or `sort_by`, which may
+/// panic when a guest comparator is inconsistent.
+fn sort_list_with(vm: &mut Vm, args: &[JValue]) -> R {
+    let values = elements(vm, args[0])?;
+    let sorted = sort_with(vm, values, args[1])?;
+    if let Some(Native::List(items)) = vm.arena.objects[args[0].as_obj() as usize].native.as_mut() {
+        if items.len() == sorted.len() {
+            *items = sorted;
+            return Ok(JValue::Null);
+        }
+    }
+    for (index, value) in sorted.into_iter().enumerate() {
+        invoke(
+            vm,
+            args[0],
+            "set",
+            "(ILjava/lang/Object;)Ljava/lang/Object;",
+            vec![JValue::Int(index as i32), value],
+        )?;
+    }
+    Ok(JValue::Null)
+}
 fn array_sorted_with(vm: &mut Vm, args: &[JValue]) -> R {
     let values = object_array(vm, args[0])?;
     let sorted = sort_with(vm, values, args[1])?;
@@ -597,6 +627,10 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         (COLLECTIONS, "maxWithOrNull", "(Ljava/lang/Iterable;Ljava/util/Comparator;)Ljava/lang/Object;", false, max_with_or_null),
         (COLLECTIONS, "minWithOrNull", "(Ljava/lang/Iterable;Ljava/util/Comparator;)Ljava/lang/Object;", false, min_with_or_null),
         (COLLECTIONS, "addAll", "(Ljava/util/Collection;[Ljava/lang/Object;)Z", false, add_all_array),
+        (COLLECTIONS, "sortedWith", "(Ljava/lang/Iterable;Ljava/util/Comparator;)Ljava/util/List;", false, sorted_with),
+        (COLLECTIONS, "sortWith", "(Ljava/util/List;Ljava/util/Comparator;)V", false, sort_list_with),
+        ("Ljava/util/Collections;", "sort", "(Ljava/util/List;Ljava/util/Comparator;)V", false, sort_list_with),
+        ("Ljava/util/ArrayList;", "sort", "(Ljava/util/Comparator;)V", true, sort_list_with),
         (ARRAYS, "sortedWith", "([Ljava/lang/Object;Ljava/util/Comparator;)Ljava/util/List;", false, array_sorted_with),
         (ARRAYS, "toHashSet", "([Ljava/lang/Object;)Ljava/util/HashSet;", false, array_to_hash_set),
         (ARRAYS, "reversedArray", "([B)[B", false, reversed_bytes),
