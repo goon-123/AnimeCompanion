@@ -48,6 +48,7 @@ mod iso_date_compat;
 mod java_compat;
 #[cfg(test)]
 mod java_kotlin_extension_tests;
+mod java_math_compat;
 mod json_compat;
 mod json_serializer_compat;
 mod jsoup_compat;
@@ -1191,6 +1192,7 @@ where
     authenticator_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     array_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     java_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    java_math_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     locale_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     date_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     date_amount_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;

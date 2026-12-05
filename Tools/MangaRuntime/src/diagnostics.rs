@@ -22,35 +22,82 @@ pub(super) fn diagnostic(error: &str) -> Option<Value> {
         || error.starts_with("decode error: ")
         || error.starts_with("fatal: ")
     {
-        return Some(json!({"kind":"runtimeGap","api":null}));
+        "runtimeGap"
     } else {
         return guest_failure(error);
     };
-    let api = error.split_whitespace().find_map(|word| {
-        let class = word.strip_prefix('L')?.strip_suffix(';')?;
-        if class.len() > 180
-            || ![
-                "java/",
-                "kotlin/",
-                "kotlinx/",
-                "android/",
-                "androidx/",
-                "okhttp3/",
-                "okio/",
-                "org/jsoup/",
-            ]
-            .iter()
-            .any(|prefix| class.starts_with(prefix))
-            || !class
+    Some(json!({"kind":kind,"api":platform_api(error)}))
+}
+
+const PLATFORM: [&str; 8] = [
+    "java/",
+    "kotlin/",
+    "kotlinx/",
+    "android/",
+    "androidx/",
+    "okhttp3/",
+    "okio/",
+    "org/jsoup/",
+];
+
+/// The first Java, Kotlin, Android or library class the error names, with
+/// the method when the error says which ("no method x", "no native for
+/// (class, x, sig)"): code identifiers only, never guest strings.
+fn platform_api(error: &str) -> Option<String> {
+    // "no method name (sig) in Lowner;": the owner, not a parameter type.
+    let skip = if error.starts_with("resolution error: no method ") {
+        error.rfind(" in L").map_or(0, |at| at + 4)
+    } else {
+        0
+    };
+    let bytes = error.as_bytes();
+    let (class, end) = bytes
+        .iter()
+        .enumerate()
+        .skip(skip)
+        .find_map(|(start, &c)| {
+            if c != b'L'
+                || (start > 0
+                    && (bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'/'))
+            {
+                return None;
+            }
+            let rest = &error[start + 1..];
+            let len = rest.find(';')?;
+            let class = &rest[..len];
+            let valid = class.len() <= 180
+                && PLATFORM.iter().any(|prefix| class.starts_with(prefix))
+                && class
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"/_$".contains(&c))
+                && !class.split('/').any(str::is_empty);
+            valid.then(|| (class.replace('/', "."), start + 1 + len + 1))
+        })?;
+    let method = if let Some(after) = error.strip_prefix("resolution error: no method ") {
+        after.split_whitespace().next()
+    } else if error.starts_with("fatal: no native for ") {
+        // Debug form: ("Lclass;", "name", "sig")
+        error[end..].split('"').nth(2)
+    } else {
+        None
+    };
+    let method = method.and_then(|name| {
+        let name = match name {
+            "<init>" => "init",
+            "<clinit>" => "clinit",
+            other => other.split('-').next().unwrap_or(""),
+        };
+        (!name.is_empty()
+            && name.len() <= 80
+            && name
                 .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"/_$".contains(&c))
-            || class.split('/').any(str::is_empty)
-        {
-            return None;
-        }
-        Some(class.replace('/', "."))
+                .all(|c| c.is_ascii_alphanumeric() || b"_$".contains(&c)))
+        .then_some(name)
     });
-    Some(json!({"kind":kind,"api":api}))
+    Some(match method {
+        Some(method) => format!("{class}.{method}"),
+        None => class,
+    })
 }
 
 /// An exception the extension did not catch, sorted by who can fix it: the
@@ -156,7 +203,27 @@ mod tests {
     fn only_host_api_names_are_disclosed() {
         let value = diagnostic("resolution error: no method parseCaseInsensitive () in Ljava/time/format/DateTimeFormatterBuilder;").unwrap();
         assert_eq!(value["kind"], "unsupportedAPI");
-        assert_eq!(value["api"], "java.time.format.DateTimeFormatterBuilder");
+        assert_eq!(
+            value["api"],
+            "java.time.format.DateTimeFormatterBuilder.parseCaseInsensitive"
+        );
+        let native = diagnostic(r#"fatal: no native for ("Lkotlin/time/Instant$Companion;", "fromEpochMilliseconds-x", "(J)Lkotlin/time/Instant;")"#).unwrap();
+        assert_eq!(native["kind"], "runtimeGap");
+        assert_eq!(
+            native["api"],
+            "kotlin.time.Instant$Companion.fromEpochMilliseconds"
+        );
+        let constructor = diagnostic("resolution error: no method <init> (Ljava/io/OutputStream;)V in Ljava/util/zip/GZIPOutputStream;").unwrap();
+        assert_eq!(constructor["api"], "java.util.zip.GZIPOutputStream.init");
+        let class =
+            diagnostic("resolution error: class not found: Ljava/math/RoundingMode;").unwrap();
+        assert_eq!(class["api"], "java.math.RoundingMode");
+        assert!(diagnostic("fatal: invoke_virtual on null").unwrap()["api"].is_null());
+        assert!(
+            diagnostic(r#"fatal: no native for ("Lprivate/Thing;", "token", "()V")"#).unwrap()
+                ["api"]
+                .is_null()
+        );
         for error in [
             "resolution error: class not found: Lextension/private/token;",
             "resolution error: class not found: Ljava/private?token=secret;",

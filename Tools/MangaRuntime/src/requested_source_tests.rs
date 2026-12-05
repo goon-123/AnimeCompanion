@@ -177,3 +177,29 @@ fn invalid_title_metadata_is_rejected_before_any_source_request() {
         assert!(result.is_err(), "Invalid metadata was accepted");
     }
 }
+/// Keiyoushi's shared MarkdownDescription rounds a rating with
+/// `BigDecimal.setScale(2, RoundingMode.HALF_UP)`. Every source that shows a
+/// rating stopped at RoundingMode in 0.62.16's catalog check.
+#[test]
+fn mangaball_rating_rounds_half_up_in_the_description() {
+    let apk = std::fs::read(format!(
+        "{}/tachiyomi-all.mangaball-v1.6.8.apk",
+        std::env::var("MANGA_TEST_APK_DIR").unwrap()
+    ))
+    .unwrap();
+    let catalog = run(&apk, json!({"op":"popular"}), 8, |r| {
+        respond("mangaball", r)
+    });
+    let title = catalog["mangas"][0].clone();
+    let book = run(&apk, json!({"op":"book","manga":title}), 8, |r| {
+        if r.url.contains("/title/detail/owned-id") {
+            let mut book: Value = serde_json::from_str(&fixture("mangaball-book.json")).unwrap();
+            book["data"]["ratings"] = json!({"rating_average": 8.455, "total_rating": 12});
+            return HttpResp::ok(book.to_string());
+        }
+        respond("mangaball", r)
+    });
+    let description = book["manga"]["description"].as_str().unwrap();
+    assert!(description.contains("8.46 (12)"), "{description}");
+    assert!(description.contains("Owned description"), "{description}");
+}

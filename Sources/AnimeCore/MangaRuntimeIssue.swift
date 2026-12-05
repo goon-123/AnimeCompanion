@@ -18,7 +18,9 @@ public struct MangaRuntimeIssue: Decodable, LocalizedError, Equatable, Sendable 
             let detail = safeAPI.map { " Missing support: \($0)." } ?? ""
             return "This extension needs a runtime API that this build does not support. Update AniNext to try the latest compatibility fixes." + detail
         case "runtimeGap":
-            let detail = exceptionName.map { " (\($0))" } ?? ""
+            // A platform method names exactly what AniNext lacks; anything else
+            // shows only the exception's short name.
+            let detail = (safeAPI ?? exceptionName).map { " (\($0))" } ?? ""
             return "AniNext's source runtime could not run part of this extension\(detail). This is on AniNext's side; update AniNext to try the latest compatibility fixes."
         case "executionLimit":
             return "This extension exceeded the device’s execution limit. Try again or use another source."
