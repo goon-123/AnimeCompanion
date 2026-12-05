@@ -114,6 +114,7 @@ mod http_body_tests;
 mod json_extension_tests;
 #[cfg(test)]
 mod kotlin_extension_tests;
+mod kotlin_helpers_compat;
 #[cfg(test)]
 mod network_extension_tests;
 
@@ -1255,6 +1256,7 @@ where
     collection_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     kotlin_collection_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     kotlin_text_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    kotlin_helpers_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     sequence_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     source_settings::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     filter_wire::install(ext.ctx().vm()).map_err(|e| e.to_string())?;

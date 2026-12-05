@@ -127,6 +127,12 @@ fn instant_from_seconds(vm: &mut Vm, args: &[JValue]) -> R {
         i128::from(args[1].as_long()) * 1_000_000_000 + i128::from(nanos),
     )
 }
+/// MangaDex checks its image host's age with
+/// `Clock.System.now() - Instant.fromEpochMilliseconds(fetchedAt)`.
+fn instant_from_millis(vm: &mut Vm, args: &[JValue]) -> R {
+    charge(vm, 1)?;
+    kotlin_instant(vm, i128::from(args[1].as_long()) * 1_000_000)
+}
 fn instant_from_seconds_int(vm: &mut Vm, args: &[JValue]) -> R {
     instant_from_seconds(
         vm,
@@ -390,6 +396,12 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             "(JJ)Lkotlin/time/Instant;",
             true,
             instant_from_seconds,
+        ),
+        (
+            "fromEpochMilliseconds",
+            "(J)Lkotlin/time/Instant;",
+            true,
+            instant_from_millis,
         ),
         (
             "fromEpochSeconds",

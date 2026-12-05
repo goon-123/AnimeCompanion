@@ -90,6 +90,31 @@ fn groups(vm: &mut Vm, args: &[JValue]) -> R {
     vm.alloc_native("Lkotlin/text/MatchGroupCollection;", Native::List(out))
         .map_err(NatErr::Fatal)
 }
+/// `MatchResult.range`: the whole match in UTF-16 indices, inclusive, as
+/// Kotlin's `start until end`.
+fn match_range(vm: &mut Vm, args: &[JValue]) -> R {
+    let Some(Native::Matcher(state)) = vm.payload_of(args[0]) else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
+    let Some((start, end)) = state
+        .last
+        .or_else(|| state.groups.first().copied().flatten())
+    else {
+        return Err(NatErr::Throw(vm.err_iae("No match available")));
+    };
+    let (Some(before), Some(matched)) = (state.text.get(..start), state.text.get(start..end))
+    else {
+        return Err(NatErr::Throw(vm.err_iae("Invalid match range")));
+    };
+    vm.budget -= end as i64;
+    if vm.budget <= 0 {
+        return Err(NatErr::Fatal(JvmError::BudgetExceeded));
+    }
+    let first = before.encode_utf16().count() as i32;
+    let last = first + matched.encode_utf16().count() as i32 - 1;
+    vm.alloc_native("Lkotlin/ranges/IntRange;", Native::IntRange(first, last))
+        .map_err(NatErr::Fatal)
+}
 fn get(vm: &mut Vm, args: &[JValue]) -> R {
     match vm.payload_of(args[0]) {
         Some(Native::List(values)) => values
@@ -156,6 +181,18 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             "getGroups",
             "()Lkotlin/text/MatchGroupCollection;",
             groups,
+        ),
+        (
+            "Lkotlin/text/MatcherMatchResult;",
+            "getRange",
+            "()Lkotlin/ranges/IntRange;",
+            match_range,
+        ),
+        (
+            "Lkotlin/text/MatchResult;",
+            "getRange",
+            "()Lkotlin/ranges/IntRange;",
+            match_range,
         ),
         (
             "Lkotlin/text/MatchGroupCollection;",
@@ -233,6 +270,13 @@ mod tests {
                 }),
             )
             .unwrap();
+        let Some(Native::IntRange(first, last)) = match_range(&mut vm, &[matched])
+            .ok()
+            .and_then(|range| vm.payload_of(range))
+        else {
+            panic!("Missing match range")
+        };
+        assert_eq!((first, last), (1, 2), "😀 is two UTF-16 units");
         let collection = groups(&mut vm, &[matched]).unwrap();
         assert_eq!(size(&mut vm, &[collection]).unwrap(), JValue::Int(4));
         assert_eq!(

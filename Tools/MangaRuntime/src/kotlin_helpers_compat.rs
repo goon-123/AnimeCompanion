@@ -1,0 +1,719 @@
+//! Standard-library helpers the English catalog check found missing: Kotlin
+//! collection and range functions, `Long` bit operations, unsigned
+//! formatting, JSON `doubleOrNull`, `IndexedValue` construction and
+//! `GZIPOutputStream`. Each follows the Kotlin or Java contract, callbacks run
+//! as guest code, and every loop is charged to the VM budget.
+use super::kotlin_collection_compat::{charge, equals, invoke};
+use dexvm::vm::object::{ArrayData, JsonVal, Native};
+use dexvm::vm::{error::JvmError, NatErr, NativeEntry, Vm};
+use dexvm::JValue;
+use std::io::Write as _;
+
+type R = Result<JValue, NatErr>;
+const LIMIT: usize = 100_000;
+const GZIP: &str = "Ljava/util/zip/GZIPOutputStream;";
+
+fn npe(vm: &mut Vm) -> NatErr {
+    NatErr::Throw(vm.err_npe())
+}
+fn empty(vm: &mut Vm) -> NatErr {
+    NatErr::Throw(vm.throwable_of("Ljava/util/NoSuchElementException;", "Collection is empty."))
+}
+fn list(vm: &mut Vm, values: Vec<JValue>) -> R {
+    vm.alloc_native("Ljava/util/ArrayList;", Native::List(values))
+        .map_err(NatErr::Fatal)
+}
+/// The elements of any guest Iterable, through its own iterator.
+fn elements(vm: &mut Vm, iterable: JValue) -> Result<Vec<JValue>, NatErr> {
+    if iterable.is_null_ref() {
+        return Err(npe(vm));
+    }
+    if let Some(Native::List(values)) = vm.arena.objects[iterable.as_obj() as usize].native.as_ref()
+    {
+        let count = values.len();
+        charge(vm, count)?;
+        let Some(Native::List(values)) = vm.payload_of(iterable) else {
+            unreachable!()
+        };
+        return Ok(values);
+    }
+    let iterator = invoke(vm, iterable, "iterator", "()Ljava/util/Iterator;", vec![])?;
+    let mut values = vec![];
+    while invoke(vm, iterator, "hasNext", "()Z", vec![])?.as_int() != 0 {
+        if values.len() >= LIMIT {
+            return Err(NatErr::Fatal(JvmError::BudgetExceeded));
+        }
+        values.push(invoke(
+            vm,
+            iterator,
+            "next",
+            "()Ljava/lang/Object;",
+            vec![],
+        )?);
+    }
+    Ok(values)
+}
+fn object_array(vm: &mut Vm, value: JValue) -> Result<Vec<JValue>, NatErr> {
+    if value.is_null_ref() {
+        return Err(npe(vm));
+    }
+    match vm.payload_of(value) {
+        Some(Native::Array(ArrayData::Obj(values))) => {
+            charge(vm, values.len())?;
+            Ok(values)
+        }
+        _ => Err(NatErr::Throw(vm.err_iae("Expected a reference array"))),
+    }
+}
+fn int_of(vm: &mut Vm, value: JValue) -> Result<i32, NatErr> {
+    match vm.payload_of(value) {
+        Some(Native::IntBox(value)) => Ok(value),
+        Some(_) => Err(NatErr::Throw(vm.throwable_of(
+            "Ljava/lang/ClassCastException;",
+            "Expected java.lang.Integer",
+        ))),
+        None => Err(npe(vm)),
+    }
+}
+fn compare_with(vm: &mut Vm, comparator: JValue, a: JValue, b: JValue) -> Result<i32, NatErr> {
+    Ok(invoke(
+        vm,
+        comparator,
+        "compare",
+        "(Ljava/lang/Object;Ljava/lang/Object;)I",
+        vec![a, b],
+    )?
+    .as_int())
+}
+fn compare_natural(vm: &mut Vm, a: JValue, b: JValue) -> Result<i32, NatErr> {
+    Ok(invoke(vm, a, "compareTo", "(Ljava/lang/Object;)I", vec![b])?.as_int())
+}
+
+// kotlin.collections.CollectionsKt
+
+fn minus_element(vm: &mut Vm, args: &[JValue]) -> R {
+    let mut values = elements(vm, args[0])?;
+    for index in 0..values.len() {
+        if equals(vm, values[index], args[1])? {
+            values.remove(index);
+            break;
+        }
+    }
+    list(vm, values)
+}
+fn sum_of_int(vm: &mut Vm, args: &[JValue]) -> R {
+    let mut sum = 0i32;
+    for value in elements(vm, args[0])? {
+        sum = sum.wrapping_add(int_of(vm, value)?);
+    }
+    Ok(JValue::Int(sum))
+}
+fn average_of_int(vm: &mut Vm, args: &[JValue]) -> R {
+    let values = elements(vm, args[0])?;
+    if values.is_empty() {
+        return Ok(JValue::Double(f64::NAN));
+    }
+    let mut sum = 0f64;
+    for value in &values {
+        sum += f64::from(int_of(vm, *value)?);
+    }
+    Ok(JValue::Double(sum / values.len() as f64))
+}
+fn last(vm: &mut Vm, args: &[JValue]) -> R {
+    match elements(vm, args[0])?.last() {
+        Some(value) => Ok(*value),
+        None => Err(empty(vm)),
+    }
+}
+/// The extreme element by `compare(a, b)`; the first one wins ties, as in Kotlin.
+fn extreme(
+    vm: &mut Vm,
+    values: Vec<JValue>,
+    comparator: Option<JValue>,
+    max: bool,
+) -> Result<Option<JValue>, NatErr> {
+    let mut best: Option<JValue> = None;
+    for value in values {
+        let Some(current) = best else {
+            best = Some(value);
+            continue;
+        };
+        let order = match comparator {
+            Some(comparator) => compare_with(vm, comparator, current, value)?,
+            None => compare_natural(vm, current, value)?,
+        };
+        if (max && order < 0) || (!max && order > 0) {
+            best = Some(value);
+        }
+    }
+    Ok(best)
+}
+fn max_or_throw(vm: &mut Vm, args: &[JValue]) -> R {
+    let values = elements(vm, args[0])?;
+    extreme(vm, values, None, true)?.ok_or_else(|| empty(vm))
+}
+fn min_or_throw(vm: &mut Vm, args: &[JValue]) -> R {
+    let values = elements(vm, args[0])?;
+    extreme(vm, values, None, false)?.ok_or_else(|| empty(vm))
+}
+fn max_with_or_throw(vm: &mut Vm, args: &[JValue]) -> R {
+    let values = elements(vm, args[0])?;
+    extreme(vm, values, Some(args[1]), true)?.ok_or_else(|| empty(vm))
+}
+fn min_with_or_throw(vm: &mut Vm, args: &[JValue]) -> R {
+    let values = elements(vm, args[0])?;
+    extreme(vm, values, Some(args[1]), false)?.ok_or_else(|| empty(vm))
+}
+fn max_with_or_null(vm: &mut Vm, args: &[JValue]) -> R {
+    let values = elements(vm, args[0])?;
+    Ok(extreme(vm, values, Some(args[1]), true)?.unwrap_or(JValue::Null))
+}
+fn min_with_or_null(vm: &mut Vm, args: &[JValue]) -> R {
+    let values = elements(vm, args[0])?;
+    Ok(extreme(vm, values, Some(args[1]), false)?.unwrap_or(JValue::Null))
+}
+fn add_all_array(vm: &mut Vm, args: &[JValue]) -> R {
+    let mut changed = false;
+    for value in object_array(vm, args[1])? {
+        changed |= invoke(vm, args[0], "add", "(Ljava/lang/Object;)Z", vec![value])?.as_int() != 0;
+    }
+    Ok(JValue::Int(changed as i32))
+}
+
+// kotlin.collections.ArraysKt
+
+/// A stable merge sort whose comparator is guest code that may throw.
+fn sort_with(vm: &mut Vm, values: Vec<JValue>, comparator: JValue) -> Result<Vec<JValue>, NatErr> {
+    if values.len() <= 1 {
+        return Ok(values);
+    }
+    let mut right = values;
+    let left = right.drain(..right.len() / 2).collect::<Vec<_>>();
+    let (left, right) = (
+        sort_with(vm, left, comparator)?,
+        sort_with(vm, right, comparator)?,
+    );
+    let mut merged = Vec::with_capacity(left.len() + right.len());
+    let (mut i, mut j) = (0, 0);
+    while i < left.len() && j < right.len() {
+        if compare_with(vm, comparator, right[j], left[i])? < 0 {
+            merged.push(right[j]);
+            j += 1;
+        } else {
+            merged.push(left[i]);
+            i += 1;
+        }
+    }
+    merged.extend_from_slice(&left[i..]);
+    merged.extend_from_slice(&right[j..]);
+    Ok(merged)
+}
+fn array_sorted_with(vm: &mut Vm, args: &[JValue]) -> R {
+    let values = object_array(vm, args[0])?;
+    let sorted = sort_with(vm, values, args[1])?;
+    list(vm, sorted)
+}
+fn array_to_hash_set(vm: &mut Vm, args: &[JValue]) -> R {
+    let values = object_array(vm, args[0])?;
+    let items = list(vm, values)?;
+    vm.invoke_static(
+        "Lkotlin/collections/CollectionsKt;",
+        "toHashSet",
+        "(Ljava/lang/Iterable;)Ljava/util/HashSet;",
+        vec![items],
+    )
+    .map_err(|e| match e {
+        JvmError::Uncaught(id) => NatErr::Throw(id),
+        e => NatErr::Fatal(e),
+    })
+}
+fn reversed_bytes(vm: &mut Vm, args: &[JValue]) -> R {
+    if args[0].is_null_ref() {
+        return Err(npe(vm));
+    }
+    let Some(Native::Array(ArrayData::Byte(mut bytes))) = vm.payload_of(args[0]) else {
+        return Err(NatErr::Throw(vm.err_iae("Expected a byte array")));
+    };
+    charge(vm, bytes.len())?;
+    bytes.reverse();
+    vm.alloc_native("[B", Native::Array(ArrayData::Byte(bytes)))
+        .map_err(NatErr::Fatal)
+}
+
+// kotlin.collections.IndexedValue
+
+fn indexed_value_init(vm: &mut Vm, args: &[JValue]) -> R {
+    if args[0].is_null_ref() {
+        return Err(npe(vm));
+    }
+    vm.arena.objects[args[0].as_obj() as usize].native =
+        Some(Native::Pair(JValue::Int(args[1].as_int()), args[2]));
+    Ok(JValue::Null)
+}
+
+// kotlin.ranges.RangesKt and kotlin.text.StringsKt
+
+fn coerce_at_most_long(_vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Long(args[0].as_long().min(args[1].as_long())))
+}
+fn coerce_in_long(vm: &mut Vm, args: &[JValue]) -> R {
+    let (value, min, max) = (args[0].as_long(), args[1].as_long(), args[2].as_long());
+    if min > max {
+        return Err(NatErr::Throw(vm.err_iae(format!(
+            "Cannot coerce value to an empty range: maximum {max} is less than minimum {min}."
+        ))));
+    }
+    Ok(JValue::Long(value.clamp(min, max)))
+}
+fn char_sequence(vm: &mut Vm, value: JValue) -> Result<String, NatErr> {
+    if let Some(text) = vm.str_of_jvalue(value) {
+        return Ok(text);
+    }
+    if value.is_null_ref() {
+        return Err(npe(vm));
+    }
+    let text = invoke(vm, value, "toString", "()Ljava/lang/String;", vec![])?;
+    vm.str_of_jvalue(text).ok_or_else(|| npe(vm))
+}
+fn remove_surrounding(vm: &mut Vm, args: &[JValue]) -> R {
+    let text = vm.str_of_jvalue(args[0]).ok_or_else(|| npe(vm))?;
+    let prefix = char_sequence(vm, args[1])?;
+    let suffix = char_sequence(vm, args[2])?;
+    charge(vm, text.len())?;
+    let units = text.encode_utf16().count();
+    if units >= prefix.encode_utf16().count() + suffix.encode_utf16().count()
+        && text.starts_with(&prefix)
+        && text.ends_with(&suffix)
+    {
+        let inner = &text[prefix.len()..text.len() - suffix.len()];
+        return Ok(vm.alloc_string(inner));
+    }
+    Ok(args[0])
+}
+
+// java.lang.Long / Integer bit operations
+
+fn long_reverse(_vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Long(args[0].as_long().reverse_bits()))
+}
+fn long_reverse_bytes(_vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Long(args[0].as_long().swap_bytes()))
+}
+fn long_leading_zeros(_vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Int(args[0].as_long().leading_zeros() as i32))
+}
+fn long_trailing_zeros(_vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Int(args[0].as_long().trailing_zeros() as i32))
+}
+fn long_bit_count(_vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Int(args[0].as_long().count_ones() as i32))
+}
+fn long_rotate_left(_vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Long(
+        args[0].as_long().rotate_left(args[1].as_int() as u32 & 63),
+    ))
+}
+fn long_rotate_right(_vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Long(
+        args[0].as_long().rotate_right(args[1].as_int() as u32 & 63),
+    ))
+}
+fn long_highest_one_bit(_vm: &mut Vm, args: &[JValue]) -> R {
+    let value = args[0].as_long() as u64;
+    Ok(JValue::Long(if value == 0 {
+        0
+    } else {
+        (1u64 << (63 - value.leading_zeros())) as i64
+    }))
+}
+fn long_lowest_one_bit(_vm: &mut Vm, args: &[JValue]) -> R {
+    let value = args[0].as_long();
+    Ok(JValue::Long(value & value.wrapping_neg()))
+}
+fn int_reverse(_vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Int(args[0].as_int().reverse_bits()))
+}
+fn int_leading_zeros(_vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Int(args[0].as_int().leading_zeros() as i32))
+}
+fn int_trailing_zeros(_vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Int(args[0].as_int().trailing_zeros() as i32))
+}
+
+// kotlin.text.UStringsKt
+
+fn radix_string(mut value: u64, radix: i32) -> Option<String> {
+    if !(2..=36).contains(&radix) {
+        return None;
+    }
+    let radix = radix as u64;
+    let mut digits = vec![];
+    loop {
+        digits.push(std::char::from_digit((value % radix) as u32, radix as u32)?);
+        value /= radix;
+        if value == 0 {
+            break;
+        }
+    }
+    Some(digits.into_iter().rev().collect())
+}
+fn ulong_to_string_radix(vm: &mut Vm, args: &[JValue]) -> R {
+    let radix = args[1].as_int();
+    match radix_string(args[0].as_long() as u64, radix) {
+        Some(text) => Ok(vm.alloc_string(&text)),
+        None => Err(NatErr::Throw(
+            vm.err_iae(format!("radix {radix} was not in valid range 2..36")),
+        )),
+    }
+}
+fn uint_to_string_radix(vm: &mut Vm, args: &[JValue]) -> R {
+    let radix = args[1].as_int();
+    match radix_string(u64::from(args[0].as_int() as u32), radix) {
+        Some(text) => Ok(vm.alloc_string(&text)),
+        None => Err(NatErr::Throw(
+            vm.err_iae(format!("radix {radix} was not in valid range 2..36")),
+        )),
+    }
+}
+
+// kotlinx.serialization.json.JsonElementKt
+
+/// `JsonPrimitive.doubleOrNull` is `content.toDoubleOrNull()`.
+fn json_double_or_null(vm: &mut Vm, args: &[JValue]) -> R {
+    let value = match vm.payload_of(args[0]) {
+        Some(Native::Json(value)) => value,
+        _ => return Err(npe(vm)),
+    };
+    let number = match value {
+        JsonVal::Double(value) => Some(value),
+        JsonVal::Int(value) => Some(value as f64),
+        JsonVal::Str(text) => {
+            let text = text.trim();
+            // Kotlin accepts Java's floating literal syntax, not "inf"/"nan".
+            let numeric = !text.is_empty()
+                && text
+                    .bytes()
+                    .all(|c| c.is_ascii_digit() || b"+-.eE".contains(&c));
+            if numeric || matches!(text, "NaN" | "Infinity" | "-Infinity" | "+Infinity") {
+                text.replace("Infinity", "inf").parse::<f64>().ok()
+            } else {
+                None
+            }
+        }
+        _ => None,
+    };
+    match number {
+        Some(number) => vm
+            .alloc_native("Ljava/lang/Double;", Native::DoubleBox(number))
+            .map_err(NatErr::Fatal),
+        None => Ok(JValue::Null),
+    }
+}
+
+// java.util.zip.GZIPOutputStream: buffered in memory, compressed on finish.
+
+fn gzip_state(vm: &mut Vm, this: JValue) -> Result<(JValue, Vec<i8>, bool), NatErr> {
+    if this.is_null_ref() {
+        return Err(npe(vm));
+    }
+    let object = &vm.arena.objects[this.as_obj() as usize];
+    let out = object.fields.first().copied().unwrap_or(JValue::Null);
+    let finished = object.fields.get(1).is_some_and(|v| v.as_int() != 0);
+    let Some(Native::Array(ArrayData::Byte(bytes))) = object.native.clone() else {
+        return Err(NatErr::Throw(
+            vm.err_iae("GZIPOutputStream is not initialized"),
+        ));
+    };
+    Ok((out, bytes, finished))
+}
+fn gzip_init(vm: &mut Vm, args: &[JValue]) -> R {
+    if args[0].is_null_ref() || args[1].is_null_ref() {
+        return Err(npe(vm));
+    }
+    let object = &mut vm.arena.objects[args[0].as_obj() as usize];
+    object.native = Some(Native::Array(ArrayData::Byte(vec![])));
+    object.fields = vec![args[1], JValue::Int(0)];
+    Ok(JValue::Null)
+}
+fn gzip_append(vm: &mut Vm, this: JValue, data: &[i8]) -> R {
+    let (_, mut bytes, finished) = gzip_state(vm, this)?;
+    if finished {
+        return Err(NatErr::Throw(vm.throwable_of(
+            "Ljava/io/IOException;",
+            "write beyond end of stream",
+        )));
+    }
+    if bytes.len() + data.len() > 16 * 1024 * 1024 {
+        return Err(NatErr::Fatal(JvmError::BudgetExceeded));
+    }
+    charge(vm, data.len() / 64)?;
+    bytes.extend_from_slice(data);
+    vm.arena.objects[this.as_obj() as usize].native = Some(Native::Array(ArrayData::Byte(bytes)));
+    Ok(JValue::Null)
+}
+fn byte_array(vm: &mut Vm, value: JValue) -> Result<Vec<i8>, NatErr> {
+    if value.is_null_ref() {
+        return Err(npe(vm));
+    }
+    match vm.payload_of(value) {
+        Some(Native::Array(ArrayData::Byte(bytes))) => Ok(bytes),
+        _ => Err(NatErr::Throw(vm.err_iae("Expected a byte array"))),
+    }
+}
+fn gzip_write_all(vm: &mut Vm, args: &[JValue]) -> R {
+    let data = byte_array(vm, args[1])?;
+    gzip_append(vm, args[0], &data)
+}
+fn gzip_write_range(vm: &mut Vm, args: &[JValue]) -> R {
+    let data = byte_array(vm, args[1])?;
+    let (offset, length) = (args[2].as_int(), args[3].as_int());
+    if offset < 0 || length < 0 || offset as usize + length as usize > data.len() {
+        return Err(NatErr::Throw(vm.err_ioobe(offset)));
+    }
+    gzip_append(
+        vm,
+        args[0],
+        &data[offset as usize..offset as usize + length as usize],
+    )
+}
+fn gzip_write_byte(vm: &mut Vm, args: &[JValue]) -> R {
+    gzip_append(vm, args[0], &[args[1].as_int() as i8])
+}
+fn gzip_finish(vm: &mut Vm, args: &[JValue]) -> R {
+    let (out, bytes, finished) = gzip_state(vm, args[0])?;
+    if finished {
+        return Ok(JValue::Null);
+    }
+    let raw: Vec<u8> = bytes.iter().map(|b| *b as u8).collect();
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder
+        .write_all(&raw)
+        .map_err(|_| NatErr::Throw(vm.throwable_of("Ljava/io/IOException;", "gzip failed")))?;
+    let compressed = encoder
+        .finish()
+        .map_err(|_| NatErr::Throw(vm.throwable_of("Ljava/io/IOException;", "gzip failed")))?;
+    let array = vm
+        .alloc_native(
+            "[B",
+            Native::Array(ArrayData::Byte(
+                compressed.iter().map(|b| *b as i8).collect(),
+            )),
+        )
+        .map_err(NatErr::Fatal)?;
+    let object = &mut vm.arena.objects[args[0].as_obj() as usize];
+    object.native = Some(Native::Array(ArrayData::Byte(vec![])));
+    object.fields = vec![out, JValue::Int(1)];
+    let length = compressed.len() as i32;
+    invoke(
+        vm,
+        out,
+        "write",
+        "([BII)V",
+        vec![array, JValue::Int(0), JValue::Int(length)],
+    )?;
+    Ok(JValue::Null)
+}
+fn gzip_flush(vm: &mut Vm, args: &[JValue]) -> R {
+    let (out, _, _) = gzip_state(vm, args[0])?;
+    invoke(vm, out, "flush", "()V", vec![])
+}
+fn gzip_close(vm: &mut Vm, args: &[JValue]) -> R {
+    let (out, _, finished) = gzip_state(vm, args[0])?;
+    if !finished {
+        gzip_finish(vm, args)?;
+    }
+    invoke(vm, out, "close", "()V", vec![])
+}
+
+fn nothing(_vm: &mut Vm, _args: &[JValue]) -> R {
+    Ok(JValue::Null)
+}
+
+pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    const COLLECTIONS: &str = "Lkotlin/collections/CollectionsKt;";
+    const ARRAYS: &str = "Lkotlin/collections/ArraysKt;";
+    for (class, name, sig, instance, f) in [
+        (COLLECTIONS, "minus", "(Ljava/lang/Iterable;Ljava/lang/Object;)Ljava/util/List;", false, minus_element as dexvm::vm::NativeFn),
+        (COLLECTIONS, "sumOfInt", "(Ljava/lang/Iterable;)I", false, sum_of_int),
+        (COLLECTIONS, "averageOfInt", "(Ljava/lang/Iterable;)D", false, average_of_int),
+        (COLLECTIONS, "last", "(Ljava/lang/Iterable;)Ljava/lang/Object;", false, last),
+        (COLLECTIONS, "maxOrThrow", "(Ljava/lang/Iterable;)Ljava/lang/Comparable;", false, max_or_throw),
+        (COLLECTIONS, "minOrThrow", "(Ljava/lang/Iterable;)Ljava/lang/Comparable;", false, min_or_throw),
+        (COLLECTIONS, "maxWithOrThrow", "(Ljava/lang/Iterable;Ljava/util/Comparator;)Ljava/lang/Object;", false, max_with_or_throw),
+        (COLLECTIONS, "minWithOrThrow", "(Ljava/lang/Iterable;Ljava/util/Comparator;)Ljava/lang/Object;", false, min_with_or_throw),
+        (COLLECTIONS, "maxWithOrNull", "(Ljava/lang/Iterable;Ljava/util/Comparator;)Ljava/lang/Object;", false, max_with_or_null),
+        (COLLECTIONS, "minWithOrNull", "(Ljava/lang/Iterable;Ljava/util/Comparator;)Ljava/lang/Object;", false, min_with_or_null),
+        (COLLECTIONS, "addAll", "(Ljava/util/Collection;[Ljava/lang/Object;)Z", false, add_all_array),
+        (ARRAYS, "sortedWith", "([Ljava/lang/Object;Ljava/util/Comparator;)Ljava/util/List;", false, array_sorted_with),
+        (ARRAYS, "toHashSet", "([Ljava/lang/Object;)Ljava/util/HashSet;", false, array_to_hash_set),
+        (ARRAYS, "reversedArray", "([B)[B", false, reversed_bytes),
+        ("Lkotlin/collections/IndexedValue;", "<init>", "(ILjava/lang/Object;)V", true, indexed_value_init),
+        ("Lkotlin/ranges/RangesKt;", "coerceAtMost", "(JJ)J", false, coerce_at_most_long),
+        ("Lkotlin/ranges/RangesKt;", "coerceIn", "(JJJ)J", false, coerce_in_long),
+        ("Lkotlin/text/StringsKt;", "removeSurrounding", "(Ljava/lang/String;Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;", false, remove_surrounding),
+        ("Ljava/lang/Long;", "reverse", "(J)J", false, long_reverse),
+        ("Ljava/lang/Long;", "reverseBytes", "(J)J", false, long_reverse_bytes),
+        ("Ljava/lang/Long;", "numberOfLeadingZeros", "(J)I", false, long_leading_zeros),
+        ("Ljava/lang/Long;", "numberOfTrailingZeros", "(J)I", false, long_trailing_zeros),
+        ("Ljava/lang/Long;", "bitCount", "(J)I", false, long_bit_count),
+        ("Ljava/lang/Long;", "rotateLeft", "(JI)J", false, long_rotate_left),
+        ("Ljava/lang/Long;", "rotateRight", "(JI)J", false, long_rotate_right),
+        ("Ljava/lang/Long;", "highestOneBit", "(J)J", false, long_highest_one_bit),
+        ("Ljava/lang/Long;", "lowestOneBit", "(J)J", false, long_lowest_one_bit),
+        ("Ljava/lang/Integer;", "reverse", "(I)I", false, int_reverse),
+        ("Ljava/lang/Integer;", "numberOfLeadingZeros", "(I)I", false, int_leading_zeros),
+        ("Ljava/lang/Integer;", "numberOfTrailingZeros", "(I)I", false, int_trailing_zeros),
+        ("Lkotlin/text/UStringsKt;", "toString-JSWoG40", "(JI)Ljava/lang/String;", false, ulong_to_string_radix),
+        ("Lkotlin/text/UStringsKt;", "toString-V7xB4Y4", "(II)Ljava/lang/String;", false, uint_to_string_radix),
+        ("Lkotlinx/serialization/json/JsonElementKt;", "getDoubleOrNull", "(Lkotlinx/serialization/json/JsonPrimitive;)Ljava/lang/Double;", false, json_double_or_null),
+        (GZIP, "<init>", "(Ljava/io/OutputStream;)V", true, gzip_init),
+        (GZIP, "write", "([B)V", true, gzip_write_all),
+        (GZIP, "write", "([BII)V", true, gzip_write_range),
+        (GZIP, "write", "(I)V", true, gzip_write_byte),
+        (GZIP, "finish", "()V", true, gzip_finish),
+        (GZIP, "flush", "()V", true, gzip_flush),
+        (GZIP, "close", "()V", true, gzip_close),
+        // Java's ByteArrayOutputStream.close and flush do nothing; streams
+        // that wrap one (GZIPOutputStream.use { }) close it.
+        ("Ljava/io/ByteArrayOutputStream;", "close", "()V", true, nothing),
+        ("Ljava/io/ByteArrayOutputStream;", "flush", "()V", true, nothing),
+    ] {
+        vm.register_native(NativeEntry {
+            class,
+            name,
+            sig,
+            instance,
+            f,
+        })?;
+    }
+    let gzip = vm.ensure_class_by_desc(GZIP)?;
+    if let Ok(output) = vm.ensure_class_by_desc("Ljava/io/OutputStream;") {
+        vm.classes[gzip as usize].superclass = Some(output);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unsigned_radix_and_bit_operations_match_kotlin_and_java() {
+        assert_eq!(
+            radix_string(u64::MAX, 16).as_deref(),
+            Some("ffffffffffffffff")
+        );
+        assert_eq!(radix_string(255, 2).as_deref(), Some("11111111"));
+        assert_eq!(radix_string(0, 36).as_deref(), Some("0"));
+        assert_eq!(radix_string(35, 36).as_deref(), Some("z"));
+        assert!(radix_string(1, 37).is_none());
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        assert_eq!(
+            long_reverse(&mut vm, &[JValue::Long(1)]).unwrap(),
+            JValue::Long(i64::MIN)
+        );
+        assert_eq!(
+            long_leading_zeros(&mut vm, &[JValue::Long(1)]).unwrap(),
+            JValue::Int(63)
+        );
+        assert_eq!(
+            long_leading_zeros(&mut vm, &[JValue::Long(0)]).unwrap(),
+            JValue::Int(64)
+        );
+        assert_eq!(
+            long_highest_one_bit(&mut vm, &[JValue::Long(-1)]).unwrap(),
+            JValue::Long(i64::MIN)
+        );
+        assert_eq!(
+            long_lowest_one_bit(&mut vm, &[JValue::Long(12)]).unwrap(),
+            JValue::Long(4)
+        );
+        assert_eq!(
+            coerce_in_long(
+                &mut vm,
+                &[JValue::Long(9), JValue::Long(1), JValue::Long(5)]
+            )
+            .unwrap(),
+            JValue::Long(5)
+        );
+        assert!(coerce_in_long(
+            &mut vm,
+            &[JValue::Long(9), JValue::Long(5), JValue::Long(1)]
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn gzip_output_stream_writes_a_standard_gzip_member_on_close() {
+        use std::io::Read as _;
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let out = vm
+            .alloc_native(
+                "Ljava/io/ByteArrayOutputStream;",
+                Native::ByteArrayOutputStream(vec![]),
+            )
+            .unwrap();
+        let gzip = vm
+            .alloc_native(GZIP, Native::Array(ArrayData::Byte(vec![])))
+            .unwrap();
+        gzip_init(&mut vm, &[gzip, out]).unwrap();
+        let data = b"{\"owned\":true}".map(|b| b as i8).to_vec();
+        let array = vm
+            .alloc_native("[B", Native::Array(ArrayData::Byte(data)))
+            .unwrap();
+        gzip_write_all(&mut vm, &[gzip, array]).unwrap();
+        gzip_write_byte(&mut vm, &[gzip, JValue::Int(b'!' as i32)]).unwrap();
+        gzip_close(&mut vm, &[gzip]).unwrap();
+        let Some(Native::ByteArrayOutputStream(bytes)) = vm.payload_of(out) else {
+            panic!("Missing output")
+        };
+        assert_eq!(&bytes[..2], &[0x1f, 0x8b]);
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(&bytes[..])
+            .read_to_string(&mut text)
+            .unwrap();
+        assert_eq!(text, "{\"owned\":true}!");
+        assert!(
+            gzip_write_byte(&mut vm, &[gzip, JValue::Int(1)]).is_err(),
+            "closed streams refuse writes"
+        );
+    }
+
+    #[test]
+    fn strings_and_json_numbers_follow_kotlin() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        let text = vm.alloc_string("[owned]");
+        let (open, close) = (vm.alloc_string("["), vm.alloc_string("]"));
+        let inner = remove_surrounding(&mut vm, &[text, open, close]).unwrap();
+        assert_eq!(vm.str_of_jvalue(inner).as_deref(), Some("owned"));
+        let short = vm.alloc_string("[");
+        assert_eq!(
+            remove_surrounding(&mut vm, &[short, open, close]).unwrap(),
+            short
+        );
+        for (json, expected) in [
+            (JsonVal::Str("8.5".into()), Some(8.5)),
+            (JsonVal::Int(3), Some(3.0)),
+            (JsonVal::Str("owned".into()), None),
+            (JsonVal::Bool(true), None),
+            (JsonVal::Null, None),
+        ] {
+            let primitive = vm
+                .alloc_native(
+                    "Lkotlinx/serialization/json/JsonPrimitive;",
+                    Native::Json(json),
+                )
+                .unwrap();
+            let value = json_double_or_null(&mut vm, &[primitive]).unwrap();
+            match expected {
+                Some(number) => {
+                    assert!(
+                        matches!(vm.payload_of(value), Some(Native::DoubleBox(n)) if n == number)
+                    )
+                }
+                None => assert_eq!(value, JValue::Null),
+            }
+        }
+    }
+}

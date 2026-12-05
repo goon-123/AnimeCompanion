@@ -46,7 +46,11 @@ const PLATFORM: [&str; 8] = [
 fn platform_api(error: &str) -> Option<String> {
     // "no method name (sig) in Lowner;": the owner, not a parameter type.
     let skip = if error.starts_with("resolution error: no method ") {
-        error.rfind(" in L").map_or(0, |at| at + 4)
+        error
+            .find("(on L")
+            .map(|at| at + 4)
+            .or_else(|| error.rfind(" in L").map(|at| at + 4))
+            .unwrap_or(0)
     } else {
         0
     };
@@ -215,6 +219,12 @@ mod tests {
         );
         let constructor = diagnostic("resolution error: no method <init> (Ljava/io/OutputStream;)V in Ljava/util/zip/GZIPOutputStream;").unwrap();
         assert_eq!(constructor["api"], "java.util.zip.GZIPOutputStream.init");
+        let inherited = diagnostic("resolution error: no method fromEpochMilliseconds (J)Lkotlin/time/Instant; found (on Lkotlin/time/Instant$Companion; starting from Ljava/lang/Object;)").unwrap();
+        assert_eq!(inherited["kind"], "unsupportedAPI");
+        assert_eq!(
+            inherited["api"],
+            "kotlin.time.Instant$Companion.fromEpochMilliseconds"
+        );
         let class =
             diagnostic("resolution error: class not found: Ljava/math/RoundingMode;").unwrap();
         assert_eq!(class["api"], "java.math.RoundingMode");

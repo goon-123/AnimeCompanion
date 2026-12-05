@@ -203,3 +203,33 @@ fn mangaball_rating_rounds_half_up_in_the_description() {
     assert!(description.contains("8.46 (12)"), "{description}");
     assert!(description.contains("Owned description"), "{description}");
 }
+/// MangaDex 1.6.6 reuses an MD@Home host while it is fresh, comparing
+/// `Clock.System.now()` with `Instant.fromEpochMilliseconds(fetchedAt)`; the
+/// unmangled factory was missing, so every first page image failed.
+#[test]
+fn mangadex_image_reuses_a_fresh_at_home_host() {
+    let apk = std::fs::read(format!(
+        "{}/tachiyomi-all.mangadex-v1.6.6.apk",
+        std::env::var("MANGA_TEST_APK_DIR").unwrap()
+    ))
+    .unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+    let page = json!({
+        "index": 0,
+        "url": format!("https://uploads.example,https://api.mangadex.org/at-home/server/owned,{now}"),
+        "imageURL": "/data/owned-hash/1.png"
+    });
+    let image = run(&apk, json!({"op":"image","image":page}), 0, |r| {
+        assert_eq!(r.url, "https://uploads.example/data/owned-hash/1.png");
+        HttpResp {
+            code: 200,
+            message: "OK".into(),
+            headers: vec![],
+            body: Some(vec![137, 80, 78, 71]),
+        }
+    });
+    assert_eq!(image["bodyBase64"], "iVBORw==");
+}
