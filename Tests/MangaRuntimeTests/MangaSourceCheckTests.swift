@@ -92,11 +92,13 @@ final class MangaSourceCheckTests: XCTestCase {
         let lines = report.components(separatedBy: "\n")
         XCTAssertTrue(lines[0].hasPrefix("AniNext 1.0 (1) · source check · "))
         XCTAssertEqual(lines[1], "1 of 3 checked sources read a chapter end to end.")
-        XCTAssertTrue(report.contains("Failed (1)\n• Two (en, v1.4.2) — Popular list: The source listed no titles."), report)
+        XCTAssertEqual(batch.records[two.id]?.origin, .source, "An empty list comes from what the site sent")
+        XCTAssertEqual(batch.records[three.id]?.origin, .website)
+        XCTAssertTrue(report.contains("Failed — Source side (1)\n\(MangaFailureOrigin.source.explanation)\n• Two (en, v1.4.2) — Popular list: The source listed no titles."), report)
         XCTAssertTrue(report.contains("Needs website verification (1)\n• Three (en, v1.4.2) — Series details and chapters"), report)
         XCTAssertTrue(report.contains("Read (1)\n• One (en, v1.4.2)"), report)
         XCTAssertTrue(report.contains("Not checked (1)\n• Four (en)"), report)
-        let order = ["Failed", "Needs website verification", "Read (1)", "Not checked"].map { report.range(of: $0)!.lowerBound }
+        let order = ["Failed — ", "Needs website verification", "Read (1)", "Not checked"].map { report.range(of: $0)!.lowerBound }
         XCTAssertEqual(order, order.sorted())
 
         batch.forget([two])
@@ -121,6 +123,31 @@ final class MangaSourceCheckTests: XCTestCase {
         XCTAssertEqual(store.booksRequested, ["/a"], "The second source was never asked")
     }
 
+    func testFailuresAreGroupedByWhoCanFixThem() async {
+        let (gap, site, parse, offline) = (owned("1", "Gap"), owned("2", "Site"), owned("3", "Parse"), owned("4", "Offline"))
+        let store = OwnedSource()
+        store.sourceErrors = [
+            "1": MangaRuntimeIssue(kind: "runtimeGap", api: "java.lang.NoSuchMethodError"),
+            "2": MangaRuntimeIssue(kind: "httpStatus", status: 503),
+            "3": MangaRuntimeIssue(kind: "sourceError", api: "java.lang.NullPointerException"),
+            "4": URLError(.notConnectedToInternet),
+        ]
+        let batch = MangaSourceBatchCheck(history: history())
+        await batch.run([gap, site, parse, offline], using: store, extensionVersion: { _ in nil }, pause: .zero,
+                        imageSize: { _ in CGSize(width: 1, height: 1) })
+        XCTAssertEqual(batch.records[gap.id]?.origin, .aniNext)
+        XCTAssertEqual(batch.records[site.id]?.origin, .website)
+        XCTAssertEqual(batch.records[site.id]?.detail.contains("HTTP 503"), true)
+        XCTAssertEqual(batch.records[parse.id]?.origin, .source)
+        XCTAssertEqual(batch.records[parse.id]?.detail.contains("NullPointerException"), true)
+        XCTAssertEqual(batch.records[offline.id]?.origin, .connection)
+        XCTAssertEqual(batch.failures([gap, site, parse, offline]).map(\.0), [.aniNext, .website, .source, .connection])
+        let report = MangaSourceBatchCheck.report([gap, site, parse, offline], records: batch.records, app: "AniNext")
+        let order = ["Failed — AniNext side", "Failed — Website side", "Failed — Source side", "Failed — Your connection"]
+            .map { report.range(of: $0)!.lowerBound }
+        XCTAssertEqual(order, order.sorted(), report)
+    }
+
     func testASingleCheckRecordsWhereItStopped() async {
         let store = OwnedSource()
         store.bookError = MangaExtensionError.websiteVerification
@@ -141,9 +168,12 @@ private final class OwnedSource: MangaSourceChecking {
     var bookError: Error?
     /// Sources that list nothing, and sources whose website asks for verification.
     var emptySources: Set<String> = [], verificationSources: Set<String> = []
+    /// Errors a source's popular list throws, by source.
+    var sourceErrors: [String: Error] = [:]
     var booksRequested: [String] = [], pagesRequested: [String] = [], imagesRequested: [Int] = []
     func browse(extensionID: String, sourceID: String, mode: String, query: String, page: Int, filters: [MangaSourceFilter]) async throws -> SourceMangaPage {
         XCTAssertEqual(mode, "popular")
+        if let error = sourceErrors[sourceID] { throw error }
         return SourceMangaPage(mangas: emptySources.contains(sourceID) ? [] : titles, hasNext: false)
     }
     func book(_ title: MangaTitleReference) async throws -> MangaBook {

@@ -14,6 +14,9 @@ struct MangaSourceCheckRecord: Codable, Equatable, Sendable {
     /// The extension version that was checked, so a later update can be told apart.
     var extensionVersion: String?
     var checkedAt: Date
+    /// Who can fix a failure: AniNext, the website or the extension. Nil for
+    /// sources that read and for records kept before this was recorded.
+    var origin: MangaFailureOrigin?
 }
 
 extension MangaSourceCheck {
@@ -28,10 +31,11 @@ extension MangaSourceCheck {
         for stage in Stage.allCases {
             switch outcome(stage) {
             case .failed(let message):
-                return MangaSourceCheckRecord(result: .failed, stage: stage.title, detail: message, extensionVersion: extensionVersion, checkedAt: date)
+                return MangaSourceCheckRecord(result: .failed, stage: stage.title, detail: message, extensionVersion: extensionVersion,
+                                              checkedAt: date, origin: origin ?? .unknown)
             case .verification:
                 return MangaSourceCheckRecord(result: .verification, stage: stage.title, detail: "The website asked for verification.",
-                                              extensionVersion: extensionVersion, checkedAt: date)
+                                              extensionVersion: extensionVersion, checkedAt: date, origin: .website)
             default: continue
             }
         }
@@ -116,6 +120,13 @@ final class MangaSourceBatchCheck: ObservableObject {
     }
 
     struct Counts: Equatable { var read = 0, failed = 0, verification = 0, unchecked = 0 }
+    /// Failures by who can fix them, in report order.
+    func failures(_ sources: [MangaSourceReference]) -> [(MangaFailureOrigin, Int)] {
+        MangaFailureOrigin.allCases.compactMap { origin in
+            let count = sources.filter { records[$0.id]?.result == .failed && (records[$0.id]?.origin ?? .unknown) == origin }.count
+            return count == 0 ? nil : (origin, count)
+        }
+    }
     func counts(_ sources: [MangaSourceReference]) -> Counts {
         sources.reduce(into: Counts()) { counts, source in
             switch records[source.id]?.result {
@@ -147,8 +158,16 @@ final class MangaSourceBatchCheck: ObservableObject {
         let checked = sources.filter { records[$0.id] != nil }.count
         var lines = ["\(app) · source check · \(now.formatted(stamp))",
                      "\(read) of \(checked) checked sources read a chapter end to end."]
-        lines += section("Failed", .failed) { source, record in
-            "\(name(source)) — \(record?.stage ?? "Check"): \(record?.detail ?? "")"
+        // Failures grouped by who can fix them, AniNext's own first.
+        let failed = sources.filter { records[$0.id]?.result == .failed }
+        for origin in MangaFailureOrigin.allCases {
+            let matching = failed.filter { (records[$0.id]?.origin ?? .unknown) == origin }
+            guard !matching.isEmpty else { continue }
+            lines += ["", "Failed — \(origin.title) (\(matching.count))", origin.explanation]
+            lines += matching.map { source in
+                let record = records[source.id]
+                return "• \(name(source)) — \(record?.stage ?? "Check"): \(record?.detail ?? "")"
+            }
         }
         lines += section("Needs website verification", .verification) { source, record in
             "\(name(source)) — \(record?.stage ?? "Check")"
@@ -198,13 +217,17 @@ struct MangaSourceBatchCheckView: View {
                 Section {
                     LabeledContent("Read", value: "\(counts.read)")
                     LabeledContent("Failed", value: "\(counts.failed)")
+                    ForEach(batch.failures(sources), id: \.0) { origin, count in
+                        LabeledContent(origin.title, value: "\(count)").font(.subheadline).padding(.leading, 16)
+                            .accessibilityIdentifier("source-check-all-origin-\(origin.rawValue)")
+                    }
                     LabeledContent("Needs verification", value: "\(counts.verification)")
                     if counts.unchecked > 0 { LabeledContent("Not checked", value: "\(counts.unchecked)") }
                     ShareLink(item: MangaSourceBatchCheck.report(sources, records: batch.records, app: appName)) {
                         Label("Share results", systemImage: "square.and.arrow.up")
                     }.accessibilityIdentifier("source-check-all-share")
                 } header: { Text("Results") } footer: {
-                    Text("Results stay on this device. Sharing sends a text list of source names, versions and errors, nothing from your library.")
+                    Text("Failures are grouped by who can fix them: AniNext, the website, or the extension itself. Results stay on this device. Sharing sends a text list of source names, versions and errors, nothing from your library.")
                 }
             }
             if counts.verification > 0 {
@@ -271,7 +294,7 @@ struct MangaSourceBatchCheckView: View {
         let when = record.checkedAt.formatted(.relative(presentation: .named))
         switch record.result {
         case .read: return "Read · \(record.detail) · \(when)"
-        case .failed: return "\(record.stage ?? "Check"): \(record.detail) · \(when)"
+        case .failed: return "\((record.origin ?? .unknown).title) · \(record.stage ?? "Check"): \(record.detail) · \(when)"
         case .verification: return "\(record.stage ?? "Check") asked for website verification · \(when)"
         }
     }

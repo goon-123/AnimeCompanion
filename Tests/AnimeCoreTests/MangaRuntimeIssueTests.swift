@@ -24,4 +24,25 @@ final class MangaRuntimeIssueTests: XCTestCase {
         XCTAssertFalse(MangaExtensionError.needsWebsiteVerification(MangaRuntimeIssue(kind: "sourceResponse")))
         XCTAssertFalse(MangaExtensionError.needsWebsiteVerification(URLError(.timedOut)))
     }
+    func testNewKindsExplainWhoCanFixAFailureWithoutPrivateText() throws {
+        let status = try JSONDecoder().decode(MangaRuntimeIssue.self, from: Data(#"{"kind":"httpStatus","api":null,"status":503}"#.utf8))
+        XCTAssertTrue(status.localizedDescription.contains("HTTP 503 (temporarily unavailable)"))
+        XCTAssertEqual(MangaFailureOrigin.of(status), .website)
+        let gap = MangaRuntimeIssue(kind: "runtimeGap", api: "java.lang.NoSuchMethodError")
+        XCTAssertTrue(gap.localizedDescription.contains("NoSuchMethodError"))
+        XCTAssertEqual(MangaFailureOrigin.of(gap), .aniNext)
+        let said = MangaRuntimeIssue(kind: "sourceError", api: "java.lang.Exception", message: "Log in to read this chapter")
+        XCTAssertEqual(said.errorDescription, "The source says: “Log in to read this chapter”")
+        XCTAssertEqual(MangaFailureOrigin.of(said), .source)
+        let leaked = MangaRuntimeIssue(kind: "sourceError", api: "eu.kanade.tachiyomi.extension.en.x.Locked", message: "see https://private.example/?token=1")
+        XCTAssertFalse(leaked.localizedDescription.contains("private"))
+        XCTAssertTrue(leaked.localizedDescription.contains("(Locked)"))
+        XCTAssertEqual(MangaFailureOrigin.of(MangaRuntimeIssue(kind: "network")), .website)
+        XCTAssertEqual(MangaFailureOrigin.of(MangaRuntimeIssue(kind: "sourceResponse")), .source)
+        XCTAssertEqual(MangaFailureOrigin.of(MangaExtensionError.websiteVerification), .website)
+        XCTAssertEqual(MangaFailureOrigin.of(MangaExtensionError.runtimeFailure), .unknown)
+        XCTAssertEqual(MangaFailureOrigin.of(URLError(.timedOut)), .website)
+        XCTAssertEqual(MangaFailureOrigin.of(URLError(.notConnectedToInternet)), .connection)
+        XCTAssertEqual(MangaFailureOrigin.of(ServiceError.http(500)), .website)
+    }
 }

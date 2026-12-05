@@ -117,8 +117,13 @@ enum MangaRuntime {
                             // contains only a bounded host API identifier and kind.
                             // A recorded bot-check answer explains any later parse failure.
                             if let failure = host.failure, MangaExtensionError.needsWebsiteVerification(failure) { throw failure }
+                            // A runtime gap is AniNext's whatever the website said; otherwise
+                            // an HTTP error or network failure the host saw explains why the
+                            // extension then could not read the response.
+                            if let diagnostic = envelope.diagnostic, MangaFailureOrigin.of(diagnostic) == .aniNext { throw diagnostic }
+                            if let failure = host.failure { throw failure }
                             if let diagnostic = envelope.diagnostic { throw diagnostic }
-                            throw host.failure ?? MangaExtensionError.runtimeFailure
+                            throw MangaExtensionError.runtimeFailure
                         }
                         continuation.resume(returning: value)
                     } catch { continuation.resume(throwing: error) }
@@ -260,7 +265,7 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
             if response.statusCode >= 400 {
                 let challenge = MangaWebsiteCheck.isChallenge(response, body: data)
                 if challenge { MangaWebsiteCheck.noteChallenge(source: sourceKey, url: url) }
-                record(challenge ? MangaExtensionError.websiteVerification : ServiceError.http(response.statusCode))
+                record(challenge ? MangaExtensionError.websiteVerification : MangaRuntimeIssue(kind: "httpStatus", status: response.statusCode))
             }
             var payload: [String: Any] = ["code": response.statusCode, "headers": headers, "bodyBase64": data.base64EncodedString()]
             // Where any redirects ended: extensions read response.request.url

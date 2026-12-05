@@ -39,6 +39,8 @@ final class MangaSourceCheck: ObservableObject {
     @Published private(set) var outcomes: [Stage: Outcome] = [:]
     @Published private(set) var running = false
     @Published private(set) var finished = false
+    /// Who can fix the step that failed, once a check has failed.
+    @Published private(set) var origin: MangaFailureOrigin?
     func outcome(_ stage: Stage) -> Outcome { outcomes[stage] ?? .waiting }
     var needsVerification: Bool { outcomes.values.contains(.verification) }
     var allPassed: Bool {
@@ -51,7 +53,7 @@ final class MangaSourceCheck: ObservableObject {
     func run(_ source: MangaSourceReference, using store: any MangaSourceChecking,
              imageSize: (Data) -> CGSize? = { UIImage(data: $0)?.size }) async {
         guard !running else { return }
-        running = true; finished = false; outcomes = [:]
+        running = true; finished = false; outcomes = [:]; origin = nil
         defer { running = false }
         var stage = Stage.catalog
         do {
@@ -94,6 +96,8 @@ final class MangaSourceCheck: ObservableObject {
         } catch {
             if Task.isCancelled { outcomes = [:]; return }
             outcomes[stage] = MangaExtensionError.needsWebsiteVerification(error) ? .verification : .failed(error.localizedDescription)
+            // An empty list, chapter or image comes from what the website sent.
+            origin = error is Failure ? .source : MangaFailureOrigin.of(error)
             for later in Stage.allCases.drop(while: { $0 != stage }).dropFirst() { outcomes[later] = .skipped }
             finished = true
         }
@@ -127,6 +131,8 @@ struct MangaSourceCheckView: View {
             } footer: {
                 if check.needsVerification {
                     Text("The website asks for verification. Close settings, tap the globe button on the source's page and complete the check there, then run this again.")
+                } else if check.finished, !check.allPassed, let origin = check.origin {
+                    Text("\(origin.title): \(origin.explanation)").accessibilityIdentifier("source-check-origin")
                 } else if check.finished && check.allPassed {
                     Text("Every step worked. This source reads in AniNext.").accessibilityIdentifier("source-check-passed")
                 }

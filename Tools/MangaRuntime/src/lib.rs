@@ -1497,7 +1497,7 @@ pub unsafe extern "C" fn ac_manga_execute(
             json!({"ok":false,"diagnostic":diagnostics::diagnostic(&error),"error":error})
         }
         Err(_) => {
-            json!({"ok":false,"error":"This extension could not be executed by the on-device runtime."})
+            json!({"ok":false,"diagnostic":{"kind":"runtimeGap","api":null},"error":"This extension could not be executed by the on-device runtime."})
         }
     };
     CString::new(response.to_string())
