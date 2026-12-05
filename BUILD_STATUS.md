@@ -1,3 +1,16 @@
+## Verification check finishes, cached searches — version 0.62.10 / build 165
+
+Website verification no longer spins forever. Cloudflare's check widget builds
+its own frames inside the page (about:blank, about:srcdoc, data: and blob:
+documents); both in-app browsers cancelled them, so the check never finished.
+Frames inside a page may now load those documents and HTTPS pages; top-level
+pages are still limited to HTTPS.
+
+Search across installed sources keeps its results for 10 minutes per source
+and query. Opening a result and coming back no longer searches again, and a
+repeated query fills from the cache without contacting the site. Pull to
+refresh searches every source again.
+
 ## One page for sources, grouped languages, verification fix — version 0.62.9 / build 164
 
 Installed sources is one page with three tabs. Read keeps pinned, recent and

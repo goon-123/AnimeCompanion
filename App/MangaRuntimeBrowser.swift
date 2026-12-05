@@ -343,7 +343,16 @@ final class MangaBrowserSession: NSObject, WKNavigationDelegate, WKScriptMessage
     }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let url = action.request.url, MangaBrowserPolicy.allowed(url) else { decisionHandler(.cancel); return }
+        guard let url = action.request.url else { decisionHandler(.cancel); return }
+        // Frames inside a page (Cloudflare's check widget among them) build
+        // about:blank, about:srcdoc, data: and blob: documents; cancelling
+        // them leaves the check spinning. Top-level pages stay HTTPS-only.
+        if let frame = action.targetFrame, !frame.isMainFrame {
+            let scheme = url.scheme?.lowercased() ?? ""
+            decisionHandler(["about", "data", "blob"].contains(scheme) || MangaBrowserPolicy.allowed(url) ? .allow : .cancel)
+            return
+        }
+        guard MangaBrowserPolicy.allowed(url) else { decisionHandler(.cancel); return }
         if action.targetFrame == nil { webView.load(action.request); decisionHandler(.cancel) }
         else { decisionHandler(.allow) }
     }

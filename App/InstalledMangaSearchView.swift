@@ -8,16 +8,44 @@ final class InstalledMangaSearchModel: ObservableObject {
     @Published private(set) var loading = Set<String>()
     @Published private(set) var queued = Set<String>()
     private var generation = UUID()
-    func cancel() { generation = UUID(); loading = []; queued = []; results = [:]; errors = [:] }
-    func search(_ query: String, sources: [MangaSourceReference], extensions: MangaExtensionStore) async {
+    private var lastRefresh: String?
+    /// Search pages per source, version and text, kept for ten minutes so
+    /// returning from a result, or searching the same text again, does not
+    /// ask every website again. Pull to refresh bypasses it.
+    private static var cache: [String: (stored: Date, page: SourceMangaPage)] = [:]
+    private static let cacheLifetime: TimeInterval = 600
+    private static func cacheKey(_ source: MangaSourceReference, _ query: String, _ extensions: MangaExtensionStore) -> String {
+        [source.id, extensions.installed(source.extensionID)?.descriptor.sha256 ?? "", extensions.imageVersion(source), query].joined(separator: "|")
+    }
+    private static func remember(_ page: SourceMangaPage, for key: String) {
+        cache[key] = (Date(), page)
+        if cache.count > 300, let oldest = cache.min(by: { $0.value.stored < $1.value.stored })?.key { cache[oldest] = nil }
+    }
+    /// Stops searches in flight but keeps what was found.
+    func stop() { generation = UUID(); loading = []; queued = [] }
+    func cancel() { stop(); results = [:]; errors = [:] }
+    func search(_ query: String, sources allSources: [MangaSourceReference], extensions: MangaExtensionStore, refresh: String = "") async {
+        let forced = lastRefresh != nil && lastRefresh != refresh
+        lastRefresh = refresh
         cancel()
         let token = generation
-        guard !query.isEmpty, !sources.isEmpty else { return }
+        guard !query.isEmpty, !allSources.isEmpty else { return }
+        let now = Date()
+        Self.cache = Self.cache.filter { now.timeIntervalSince($0.value.stored) < Self.cacheLifetime }
+        var sources: [MangaSourceReference] = []
+        for source in allSources {
+            let key = Self.cacheKey(source, query, extensions)
+            if forced { Self.cache[key] = nil }
+            if let hit = Self.cache[key] { results[source.id] = hit.page } else { sources.append(source) }
+        }
+        guard !sources.isEmpty else { return }
         queued = Set(sources.map(\.id))
         do { try await Task.sleep(for: .milliseconds(500)); try Task.checkCancellation() }
         catch { if generation == token { queued = [] }; return }
         await MangaBulkSearch.run(query: query, sources: sources, search: { source, text in
-            try await extensions.browse(extensionID: source.extensionID, sourceID: source.sourceID, mode: "search", query: text, page: 1)
+            let page = try await extensions.browse(extensionID: source.extensionID, sourceID: source.sourceID, mode: "search", query: text, page: 1)
+            Self.remember(page, for: Self.cacheKey(source, query, extensions))
+            return page
         }) { event in
             guard token == self.generation else { return }
             switch event {
@@ -113,8 +141,8 @@ struct InstalledMangaSearchView: View {
                 async let saved: Void = reading.load()
                 _ = await (installed, saved)
             }
-            .task(id: key) { await model.search(search, sources: sources, extensions: extensions) }
-            .onDisappear { model.cancel() }
+            .task(id: key) { await model.search(search, sources: sources, extensions: extensions, refresh: "\(refresh):\(localRefresh)") }
+            .onDisappear { model.stop() }
             .sheet(isPresented: $managing) { MangaExtensionSheet() }
     }
     private var summary: some View {
