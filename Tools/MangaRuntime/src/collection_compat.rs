@@ -343,7 +343,8 @@ fn array_store_init(vm: &mut Vm, args: &[JValue]) -> R {
 /// `ConcurrentHashMap.newKeySet()` and `Collections.newSetFromMap(map)`: an empty
 /// mutable set. Guest code runs on one interpreter thread, so a plain set suffices.
 fn new_key_set(vm: &mut Vm, _args: &[JValue]) -> R {
-    vm.alloc_native("Ljava/util/LinkedHashSet;", Native::Set(vec![])).map_err(NatErr::Fatal)
+    vm.alloc_native("Ljava/util/LinkedHashSet;", Native::Set(vec![]))
+        .map_err(NatErr::Fatal)
 }
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     vm.register_native(NativeEntry {

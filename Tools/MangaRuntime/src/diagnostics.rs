@@ -54,9 +54,15 @@ fn asks_for_website_check(error: &str) -> bool {
         return false;
     };
     let message = message.to_ascii_lowercase();
-    ["captcha", "cloudflare", "open in webview", "solve the challenge", "bot verification"]
-        .iter()
-        .any(|marker| message.contains(marker))
+    [
+        "captcha",
+        "cloudflare",
+        "open in webview",
+        "solve the challenge",
+        "bot verification",
+    ]
+    .iter()
+    .any(|marker| message.contains(marker))
 }
 
 #[cfg(test)]

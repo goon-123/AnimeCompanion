@@ -134,7 +134,9 @@ fn append_all(vm: &mut Vm, args: &[JValue]) -> R {
         charge(vm, value.len())?;
         text.push_str(&value);
     }
-    let Some(Native::StringBuilder(target)) = vm.arena.objects[args[0].as_obj() as usize].native.as_mut() else {
+    let Some(Native::StringBuilder(target)) =
+        vm.arena.objects[args[0].as_obj() as usize].native.as_mut()
+    else {
         return Err(NatErr::Throw(vm.err_npe()));
     };
     target.push_str(&text);
@@ -147,7 +149,9 @@ fn last_index(vm: &mut Vm, args: &[JValue]) -> R {
 /// `CharSequence.lastOrNull()`: the last UTF-16 unit, boxed, or null when empty.
 fn last_or_null(vm: &mut Vm, args: &[JValue]) -> R {
     match units(vm, args[0])?.last() {
-        Some(&c) => vm.alloc_native("Ljava/lang/Character;", Native::CharBox(c)).map_err(NatErr::Fatal),
+        Some(&c) => vm
+            .alloc_native("Ljava/lang/Character;", Native::CharBox(c))
+            .map_err(NatErr::Fatal),
         None => Ok(JValue::Null),
     }
 }

@@ -49,11 +49,15 @@ fn elapsed(vm: &mut Vm, args: &[JValue]) -> R {
 /// `ValueTimeMark + Duration`: nanosecond reading plus a millisecond duration.
 fn mark_plus(vm: &mut Vm, args: &[JValue]) -> R {
     charge(vm)?;
-    Ok(JValue::Long(args[0].as_long().saturating_add(args[1].as_long().saturating_mul(1_000_000))))
+    Ok(JValue::Long(args[0].as_long().saturating_add(
+        args[1].as_long().saturating_mul(1_000_000),
+    )))
 }
 fn mark_minus(vm: &mut Vm, args: &[JValue]) -> R {
     charge(vm)?;
-    Ok(JValue::Long(args[0].as_long().saturating_sub(args[1].as_long().saturating_mul(1_000_000))))
+    Ok(JValue::Long(args[0].as_long().saturating_sub(
+        args[1].as_long().saturating_mul(1_000_000),
+    )))
 }
 /// Durations use the runtime's millisecond ABI.
 fn duration_positive(_: &mut Vm, args: &[JValue]) -> R {
@@ -112,9 +116,27 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         (MARK, "elapsedNow-UwyO8pc", "(J)J", false, elapsed),
         (MARK, "plus-LRDsOJo", "(JJ)J", false, mark_plus),
         (MARK, "minus-LRDsOJo", "(JJ)J", false, mark_minus),
-        ("Lkotlin/time/Duration;", "isPositive-impl", "(J)Z", false, duration_positive),
-        ("Lkotlin/time/Duration;", "isNegative-impl", "(J)Z", false, duration_negative),
-        ("Lkotlin/time/Duration;", "unaryMinus-UwyO8pc", "(J)J", false, duration_negate),
+        (
+            "Lkotlin/time/Duration;",
+            "isPositive-impl",
+            "(J)Z",
+            false,
+            duration_positive,
+        ),
+        (
+            "Lkotlin/time/Duration;",
+            "isNegative-impl",
+            "(J)Z",
+            false,
+            duration_negative,
+        ),
+        (
+            "Lkotlin/time/Duration;",
+            "unaryMinus-UwyO8pc",
+            "(J)J",
+            false,
+            duration_negate,
+        ),
     ] {
         vm.register_native(NativeEntry {
             class,
@@ -162,12 +184,47 @@ mod tests {
     fn marks_add_millisecond_durations_and_durations_negate() {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
         install(&mut vm).unwrap();
-        assert_eq!(mark_plus(&mut vm, &[JValue::Long(5), JValue::Long(2)]).unwrap().as_long(), 2_000_005);
-        assert_eq!(mark_minus(&mut vm, &[JValue::Long(5), JValue::Long(2)]).unwrap().as_long(), -1_999_995);
-        assert_eq!(mark_plus(&mut vm, &[JValue::Long(i64::MAX), JValue::Long(1)]).unwrap().as_long(), i64::MAX);
-        assert_eq!(duration_positive(&mut vm, &[JValue::Long(1)]).unwrap().as_int(), 1);
-        assert_eq!(duration_positive(&mut vm, &[JValue::Long(0)]).unwrap().as_int(), 0);
-        assert_eq!(duration_negative(&mut vm, &[JValue::Long(-1)]).unwrap().as_int(), 1);
-        assert_eq!(duration_negate(&mut vm, &[JValue::Long(30_000)]).unwrap().as_long(), -30_000);
+        assert_eq!(
+            mark_plus(&mut vm, &[JValue::Long(5), JValue::Long(2)])
+                .unwrap()
+                .as_long(),
+            2_000_005
+        );
+        assert_eq!(
+            mark_minus(&mut vm, &[JValue::Long(5), JValue::Long(2)])
+                .unwrap()
+                .as_long(),
+            -1_999_995
+        );
+        assert_eq!(
+            mark_plus(&mut vm, &[JValue::Long(i64::MAX), JValue::Long(1)])
+                .unwrap()
+                .as_long(),
+            i64::MAX
+        );
+        assert_eq!(
+            duration_positive(&mut vm, &[JValue::Long(1)])
+                .unwrap()
+                .as_int(),
+            1
+        );
+        assert_eq!(
+            duration_positive(&mut vm, &[JValue::Long(0)])
+                .unwrap()
+                .as_int(),
+            0
+        );
+        assert_eq!(
+            duration_negative(&mut vm, &[JValue::Long(-1)])
+                .unwrap()
+                .as_int(),
+            1
+        );
+        assert_eq!(
+            duration_negate(&mut vm, &[JValue::Long(30_000)])
+                .unwrap()
+                .as_long(),
+            -30_000
+        );
     }
 }

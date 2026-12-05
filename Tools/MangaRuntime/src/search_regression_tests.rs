@@ -4,10 +4,18 @@
 use super::*;
 
 fn apk(name: &str) -> Vec<u8> {
-    std::fs::read(format!("{}/{name}", std::env::var("MANGA_TEST_APK_DIR").unwrap())).unwrap()
+    std::fs::read(format!(
+        "{}/{name}",
+        std::env::var("MANGA_TEST_APK_DIR").unwrap()
+    ))
+    .unwrap()
 }
 
-fn run(apk: &[u8], mut command: Value, http: impl Fn(&HttpData) -> HttpResp + 'static) -> Result<Value, String> {
+fn run(
+    apk: &[u8],
+    mut command: Value,
+    http: impl Fn(&HttpData) -> HttpResp + 'static,
+) -> Result<Value, String> {
     command["modern"] = json!(true);
     command["source"] = json!(0);
     command["timeZoneID"] = json!("UTC");
@@ -19,7 +27,10 @@ fn html(body: &str) -> HttpResp {
         code: 200,
         message: "OK".into(),
         headers: vec![("Content-Type".into(), "text/html; charset=utf-8".into())],
-        body: Some(format!("<!DOCTYPE html><html><head><title>t</title></head><body>{body}</body></html>").into_bytes()),
+        body: Some(
+            format!("<!DOCTYPE html><html><head><title>t</title></head><body>{body}</body></html>")
+                .into_bytes(),
+        ),
     }
 }
 
@@ -32,7 +43,12 @@ fn mangakatana_search_passes_its_default_filters() {
     let apk = apk(KATANA);
     let search = run(&apk, json!({"op":"search","query":"owned"}), |r| {
         eprintln!("mangakatana: {} {}", r.method, r.url);
-        assert!(r.url.starts_with("https://mangakatana.com/page/1?search=owned&search_by="), "{}", r.url);
+        assert!(
+            r.url
+                .starts_with("https://mangakatana.com/page/1?search=owned&search_by="),
+            "{}",
+            r.url
+        );
         html(KATANA_LIST)
     })
     .unwrap();
@@ -56,7 +72,10 @@ fn mangakatana_single_result_search_follows_the_redirect() {
     assert_eq!(search["mangas"].as_array().unwrap().len(), 1, "{search}");
     assert_eq!(search["mangas"][0]["title"], "Owned Story");
     assert_eq!(search["mangas"][0]["url"], "/manga/owned-story.101");
-    assert_eq!(search["mangas"][0]["thumbnailURL"], "https://mangakatana.com/imgs/owned.jpg");
+    assert_eq!(
+        search["mangas"][0]["thumbnailURL"],
+        "https://mangakatana.com/imgs/owned.jpg"
+    );
 }
 
 #[test]
@@ -123,7 +142,8 @@ fn submanhwa_search_and_reading_flow() {
 #[test]
 fn mangakakalot_chapter_pages_and_images() {
     let apk = apk("tachiyomi-en.mangakakalot-v1.6.32.apk");
-    let chapter = json!({"url":"https://www.mangakakalot.gg/manga/owned/chapter-106","name":"Chapter 106"});
+    let chapter =
+        json!({"url":"https://www.mangakakalot.gg/manga/owned/chapter-106","name":"Chapter 106"});
     let pages = run(&apk, json!({"op":"pages","chapter":chapter}), |r| {
         assert_eq!(r.url, "https://www.mangakakalot.gg/manga/owned/chapter-106");
         html(r#"<div class="container-chapter-reader"><img src="https://img.example/x.jpg"></div><script>var cdns = ["https:\/\/imgs-2.cdn.example\/"]; var backupImage = ["https:\/\/backup.cdn.example\/"]; var chapterImages = ["thumb\/owned\/chapter-106\/1.webp","thumb\/owned\/chapter-106\/2.webp"];</script>"#)
@@ -133,11 +153,27 @@ fn mangakakalot_chapter_pages_and_images() {
     assert_eq!(pages.len(), 2);
     assert_eq!(pages[0]["index"], 0);
     assert_eq!(pages[1]["index"], 1);
-    assert_eq!(pages[1]["imageURL"], "https://imgs-2.cdn.example/thumb/owned/chapter-106/2.webp");
+    assert_eq!(
+        pages[1]["imageURL"],
+        "https://imgs-2.cdn.example/thumb/owned/chapter-106/2.webp"
+    );
     let image = run(&apk, json!({"op":"image","image":pages[0]}), |r| {
-        assert_eq!(r.url, "https://imgs-2.cdn.example/thumb/owned/chapter-106/1.webp");
-        HttpResp { code: 200, message: "OK".into(), headers: vec![("Content-Type".into(), "image/webp".into())], body: Some(vec![82, 73, 70, 70]) }
+        assert_eq!(
+            r.url,
+            "https://imgs-2.cdn.example/thumb/owned/chapter-106/1.webp"
+        );
+        HttpResp {
+            code: 200,
+            message: "OK".into(),
+            headers: vec![("Content-Type".into(), "image/webp".into())],
+            body: Some(vec![82, 73, 70, 70]),
+        }
     })
     .unwrap();
-    assert_eq!(STANDARD.decode(image["bodyBase64"].as_str().unwrap()).unwrap(), [82, 73, 70, 70]);
+    assert_eq!(
+        STANDARD
+            .decode(image["bodyBase64"].as_str().unwrap())
+            .unwrap(),
+        [82, 73, 70, 70]
+    );
 }

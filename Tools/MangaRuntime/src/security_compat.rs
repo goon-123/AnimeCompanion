@@ -22,7 +22,9 @@ use num_bigint::{BigInt, Sign};
 use p256::ecdsa::signature::hazmat::{PrehashSigner as _, PrehashVerifier as _};
 use p256::elliptic_curve::sec1::ToSec1Point as _;
 use p256::elliptic_curve::Generate as _;
-use rsa::pkcs8::{DecodePrivateKey as _, DecodePublicKey as _, EncodePrivateKey as _, EncodePublicKey as _};
+use rsa::pkcs8::{
+    DecodePrivateKey as _, DecodePublicKey as _, EncodePrivateKey as _, EncodePublicKey as _,
+};
 use rsa::traits::PublicKeyParts as _;
 use sha1::Sha1;
 use sha2::{Digest as _, Sha224, Sha256, Sha384, Sha512};
@@ -108,7 +110,14 @@ const P256_B: &str = "5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27
 const P256_GX: &str = "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296";
 const P256_GY: &str = "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5";
 const P256_N: &str = "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551";
-const P256_NAMES: &[&str] = &["SECP256R1", "PRIME256V1", "P-256", "P256", "NIST P-256", "1.2.840.10045.3.1.7"];
+const P256_NAMES: &[&str] = &[
+    "SECP256R1",
+    "PRIME256V1",
+    "P-256",
+    "P256",
+    "NIST P-256",
+    "1.2.840.10045.3.1.7",
+];
 
 const ENCRYPT_MODE: i32 = 1;
 const DECRYPT_MODE: i32 = 2;
@@ -121,8 +130,21 @@ fn charge(vm: &mut Vm, cost: i64) -> Result<(), NatErr> {
     Ok(())
 }
 
-fn register(vm: &mut Vm, class: &'static str, name: &'static str, sig: &'static str, instance: bool, f: NativeFn) -> Result<(), JvmError> {
-    vm.register_native(NativeEntry { class, name, sig, instance, f })
+fn register(
+    vm: &mut Vm,
+    class: &'static str,
+    name: &'static str,
+    sig: &'static str,
+    instance: bool,
+    f: NativeFn,
+) -> Result<(), JvmError> {
+    vm.register_native(NativeEntry {
+        class,
+        name,
+        sig,
+        instance,
+        f,
+    })
 }
 
 fn existing(vm: &mut Vm, class: &str, name: &str, sig: &str) -> Option<NativeFn> {
@@ -160,20 +182,42 @@ fn bytes(vm: &mut Vm, value: JValue) -> Result<Vec<u8>, NatErr> {
 }
 
 /// `array[offset, offset + length)`, or the exception Java throws.
-fn byte_range(vm: &mut Vm, array: JValue, offset: JValue, length: JValue) -> Result<Vec<u8>, NatErr> {
+fn byte_range(
+    vm: &mut Vm,
+    array: JValue,
+    offset: JValue,
+    length: JValue,
+) -> Result<Vec<u8>, NatErr> {
     let data = bytes(vm, array)?;
-    let (Ok(start), Ok(count)) = (usize::try_from(offset.as_int()), usize::try_from(length.as_int())) else {
-        return Err(fail(vm, "Ljava/lang/ArrayIndexOutOfBoundsException;", "negative offset or length"));
+    let (Ok(start), Ok(count)) = (
+        usize::try_from(offset.as_int()),
+        usize::try_from(length.as_int()),
+    ) else {
+        return Err(fail(
+            vm,
+            "Ljava/lang/ArrayIndexOutOfBoundsException;",
+            "negative offset or length",
+        ));
     };
-    match start.checked_add(count).and_then(|end| data.get(start..end)) {
+    match start
+        .checked_add(count)
+        .and_then(|end| data.get(start..end))
+    {
         Some(slice) => Ok(slice.to_vec()),
-        None => Err(fail(vm, "Ljava/lang/ArrayIndexOutOfBoundsException;", "range outside the array")),
+        None => Err(fail(
+            vm,
+            "Ljava/lang/ArrayIndexOutOfBoundsException;",
+            "range outside the array",
+        )),
     }
 }
 
 fn byte_array(vm: &mut Vm, data: &[u8]) -> R {
-    vm.alloc_native("[B", Native::Array(ArrayData::Byte(data.iter().map(|b| *b as i8).collect())))
-        .map_err(NatErr::Fatal)
+    vm.alloc_native(
+        "[B",
+        Native::Array(ArrayData::Byte(data.iter().map(|b| *b as i8).collect())),
+    )
+    .map_err(NatErr::Fatal)
 }
 
 fn set_native(vm: &mut Vm, this: JValue, native: Native) -> R {
@@ -205,7 +249,8 @@ fn set_part(vm: &mut Vm, value: JValue, index: usize, item: JValue) -> Result<()
 }
 
 fn list(vm: &mut Vm, class: &str, values: Vec<JValue>) -> R {
-    vm.alloc_native(class, Native::List(values)).map_err(NatErr::Fatal)
+    vm.alloc_native(class, Native::List(values))
+        .map_err(NatErr::Fatal)
 }
 
 fn big(vm: &mut Vm, value: JValue) -> Result<BigInt, NatErr> {
@@ -216,7 +261,8 @@ fn big(vm: &mut Vm, value: JValue) -> Result<BigInt, NatErr> {
 }
 
 fn big_object(vm: &mut Vm, number: BigInt) -> R {
-    vm.alloc_native(BIG_INTEGER, Native::BigInt(number)).map_err(NatErr::Fatal)
+    vm.alloc_native(BIG_INTEGER, Native::BigInt(number))
+        .map_err(NatErr::Fatal)
 }
 
 fn hex(value: &str) -> BigInt {
@@ -244,7 +290,9 @@ fn fixed_width(number: &BigInt, width: usize) -> Option<Vec<u8>> {
 
 fn is(vm: &mut Vm, value: JValue, desc: &str) -> bool {
     let JValue::Obj(id) = value else { return false };
-    let Ok(target) = vm.ensure_class_by_desc(desc) else { return false };
+    let Ok(target) = vm.ensure_class_by_desc(desc) else {
+        return false;
+    };
     let class = vm.arena.objects[id as usize].class;
     vm.is_assignable(class, target).unwrap_or(false)
 }
@@ -264,7 +312,12 @@ enum Kind {
 }
 
 impl Kind {
-    const ALL: [Kind; 4] = [Kind::RsaPublic, Kind::RsaPrivate, Kind::EcPublic, Kind::EcPrivate];
+    const ALL: [Kind; 4] = [
+        Kind::RsaPublic,
+        Kind::RsaPrivate,
+        Kind::EcPublic,
+        Kind::EcPrivate,
+    ];
     fn class(self) -> &'static str {
         match self {
             Kind::RsaPublic => RSA_PUBLIC,
@@ -313,7 +366,8 @@ fn key_of(vm: &mut Vm, value: JValue) -> Result<(Kind, Vec<u8>), NatErr> {
 }
 
 fn key_object(vm: &mut Vm, kind: Kind, der: Vec<u8>) -> R {
-    vm.alloc_native(kind.class(), Native::Key(der)).map_err(NatErr::Fatal)
+    vm.alloc_native(kind.class(), Native::Key(der))
+        .map_err(NatErr::Fatal)
 }
 
 fn rsa_public(der: &[u8]) -> Option<rsa::PublicKey> {
@@ -333,23 +387,33 @@ fn ec_public(der: &[u8]) -> Option<p256::PublicKey> {
 }
 
 fn ec_private(der: &[u8]) -> Option<p256::SecretKey> {
-    p256::SecretKey::from_pkcs8_der(der).ok().or_else(|| p256::SecretKey::from_sec1_der(der).ok())
+    p256::SecretKey::from_pkcs8_der(der)
+        .ok()
+        .or_else(|| p256::SecretKey::from_sec1_der(der).ok())
 }
 
 fn rsa_public_der(key: &rsa::PublicKey) -> Option<Vec<u8>> {
-    key.to_public_key_der().ok().map(|document| document.as_bytes().to_vec())
+    key.to_public_key_der()
+        .ok()
+        .map(|document| document.as_bytes().to_vec())
 }
 
 fn rsa_private_der(key: &rsa::PrivateKey) -> Option<Vec<u8>> {
-    key.to_pkcs8_der().ok().map(|document| document.as_bytes().to_vec())
+    key.to_pkcs8_der()
+        .ok()
+        .map(|document| document.as_bytes().to_vec())
 }
 
 fn ec_public_der(key: &p256::PublicKey) -> Option<Vec<u8>> {
-    key.to_public_key_der().ok().map(|document| document.as_bytes().to_vec())
+    key.to_public_key_der()
+        .ok()
+        .map(|document| document.as_bytes().to_vec())
 }
 
 fn ec_private_der(key: &p256::SecretKey) -> Option<Vec<u8>> {
-    key.to_pkcs8_der().ok().map(|document| document.as_bytes().to_vec())
+    key.to_pkcs8_der()
+        .ok()
+        .map(|document| document.as_bytes().to_vec())
 }
 
 fn rsa_public_of(vm: &mut Vm, der: &[u8]) -> Result<rsa::PublicKey, NatErr> {
@@ -395,7 +459,9 @@ fn key_hash(vm: &mut Vm, args: &[JValue]) -> R {
         Some(Native::Key(data)) => data,
         _ => Vec::new(),
     };
-    Ok(JValue::Int(data.iter().fold(1i32, |hash, byte| hash.wrapping_mul(31).wrapping_add(*byte as i8 as i32))))
+    Ok(JValue::Int(data.iter().fold(1i32, |hash, byte| {
+        hash.wrapping_mul(31).wrapping_add(*byte as i8 as i32)
+    })))
 }
 
 fn key_equals(vm: &mut Vm, args: &[JValue]) -> R {
@@ -525,7 +591,16 @@ fn third_part(vm: &mut Vm, args: &[JValue]) -> R {
 }
 
 fn ec_parameter_spec_init(vm: &mut Vm, args: &[JValue]) -> R {
-    set_native(vm, args[0], Native::List(vec![args[1], args[2], args[3], JValue::Int(args[4].as_int())]))
+    set_native(
+        vm,
+        args[0],
+        Native::List(vec![
+            args[1],
+            args[2],
+            args[3],
+            JValue::Int(args[4].as_int()),
+        ]),
+    )
 }
 
 fn ec_parameter_spec_cofactor(vm: &mut Vm, args: &[JValue]) -> R {
@@ -542,7 +617,11 @@ fn field_size(vm: &mut Vm, args: &[JValue]) -> R {
 }
 
 fn rsa_keygen_spec_init(vm: &mut Vm, args: &[JValue]) -> R {
-    set_native(vm, args[0], Native::List(vec![JValue::Int(args[1].as_int()), args[2]]))
+    set_native(
+        vm,
+        args[0],
+        Native::List(vec![JValue::Int(args[1].as_int()), args[2]]),
+    )
 }
 
 fn rsa_keygen_spec_size(vm: &mut Vm, args: &[JValue]) -> R {
@@ -559,7 +638,11 @@ fn p256_parameters(vm: &mut Vm) -> R {
     let gy = big_object(vm, hex(P256_GY))?;
     let generator = list(vm, EC_POINT, vec![gx, gy])?;
     let order = big_object(vm, hex(P256_N))?;
-    list(vm, EC_PARAMETER_SPEC, vec![curve, generator, order, JValue::Int(1)])
+    list(
+        vm,
+        EC_PARAMETER_SPEC,
+        vec![curve, generator, order, JValue::Int(1)],
+    )
 }
 
 /// A curve name, an ECGenParameterSpec or ECParameterSpec naming P-256.
@@ -589,13 +672,18 @@ fn factory_algorithm(vm: &mut Vm, name: JValue) -> Result<&'static str, NatErr> 
     match algorithm.as_str() {
         "RSA" => Ok("RSA"),
         "EC" | "ECDSA" | "ECDH" => Ok("EC"),
-        _ => Err(fail(vm, NO_SUCH_ALGORITHM, format!("{algorithm} not available"))),
+        _ => Err(fail(
+            vm,
+            NO_SUCH_ALGORITHM,
+            format!("{algorithm} not available"),
+        )),
     }
 }
 
 fn key_factory_instance(vm: &mut Vm, args: &[JValue]) -> R {
     let algorithm = factory_algorithm(vm, args[0])?;
-    vm.alloc_native(KEY_FACTORY, Native::Key(algorithm.as_bytes().to_vec())).map_err(NatErr::Fatal)
+    vm.alloc_native(KEY_FACTORY, Native::Key(algorithm.as_bytes().to_vec()))
+        .map_err(NatErr::Fatal)
 }
 
 fn algorithm_of(vm: &mut Vm, this: JValue) -> Result<String, NatErr> {
@@ -634,20 +722,42 @@ fn key_factory_public(vm: &mut Vm, args: &[JValue]) -> R {
         "EC" if is(vm, spec, EC_PUBLIC_SPEC) => {
             let params = part(vm, spec, 1)?;
             if !names_p256(vm, params)? {
-                return Err(fail(vm, INVALID_KEY_SPEC, "only the P-256 curve is supported"));
+                return Err(fail(
+                    vm,
+                    INVALID_KEY_SPEC,
+                    "only the P-256 curve is supported",
+                ));
             }
             let point = part(vm, spec, 0)?;
             let (x, y) = (part(vm, point, 0)?, part(vm, point, 1)?);
             let (x, y) = (big(vm, x)?, big(vm, y)?);
-            let encoded = fixed_width(&x, 32).zip(fixed_width(&y, 32)).map(|(x, y)| [&[4u8][..], &x, &y].concat());
-            encoded.and_then(|data| p256::PublicKey::from_sec1_bytes(&data).ok()).and_then(|key| ec_public_der(&key))
+            let encoded = fixed_width(&x, 32)
+                .zip(fixed_width(&y, 32))
+                .map(|(x, y)| [&[4u8][..], &x, &y].concat());
+            encoded
+                .and_then(|data| p256::PublicKey::from_sec1_bytes(&data).ok())
+                .and_then(|key| ec_public_der(&key))
         }
-        _ => return Err(fail(vm, INVALID_KEY_SPEC, format!("unsupported {algorithm} public key spec"))),
+        _ => {
+            return Err(fail(
+                vm,
+                INVALID_KEY_SPEC,
+                format!("unsupported {algorithm} public key spec"),
+            ))
+        }
     };
-    let kind = if algorithm == "RSA" { Kind::RsaPublic } else { Kind::EcPublic };
+    let kind = if algorithm == "RSA" {
+        Kind::RsaPublic
+    } else {
+        Kind::EcPublic
+    };
     match der {
         Some(der) => key_object(vm, kind, der),
-        None => Err(fail(vm, INVALID_KEY_SPEC, format!("invalid {algorithm} public key"))),
+        None => Err(fail(
+            vm,
+            INVALID_KEY_SPEC,
+            format!("invalid {algorithm} public key"),
+        )),
     }
 }
 
@@ -677,7 +787,11 @@ fn key_factory_private(vm: &mut Vm, args: &[JValue]) -> R {
         "EC" if is(vm, spec, EC_PRIVATE_SPEC) => {
             let params = part(vm, spec, 1)?;
             if !names_p256(vm, params)? {
-                return Err(fail(vm, INVALID_KEY_SPEC, "only the P-256 curve is supported"));
+                return Err(fail(
+                    vm,
+                    INVALID_KEY_SPEC,
+                    "only the P-256 curve is supported",
+                ));
             }
             let s = part(vm, spec, 0)?;
             let s = big(vm, s)?;
@@ -685,12 +799,26 @@ fn key_factory_private(vm: &mut Vm, args: &[JValue]) -> R {
                 .and_then(|data| p256::SecretKey::from_slice(&data).ok())
                 .and_then(|key| ec_private_der(&key))
         }
-        _ => return Err(fail(vm, INVALID_KEY_SPEC, format!("unsupported {algorithm} private key spec"))),
+        _ => {
+            return Err(fail(
+                vm,
+                INVALID_KEY_SPEC,
+                format!("unsupported {algorithm} private key spec"),
+            ))
+        }
     };
-    let kind = if algorithm == "RSA" { Kind::RsaPrivate } else { Kind::EcPrivate };
+    let kind = if algorithm == "RSA" {
+        Kind::RsaPrivate
+    } else {
+        Kind::EcPrivate
+    };
     match der {
         Some(der) => key_object(vm, kind, der),
-        None => Err(fail(vm, INVALID_KEY_SPEC, format!("invalid {algorithm} private key"))),
+        None => Err(fail(
+            vm,
+            INVALID_KEY_SPEC,
+            format!("invalid {algorithm} private key"),
+        )),
     }
 }
 
@@ -698,8 +826,13 @@ fn key_factory_private(vm: &mut Vm, args: &[JValue]) -> R {
 
 fn generator_instance(vm: &mut Vm, args: &[JValue]) -> R {
     let algorithm = factory_algorithm(vm, args[0])?;
-    let state = if algorithm == "RSA" { "RSA:2048" } else { "EC:256" };
-    vm.alloc_native(KEY_PAIR_GENERATOR, Native::Key(state.as_bytes().to_vec())).map_err(NatErr::Fatal)
+    let state = if algorithm == "RSA" {
+        "RSA:2048"
+    } else {
+        "EC:256"
+    };
+    vm.alloc_native(KEY_PAIR_GENERATOR, Native::Key(state.as_bytes().to_vec()))
+        .map_err(NatErr::Fatal)
 }
 
 fn generator_state(vm: &mut Vm, this: JValue) -> Result<(String, u32), NatErr> {
@@ -709,7 +842,11 @@ fn generator_state(vm: &mut Vm, this: JValue) -> Result<(String, u32), NatErr> {
 }
 
 fn set_generator(vm: &mut Vm, this: JValue, algorithm: &str, size: u32) -> R {
-    set_native(vm, this, Native::Key(format!("{algorithm}:{size}").into_bytes()))
+    set_native(
+        vm,
+        this,
+        Native::Key(format!("{algorithm}:{size}").into_bytes()),
+    )
 }
 
 fn generator_size(vm: &mut Vm, args: &[JValue]) -> R {
@@ -720,7 +857,11 @@ fn generator_size(vm: &mut Vm, args: &[JValue]) -> R {
         _ => size == 256,
     };
     if !valid {
-        return Err(fail(vm, INVALID_PARAMETER, format!("unsupported {algorithm} key size {size}")));
+        return Err(fail(
+            vm,
+            INVALID_PARAMETER,
+            format!("unsupported {algorithm} key size {size}"),
+        ));
     }
     set_generator(vm, args[0], &algorithm, size as u32)
 }
@@ -729,17 +870,27 @@ fn generator_spec(vm: &mut Vm, args: &[JValue]) -> R {
     let (algorithm, _) = generator_state(vm, args[0])?;
     let spec = args[1];
     match algorithm.as_str() {
-        "EC" if !spec.is_null_ref() && names_p256(vm, spec)? => set_generator(vm, args[0], "EC", 256),
+        "EC" if !spec.is_null_ref() && names_p256(vm, spec)? => {
+            set_generator(vm, args[0], "EC", 256)
+        }
         "RSA" if is(vm, spec, RSA_KEYGEN_SPEC) => {
             let size = part(vm, spec, 0)?.as_int();
             let exponent = part(vm, spec, 1)?;
             let exponent = big(vm, exponent)?;
             if exponent != BigInt::from(65_537) || !(512..=4096).contains(&size) {
-                return Err(fail(vm, INVALID_ALGORITHM_PARAMETER, "only 512 to 4096 bit keys with exponent 65537 are supported"));
+                return Err(fail(
+                    vm,
+                    INVALID_ALGORITHM_PARAMETER,
+                    "only 512 to 4096 bit keys with exponent 65537 are supported",
+                ));
             }
             set_generator(vm, args[0], "RSA", size as u32)
         }
-        _ => Err(fail(vm, INVALID_ALGORITHM_PARAMETER, format!("unsupported {algorithm} key parameters"))),
+        _ => Err(fail(
+            vm,
+            INVALID_ALGORITHM_PARAMETER,
+            format!("unsupported {algorithm} key parameters"),
+        )),
     }
 }
 
@@ -747,21 +898,35 @@ fn generate_key_pair(vm: &mut Vm, args: &[JValue]) -> R {
     let (algorithm, size) = generator_state(vm, args[0])?;
     let (public, private) = if algorithm == "RSA" {
         charge(vm, i64::from(size) * 50)?;
-        let private = rsa::PrivateKey::new(&mut SysRng, size as usize)
-            .map_err(|error| fail(vm, INVALID_PARAMETER, format!("RSA key generation failed: {error}")))?;
+        let private = rsa::PrivateKey::new(&mut SysRng, size as usize).map_err(|error| {
+            fail(
+                vm,
+                INVALID_PARAMETER,
+                format!("RSA key generation failed: {error}"),
+            )
+        })?;
         let public = private.to_public_key();
-        let (Some(public), Some(private)) = (rsa_public_der(&public), rsa_private_der(&private)) else {
+        let (Some(public), Some(private)) = (rsa_public_der(&public), rsa_private_der(&private))
+        else {
             return Err(fail(vm, GENERAL_SECURITY, "RSA key encoding failed"));
         };
-        (key_object(vm, Kind::RsaPublic, public)?, key_object(vm, Kind::RsaPrivate, private)?)
+        (
+            key_object(vm, Kind::RsaPublic, public)?,
+            key_object(vm, Kind::RsaPrivate, private)?,
+        )
     } else {
         charge(vm, 500)?;
         let secret = p256::SecretKey::try_generate_from_rng(&mut SysRng)
             .map_err(|_| fail(vm, GENERAL_SECURITY, "no system randomness"))?;
-        let (Some(public), Some(private)) = (ec_public_der(&secret.public_key()), ec_private_der(&secret)) else {
+        let (Some(public), Some(private)) =
+            (ec_public_der(&secret.public_key()), ec_private_der(&secret))
+        else {
             return Err(fail(vm, GENERAL_SECURITY, "EC key encoding failed"));
         };
-        (key_object(vm, Kind::EcPublic, public)?, key_object(vm, Kind::EcPrivate, private)?)
+        (
+            key_object(vm, Kind::EcPublic, public)?,
+            key_object(vm, Kind::EcPrivate, private)?,
+        )
     };
     list(vm, KEY_PAIR, vec![public, private])
 }
@@ -771,7 +936,11 @@ fn generate_key_pair(vm: &mut Vm, args: &[JValue]) -> R {
 fn parameters_instance(vm: &mut Vm, args: &[JValue]) -> R {
     let algorithm = upper(vm, args[0])?;
     if algorithm != "EC" {
-        return Err(fail(vm, NO_SUCH_ALGORITHM, format!("{algorithm} AlgorithmParameters not available")));
+        return Err(fail(
+            vm,
+            NO_SUCH_ALGORITHM,
+            format!("{algorithm} AlgorithmParameters not available"),
+        ));
     }
     let name = vm.alloc_string("EC");
     list(vm, ALGORITHM_PARAMETERS, vec![name, JValue::Null])
@@ -781,9 +950,17 @@ fn parameters_init(vm: &mut Vm, args: &[JValue]) -> R {
     let spec = args[1];
     let named = !spec.is_null_ref() && names_p256(vm, spec)?;
     if !named {
-        return Err(fail(vm, INVALID_PARAMETER_SPEC, "only the P-256 curve is supported"));
+        return Err(fail(
+            vm,
+            INVALID_PARAMETER_SPEC,
+            "only the P-256 curve is supported",
+        ));
     }
-    let parameters = if is(vm, spec, EC_PARAMETER_SPEC) { spec } else { p256_parameters(vm)? };
+    let parameters = if is(vm, spec, EC_PARAMETER_SPEC) {
+        spec
+    } else {
+        p256_parameters(vm)?
+    };
     set_part(vm, args[0], 1, parameters)?;
     Ok(JValue::Null)
 }
@@ -791,7 +968,11 @@ fn parameters_init(vm: &mut Vm, args: &[JValue]) -> R {
 fn parameters_spec(vm: &mut Vm, args: &[JValue]) -> R {
     let spec = part(vm, args[0], 1)?;
     if spec.is_null_ref() {
-        return Err(fail(vm, INVALID_PARAMETER_SPEC, "AlgorithmParameters not initialized"));
+        return Err(fail(
+            vm,
+            INVALID_PARAMETER_SPEC,
+            "AlgorithmParameters not initialized",
+        ));
     }
     Ok(spec)
 }
@@ -805,7 +986,11 @@ fn parameters_algorithm(vm: &mut Vm, args: &[JValue]) -> R {
 fn agreement_instance(vm: &mut Vm, args: &[JValue]) -> R {
     let algorithm = upper(vm, args[0])?;
     if algorithm != "ECDH" {
-        return Err(fail(vm, NO_SUCH_ALGORITHM, format!("{algorithm} KeyAgreement not available")));
+        return Err(fail(
+            vm,
+            NO_SUCH_ALGORITHM,
+            format!("{algorithm} KeyAgreement not available"),
+        ));
     }
     list(vm, KEY_AGREEMENT, vec![JValue::Null, JValue::Null])
 }
@@ -827,7 +1012,11 @@ fn agreement_phase(vm: &mut Vm, args: &[JValue]) -> R {
         return Err(fail(vm, ILLEGAL_STATE, "KeyAgreement not initialized"));
     }
     if args[2].as_int() == 0 {
-        return Err(fail(vm, ILLEGAL_STATE, "only single phase agreement is supported"));
+        return Err(fail(
+            vm,
+            ILLEGAL_STATE,
+            "only single phase agreement is supported",
+        ));
     }
     let (_, private) = key_of(vm, private)?;
     let (kind, public) = key_of(vm, args[1])?;
@@ -858,7 +1047,8 @@ fn agreement_secret(vm: &mut Vm, args: &[JValue]) -> R {
 
 fn agreement_secret_key(vm: &mut Vm, args: &[JValue]) -> R {
     let secret = agreement_secret_bytes(vm, args[0])?;
-    vm.alloc_native(SECRET_KEY_SPEC, Native::Key(secret)).map_err(NatErr::Fatal)
+    vm.alloc_native(SECRET_KEY_SPEC, Native::Key(secret))
+        .map_err(NatErr::Fatal)
 }
 
 // ---- Signature ----
@@ -913,8 +1103,16 @@ fn signature_algorithm(name: &str) -> Option<SignatureAlgorithm> {
     let (hash, family) = name.split_once("WITH")?;
     let hash = Hash::parse(hash)?;
     match family {
-        "ECDSA" => Some(SignatureAlgorithm { hash, rsa: false, raw }),
-        "RSA" if hash != Hash::None && !raw => Some(SignatureAlgorithm { hash, rsa: true, raw }),
+        "ECDSA" => Some(SignatureAlgorithm {
+            hash,
+            rsa: false,
+            raw,
+        }),
+        "RSA" if hash != Hash::None && !raw => Some(SignatureAlgorithm {
+            hash,
+            rsa: true,
+            raw,
+        }),
         _ => None,
     }
 }
@@ -925,11 +1123,19 @@ const VERIFY: i32 = 2;
 fn signature_instance(vm: &mut Vm, args: &[JValue]) -> R {
     let name = text(vm, args[0])?;
     if signature_algorithm(name.trim()).is_none() {
-        return Err(fail(vm, NO_SUCH_ALGORITHM, format!("{name} Signature not available")));
+        return Err(fail(
+            vm,
+            NO_SUCH_ALGORITHM,
+            format!("{name} Signature not available"),
+        ));
     }
     let name = vm.alloc_string(name.trim());
     let data = byte_array(vm, &[])?;
-    list(vm, SIGNATURE, vec![name, JValue::Null, data, JValue::Int(0)])
+    list(
+        vm,
+        SIGNATURE,
+        vec![name, JValue::Null, data, JValue::Int(0)],
+    )
 }
 
 fn signature_name(vm: &mut Vm, this: JValue) -> Result<(String, SignatureAlgorithm), NatErr> {
@@ -949,7 +1155,11 @@ fn signature_init(vm: &mut Vm, this: JValue, key: JValue, mode: i32) -> R {
         (false, _) => Kind::EcPublic,
     };
     if kind != expected {
-        return Err(fail(vm, INVALID_KEY, format!("{kind:?} key cannot be used here")));
+        return Err(fail(
+            vm,
+            INVALID_KEY,
+            format!("{kind:?} key cannot be used here"),
+        ));
     }
     let data = byte_array(vm, &[])?;
     set_part(vm, this, 1, key)?;
@@ -968,7 +1178,11 @@ fn signature_init_verify(vm: &mut Vm, args: &[JValue]) -> R {
 
 fn signature_append(vm: &mut Vm, this: JValue, more: &[u8]) -> R {
     if part(vm, this, 3)?.as_int() == 0 {
-        return Err(fail(vm, SIGNATURE_EXCEPTION, "object not initialized for signature or verification"));
+        return Err(fail(
+            vm,
+            SIGNATURE_EXCEPTION,
+            "object not initialized for signature or verification",
+        ));
     }
     let current = part(vm, this, 2)?;
     let mut data = bytes(vm, current)?;
@@ -996,9 +1210,17 @@ fn signature_update_range(vm: &mut Vm, args: &[JValue]) -> R {
 }
 
 /// The accumulated input and key, after checking the mode; resets the input.
-fn signature_take(vm: &mut Vm, this: JValue, mode: i32) -> Result<(SignatureAlgorithm, Vec<u8>, Vec<u8>), NatErr> {
+fn signature_take(
+    vm: &mut Vm,
+    this: JValue,
+    mode: i32,
+) -> Result<(SignatureAlgorithm, Vec<u8>, Vec<u8>), NatErr> {
     if part(vm, this, 3)?.as_int() != mode {
-        let message = if mode == SIGN { "object not initialized for signing" } else { "object not initialized for verification" };
+        let message = if mode == SIGN {
+            "object not initialized for signing"
+        } else {
+            "object not initialized for verification"
+        };
         return Err(fail(vm, SIGNATURE_EXCEPTION, message));
     }
     let (_, algorithm) = signature_name(vm, this)?;
@@ -1028,13 +1250,16 @@ fn signature_sign(vm: &mut Vm, args: &[JValue]) -> R {
     let digest = algorithm.hash.digest(&data);
     let signature = if algorithm.rsa {
         let key = rsa_private_of(vm, &der)?;
-        let scheme = rsa_signature_scheme(algorithm.hash).ok_or_else(|| fail(vm, SIGNATURE_EXCEPTION, "unsupported digest"))?;
-        key.sign(scheme, &digest).map_err(|error| fail(vm, SIGNATURE_EXCEPTION, error.to_string()))?
+        let scheme = rsa_signature_scheme(algorithm.hash)
+            .ok_or_else(|| fail(vm, SIGNATURE_EXCEPTION, "unsupported digest"))?;
+        key.sign(scheme, &digest)
+            .map_err(|error| fail(vm, SIGNATURE_EXCEPTION, error.to_string()))?
     } else {
         let key = ec_private_of(vm, &der)?;
         let signer = p256::ecdsa::SigningKey::from(&key);
-        let signature: p256::ecdsa::Signature =
-            signer.sign_prehash(&digest).map_err(|error| fail(vm, SIGNATURE_EXCEPTION, error.to_string()))?;
+        let signature: p256::ecdsa::Signature = signer
+            .sign_prehash(&digest)
+            .map_err(|error| fail(vm, SIGNATURE_EXCEPTION, error.to_string()))?;
         if algorithm.raw {
             signature.to_bytes().to_vec()
         } else {
@@ -1050,7 +1275,8 @@ fn signature_verify(vm: &mut Vm, args: &[JValue]) -> R {
     let digest = algorithm.hash.digest(&data);
     let valid = if algorithm.rsa {
         let key = rsa_public_of(vm, &der)?;
-        let scheme = rsa_signature_scheme(algorithm.hash).ok_or_else(|| fail(vm, SIGNATURE_EXCEPTION, "unsupported digest"))?;
+        let scheme = rsa_signature_scheme(algorithm.hash)
+            .ok_or_else(|| fail(vm, SIGNATURE_EXCEPTION, "unsupported digest"))?;
         key.verify(scheme, &digest, &given).is_ok()
     } else {
         let key = ec_public_of(vm, &der)?;
@@ -1062,7 +1288,9 @@ fn signature_verify(vm: &mut Vm, args: &[JValue]) -> R {
         let Ok(signature) = parsed else {
             return Err(fail(vm, SIGNATURE_EXCEPTION, "malformed signature"));
         };
-        p256::ecdsa::VerifyingKey::from(&key).verify_prehash(&digest, &signature).is_ok()
+        p256::ecdsa::VerifyingKey::from(&key)
+            .verify_prehash(&digest, &signature)
+            .is_ok()
     };
     Ok(JValue::Int(valid as i32))
 }
@@ -1080,7 +1308,11 @@ fn mgf1_init(vm: &mut Vm, args: &[JValue]) -> R {
 }
 
 fn oaep_init(vm: &mut Vm, args: &[JValue]) -> R {
-    set_native(vm, args[0], Native::List(vec![args[1], args[2], args[3], args[4]]))
+    set_native(
+        vm,
+        args[0],
+        Native::List(vec![args[1], args[2], args[3], args[4]]),
+    )
 }
 
 fn pspecified_init(vm: &mut Vm, args: &[JValue]) -> R {
@@ -1098,7 +1330,13 @@ fn psource_name(vm: &mut Vm, _args: &[JValue]) -> R {
 
 fn install_oaep_constants(vm: &mut Vm) -> Result<(), JvmError> {
     let mut mgf = Vec::new();
-    for (field, digest) in [("SHA1", "SHA-1"), ("SHA224", "SHA-224"), ("SHA256", "SHA-256"), ("SHA384", "SHA-384"), ("SHA512", "SHA-512")] {
+    for (field, digest) in [
+        ("SHA1", "SHA-1"),
+        ("SHA224", "SHA-224"),
+        ("SHA256", "SHA-256"),
+        ("SHA384", "SHA-384"),
+        ("SHA512", "SHA-512"),
+    ] {
         let name = vm.alloc_string(digest);
         let spec = vm.alloc_native(MGF1_SPEC, Native::List(vec![name]))?;
         super::multipart_compat::static_value(vm, MGF1_SPEC, field, MGF1_SPEC, spec)?;
@@ -1136,7 +1374,9 @@ fn rsa_transformation(name: &str) -> Option<(String, Padding)> {
         "RSA/ECB/PKCS1PADDING" => Padding::Pkcs1,
         "RSA/ECB/OAEPPADDING" => Padding::Oaep(Hash::Sha1),
         _ => {
-            let digest = name.strip_prefix("RSA/ECB/OAEPWITH")?.strip_suffix("ANDMGF1PADDING")?;
+            let digest = name
+                .strip_prefix("RSA/ECB/OAEPWITH")?
+                .strip_suffix("ANDMGF1PADDING")?;
             match Hash::parse(digest)? {
                 Hash::None => return None,
                 hash => Padding::Oaep(hash),
@@ -1188,18 +1428,38 @@ fn cipher_instance(vm: &mut Vm, args: &[JValue]) -> R {
     } else if upper.starts_with("RSA") {
         match rsa_transformation(&upper) {
             Some((canonical, _)) => Some(canonical),
-            None => return Err(fail(vm, NO_SUCH_ALGORITHM, format!("Cannot find any provider supporting {name}"))),
+            None => {
+                return Err(fail(
+                    vm,
+                    NO_SUCH_ALGORITHM,
+                    format!("Cannot find any provider supporting {name}"),
+                ))
+            }
         }
     } else {
         None
     };
     match transformation {
         Some(transformation) => vm
-            .alloc_native(CIPHER, Native::CipherState { transformation, mode: 0, key: Vec::new(), iv: Vec::new(), tag_bits: 0, aad: Vec::new() })
+            .alloc_native(
+                CIPHER,
+                Native::CipherState {
+                    transformation,
+                    mode: 0,
+                    key: Vec::new(),
+                    iv: Vec::new(),
+                    tag_bits: 0,
+                    aad: Vec::new(),
+                },
+            )
             .map_err(NatErr::Fatal),
         None => match CIPHER_INSTANCE.get() {
             Some(original) => original(vm, &[args[0]]),
-            None => Err(fail(vm, NO_SUCH_ALGORITHM, format!("Cannot find any provider supporting {name}"))),
+            None => Err(fail(
+                vm,
+                NO_SUCH_ALGORITHM,
+                format!("Cannot find any provider supporting {name}"),
+            )),
         },
     }
 }
@@ -1210,10 +1470,18 @@ fn cipher_instance_provider(vm: &mut Vm, args: &[JValue]) -> R {
 
 /// Digest and MGF1 digest for OAEP, from an OAEPParameterSpec or the
 /// transformation's default (Android uses the OAEP digest for MGF1 too).
-fn oaep_parameters(vm: &mut Vm, default: Hash, spec: JValue) -> Result<(Hash, Hash, Vec<u8>), NatErr> {
+fn oaep_parameters(
+    vm: &mut Vm,
+    default: Hash,
+    spec: JValue,
+) -> Result<(Hash, Hash, Vec<u8>), NatErr> {
     if spec.is_null_ref() || !is(vm, spec, OAEP_SPEC) {
         if !spec.is_null_ref() {
-            return Err(fail(vm, INVALID_ALGORITHM_PARAMETER, "OAEP needs an OAEPParameterSpec"));
+            return Err(fail(
+                vm,
+                INVALID_ALGORITHM_PARAMETER,
+                "OAEP needs an OAEPParameterSpec",
+            ));
         }
         return Ok((default, default, Vec::new()));
     }
@@ -1233,7 +1501,11 @@ fn oaep_parameters(vm: &mut Vm, default: Hash, spec: JValue) -> Result<(Hash, Ha
     };
     match (digest, mgf_digest) {
         (Some(digest), Some(mgf)) => Ok((digest, mgf, label)),
-        _ => Err(fail(vm, INVALID_ALGORITHM_PARAMETER, "unsupported OAEP digest")),
+        _ => Err(fail(
+            vm,
+            INVALID_ALGORITHM_PARAMETER,
+            "unsupported OAEP digest",
+        )),
     }
 }
 
@@ -1250,19 +1522,35 @@ fn rsa_init(vm: &mut Vm, this: JValue, mode: i32, key: JValue, spec: JValue) -> 
         mode => mode,
     };
     if mode != ENCRYPT_MODE && mode != DECRYPT_MODE {
-        return Err(fail(vm, INVALID_PARAMETER, format!("unsupported cipher mode {mode}")));
+        return Err(fail(
+            vm,
+            INVALID_PARAMETER,
+            format!("unsupported cipher mode {mode}"),
+        ));
     }
     let (digest, mgf, label) = match padding {
         Padding::Oaep(default) => {
             if !kind.public() && mode == ENCRYPT_MODE || kind.public() && mode == DECRYPT_MODE {
-                return Err(fail(vm, INVALID_KEY, "OAEP encrypts with a public key and decrypts with a private key"));
+                return Err(fail(
+                    vm,
+                    INVALID_KEY,
+                    "OAEP encrypts with a public key and decrypts with a private key",
+                ));
             }
             oaep_parameters(vm, default, spec)?
         }
         _ => (Hash::None, Hash::None, Vec::new()),
     };
     let id = object(vm, this)?;
-    if let Some(Native::CipherState { mode: stored_mode, key, iv, aad, tag_bits, .. }) = vm.arena.objects[id as usize].native.as_mut() {
+    if let Some(Native::CipherState {
+        mode: stored_mode,
+        key,
+        iv,
+        aad,
+        tag_bits,
+        ..
+    }) = vm.arena.objects[id as usize].native.as_mut()
+    {
         *stored_mode = mode as u8;
         *key = der;
         *iv = vec![kind.public() as u8, hash_code(digest), hash_code(mgf)];
@@ -1274,7 +1562,9 @@ fn rsa_init(vm: &mut Vm, this: JValue, mode: i32, key: JValue, spec: JValue) -> 
 
 fn cipher_init_key(vm: &mut Vm, args: &[JValue]) -> R {
     match cipher_transformation(vm, args[0]) {
-        Some(t) if t.starts_with("RSA") => rsa_init(vm, args[0], args[1].as_int(), args[2], JValue::Null),
+        Some(t) if t.starts_with("RSA") => {
+            rsa_init(vm, args[0], args[1].as_int(), args[2], JValue::Null)
+        }
         _ => match CIPHER_INIT_KEY.get() {
             Some(original) => original(vm, args),
             None => Err(npe(vm)),
@@ -1284,7 +1574,9 @@ fn cipher_init_key(vm: &mut Vm, args: &[JValue]) -> R {
 
 fn cipher_init_spec(vm: &mut Vm, args: &[JValue]) -> R {
     match cipher_transformation(vm, args[0]) {
-        Some(t) if t.starts_with("RSA") => rsa_init(vm, args[0], args[1].as_int(), args[2], args[3]),
+        Some(t) if t.starts_with("RSA") => {
+            rsa_init(vm, args[0], args[1].as_int(), args[2], args[3])
+        }
         _ => match CIPHER_INIT_SPEC.get() {
             Some(original) => original(vm, args),
             None => Err(npe(vm)),
@@ -1299,7 +1591,15 @@ fn cipher_init_random(vm: &mut Vm, args: &[JValue]) -> R {
 
 fn cipher_final_range(vm: &mut Vm, args: &[JValue]) -> R {
     let state = vm.payload_of(args[0]);
-    let Some(Native::CipherState { transformation, mode, key, iv, aad, .. }) = state else {
+    let Some(Native::CipherState {
+        transformation,
+        mode,
+        key,
+        iv,
+        aad,
+        ..
+    }) = state
+    else {
         return Err(npe(vm));
     };
     if transformation.starts_with("RSA") || transformation == CTR {
@@ -1330,18 +1630,35 @@ fn aes_ctr(key: &[u8], iv: &[u8], data: &[u8]) -> Result<Vec<u8>, &'static str> 
     }
     let mut out = data.to_vec();
     match key.len() {
-        16 => ctr::Ctr128BE::<aes::Aes128>::new_from_slices(key, iv).map_err(|_| "invalid key")?.apply_keystream(&mut out),
-        24 => ctr::Ctr128BE::<aes::Aes192>::new_from_slices(key, iv).map_err(|_| "invalid key")?.apply_keystream(&mut out),
-        32 => ctr::Ctr128BE::<aes::Aes256>::new_from_slices(key, iv).map_err(|_| "invalid key")?.apply_keystream(&mut out),
+        16 => ctr::Ctr128BE::<aes::Aes128>::new_from_slices(key, iv)
+            .map_err(|_| "invalid key")?
+            .apply_keystream(&mut out),
+        24 => ctr::Ctr128BE::<aes::Aes192>::new_from_slices(key, iv)
+            .map_err(|_| "invalid key")?
+            .apply_keystream(&mut out),
+        32 => ctr::Ctr128BE::<aes::Aes256>::new_from_slices(key, iv)
+            .map_err(|_| "invalid key")?
+            .apply_keystream(&mut out),
         _ => return Err("AES key must be 16, 24 or 32 bytes"),
     }
     Ok(out)
 }
 
-fn oaep_encrypt(key: &rsa::PublicKey, digest: Hash, mgf: Hash, label: &[u8], data: &[u8]) -> Option<Vec<u8>> {
+fn oaep_encrypt(
+    key: &rsa::PublicKey,
+    digest: Hash,
+    mgf: Hash,
+    label: &[u8],
+    data: &[u8],
+) -> Option<Vec<u8>> {
     macro_rules! with {
         ($d:ty, $m:ty) => {
-            key.encrypt(&mut SysRng, rsa::Oaep::<$d, $m>::new_with_mgf_hash_and_label(label.to_vec()), data).ok()
+            key.encrypt(
+                &mut SysRng,
+                rsa::Oaep::<$d, $m>::new_with_mgf_hash_and_label(label.to_vec()),
+                data,
+            )
+            .ok()
         };
     }
     macro_rules! mgf {
@@ -1366,10 +1683,20 @@ fn oaep_encrypt(key: &rsa::PublicKey, digest: Hash, mgf: Hash, label: &[u8], dat
     }
 }
 
-fn oaep_decrypt(key: &rsa::PrivateKey, digest: Hash, mgf: Hash, label: &[u8], data: &[u8]) -> Option<Vec<u8>> {
+fn oaep_decrypt(
+    key: &rsa::PrivateKey,
+    digest: Hash,
+    mgf: Hash,
+    label: &[u8],
+    data: &[u8],
+) -> Option<Vec<u8>> {
     macro_rules! with {
         ($d:ty, $m:ty) => {
-            key.decrypt(rsa::Oaep::<$d, $m>::new_with_mgf_hash_and_label(label.to_vec()), data).ok()
+            key.decrypt(
+                rsa::Oaep::<$d, $m>::new_with_mgf_hash_and_label(label.to_vec()),
+                data,
+            )
+            .ok()
         };
     }
     macro_rules! mgf {
@@ -1443,7 +1770,15 @@ fn strip_type1(block: &[u8]) -> Option<Vec<u8>> {
     Some(block[separator + 1..].to_vec())
 }
 
-fn rsa_final(vm: &mut Vm, transformation: &str, mode: i32, der: &[u8], params: &[u8], label: &[u8], input: &[u8]) -> Result<Vec<u8>, NatErr> {
+fn rsa_final(
+    vm: &mut Vm,
+    transformation: &str,
+    mode: i32,
+    der: &[u8],
+    params: &[u8],
+    label: &[u8],
+    input: &[u8],
+) -> Result<Vec<u8>, NatErr> {
     let (_, padding) = rsa_transformation(transformation).ok_or_else(|| npe(vm))?;
     if params.len() != 3 || der.is_empty() {
         return Err(fail(vm, ILLEGAL_STATE, "Cipher not initialized"));
@@ -1508,7 +1843,11 @@ fn mac_buffer(vm: &mut Vm, this: JValue) -> Result<Vec<u8>, NatErr> {
 
 fn set_mac_buffer(vm: &mut Vm, this: JValue, data: &[u8]) -> Result<(), NatErr> {
     let id = object(vm, this)?;
-    let value = if data.is_empty() { JValue::Null } else { byte_array(vm, data)? };
+    let value = if data.is_empty() {
+        JValue::Null
+    } else {
+        byte_array(vm, data)?
+    };
     vm.arena.objects[id as usize].fields = vec![value];
     Ok(())
 }
@@ -1607,7 +1946,11 @@ fn big_integer_signum_magnitude(vm: &mut Vm, args: &[JValue]) -> R {
         0 => return Err(fail(vm, NUMBER_FORMAT, "signum-magnitude mismatch")),
         _ => return Err(fail(vm, NUMBER_FORMAT, "Invalid signum value")),
     };
-    let number = if zero { BigInt::default() } else { BigInt::from_bytes_be(sign, &magnitude) };
+    let number = if zero {
+        BigInt::default()
+    } else {
+        BigInt::from_bytes_be(sign, &magnitude)
+    };
     set_native(vm, args[0], Native::BigInt(number))
 }
 
@@ -1623,12 +1966,26 @@ fn install_big_integer_constants(vm: &mut Vm) -> Result<(), JvmError> {
 
 fn exception_init(vm: &mut Vm, args: &[JValue]) -> R {
     let message = args.get(1).and_then(|value| vm.str_of_jvalue(*value));
-    set_native(vm, args[0], Native::Throwable { message, cause: JValue::Null })
+    set_native(
+        vm,
+        args[0],
+        Native::Throwable {
+            message,
+            cause: JValue::Null,
+        },
+    )
 }
 
 fn exception_init_cause(vm: &mut Vm, args: &[JValue]) -> R {
     let message = vm.str_of_jvalue(args[1]);
-    set_native(vm, args[0], Native::Throwable { message, cause: args[2] })
+    set_native(
+        vm,
+        args[0],
+        Native::Throwable {
+            message,
+            cause: args[2],
+        },
+    )
 }
 
 fn install_exceptions(vm: &mut Vm) -> Result<(), JvmError> {
@@ -1636,8 +1993,22 @@ fn install_exceptions(vm: &mut Vm) -> Result<(), JvmError> {
         let synthesized = vm.ensure_class_by_desc(class).is_err();
         if synthesized {
             register(vm, class, "<init>", "()V", true, exception_init)?;
-            register(vm, class, "<init>", "(Ljava/lang/String;)V", true, exception_init)?;
-            register(vm, class, "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V", true, exception_init_cause)?;
+            register(
+                vm,
+                class,
+                "<init>",
+                "(Ljava/lang/String;)V",
+                true,
+                exception_init,
+            )?;
+            register(
+                vm,
+                class,
+                "<init>",
+                "(Ljava/lang/String;Ljava/lang/Throwable;)V",
+                true,
+                exception_init_cause,
+            )?;
         }
         let id = vm.ensure_class_by_desc(class)?;
         let parent = vm.ensure_class_by_desc(parent)?;
@@ -1670,7 +2041,15 @@ fn add_interfaces(vm: &mut Vm, class: &str, interfaces: &[&str]) -> Result<(), J
 }
 
 /// Replaces `class.name sig` with `wrapper`, remembering dexvm's version.
-fn wrap(vm: &mut Vm, slot: &OnceLock<NativeFn>, class: &'static str, name: &'static str, sig: &'static str, instance: bool, wrapper: NativeFn) -> Result<(), JvmError> {
+fn wrap(
+    vm: &mut Vm,
+    slot: &OnceLock<NativeFn>,
+    class: &'static str,
+    name: &'static str,
+    sig: &'static str,
+    instance: bool,
+    wrapper: NativeFn,
+) -> Result<(), JvmError> {
     if let Some(current) = existing(vm, class, name, sig) {
         if current as usize != wrapper as usize {
             let _ = slot.set(current);
@@ -1684,18 +2063,96 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
 
     // Key interfaces, then the concrete key classes that implement them.
     let bytes_sig = "()[B";
-    for interface in [KEY, PUBLIC_KEY, PRIVATE_KEY, SECRET_KEY, RSA_KEY, RSA_PUBLIC_KEY, RSA_PRIVATE_KEY, EC_KEY, EC_PUBLIC_KEY, EC_PRIVATE_KEY] {
+    for interface in [
+        KEY,
+        PUBLIC_KEY,
+        PRIVATE_KEY,
+        SECRET_KEY,
+        RSA_KEY,
+        RSA_PUBLIC_KEY,
+        RSA_PRIVATE_KEY,
+        EC_KEY,
+        EC_PUBLIC_KEY,
+        EC_PRIVATE_KEY,
+    ] {
         register(vm, interface, "getEncoded", bytes_sig, true, key_encoded)?;
-        register(vm, interface, "getFormat", "()Ljava/lang/String;", true, key_format)?;
+        register(
+            vm,
+            interface,
+            "getFormat",
+            "()Ljava/lang/String;",
+            true,
+            key_format,
+        )?;
     }
-    register(vm, KEY, "getAlgorithm", "()Ljava/lang/String;", true, key_algorithm)?;
-    register(vm, RSA_KEY, "getModulus", "()Ljava/math/BigInteger;", true, rsa_modulus)?;
-    register(vm, RSA_PUBLIC_KEY, "getPublicExponent", "()Ljava/math/BigInteger;", true, rsa_public_exponent)?;
-    register(vm, RSA_PRIVATE_KEY, "getPrivateExponent", "()Ljava/math/BigInteger;", true, rsa_private_exponent)?;
-    register(vm, EC_KEY, "getParams", "()Ljava/security/spec/ECParameterSpec;", true, ec_params)?;
-    register(vm, EC_PUBLIC_KEY, "getW", "()Ljava/security/spec/ECPoint;", true, ec_w)?;
-    register(vm, EC_PRIVATE_KEY, "getS", "()Ljava/math/BigInteger;", true, ec_s)?;
-    for interface in [KEY, PUBLIC_KEY, PRIVATE_KEY, SECRET_KEY, RSA_KEY, RSA_PUBLIC_KEY, RSA_PRIVATE_KEY, EC_KEY, EC_PUBLIC_KEY, EC_PRIVATE_KEY] {
+    register(
+        vm,
+        KEY,
+        "getAlgorithm",
+        "()Ljava/lang/String;",
+        true,
+        key_algorithm,
+    )?;
+    register(
+        vm,
+        RSA_KEY,
+        "getModulus",
+        "()Ljava/math/BigInteger;",
+        true,
+        rsa_modulus,
+    )?;
+    register(
+        vm,
+        RSA_PUBLIC_KEY,
+        "getPublicExponent",
+        "()Ljava/math/BigInteger;",
+        true,
+        rsa_public_exponent,
+    )?;
+    register(
+        vm,
+        RSA_PRIVATE_KEY,
+        "getPrivateExponent",
+        "()Ljava/math/BigInteger;",
+        true,
+        rsa_private_exponent,
+    )?;
+    register(
+        vm,
+        EC_KEY,
+        "getParams",
+        "()Ljava/security/spec/ECParameterSpec;",
+        true,
+        ec_params,
+    )?;
+    register(
+        vm,
+        EC_PUBLIC_KEY,
+        "getW",
+        "()Ljava/security/spec/ECPoint;",
+        true,
+        ec_w,
+    )?;
+    register(
+        vm,
+        EC_PRIVATE_KEY,
+        "getS",
+        "()Ljava/math/BigInteger;",
+        true,
+        ec_s,
+    )?;
+    for interface in [
+        KEY,
+        PUBLIC_KEY,
+        PRIVATE_KEY,
+        SECRET_KEY,
+        RSA_KEY,
+        RSA_PUBLIC_KEY,
+        RSA_PRIVATE_KEY,
+        EC_KEY,
+        EC_PUBLIC_KEY,
+        EC_PRIVATE_KEY,
+    ] {
         mark_interface(vm, interface)?;
     }
     add_interfaces(vm, PUBLIC_KEY, &[KEY])?;
@@ -1708,148 +2165,819 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     for kind in Kind::ALL {
         let class = kind.class();
         register(vm, class, "getEncoded", bytes_sig, true, key_encoded)?;
-        register(vm, class, "getAlgorithm", "()Ljava/lang/String;", true, key_algorithm)?;
-        register(vm, class, "getFormat", "()Ljava/lang/String;", true, key_format)?;
+        register(
+            vm,
+            class,
+            "getAlgorithm",
+            "()Ljava/lang/String;",
+            true,
+            key_algorithm,
+        )?;
+        register(
+            vm,
+            class,
+            "getFormat",
+            "()Ljava/lang/String;",
+            true,
+            key_format,
+        )?;
         register(vm, class, "hashCode", "()I", true, key_hash)?;
-        register(vm, class, "equals", "(Ljava/lang/Object;)Z", true, key_equals)?;
+        register(
+            vm,
+            class,
+            "equals",
+            "(Ljava/lang/Object;)Z",
+            true,
+            key_equals,
+        )?;
         match kind {
             Kind::RsaPublic => {
-                register(vm, class, "getModulus", "()Ljava/math/BigInteger;", true, rsa_modulus)?;
-                register(vm, class, "getPublicExponent", "()Ljava/math/BigInteger;", true, rsa_public_exponent)?;
+                register(
+                    vm,
+                    class,
+                    "getModulus",
+                    "()Ljava/math/BigInteger;",
+                    true,
+                    rsa_modulus,
+                )?;
+                register(
+                    vm,
+                    class,
+                    "getPublicExponent",
+                    "()Ljava/math/BigInteger;",
+                    true,
+                    rsa_public_exponent,
+                )?;
             }
             Kind::RsaPrivate => {
-                register(vm, class, "getModulus", "()Ljava/math/BigInteger;", true, rsa_modulus)?;
-                register(vm, class, "getPublicExponent", "()Ljava/math/BigInteger;", true, rsa_public_exponent)?;
-                register(vm, class, "getPrivateExponent", "()Ljava/math/BigInteger;", true, rsa_private_exponent)?;
+                register(
+                    vm,
+                    class,
+                    "getModulus",
+                    "()Ljava/math/BigInteger;",
+                    true,
+                    rsa_modulus,
+                )?;
+                register(
+                    vm,
+                    class,
+                    "getPublicExponent",
+                    "()Ljava/math/BigInteger;",
+                    true,
+                    rsa_public_exponent,
+                )?;
+                register(
+                    vm,
+                    class,
+                    "getPrivateExponent",
+                    "()Ljava/math/BigInteger;",
+                    true,
+                    rsa_private_exponent,
+                )?;
             }
             Kind::EcPublic => {
-                register(vm, class, "getW", "()Ljava/security/spec/ECPoint;", true, ec_w)?;
-                register(vm, class, "getParams", "()Ljava/security/spec/ECParameterSpec;", true, ec_params)?;
+                register(
+                    vm,
+                    class,
+                    "getW",
+                    "()Ljava/security/spec/ECPoint;",
+                    true,
+                    ec_w,
+                )?;
+                register(
+                    vm,
+                    class,
+                    "getParams",
+                    "()Ljava/security/spec/ECParameterSpec;",
+                    true,
+                    ec_params,
+                )?;
             }
             Kind::EcPrivate => {
                 register(vm, class, "getS", "()Ljava/math/BigInteger;", true, ec_s)?;
-                register(vm, class, "getParams", "()Ljava/security/spec/ECParameterSpec;", true, ec_params)?;
+                register(
+                    vm,
+                    class,
+                    "getParams",
+                    "()Ljava/security/spec/ECParameterSpec;",
+                    true,
+                    ec_params,
+                )?;
             }
         }
         add_interfaces(vm, class, &kind.interfaces())?;
     }
     if existing(vm, SECRET_KEY_SPEC, "getEncoded", bytes_sig).is_none() {
-        register(vm, SECRET_KEY_SPEC, "getEncoded", bytes_sig, true, key_encoded)?;
+        register(
+            vm,
+            SECRET_KEY_SPEC,
+            "getEncoded",
+            bytes_sig,
+            true,
+            key_encoded,
+        )?;
     }
     add_interfaces(vm, SECRET_KEY_SPEC, &[SECRET_KEY, KEY])?;
 
     // KeyPair, KeyFactory, KeyPairGenerator, AlgorithmParameters.
-    register(vm, KEY_PAIR, "<init>", "(Ljava/security/PublicKey;Ljava/security/PrivateKey;)V", true, key_pair_init)?;
-    register(vm, KEY_PAIR, "getPublic", "()Ljava/security/PublicKey;", true, key_pair_public)?;
-    register(vm, KEY_PAIR, "getPrivate", "()Ljava/security/PrivateKey;", true, key_pair_private)?;
-    register(vm, KEY_FACTORY, "getInstance", "(Ljava/lang/String;)Ljava/security/KeyFactory;", false, key_factory_instance)?;
-    register(vm, KEY_FACTORY, "getInstance", "(Ljava/lang/String;Ljava/lang/String;)Ljava/security/KeyFactory;", false, key_factory_instance)?;
-    register(vm, KEY_FACTORY, "getAlgorithm", "()Ljava/lang/String;", true, key_factory_algorithm)?;
-    register(vm, KEY_FACTORY, "generatePublic", "(Ljava/security/spec/KeySpec;)Ljava/security/PublicKey;", true, key_factory_public)?;
-    register(vm, KEY_FACTORY, "generatePrivate", "(Ljava/security/spec/KeySpec;)Ljava/security/PrivateKey;", true, key_factory_private)?;
-    register(vm, KEY_PAIR_GENERATOR, "getInstance", "(Ljava/lang/String;)Ljava/security/KeyPairGenerator;", false, generator_instance)?;
-    register(vm, KEY_PAIR_GENERATOR, "getInstance", "(Ljava/lang/String;Ljava/lang/String;)Ljava/security/KeyPairGenerator;", false, generator_instance)?;
-    register(vm, KEY_PAIR_GENERATOR, "initialize", "(I)V", true, generator_size)?;
-    register(vm, KEY_PAIR_GENERATOR, "initialize", "(ILjava/security/SecureRandom;)V", true, generator_size)?;
-    register(vm, KEY_PAIR_GENERATOR, "initialize", "(Ljava/security/spec/AlgorithmParameterSpec;)V", true, generator_spec)?;
-    register(vm, KEY_PAIR_GENERATOR, "initialize", "(Ljava/security/spec/AlgorithmParameterSpec;Ljava/security/SecureRandom;)V", true, generator_spec)?;
-    register(vm, KEY_PAIR_GENERATOR, "generateKeyPair", "()Ljava/security/KeyPair;", true, generate_key_pair)?;
-    register(vm, KEY_PAIR_GENERATOR, "genKeyPair", "()Ljava/security/KeyPair;", true, generate_key_pair)?;
-    register(vm, ALGORITHM_PARAMETERS, "getInstance", "(Ljava/lang/String;)Ljava/security/AlgorithmParameters;", false, parameters_instance)?;
-    register(vm, ALGORITHM_PARAMETERS, "init", "(Ljava/security/spec/AlgorithmParameterSpec;)V", true, parameters_init)?;
-    register(vm, ALGORITHM_PARAMETERS, "getParameterSpec", "(Ljava/lang/Class;)Ljava/security/spec/AlgorithmParameterSpec;", true, parameters_spec)?;
-    register(vm, ALGORITHM_PARAMETERS, "getAlgorithm", "()Ljava/lang/String;", true, parameters_algorithm)?;
+    register(
+        vm,
+        KEY_PAIR,
+        "<init>",
+        "(Ljava/security/PublicKey;Ljava/security/PrivateKey;)V",
+        true,
+        key_pair_init,
+    )?;
+    register(
+        vm,
+        KEY_PAIR,
+        "getPublic",
+        "()Ljava/security/PublicKey;",
+        true,
+        key_pair_public,
+    )?;
+    register(
+        vm,
+        KEY_PAIR,
+        "getPrivate",
+        "()Ljava/security/PrivateKey;",
+        true,
+        key_pair_private,
+    )?;
+    register(
+        vm,
+        KEY_FACTORY,
+        "getInstance",
+        "(Ljava/lang/String;)Ljava/security/KeyFactory;",
+        false,
+        key_factory_instance,
+    )?;
+    register(
+        vm,
+        KEY_FACTORY,
+        "getInstance",
+        "(Ljava/lang/String;Ljava/lang/String;)Ljava/security/KeyFactory;",
+        false,
+        key_factory_instance,
+    )?;
+    register(
+        vm,
+        KEY_FACTORY,
+        "getAlgorithm",
+        "()Ljava/lang/String;",
+        true,
+        key_factory_algorithm,
+    )?;
+    register(
+        vm,
+        KEY_FACTORY,
+        "generatePublic",
+        "(Ljava/security/spec/KeySpec;)Ljava/security/PublicKey;",
+        true,
+        key_factory_public,
+    )?;
+    register(
+        vm,
+        KEY_FACTORY,
+        "generatePrivate",
+        "(Ljava/security/spec/KeySpec;)Ljava/security/PrivateKey;",
+        true,
+        key_factory_private,
+    )?;
+    register(
+        vm,
+        KEY_PAIR_GENERATOR,
+        "getInstance",
+        "(Ljava/lang/String;)Ljava/security/KeyPairGenerator;",
+        false,
+        generator_instance,
+    )?;
+    register(
+        vm,
+        KEY_PAIR_GENERATOR,
+        "getInstance",
+        "(Ljava/lang/String;Ljava/lang/String;)Ljava/security/KeyPairGenerator;",
+        false,
+        generator_instance,
+    )?;
+    register(
+        vm,
+        KEY_PAIR_GENERATOR,
+        "initialize",
+        "(I)V",
+        true,
+        generator_size,
+    )?;
+    register(
+        vm,
+        KEY_PAIR_GENERATOR,
+        "initialize",
+        "(ILjava/security/SecureRandom;)V",
+        true,
+        generator_size,
+    )?;
+    register(
+        vm,
+        KEY_PAIR_GENERATOR,
+        "initialize",
+        "(Ljava/security/spec/AlgorithmParameterSpec;)V",
+        true,
+        generator_spec,
+    )?;
+    register(
+        vm,
+        KEY_PAIR_GENERATOR,
+        "initialize",
+        "(Ljava/security/spec/AlgorithmParameterSpec;Ljava/security/SecureRandom;)V",
+        true,
+        generator_spec,
+    )?;
+    register(
+        vm,
+        KEY_PAIR_GENERATOR,
+        "generateKeyPair",
+        "()Ljava/security/KeyPair;",
+        true,
+        generate_key_pair,
+    )?;
+    register(
+        vm,
+        KEY_PAIR_GENERATOR,
+        "genKeyPair",
+        "()Ljava/security/KeyPair;",
+        true,
+        generate_key_pair,
+    )?;
+    register(
+        vm,
+        ALGORITHM_PARAMETERS,
+        "getInstance",
+        "(Ljava/lang/String;)Ljava/security/AlgorithmParameters;",
+        false,
+        parameters_instance,
+    )?;
+    register(
+        vm,
+        ALGORITHM_PARAMETERS,
+        "init",
+        "(Ljava/security/spec/AlgorithmParameterSpec;)V",
+        true,
+        parameters_init,
+    )?;
+    register(
+        vm,
+        ALGORITHM_PARAMETERS,
+        "getParameterSpec",
+        "(Ljava/lang/Class;)Ljava/security/spec/AlgorithmParameterSpec;",
+        true,
+        parameters_spec,
+    )?;
+    register(
+        vm,
+        ALGORITHM_PARAMETERS,
+        "getAlgorithm",
+        "()Ljava/lang/String;",
+        true,
+        parameters_algorithm,
+    )?;
 
     // Key and parameter specs.
     for spec in [X509_SPEC, PKCS8_SPEC] {
         register(vm, spec, "<init>", "([B)V", true, encoded_spec_init)?;
-        register(vm, spec, "<init>", "([BLjava/lang/String;)V", true, encoded_spec_init)?;
+        register(
+            vm,
+            spec,
+            "<init>",
+            "([BLjava/lang/String;)V",
+            true,
+            encoded_spec_init,
+        )?;
         register(vm, spec, "getEncoded", bytes_sig, true, key_encoded)?;
     }
-    register(vm, X509_SPEC, "getFormat", "()Ljava/lang/String;", true, x509_format)?;
-    register(vm, PKCS8_SPEC, "getFormat", "()Ljava/lang/String;", true, pkcs8_format)?;
-    register(vm, RSA_PUBLIC_SPEC, "<init>", "(Ljava/math/BigInteger;Ljava/math/BigInteger;)V", true, two_parts)?;
-    register(vm, RSA_PUBLIC_SPEC, "getModulus", "()Ljava/math/BigInteger;", true, first_part)?;
-    register(vm, RSA_PUBLIC_SPEC, "getPublicExponent", "()Ljava/math/BigInteger;", true, second_part)?;
-    register(vm, RSA_KEYGEN_SPEC, "<init>", "(ILjava/math/BigInteger;)V", true, rsa_keygen_spec_init)?;
-    register(vm, RSA_KEYGEN_SPEC, "getKeysize", "()I", true, rsa_keygen_spec_size)?;
-    register(vm, RSA_KEYGEN_SPEC, "getPublicExponent", "()Ljava/math/BigInteger;", true, second_part)?;
-    register(vm, EC_GEN_SPEC, "<init>", "(Ljava/lang/String;)V", true, one_part)?;
-    register(vm, EC_GEN_SPEC, "getName", "()Ljava/lang/String;", true, first_part)?;
-    register(vm, EC_POINT, "<init>", "(Ljava/math/BigInteger;Ljava/math/BigInteger;)V", true, two_parts)?;
-    register(vm, EC_POINT, "getAffineX", "()Ljava/math/BigInteger;", true, first_part)?;
-    register(vm, EC_POINT, "getAffineY", "()Ljava/math/BigInteger;", true, second_part)?;
-    register(vm, EC_PUBLIC_SPEC, "<init>", "(Ljava/security/spec/ECPoint;Ljava/security/spec/ECParameterSpec;)V", true, two_parts)?;
-    register(vm, EC_PUBLIC_SPEC, "getW", "()Ljava/security/spec/ECPoint;", true, first_part)?;
-    register(vm, EC_PUBLIC_SPEC, "getParams", "()Ljava/security/spec/ECParameterSpec;", true, second_part)?;
-    register(vm, EC_PRIVATE_SPEC, "<init>", "(Ljava/math/BigInteger;Ljava/security/spec/ECParameterSpec;)V", true, two_parts)?;
-    register(vm, EC_PRIVATE_SPEC, "getS", "()Ljava/math/BigInteger;", true, first_part)?;
-    register(vm, EC_PRIVATE_SPEC, "getParams", "()Ljava/security/spec/ECParameterSpec;", true, second_part)?;
-    register(vm, EC_PARAMETER_SPEC, "<init>", "(Ljava/security/spec/EllipticCurve;Ljava/security/spec/ECPoint;Ljava/math/BigInteger;I)V", true, ec_parameter_spec_init)?;
-    register(vm, EC_PARAMETER_SPEC, "getCurve", "()Ljava/security/spec/EllipticCurve;", true, first_part)?;
-    register(vm, EC_PARAMETER_SPEC, "getGenerator", "()Ljava/security/spec/ECPoint;", true, second_part)?;
-    register(vm, EC_PARAMETER_SPEC, "getOrder", "()Ljava/math/BigInteger;", true, third_part)?;
-    register(vm, EC_PARAMETER_SPEC, "getCofactor", "()I", true, ec_parameter_spec_cofactor)?;
-    register(vm, ELLIPTIC_CURVE, "<init>", "(Ljava/security/spec/ECField;Ljava/math/BigInteger;Ljava/math/BigInteger;)V", true, elliptic_curve_init)?;
-    register(vm, ELLIPTIC_CURVE, "<init>", "(Ljava/security/spec/ECField;Ljava/math/BigInteger;Ljava/math/BigInteger;[B)V", true, elliptic_curve_init)?;
-    register(vm, ELLIPTIC_CURVE, "getField", "()Ljava/security/spec/ECField;", true, first_part)?;
-    register(vm, ELLIPTIC_CURVE, "getA", "()Ljava/math/BigInteger;", true, second_part)?;
-    register(vm, ELLIPTIC_CURVE, "getB", "()Ljava/math/BigInteger;", true, third_part)?;
+    register(
+        vm,
+        X509_SPEC,
+        "getFormat",
+        "()Ljava/lang/String;",
+        true,
+        x509_format,
+    )?;
+    register(
+        vm,
+        PKCS8_SPEC,
+        "getFormat",
+        "()Ljava/lang/String;",
+        true,
+        pkcs8_format,
+    )?;
+    register(
+        vm,
+        RSA_PUBLIC_SPEC,
+        "<init>",
+        "(Ljava/math/BigInteger;Ljava/math/BigInteger;)V",
+        true,
+        two_parts,
+    )?;
+    register(
+        vm,
+        RSA_PUBLIC_SPEC,
+        "getModulus",
+        "()Ljava/math/BigInteger;",
+        true,
+        first_part,
+    )?;
+    register(
+        vm,
+        RSA_PUBLIC_SPEC,
+        "getPublicExponent",
+        "()Ljava/math/BigInteger;",
+        true,
+        second_part,
+    )?;
+    register(
+        vm,
+        RSA_KEYGEN_SPEC,
+        "<init>",
+        "(ILjava/math/BigInteger;)V",
+        true,
+        rsa_keygen_spec_init,
+    )?;
+    register(
+        vm,
+        RSA_KEYGEN_SPEC,
+        "getKeysize",
+        "()I",
+        true,
+        rsa_keygen_spec_size,
+    )?;
+    register(
+        vm,
+        RSA_KEYGEN_SPEC,
+        "getPublicExponent",
+        "()Ljava/math/BigInteger;",
+        true,
+        second_part,
+    )?;
+    register(
+        vm,
+        EC_GEN_SPEC,
+        "<init>",
+        "(Ljava/lang/String;)V",
+        true,
+        one_part,
+    )?;
+    register(
+        vm,
+        EC_GEN_SPEC,
+        "getName",
+        "()Ljava/lang/String;",
+        true,
+        first_part,
+    )?;
+    register(
+        vm,
+        EC_POINT,
+        "<init>",
+        "(Ljava/math/BigInteger;Ljava/math/BigInteger;)V",
+        true,
+        two_parts,
+    )?;
+    register(
+        vm,
+        EC_POINT,
+        "getAffineX",
+        "()Ljava/math/BigInteger;",
+        true,
+        first_part,
+    )?;
+    register(
+        vm,
+        EC_POINT,
+        "getAffineY",
+        "()Ljava/math/BigInteger;",
+        true,
+        second_part,
+    )?;
+    register(
+        vm,
+        EC_PUBLIC_SPEC,
+        "<init>",
+        "(Ljava/security/spec/ECPoint;Ljava/security/spec/ECParameterSpec;)V",
+        true,
+        two_parts,
+    )?;
+    register(
+        vm,
+        EC_PUBLIC_SPEC,
+        "getW",
+        "()Ljava/security/spec/ECPoint;",
+        true,
+        first_part,
+    )?;
+    register(
+        vm,
+        EC_PUBLIC_SPEC,
+        "getParams",
+        "()Ljava/security/spec/ECParameterSpec;",
+        true,
+        second_part,
+    )?;
+    register(
+        vm,
+        EC_PRIVATE_SPEC,
+        "<init>",
+        "(Ljava/math/BigInteger;Ljava/security/spec/ECParameterSpec;)V",
+        true,
+        two_parts,
+    )?;
+    register(
+        vm,
+        EC_PRIVATE_SPEC,
+        "getS",
+        "()Ljava/math/BigInteger;",
+        true,
+        first_part,
+    )?;
+    register(
+        vm,
+        EC_PRIVATE_SPEC,
+        "getParams",
+        "()Ljava/security/spec/ECParameterSpec;",
+        true,
+        second_part,
+    )?;
+    register(
+        vm,
+        EC_PARAMETER_SPEC,
+        "<init>",
+        "(Ljava/security/spec/EllipticCurve;Ljava/security/spec/ECPoint;Ljava/math/BigInteger;I)V",
+        true,
+        ec_parameter_spec_init,
+    )?;
+    register(
+        vm,
+        EC_PARAMETER_SPEC,
+        "getCurve",
+        "()Ljava/security/spec/EllipticCurve;",
+        true,
+        first_part,
+    )?;
+    register(
+        vm,
+        EC_PARAMETER_SPEC,
+        "getGenerator",
+        "()Ljava/security/spec/ECPoint;",
+        true,
+        second_part,
+    )?;
+    register(
+        vm,
+        EC_PARAMETER_SPEC,
+        "getOrder",
+        "()Ljava/math/BigInteger;",
+        true,
+        third_part,
+    )?;
+    register(
+        vm,
+        EC_PARAMETER_SPEC,
+        "getCofactor",
+        "()I",
+        true,
+        ec_parameter_spec_cofactor,
+    )?;
+    register(
+        vm,
+        ELLIPTIC_CURVE,
+        "<init>",
+        "(Ljava/security/spec/ECField;Ljava/math/BigInteger;Ljava/math/BigInteger;)V",
+        true,
+        elliptic_curve_init,
+    )?;
+    register(
+        vm,
+        ELLIPTIC_CURVE,
+        "<init>",
+        "(Ljava/security/spec/ECField;Ljava/math/BigInteger;Ljava/math/BigInteger;[B)V",
+        true,
+        elliptic_curve_init,
+    )?;
+    register(
+        vm,
+        ELLIPTIC_CURVE,
+        "getField",
+        "()Ljava/security/spec/ECField;",
+        true,
+        first_part,
+    )?;
+    register(
+        vm,
+        ELLIPTIC_CURVE,
+        "getA",
+        "()Ljava/math/BigInteger;",
+        true,
+        second_part,
+    )?;
+    register(
+        vm,
+        ELLIPTIC_CURVE,
+        "getB",
+        "()Ljava/math/BigInteger;",
+        true,
+        third_part,
+    )?;
     register(vm, EC_FIELD, "getFieldSize", "()I", true, field_size)?;
-    register(vm, EC_FIELD_FP, "<init>", "(Ljava/math/BigInteger;)V", true, one_part)?;
-    register(vm, EC_FIELD_FP, "getP", "()Ljava/math/BigInteger;", true, first_part)?;
+    register(
+        vm,
+        EC_FIELD_FP,
+        "<init>",
+        "(Ljava/math/BigInteger;)V",
+        true,
+        one_part,
+    )?;
+    register(
+        vm,
+        EC_FIELD_FP,
+        "getP",
+        "()Ljava/math/BigInteger;",
+        true,
+        first_part,
+    )?;
     register(vm, EC_FIELD_FP, "getFieldSize", "()I", true, field_size)?;
     mark_interface(vm, EC_FIELD)?;
     add_interfaces(vm, EC_FIELD_FP, &[EC_FIELD])?;
 
     // KeyAgreement and Signature.
-    register(vm, KEY_AGREEMENT, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/KeyAgreement;", false, agreement_instance)?;
-    register(vm, KEY_AGREEMENT, "getInstance", "(Ljava/lang/String;Ljava/lang/String;)Ljavax/crypto/KeyAgreement;", false, agreement_instance)?;
-    register(vm, KEY_AGREEMENT, "init", "(Ljava/security/Key;)V", true, agreement_init)?;
-    register(vm, KEY_AGREEMENT, "init", "(Ljava/security/Key;Ljava/security/SecureRandom;)V", true, agreement_init)?;
-    register(vm, KEY_AGREEMENT, "init", "(Ljava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V", true, agreement_init)?;
-    register(vm, KEY_AGREEMENT, "doPhase", "(Ljava/security/Key;Z)Ljava/security/Key;", true, agreement_phase)?;
-    register(vm, KEY_AGREEMENT, "generateSecret", bytes_sig, true, agreement_secret)?;
-    register(vm, KEY_AGREEMENT, "generateSecret", "(Ljava/lang/String;)Ljavax/crypto/SecretKey;", true, agreement_secret_key)?;
-    register(vm, SIGNATURE, "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;", false, signature_instance)?;
-    register(vm, SIGNATURE, "getInstance", "(Ljava/lang/String;Ljava/lang/String;)Ljava/security/Signature;", false, signature_instance)?;
-    register(vm, SIGNATURE, "getAlgorithm", "()Ljava/lang/String;", true, signature_algorithm_name)?;
-    register(vm, SIGNATURE, "initSign", "(Ljava/security/PrivateKey;)V", true, signature_init_sign)?;
-    register(vm, SIGNATURE, "initSign", "(Ljava/security/PrivateKey;Ljava/security/SecureRandom;)V", true, signature_init_sign)?;
-    register(vm, SIGNATURE, "initVerify", "(Ljava/security/PublicKey;)V", true, signature_init_verify)?;
+    register(
+        vm,
+        KEY_AGREEMENT,
+        "getInstance",
+        "(Ljava/lang/String;)Ljavax/crypto/KeyAgreement;",
+        false,
+        agreement_instance,
+    )?;
+    register(
+        vm,
+        KEY_AGREEMENT,
+        "getInstance",
+        "(Ljava/lang/String;Ljava/lang/String;)Ljavax/crypto/KeyAgreement;",
+        false,
+        agreement_instance,
+    )?;
+    register(
+        vm,
+        KEY_AGREEMENT,
+        "init",
+        "(Ljava/security/Key;)V",
+        true,
+        agreement_init,
+    )?;
+    register(
+        vm,
+        KEY_AGREEMENT,
+        "init",
+        "(Ljava/security/Key;Ljava/security/SecureRandom;)V",
+        true,
+        agreement_init,
+    )?;
+    register(
+        vm,
+        KEY_AGREEMENT,
+        "init",
+        "(Ljava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V",
+        true,
+        agreement_init,
+    )?;
+    register(
+        vm,
+        KEY_AGREEMENT,
+        "doPhase",
+        "(Ljava/security/Key;Z)Ljava/security/Key;",
+        true,
+        agreement_phase,
+    )?;
+    register(
+        vm,
+        KEY_AGREEMENT,
+        "generateSecret",
+        bytes_sig,
+        true,
+        agreement_secret,
+    )?;
+    register(
+        vm,
+        KEY_AGREEMENT,
+        "generateSecret",
+        "(Ljava/lang/String;)Ljavax/crypto/SecretKey;",
+        true,
+        agreement_secret_key,
+    )?;
+    register(
+        vm,
+        SIGNATURE,
+        "getInstance",
+        "(Ljava/lang/String;)Ljava/security/Signature;",
+        false,
+        signature_instance,
+    )?;
+    register(
+        vm,
+        SIGNATURE,
+        "getInstance",
+        "(Ljava/lang/String;Ljava/lang/String;)Ljava/security/Signature;",
+        false,
+        signature_instance,
+    )?;
+    register(
+        vm,
+        SIGNATURE,
+        "getAlgorithm",
+        "()Ljava/lang/String;",
+        true,
+        signature_algorithm_name,
+    )?;
+    register(
+        vm,
+        SIGNATURE,
+        "initSign",
+        "(Ljava/security/PrivateKey;)V",
+        true,
+        signature_init_sign,
+    )?;
+    register(
+        vm,
+        SIGNATURE,
+        "initSign",
+        "(Ljava/security/PrivateKey;Ljava/security/SecureRandom;)V",
+        true,
+        signature_init_sign,
+    )?;
+    register(
+        vm,
+        SIGNATURE,
+        "initVerify",
+        "(Ljava/security/PublicKey;)V",
+        true,
+        signature_init_verify,
+    )?;
     register(vm, SIGNATURE, "update", "(B)V", true, signature_update_byte)?;
     register(vm, SIGNATURE, "update", "([B)V", true, signature_update)?;
-    register(vm, SIGNATURE, "update", "([BII)V", true, signature_update_range)?;
+    register(
+        vm,
+        SIGNATURE,
+        "update",
+        "([BII)V",
+        true,
+        signature_update_range,
+    )?;
     register(vm, SIGNATURE, "sign", bytes_sig, true, signature_sign)?;
     register(vm, SIGNATURE, "verify", "([B)Z", true, signature_verify)?;
 
     // OAEP parameters and the Cipher additions.
-    register(vm, MGF1_SPEC, "<init>", "(Ljava/lang/String;)V", true, mgf1_init)?;
-    register(vm, MGF1_SPEC, "getDigestAlgorithm", "()Ljava/lang/String;", true, first_part)?;
+    register(
+        vm,
+        MGF1_SPEC,
+        "<init>",
+        "(Ljava/lang/String;)V",
+        true,
+        mgf1_init,
+    )?;
+    register(
+        vm,
+        MGF1_SPEC,
+        "getDigestAlgorithm",
+        "()Ljava/lang/String;",
+        true,
+        first_part,
+    )?;
     register(vm, OAEP_SPEC, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/security/spec/AlgorithmParameterSpec;Ljavax/crypto/spec/PSource;)V", true, oaep_init)?;
-    register(vm, OAEP_SPEC, "getDigestAlgorithm", "()Ljava/lang/String;", true, first_part)?;
-    register(vm, OAEP_SPEC, "getMGFAlgorithm", "()Ljava/lang/String;", true, second_part)?;
-    register(vm, OAEP_SPEC, "getMGFParameters", "()Ljava/security/spec/AlgorithmParameterSpec;", true, third_part)?;
+    register(
+        vm,
+        OAEP_SPEC,
+        "getDigestAlgorithm",
+        "()Ljava/lang/String;",
+        true,
+        first_part,
+    )?;
+    register(
+        vm,
+        OAEP_SPEC,
+        "getMGFAlgorithm",
+        "()Ljava/lang/String;",
+        true,
+        second_part,
+    )?;
+    register(
+        vm,
+        OAEP_SPEC,
+        "getMGFParameters",
+        "()Ljava/security/spec/AlgorithmParameterSpec;",
+        true,
+        third_part,
+    )?;
     register(vm, PSPECIFIED, "<init>", "([B)V", true, pspecified_init)?;
-    register(vm, PSPECIFIED, "getValue", bytes_sig, true, pspecified_value)?;
-    register(vm, PSOURCE, "getAlgorithm", "()Ljava/lang/String;", true, psource_name)?;
+    register(
+        vm,
+        PSPECIFIED,
+        "getValue",
+        bytes_sig,
+        true,
+        pspecified_value,
+    )?;
+    register(
+        vm,
+        PSOURCE,
+        "getAlgorithm",
+        "()Ljava/lang/String;",
+        true,
+        psource_name,
+    )?;
     let psource = vm.ensure_class_by_desc(PSOURCE)?;
     let pspecified = vm.ensure_class_by_desc(PSPECIFIED)?;
     vm.classes[pspecified as usize].superclass = Some(psource);
     install_oaep_constants(vm)?;
 
-    wrap(vm, &CIPHER_INSTANCE, CIPHER, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", false, cipher_instance)?;
-    register(vm, CIPHER, "getInstance", "(Ljava/lang/String;Ljava/lang/String;)Ljavax/crypto/Cipher;", false, cipher_instance_provider)?;
-    register(vm, CIPHER, "getInstance", "(Ljava/lang/String;Ljava/security/Provider;)Ljavax/crypto/Cipher;", false, cipher_instance_provider)?;
-    wrap(vm, &CIPHER_INIT_KEY, CIPHER, "init", "(ILjava/security/Key;)V", true, cipher_init_key)?;
-    wrap(vm, &CIPHER_INIT_SPEC, CIPHER, "init", "(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V", true, cipher_init_spec)?;
-    register(vm, CIPHER, "init", "(ILjava/security/Key;Ljava/security/SecureRandom;)V", true, cipher_init_random)?;
-    wrap(vm, &CIPHER_FINAL_RANGE, CIPHER, "doFinal", "([BII)[B", true, cipher_final_range)?;
+    wrap(
+        vm,
+        &CIPHER_INSTANCE,
+        CIPHER,
+        "getInstance",
+        "(Ljava/lang/String;)Ljavax/crypto/Cipher;",
+        false,
+        cipher_instance,
+    )?;
+    register(
+        vm,
+        CIPHER,
+        "getInstance",
+        "(Ljava/lang/String;Ljava/lang/String;)Ljavax/crypto/Cipher;",
+        false,
+        cipher_instance_provider,
+    )?;
+    register(
+        vm,
+        CIPHER,
+        "getInstance",
+        "(Ljava/lang/String;Ljava/security/Provider;)Ljavax/crypto/Cipher;",
+        false,
+        cipher_instance_provider,
+    )?;
+    wrap(
+        vm,
+        &CIPHER_INIT_KEY,
+        CIPHER,
+        "init",
+        "(ILjava/security/Key;)V",
+        true,
+        cipher_init_key,
+    )?;
+    wrap(
+        vm,
+        &CIPHER_INIT_SPEC,
+        CIPHER,
+        "init",
+        "(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V",
+        true,
+        cipher_init_spec,
+    )?;
+    register(
+        vm,
+        CIPHER,
+        "init",
+        "(ILjava/security/Key;Ljava/security/SecureRandom;)V",
+        true,
+        cipher_init_random,
+    )?;
+    wrap(
+        vm,
+        &CIPHER_FINAL_RANGE,
+        CIPHER,
+        "doFinal",
+        "([BII)[B",
+        true,
+        cipher_final_range,
+    )?;
     register(vm, CIPHER, "doFinal", "([B)[B", true, cipher_final)?;
 
     // Mac: buffered update(), doFinal() and the reported length.
-    wrap(vm, &MAC_FINAL, MAC, "doFinal", "([B)[B", true, mac_final_input)?;
-    wrap(vm, &MAC_INIT, MAC, "init", "(Ljava/security/Key;)V", true, mac_init)?;
+    wrap(
+        vm,
+        &MAC_FINAL,
+        MAC,
+        "doFinal",
+        "([B)[B",
+        true,
+        mac_final_input,
+    )?;
+    wrap(
+        vm,
+        &MAC_INIT,
+        MAC,
+        "init",
+        "(Ljava/security/Key;)V",
+        true,
+        mac_init,
+    )?;
     register(vm, MAC, "doFinal", bytes_sig, true, mac_final)?;
     register(vm, MAC, "update", "(B)V", true, mac_update_byte)?;
     register(vm, MAC, "update", "([B)V", true, mac_update)?;
@@ -1858,11 +2986,17 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     register(vm, MAC, "getMacLength", "()I", true, mac_length)?;
 
     // BigInteger(signum, magnitude) and its constants.
-    register(vm, BIG_INTEGER, "<init>", "(I[B)V", true, big_integer_signum_magnitude)?;
+    register(
+        vm,
+        BIG_INTEGER,
+        "<init>",
+        "(I[B)V",
+        true,
+        big_integer_signum_magnitude,
+    )?;
     install_big_integer_constants(vm)?;
     Ok(())
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -1892,7 +3026,10 @@ mod tests {
     }
 
     fn unhex(value: &str) -> Vec<u8> {
-        (0..value.len()).step_by(2).map(|i| u8::from_str_radix(&value[i..i + 2], 16).unwrap()).collect()
+        (0..value.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&value[i..i + 2], 16).unwrap())
+            .collect()
     }
 
     fn key_pair(vm: &mut Vm, algorithm: &str, size: i32) -> (JValue, JValue) {
@@ -1900,7 +3037,10 @@ mod tests {
         let generator = generator_instance(vm, &[name]).unwrap();
         generator_size(vm, &[generator, JValue::Int(size)]).unwrap();
         let pair = generate_key_pair(vm, &[generator]).unwrap();
-        (key_pair_public(vm, &[pair]).unwrap(), key_pair_private(vm, &[pair]).unwrap())
+        (
+            key_pair_public(vm, &[pair]).unwrap(),
+            key_pair_private(vm, &[pair]).unwrap(),
+        )
     }
 
     fn cipher(vm: &mut Vm, name: &str, mode: i32, key: JValue, spec: JValue) -> JValue {
@@ -1926,7 +3066,10 @@ mod tests {
         let (public, private) = key_pair(&mut vm, "RSA", 1024);
         let encoded = key_encoded(&mut vm, &[public]).unwrap();
         let encoded = read(&mut vm, encoded);
-        assert_eq!(encoded[0], 0x30, "X.509 SubjectPublicKeyInfo is a DER sequence");
+        assert_eq!(
+            encoded[0], 0x30,
+            "X.509 SubjectPublicKeyInfo is a DER sequence"
+        );
 
         // KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(bytes))
         let spec = new_object(&mut vm, X509_SPEC);
@@ -1937,21 +3080,52 @@ mod tests {
         let rebuilt = key_factory_public(&mut vm, &[factory, spec]).unwrap();
         let again = key_encoded(&mut vm, &[rebuilt]).unwrap();
         assert_eq!(read(&mut vm, again), encoded);
-        assert!(is(&mut vm, rebuilt, RSA_PUBLIC_KEY) && is(&mut vm, rebuilt, PUBLIC_KEY) && is(&mut vm, rebuilt, KEY));
+        assert!(
+            is(&mut vm, rebuilt, RSA_PUBLIC_KEY)
+                && is(&mut vm, rebuilt, PUBLIC_KEY)
+                && is(&mut vm, rebuilt, KEY)
+        );
 
-        let encrypt = cipher(&mut vm, "RSA/ECB/PKCS1Padding", ENCRYPT_MODE, rebuilt, JValue::Null);
+        let encrypt = cipher(
+            &mut vm,
+            "RSA/ECB/PKCS1Padding",
+            ENCRYPT_MODE,
+            rebuilt,
+            JValue::Null,
+        );
         let sealed = run(&mut vm, encrypt, b"chapter token").unwrap();
         assert_eq!(sealed.len(), 128);
-        let decrypt = cipher(&mut vm, "RSA/ECB/PKCS1Padding", DECRYPT_MODE, private, JValue::Null);
+        let decrypt = cipher(
+            &mut vm,
+            "RSA/ECB/PKCS1Padding",
+            DECRYPT_MODE,
+            private,
+            JValue::Null,
+        );
         assert_eq!(run(&mut vm, decrypt, &sealed).unwrap(), b"chapter token");
         // rsa rejects bad PKCS#1 padding implicitly (a pseudo-random result, not
         // an error), so garbage never reveals the plaintext either way.
-        assert_ne!(run(&mut vm, decrypt, &[1u8; 128]).unwrap_or_default(), b"chapter token");
+        assert_ne!(
+            run(&mut vm, decrypt, &[1u8; 128]).unwrap_or_default(),
+            b"chapter token"
+        );
 
         // A server signs with its private key; the source "decrypts" with the public key.
-        let sign = cipher(&mut vm, "RSA/ECB/PKCS1Padding", ENCRYPT_MODE, private, JValue::Null);
+        let sign = cipher(
+            &mut vm,
+            "RSA/ECB/PKCS1Padding",
+            ENCRYPT_MODE,
+            private,
+            JValue::Null,
+        );
         let signed = run(&mut vm, sign, b"expires=1").unwrap();
-        let recover = cipher(&mut vm, "RSA/ECB/PKCS1Padding", DECRYPT_MODE, public, JValue::Null);
+        let recover = cipher(
+            &mut vm,
+            "RSA/ECB/PKCS1Padding",
+            DECRYPT_MODE,
+            public,
+            JValue::Null,
+        );
         assert_eq!(run(&mut vm, recover, &signed).unwrap(), b"expires=1");
 
         // OAEP with SHA-256 and MGF1-SHA256, the parameters Emaqi passes.
@@ -1978,7 +3152,8 @@ mod tests {
         })
         .unwrap();
         assert_eq!(
-            key.decrypt(rsa::Oaep::<Sha256, Sha256>::new_with_mgf_hash(), &sealed).unwrap(),
+            key.decrypt(rsa::Oaep::<Sha256, Sha256>::new_with_mgf_hash(), &sealed)
+                .unwrap(),
             b"aes key material",
             "matches an independent OAEP SHA-256/MGF1-SHA256 decryption"
         );
@@ -2012,7 +3187,10 @@ mod tests {
         two_parts(&mut vm, &[spec, point, params]).unwrap();
         let factory = key_factory_instance(&mut vm, &[ec]).unwrap();
         let rebuilt = key_factory_public(&mut vm, &[factory, spec]).unwrap();
-        let (left, right) = (key_encoded(&mut vm, &[rebuilt]).unwrap(), key_encoded(&mut vm, &[bob_public]).unwrap());
+        let (left, right) = (
+            key_encoded(&mut vm, &[rebuilt]).unwrap(),
+            key_encoded(&mut vm, &[bob_public]).unwrap(),
+        );
         assert_eq!(read(&mut vm, left), read(&mut vm, right));
         assert_eq!(read(&mut vm, left).len(), 91, "P-256 SubjectPublicKeyInfo");
 
@@ -2041,7 +3219,11 @@ mod tests {
     #[test]
     fn ecdsa_and_rsa_signatures_verify() {
         let mut vm = vm();
-        for (algorithm, size, name) in [("EC", 256, "SHA256withECDSA"), ("EC", 256, "SHA256withECDSAinP1363Format"), ("RSA", 1024, "SHA256withRSA")] {
+        for (algorithm, size, name) in [
+            ("EC", 256, "SHA256withECDSA"),
+            ("EC", 256, "SHA256withECDSAinP1363Format"),
+            ("RSA", 1024, "SHA256withRSA"),
+        ] {
             let (public, private) = key_pair(&mut vm, algorithm, size);
             let name = string(&mut vm, name);
             let signer = signature_instance(&mut vm, &[name]).unwrap();
@@ -2051,11 +3233,21 @@ mod tests {
             let signature = signature_sign(&mut vm, &[signer]).unwrap();
             let verifier = signature_instance(&mut vm, &[name]).unwrap();
             signature_init_verify(&mut vm, &[verifier, public]).unwrap();
-            signature_update_range(&mut vm, &[verifier, message, JValue::Int(0), JValue::Int(18)]).unwrap();
-            assert_eq!(signature_verify(&mut vm, &[verifier, signature]).unwrap(), JValue::Int(1));
+            signature_update_range(
+                &mut vm,
+                &[verifier, message, JValue::Int(0), JValue::Int(18)],
+            )
+            .unwrap();
+            assert_eq!(
+                signature_verify(&mut vm, &[verifier, signature]).unwrap(),
+                JValue::Int(1)
+            );
             signature_init_verify(&mut vm, &[verifier, public]).unwrap();
             signature_update_byte(&mut vm, &[verifier, JValue::Int(7)]).unwrap();
-            assert_eq!(signature_verify(&mut vm, &[verifier, signature]).unwrap(), JValue::Int(0));
+            assert_eq!(
+                signature_verify(&mut vm, &[verifier, signature]).unwrap(),
+                JValue::Int(0)
+            );
         }
         // DER ECDSA output starts with a SEQUENCE.
         let (_, private) = key_pair(&mut vm, "EC", 256);
@@ -2073,18 +3265,41 @@ mod tests {
         let key = new_object(&mut vm, SECRET_KEY_SPEC);
         let key_bytes = array(&mut vm, &unhex("2b7e151628aed2a6abf7158809cf4f3c"));
         let aes = string(&mut vm, "AES");
-        let init = existing(&mut vm, SECRET_KEY_SPEC, "<init>", "([BLjava/lang/String;)V").unwrap();
+        let init = existing(
+            &mut vm,
+            SECRET_KEY_SPEC,
+            "<init>",
+            "([BLjava/lang/String;)V",
+        )
+        .unwrap();
         init(&mut vm, &[key, key_bytes, aes]).unwrap();
         let iv = new_object(&mut vm, "Ljavax/crypto/spec/IvParameterSpec;");
         let iv_bytes = array(&mut vm, &unhex("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"));
-        let iv_init = existing(&mut vm, "Ljavax/crypto/spec/IvParameterSpec;", "<init>", "([B)V").unwrap();
+        let iv_init = existing(
+            &mut vm,
+            "Ljavax/crypto/spec/IvParameterSpec;",
+            "<init>",
+            "([B)V",
+        )
+        .unwrap();
         iv_init(&mut vm, &[iv, iv_bytes]).unwrap();
         let encrypt = cipher(&mut vm, "AES/CTR/NoPadding", ENCRYPT_MODE, key, iv);
-        let sealed = run(&mut vm, encrypt, &unhex("6bc1bee22e409f96e93d7e117393172aae2d")).unwrap();
-        assert_eq!(&sealed[..16], &unhex("874d6191b620e3261bef6864990db6ce")[..]);
+        let sealed = run(
+            &mut vm,
+            encrypt,
+            &unhex("6bc1bee22e409f96e93d7e117393172aae2d"),
+        )
+        .unwrap();
+        assert_eq!(
+            &sealed[..16],
+            &unhex("874d6191b620e3261bef6864990db6ce")[..]
+        );
         assert_eq!(sealed.len(), 18, "CTR keeps a partial final block");
         let decrypt = cipher(&mut vm, "AES/CTR/NoPadding", DECRYPT_MODE, key, iv);
-        assert_eq!(run(&mut vm, decrypt, &sealed).unwrap(), unhex("6bc1bee22e409f96e93d7e117393172aae2d"));
+        assert_eq!(
+            run(&mut vm, decrypt, &sealed).unwrap(),
+            unhex("6bc1bee22e409f96e93d7e117393172aae2d")
+        );
         // CBC still goes to dexvm's implementation.
         let cbc = cipher(&mut vm, "AES/CBC/PKCS5Padding", ENCRYPT_MODE, key, iv);
         assert_eq!(run(&mut vm, cbc, b"page").unwrap().len(), 16);
@@ -2094,17 +3309,32 @@ mod tests {
     fn mac_updates_match_a_single_call() {
         let mut vm = vm();
         let name = string(&mut vm, "HmacSHA256");
-        let get = existing(&mut vm, MAC, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Mac;").unwrap();
+        let get = existing(
+            &mut vm,
+            MAC,
+            "getInstance",
+            "(Ljava/lang/String;)Ljavax/crypto/Mac;",
+        )
+        .unwrap();
         let mac = get(&mut vm, &[name]).unwrap();
         let key = new_object(&mut vm, SECRET_KEY_SPEC);
         let key_bytes = array(&mut vm, b"key");
-        let init = existing(&mut vm, SECRET_KEY_SPEC, "<init>", "([BLjava/lang/String;)V").unwrap();
+        let init = existing(
+            &mut vm,
+            SECRET_KEY_SPEC,
+            "<init>",
+            "([BLjava/lang/String;)V",
+        )
+        .unwrap();
         init(&mut vm, &[key, key_bytes, name]).unwrap();
         mac_init(&mut vm, &[mac, key]).unwrap();
         let whole = array(&mut vm, b"The quick brown fox jumps over the lazy dog");
         let expected = mac_final_input(&mut vm, &[mac, whole]).unwrap();
         let expected = read(&mut vm, expected);
-        assert_eq!(expected, unhex("f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8"));
+        assert_eq!(
+            expected,
+            unhex("f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8")
+        );
         let start = array(&mut vm, b"The quick brown fox ");
         mac_update(&mut vm, &[mac, start]).unwrap();
         let rest = array(&mut vm, b"xjumps over the lazy do");
@@ -2124,7 +3354,9 @@ mod tests {
         assert_eq!(big(&mut vm, number).unwrap(), BigInt::from(0xff01));
         big_integer_signum_magnitude(&mut vm, &[number, JValue::Int(-1), magnitude]).unwrap();
         assert_eq!(big(&mut vm, number).unwrap(), BigInt::from(-0xff01));
-        assert!(big_integer_signum_magnitude(&mut vm, &[number, JValue::Int(0), magnitude]).is_err());
+        assert!(
+            big_integer_signum_magnitude(&mut vm, &[number, JValue::Int(0), magnitude]).is_err()
+        );
         let class = vm.ensure_class_by_desc(BIG_INTEGER).unwrap();
         let (name, ty) = (vm.intern("ZERO"), vm.intern(BIG_INTEGER));
         let (_, offset) = vm.classes[class as usize].static_fields[&(name, ty)];
@@ -2138,13 +3370,17 @@ mod tests {
         let name = string(&mut vm, "RSA/ECB/PKCS1Padding");
         let cipher = cipher_instance(&mut vm, &[name]).unwrap();
         let aes = new_object(&mut vm, SECRET_KEY_SPEC);
-        let Err(NatErr::Throw(error)) = cipher_init_key(&mut vm, &[cipher, JValue::Int(1), aes]) else {
+        let Err(NatErr::Throw(error)) = cipher_init_key(&mut vm, &[cipher, JValue::Int(1), aes])
+        else {
             panic!("an AES key must not initialize RSA");
         };
         let thrown = vm.arena.objects[error as usize].class;
         let general = vm.ensure_class_by_desc(GENERAL_SECURITY).unwrap();
         assert!(vm.is_assignable(thrown, general).unwrap());
         let missing = string(&mut vm, "DSA");
-        assert!(matches!(key_factory_instance(&mut vm, &[missing]), Err(NatErr::Throw(_))));
+        assert!(matches!(
+            key_factory_instance(&mut vm, &[missing]),
+            Err(NatErr::Throw(_))
+        ));
     }
 }

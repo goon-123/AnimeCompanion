@@ -28,8 +28,21 @@ fn charge(vm: &mut Vm, cost: i64) -> Result<(), NatErr> {
     Ok(())
 }
 
-fn register(vm: &mut Vm, class: &'static str, name: &'static str, sig: &'static str, instance: bool, f: NativeFn) -> Result<(), JvmError> {
-    vm.register_native(NativeEntry { class, name, sig, instance, f })
+fn register(
+    vm: &mut Vm,
+    class: &'static str,
+    name: &'static str,
+    sig: &'static str,
+    instance: bool,
+    f: NativeFn,
+) -> Result<(), JvmError> {
+    vm.register_native(NativeEntry {
+        class,
+        name,
+        sig,
+        instance,
+        f,
+    })
 }
 
 fn existing(vm: &mut Vm, class: &str, name: &str, sig: &str) -> Option<NativeFn> {
@@ -55,12 +68,16 @@ fn npe(vm: &mut Vm) -> NatErr {
 /// `OkHttpClient.Builder.sslSocketFactory`, which ignores it.
 fn trust_manager(vm: &mut Vm, _args: &[JValue]) -> R {
     charge(vm, 1)?;
-    vm.alloc_native(TRUST, Native::Opaque).map_err(NatErr::Fatal)
+    vm.alloc_native(TRUST, Native::Opaque)
+        .map_err(NatErr::Fatal)
 }
 
 fn accepted_issuers(vm: &mut Vm, _args: &[JValue]) -> R {
-    vm.alloc_native("[Ljava/security/cert/X509Certificate;", Native::Array(ArrayData::Obj(vec![])))
-        .map_err(NatErr::Fatal)
+    vm.alloc_native(
+        "[Ljava/security/cert/X509Certificate;",
+        Native::Array(ArrayData::Obj(vec![])),
+    )
+    .map_err(NatErr::Fatal)
 }
 
 // ---- okio.ByteString ----
@@ -74,13 +91,20 @@ fn byte_array(vm: &Vm, value: JValue) -> Option<Vec<i8>> {
 
 fn byte_string(vm: &mut Vm, bytes: &[i8], offset: i32, count: i32) -> R {
     let (Ok(start), Ok(len)) = (usize::try_from(offset), usize::try_from(count)) else {
-        return Err(NatErr::Throw(vm.throwable_of("Ljava/lang/IndexOutOfBoundsException;", "offset or byteCount is negative")));
+        return Err(NatErr::Throw(vm.throwable_of(
+            "Ljava/lang/IndexOutOfBoundsException;",
+            "offset or byteCount is negative",
+        )));
     };
     let Some(slice) = start.checked_add(len).and_then(|end| bytes.get(start..end)) else {
-        return Err(NatErr::Throw(vm.throwable_of("Ljava/lang/IndexOutOfBoundsException;", "range outside the array")));
+        return Err(NatErr::Throw(vm.throwable_of(
+            "Ljava/lang/IndexOutOfBoundsException;",
+            "range outside the array",
+        )));
     };
     charge(vm, 1 + (len / 4096) as i64)?;
-    vm.alloc_native(BYTE_STRING, Native::Array(ArrayData::Byte(slice.to_vec()))).map_err(NatErr::Fatal)
+    vm.alloc_native(BYTE_STRING, Native::Array(ArrayData::Byte(slice.to_vec())))
+        .map_err(NatErr::Fatal)
 }
 
 /// `ByteString.of$default(companion, bytes, offset, byteCount, mask, marker)`.
@@ -88,7 +112,11 @@ fn byte_string_of_default(vm: &mut Vm, args: &[JValue]) -> R {
     let bytes = byte_array(vm, args[1]).ok_or_else(|| npe(vm))?;
     let mask = args[4].as_int();
     let offset = if mask & 2 != 0 { 0 } else { args[2].as_int() };
-    let count = if mask & 4 != 0 { bytes.len() as i32 - offset } else { args[3].as_int() };
+    let count = if mask & 4 != 0 {
+        bytes.len() as i32 - offset
+    } else {
+        args[3].as_int()
+    };
     byte_string(vm, &bytes, offset, count)
 }
 
@@ -106,7 +134,11 @@ fn byte_string_of(vm: &mut Vm, args: &[JValue]) -> R {
 
 fn byte_string_base64(vm: &mut Vm, args: &[JValue], url: bool) -> R {
     use base64::Engine as _;
-    let bytes: Vec<u8> = byte_array(vm, args[0]).ok_or_else(|| npe(vm))?.into_iter().map(|b| b as u8).collect();
+    let bytes: Vec<u8> = byte_array(vm, args[0])
+        .ok_or_else(|| npe(vm))?
+        .into_iter()
+        .map(|b| b as u8)
+        .collect();
     charge(vm, 1 + (bytes.len() / 4096) as i64)?;
     let text = if url {
         base64::engine::general_purpose::URL_SAFE.encode(bytes)
@@ -126,7 +158,11 @@ fn byte_string_base64_url(vm: &mut Vm, args: &[JValue]) -> R {
 
 fn byte_string_digest(vm: &mut Vm, args: &[JValue], algorithm: &str) -> R {
     use sha2::Digest as _;
-    let data: Vec<u8> = byte_array(vm, args[0]).ok_or_else(|| npe(vm))?.into_iter().map(|b| b as u8).collect();
+    let data: Vec<u8> = byte_array(vm, args[0])
+        .ok_or_else(|| npe(vm))?
+        .into_iter()
+        .map(|b| b as u8)
+        .collect();
     charge(vm, 1 + (data.len() / 1024) as i64)?;
     let digest = match algorithm {
         "md5" => md5::Md5::digest(&data).to_vec(),
@@ -156,8 +192,16 @@ fn byte_string_sha512(vm: &mut Vm, args: &[JValue]) -> R {
 
 fn byte_string_hmac(vm: &mut Vm, args: &[JValue], algorithm: &str) -> R {
     use hmac::{Hmac, KeyInit as _, Mac as _};
-    let data: Vec<u8> = byte_array(vm, args[0]).ok_or_else(|| npe(vm))?.into_iter().map(|b| b as u8).collect();
-    let key: Vec<u8> = byte_array(vm, args[1]).ok_or_else(|| npe(vm))?.into_iter().map(|b| b as u8).collect();
+    let data: Vec<u8> = byte_array(vm, args[0])
+        .ok_or_else(|| npe(vm))?
+        .into_iter()
+        .map(|b| b as u8)
+        .collect();
+    let key: Vec<u8> = byte_array(vm, args[1])
+        .ok_or_else(|| npe(vm))?
+        .into_iter()
+        .map(|b| b as u8)
+        .collect();
     charge(vm, 1 + (data.len() / 1024) as i64)?;
     macro_rules! mac {
         ($hash:ty) => {{
@@ -190,7 +234,10 @@ fn byte_string_hmac_sha512(vm: &mut Vm, args: &[JValue]) -> R {
 /// `ByteString.encodeUtf8(text)`, static or through `ByteString.Companion`:
 /// the text is the last argument either way.
 fn byte_string_encode_utf8(vm: &mut Vm, args: &[JValue]) -> R {
-    let text = args.last().and_then(|value| vm.str_of_jvalue(*value)).ok_or_else(|| npe(vm))?;
+    let text = args
+        .last()
+        .and_then(|value| vm.str_of_jvalue(*value))
+        .ok_or_else(|| npe(vm))?;
     let bytes: Vec<i8> = text.into_bytes().into_iter().map(|b| b as i8).collect();
     byte_string(vm, &bytes, 0, bytes.len() as i32)
 }
@@ -199,16 +246,24 @@ fn byte_string_encode_utf8(vm: &mut Vm, args: &[JValue]) -> R {
 /// padding and whitespace, and returns null for anything else.
 fn byte_string_decode_base64(vm: &mut Vm, args: &[JValue]) -> R {
     use base64::Engine as _;
-    let text = args.last().and_then(|value| vm.str_of_jvalue(*value)).ok_or_else(|| npe(vm))?;
+    let text = args
+        .last()
+        .and_then(|value| vm.str_of_jvalue(*value))
+        .ok_or_else(|| npe(vm))?;
     charge(vm, 1 + (text.len() / 4096) as i64)?;
     let cleaned: String = text
         .chars()
         .filter(|c| !c.is_whitespace())
-        .map(|c| match c { '-' => '+', '_' => '/', c => c })
+        .map(|c| match c {
+            '-' => '+',
+            '_' => '/',
+            c => c,
+        })
         .collect();
     let engine = base64::engine::GeneralPurpose::new(
         &base64::alphabet::STANDARD,
-        base64::engine::GeneralPurposeConfig::new().with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent),
+        base64::engine::GeneralPurposeConfig::new()
+            .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent),
     );
     match engine.decode(cleaned.trim_end_matches('=')) {
         Ok(decoded) => {
@@ -258,7 +313,9 @@ fn reference_clear(vm: &mut Vm, args: &[JValue]) -> R {
 
 fn year(vm: &mut Vm, value: i32) -> R {
     charge(vm, 1)?;
-    let year = vm.alloc_native(YEAR, Native::Opaque).map_err(NatErr::Fatal)?;
+    let year = vm
+        .alloc_native(YEAR, Native::Opaque)
+        .map_err(NatErr::Fatal)?;
     vm.arena.objects[year.as_obj() as usize].fields = vec![JValue::Int(value)];
     Ok(year)
 }
@@ -267,7 +324,13 @@ fn year_value(vm: &Vm, value: JValue) -> Option<i32> {
     if value.is_null_ref() {
         return None;
     }
-    match vm.arena.objects.get(value.as_obj() as usize)?.fields.first()? {
+    match vm
+        .arena
+        .objects
+        .get(value.as_obj() as usize)?
+        .fields
+        .first()?
+    {
         JValue::Int(year) => Some(*year),
         _ => None,
     }
@@ -278,20 +341,27 @@ fn year_now(vm: &mut Vm, _args: &[JValue]) -> R {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
-    let current = chrono::DateTime::from_timestamp(seconds, 0).map(|d| d.year()).unwrap_or(1970);
+    let current = chrono::DateTime::from_timestamp(seconds, 0)
+        .map(|d| d.year())
+        .unwrap_or(1970);
     year(vm, current)
 }
 
 fn year_of(vm: &mut Vm, args: &[JValue]) -> R {
     let value = args[0].as_int();
     if !(-999_999_999..=999_999_999).contains(&value) {
-        return Err(NatErr::Throw(vm.throwable_of("Ljava/time/DateTimeException;", format!("Invalid value for Year: {value}"))));
+        return Err(NatErr::Throw(vm.throwable_of(
+            "Ljava/time/DateTimeException;",
+            format!("Invalid value for Year: {value}"),
+        )));
     }
     year(vm, value)
 }
 
 fn year_get_value(vm: &mut Vm, args: &[JValue]) -> R {
-    year_value(vm, args[0]).map(JValue::Int).ok_or_else(|| npe(vm))
+    year_value(vm, args[0])
+        .map(JValue::Int)
+        .ok_or_else(|| npe(vm))
 }
 
 fn year_to_string(vm: &mut Vm, args: &[JValue]) -> R {
@@ -310,7 +380,9 @@ fn year_is_leap(vm: &mut Vm, args: &[JValue]) -> R {
 
 fn year_static_is_leap(_vm: &mut Vm, args: &[JValue]) -> R {
     let value = args[0].as_long();
-    Ok(JValue::Int(i32::from(i32::try_from(value).map(leap).unwrap_or(false))))
+    Ok(JValue::Int(i32::from(
+        i32::try_from(value).map(leap).unwrap_or(false),
+    )))
 }
 
 fn year_length(vm: &mut Vm, args: &[JValue]) -> R {
@@ -326,13 +398,19 @@ fn year_compare(vm: &mut Vm, args: &[JValue]) -> R {
 }
 
 fn year_equals(vm: &mut Vm, args: &[JValue]) -> R {
-    let same = vm.arena.objects.get(args[1].as_obj() as usize).is_some_and(|o| vm.class_desc_str(o.class) == "java.time.Year")
+    let same = vm
+        .arena
+        .objects
+        .get(args[1].as_obj() as usize)
+        .is_some_and(|o| vm.class_desc_str(o.class) == "java.time.Year")
         && year_value(vm, args[0]) == year_value(vm, args[1]);
     Ok(JValue::Int(i32::from(!args[1].is_null_ref() && same)))
 }
 
 fn year_hash(vm: &mut Vm, args: &[JValue]) -> R {
-    year_value(vm, args[0]).map(JValue::Int).ok_or_else(|| npe(vm))
+    year_value(vm, args[0])
+        .map(JValue::Int)
+        .ok_or_else(|| npe(vm))
 }
 
 // ---- kotlin.time.Duration (milliseconds ABI) ----
@@ -354,13 +432,20 @@ fn duration_div(_vm: &mut Vm, args: &[JValue]) -> R {
 // ---- okio.BufferedSource.readUtf8Line ----
 
 fn read_utf8_line(vm: &mut Vm, args: &[JValue], strict: bool) -> R {
-    let Some(Native::OkioBuf { bytes, pos }) = vm.arena.objects.get_mut(args[0].as_obj() as usize).and_then(|o| o.native.as_mut()) else {
+    let Some(Native::OkioBuf { bytes, pos }) = vm
+        .arena
+        .objects
+        .get_mut(args[0].as_obj() as usize)
+        .and_then(|o| o.native.as_mut())
+    else {
         return Err(npe(vm));
     };
     let start = (*pos).min(bytes.len());
     if start >= bytes.len() {
         return if strict {
-            Err(NatErr::Throw(vm.throwable_of("Ljava/io/EOFException;", "end of stream")))
+            Err(NatErr::Throw(
+                vm.throwable_of("Ljava/io/EOFException;", "end of stream"),
+            ))
         } else {
             Ok(JValue::Null)
         };
@@ -371,11 +456,17 @@ fn read_utf8_line(vm: &mut Vm, args: &[JValue], strict: bool) -> R {
             let line = rest[..index].strip_suffix(b"\r").unwrap_or(&rest[..index]);
             (line.to_vec(), index + 1)
         }
-        None if strict => return Err(NatErr::Throw(vm.throwable_of("Ljava/io/EOFException;", "no line terminator"))),
+        None if strict => {
+            return Err(NatErr::Throw(
+                vm.throwable_of("Ljava/io/EOFException;", "no line terminator"),
+            ))
+        }
         None => (rest.to_vec(), rest.len()),
     };
     if line.len() > MAX_LINE {
-        return Err(NatErr::Throw(vm.throwable_of("Ljava/io/IOException;", "line too long")));
+        return Err(NatErr::Throw(
+            vm.throwable_of("Ljava/io/IOException;", "line too long"),
+        ));
     }
     *pos = start + consumed;
     charge(vm, 1 + (line.len() / 4096) as i64)?;
@@ -394,15 +485,26 @@ fn read_line_strict(vm: &mut Vm, args: &[JValue]) -> R {
 // ---- android.os.LocaleList ----
 
 fn default_locale(vm: &mut Vm) -> R {
-    let f = existing(vm, "Ljava/util/Locale;", "getDefault", "()Ljava/util/Locale;")
-        .ok_or_else(|| NatErr::Fatal(JvmError::Resolution("no method getDefault ()Ljava/util/Locale; found (on Ljava/util/Locale;)".into())))?;
+    let f = existing(
+        vm,
+        "Ljava/util/Locale;",
+        "getDefault",
+        "()Ljava/util/Locale;",
+    )
+    .ok_or_else(|| {
+        NatErr::Fatal(JvmError::Resolution(
+            "no method getDefault ()Ljava/util/Locale; found (on Ljava/util/Locale;)".into(),
+        ))
+    })?;
     f(vm, &[])
 }
 
 fn locale_list(vm: &mut Vm, _args: &[JValue]) -> R {
     charge(vm, 1)?;
     let locale = default_locale(vm)?;
-    let list = vm.alloc_native(LOCALE_LIST, Native::Opaque).map_err(NatErr::Fatal)?;
+    let list = vm
+        .alloc_native(LOCALE_LIST, Native::Opaque)
+        .map_err(NatErr::Fatal)?;
     vm.arena.objects[list.as_obj() as usize].fields = vec![locale];
     Ok(list)
 }
@@ -411,8 +513,16 @@ fn locale_list_get(vm: &mut Vm, args: &[JValue]) -> R {
     if args[0].is_null_ref() {
         return Err(npe(vm));
     }
-    let first = vm.arena.objects[args[0].as_obj() as usize].fields.first().copied().unwrap_or(JValue::Null);
-    Ok(if args[1].as_int() == 0 { first } else { JValue::Null })
+    let first = vm.arena.objects[args[0].as_obj() as usize]
+        .fields
+        .first()
+        .copied()
+        .unwrap_or(JValue::Null);
+    Ok(if args[1].as_int() == 0 {
+        first
+    } else {
+        JValue::Null
+    })
 }
 
 fn locale_list_size(_vm: &mut Vm, _args: &[JValue]) -> R {
@@ -428,7 +538,12 @@ fn locale_list_tags(vm: &mut Vm, args: &[JValue]) -> R {
     if locale.is_null_ref() {
         return Ok(vm.alloc_string(""));
     }
-    let Some(tag) = existing(vm, "Ljava/util/Locale;", "toLanguageTag", "()Ljava/lang/String;") else {
+    let Some(tag) = existing(
+        vm,
+        "Ljava/util/Locale;",
+        "toLanguageTag",
+        "()Ljava/lang/String;",
+    ) else {
         return Ok(vm.alloc_string("en-US"));
     };
     tag(vm, &[locale])
@@ -471,7 +586,11 @@ fn link_array_elements(vm: &mut Vm) -> Result<(), JvmError> {
 
     let mut wanted = BTreeSet::new();
     for dex in &vm.dexes {
-        let names: HashSet<&str> = dex.types.iter().filter_map(|&s| dex.strings.get(s as usize).map(|s| s.as_ref())).collect();
+        let names: HashSet<&str> = dex
+            .types
+            .iter()
+            .filter_map(|&s| dex.strings.get(s as usize).map(|s| s.as_ref()))
+            .collect();
         for &name in &names {
             let mut desc = name;
             // Each array level of a reference type, e.g. [[La; and [La;.
@@ -486,16 +605,26 @@ fn link_array_elements(vm: &mut Vm) -> Result<(), JvmError> {
     }
     wanted.retain(|desc: &String| {
         let id = vm.intern(desc);
-        vm.class_by_desc.get(&id).is_none_or(|&class| vm.classes[class as usize].array_elem.is_none())
+        vm.class_by_desc
+            .get(&id)
+            .is_none_or(|&class| vm.classes[class as usize].array_elem.is_none())
     });
     if wanted.is_empty() || wanted.len() > 4096 {
         return Ok(());
     }
-    let elements: Vec<String> = wanted.iter().map(|desc| desc[1..].to_owned()).collect::<BTreeSet<_>>().into_iter().collect();
+    let elements: Vec<String> = wanted
+        .iter()
+        .map(|desc| desc[1..].to_owned())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
     let dex_index = vm.dexes.len() as u32;
     vm.dexes.push(DexFile {
         data: Arc::from(Vec::<u8>::new()),
-        strings: elements.iter().map(|e| Arc::<str>::from(e.as_str())).collect(),
+        strings: elements
+            .iter()
+            .map(|e| Arc::<str>::from(e.as_str()))
+            .collect(),
         types: (0..elements.len() as u32).collect(),
         protos: vec![],
         fields: vec![],
@@ -506,7 +635,9 @@ fn link_array_elements(vm: &mut Vm) -> Result<(), JvmError> {
     let cloneable = vm.ensure_class_by_desc("Ljava/lang/Cloneable;")?;
     let serializable = vm.ensure_class_by_desc("Ljava/io/Serializable;")?;
     for desc in &wanted {
-        let Ok(element) = elements.binary_search(&desc[1..].to_owned()) else { continue };
+        let Ok(element) = elements.binary_search(&desc[1..].to_owned()) else {
+            continue;
+        };
         let link = Some((dex_index, element as u32));
         let descriptor = vm.intern(desc);
         if let Some(&class) = vm.class_by_desc.get(&descriptor) {
@@ -554,7 +685,10 @@ fn set_field(vm: &mut Vm, object: JValue, name: &str, ty: &str, value: JValue) {
     let class = vm.arena.objects[object.as_obj() as usize].class;
     let (name, ty) = (vm.intern(name), vm.intern(ty));
     if let Some(offset) = vm.field_offset(class, name, ty) {
-        if let Some(slot) = vm.arena.objects[object.as_obj() as usize].fields.get_mut(offset as usize) {
+        if let Some(slot) = vm.arena.objects[object.as_obj() as usize]
+            .fields
+            .get_mut(offset as usize)
+        {
             *slot = value;
         }
     }
@@ -569,7 +703,13 @@ fn adapted_init(vm: &mut Vm, object: JValue, receiver: JValue, rest: &[JValue]) 
     set_field(vm, object, "owner", "Ljava/lang/Class;", owner);
     set_field(vm, object, "name", "Ljava/lang/String;", name);
     set_field(vm, object, "signature", "Ljava/lang/String;", signature);
-    set_field(vm, object, "isTopLevel", "Z", JValue::Int(flags.as_int() & 1));
+    set_field(
+        vm,
+        object,
+        "isTopLevel",
+        "Z",
+        JValue::Int(flags.as_int() & 1),
+    );
     set_field(vm, object, "arity", "I", arity);
     set_field(vm, object, "flags", "I", JValue::Int(flags.as_int() >> 1));
     Ok(JValue::Null)
@@ -577,71 +717,269 @@ fn adapted_init(vm: &mut Vm, object: JValue, receiver: JValue, rest: &[JValue]) 
 
 /// `<init>(arity, owner, name, signature, flags)`.
 fn adapted_init_static(vm: &mut Vm, args: &[JValue]) -> R {
-    adapted_init(vm, args[0], JValue::Null, &[args[1], args[2], args[3], args[4], args[5]])
+    adapted_init(
+        vm,
+        args[0],
+        JValue::Null,
+        &[args[1], args[2], args[3], args[4], args[5]],
+    )
 }
 
 /// `<init>(arity, receiver, owner, name, signature, flags)`.
 fn adapted_init_bound(vm: &mut Vm, args: &[JValue]) -> R {
-    adapted_init(vm, args[0], args[2], &[args[1], args[3], args[4], args[5], args[6]])
+    adapted_init(
+        vm,
+        args[0],
+        args[2],
+        &[args[1], args[3], args[4], args[5], args[6]],
+    )
 }
 
 fn adapted_arity(vm: &mut Vm, args: &[JValue]) -> R {
     let class = vm.arena.objects[args[0].as_obj() as usize].class;
     let (name, ty) = (vm.intern("arity"), vm.intern("I"));
-    Ok(vm.field_offset(class, name, ty)
-        .and_then(|offset| vm.arena.objects[args[0].as_obj() as usize].fields.get(offset as usize).copied())
+    Ok(vm
+        .field_offset(class, name, ty)
+        .and_then(|offset| {
+            vm.arena.objects[args[0].as_obj() as usize]
+                .fields
+                .get(offset as usize)
+                .copied()
+        })
         .unwrap_or(JValue::Int(0)))
 }
 
 pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     // TLS: a trust manager object for custom clients.
-    register(vm, TRUST, "getAcceptedIssuers", "()[Ljava/security/cert/X509Certificate;", true, accepted_issuers)?;
-    register(vm, TRUST, "checkServerTrusted", "([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V", true, nothing)?;
-    register(vm, TRUST, "checkClientTrusted", "([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V", true, nothing)?;
+    register(
+        vm,
+        TRUST,
+        "getAcceptedIssuers",
+        "()[Ljava/security/cert/X509Certificate;",
+        true,
+        accepted_issuers,
+    )?;
+    register(
+        vm,
+        TRUST,
+        "checkServerTrusted",
+        "([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V",
+        true,
+        nothing,
+    )?;
+    register(
+        vm,
+        TRUST,
+        "checkClientTrusted",
+        "([Ljava/security/cert/X509Certificate;Ljava/lang/String;)V",
+        true,
+        nothing,
+    )?;
     let trust = vm.ensure_class_by_desc(TRUST)?;
     let x509 = super::kotlin_type_compat::marker(vm, "Ljavax/net/ssl/X509TrustManager;");
     if !vm.classes[trust as usize].interfaces.contains(&x509) {
         vm.classes[trust as usize].interfaces.push(x509);
     }
-    register(vm, "Lokhttp3/OkHttpClient;", "x509TrustManager", "()Ljavax/net/ssl/X509TrustManager;", true, trust_manager)?;
-    register(vm, "Lokhttp3/OkHttpClient;", "getX509TrustManager", "()Ljavax/net/ssl/X509TrustManager;", true, trust_manager)?;
+    register(
+        vm,
+        "Lokhttp3/OkHttpClient;",
+        "x509TrustManager",
+        "()Ljavax/net/ssl/X509TrustManager;",
+        true,
+        trust_manager,
+    )?;
+    register(
+        vm,
+        "Lokhttp3/OkHttpClient;",
+        "getX509TrustManager",
+        "()Ljavax/net/ssl/X509TrustManager;",
+        true,
+        trust_manager,
+    )?;
 
     // Interceptor.Chain timeouts: the host applies its own.
     for name in ["withReadTimeout", "withConnectTimeout", "withWriteTimeout"] {
-        register(vm, "Lokhttp3/Interceptor$Chain;", name, "(ILjava/util/concurrent/TimeUnit;)Lokhttp3/Interceptor$Chain;", true, this)?;
+        register(
+            vm,
+            "Lokhttp3/Interceptor$Chain;",
+            name,
+            "(ILjava/util/concurrent/TimeUnit;)Lokhttp3/Interceptor$Chain;",
+            true,
+            this,
+        )?;
     }
 
     // okio.ByteString constructors and encoders.
-    register(vm, "Lokio/ByteString$Companion;", "of$default", "(Lokio/ByteString$Companion;[BIIILjava/lang/Object;)Lokio/ByteString;", false, byte_string_of_default)?;
-    register(vm, "Lokio/ByteString$Companion;", "of", "([BII)Lokio/ByteString;", true, byte_string_of_range)?;
-    register(vm, "Lokio/ByteString$Companion;", "of", "([B)Lokio/ByteString;", true, byte_string_of)?;
-    register(vm, "Lokio/ByteString$Companion;", "encodeUtf8", "(Ljava/lang/String;)Lokio/ByteString;", true, byte_string_encode_utf8)?;
-    register(vm, "Lokio/ByteString$Companion;", "decodeBase64", "(Ljava/lang/String;)Lokio/ByteString;", true, byte_string_decode_base64)?;
-    register(vm, BYTE_STRING, "encodeUtf8", "(Ljava/lang/String;)Lokio/ByteString;", false, byte_string_encode_utf8)?;
-    register(vm, BYTE_STRING, "md5", "()Lokio/ByteString;", true, byte_string_md5)?;
-    register(vm, BYTE_STRING, "sha1", "()Lokio/ByteString;", true, byte_string_sha1)?;
+    register(
+        vm,
+        "Lokio/ByteString$Companion;",
+        "of$default",
+        "(Lokio/ByteString$Companion;[BIIILjava/lang/Object;)Lokio/ByteString;",
+        false,
+        byte_string_of_default,
+    )?;
+    register(
+        vm,
+        "Lokio/ByteString$Companion;",
+        "of",
+        "([BII)Lokio/ByteString;",
+        true,
+        byte_string_of_range,
+    )?;
+    register(
+        vm,
+        "Lokio/ByteString$Companion;",
+        "of",
+        "([B)Lokio/ByteString;",
+        true,
+        byte_string_of,
+    )?;
+    register(
+        vm,
+        "Lokio/ByteString$Companion;",
+        "encodeUtf8",
+        "(Ljava/lang/String;)Lokio/ByteString;",
+        true,
+        byte_string_encode_utf8,
+    )?;
+    register(
+        vm,
+        "Lokio/ByteString$Companion;",
+        "decodeBase64",
+        "(Ljava/lang/String;)Lokio/ByteString;",
+        true,
+        byte_string_decode_base64,
+    )?;
+    register(
+        vm,
+        BYTE_STRING,
+        "encodeUtf8",
+        "(Ljava/lang/String;)Lokio/ByteString;",
+        false,
+        byte_string_encode_utf8,
+    )?;
+    register(
+        vm,
+        BYTE_STRING,
+        "md5",
+        "()Lokio/ByteString;",
+        true,
+        byte_string_md5,
+    )?;
+    register(
+        vm,
+        BYTE_STRING,
+        "sha1",
+        "()Lokio/ByteString;",
+        true,
+        byte_string_sha1,
+    )?;
     if existing(vm, BYTE_STRING, "sha256", "()Lokio/ByteString;").is_none() {
-        register(vm, BYTE_STRING, "sha256", "()Lokio/ByteString;", true, byte_string_sha256)?;
+        register(
+            vm,
+            BYTE_STRING,
+            "sha256",
+            "()Lokio/ByteString;",
+            true,
+            byte_string_sha256,
+        )?;
     }
     if existing(vm, BYTE_STRING, "sha512", "()Lokio/ByteString;").is_none() {
-        register(vm, BYTE_STRING, "sha512", "()Lokio/ByteString;", true, byte_string_sha512)?;
+        register(
+            vm,
+            BYTE_STRING,
+            "sha512",
+            "()Lokio/ByteString;",
+            true,
+            byte_string_sha512,
+        )?;
     }
-    register(vm, BYTE_STRING, "hmacSha1", "(Lokio/ByteString;)Lokio/ByteString;", true, byte_string_hmac_sha1)?;
-    register(vm, BYTE_STRING, "hmacSha256", "(Lokio/ByteString;)Lokio/ByteString;", true, byte_string_hmac_sha256)?;
-    register(vm, BYTE_STRING, "hmacSha512", "(Lokio/ByteString;)Lokio/ByteString;", true, byte_string_hmac_sha512)?;
-    register(vm, BYTE_STRING, "decodeBase64", "(Ljava/lang/String;)Lokio/ByteString;", false, byte_string_decode_base64)?;
-    register(vm, BYTE_STRING, "base64", "()Ljava/lang/String;", true, byte_string_base64_std)?;
-    register(vm, BYTE_STRING, "base64Url", "()Ljava/lang/String;", true, byte_string_base64_url)?;
+    register(
+        vm,
+        BYTE_STRING,
+        "hmacSha1",
+        "(Lokio/ByteString;)Lokio/ByteString;",
+        true,
+        byte_string_hmac_sha1,
+    )?;
+    register(
+        vm,
+        BYTE_STRING,
+        "hmacSha256",
+        "(Lokio/ByteString;)Lokio/ByteString;",
+        true,
+        byte_string_hmac_sha256,
+    )?;
+    register(
+        vm,
+        BYTE_STRING,
+        "hmacSha512",
+        "(Lokio/ByteString;)Lokio/ByteString;",
+        true,
+        byte_string_hmac_sha512,
+    )?;
+    register(
+        vm,
+        BYTE_STRING,
+        "decodeBase64",
+        "(Ljava/lang/String;)Lokio/ByteString;",
+        false,
+        byte_string_decode_base64,
+    )?;
+    register(
+        vm,
+        BYTE_STRING,
+        "base64",
+        "()Ljava/lang/String;",
+        true,
+        byte_string_base64_std,
+    )?;
+    register(
+        vm,
+        BYTE_STRING,
+        "base64Url",
+        "()Ljava/lang/String;",
+        true,
+        byte_string_base64_url,
+    )?;
 
-    register(vm, "Ljava/util/TimeZone;", "getID", "()Ljava/lang/String;", true, time_zone_id)?;
+    register(
+        vm,
+        "Ljava/util/TimeZone;",
+        "getID",
+        "()Ljava/lang/String;",
+        true,
+        time_zone_id,
+    )?;
 
-    for class in ["Ljava/lang/ref/WeakReference;", "Ljava/lang/ref/SoftReference;", "Ljava/lang/ref/Reference;"] {
-        register(vm, class, "<init>", "(Ljava/lang/Object;)V", true, reference_init)?;
-        register(vm, class, "get", "()Ljava/lang/Object;", true, reference_get)?;
+    for class in [
+        "Ljava/lang/ref/WeakReference;",
+        "Ljava/lang/ref/SoftReference;",
+        "Ljava/lang/ref/Reference;",
+    ] {
+        register(
+            vm,
+            class,
+            "<init>",
+            "(Ljava/lang/Object;)V",
+            true,
+            reference_init,
+        )?;
+        register(
+            vm,
+            class,
+            "get",
+            "()Ljava/lang/Object;",
+            true,
+            reference_get,
+        )?;
         register(vm, class, "clear", "()V", true, reference_clear)?;
     }
     let reference = vm.ensure_class_by_desc("Ljava/lang/ref/Reference;")?;
-    for class in ["Ljava/lang/ref/WeakReference;", "Ljava/lang/ref/SoftReference;"] {
+    for class in [
+        "Ljava/lang/ref/WeakReference;",
+        "Ljava/lang/ref/SoftReference;",
+    ] {
         let id = vm.ensure_class_by_desc(class)?;
         vm.classes[id as usize].superclass = Some(reference);
     }
@@ -649,36 +987,140 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     register(vm, YEAR, "now", "()Ljava/time/Year;", false, year_now)?;
     register(vm, YEAR, "of", "(I)Ljava/time/Year;", false, year_of)?;
     register(vm, YEAR, "getValue", "()I", true, year_get_value)?;
-    register(vm, YEAR, "toString", "()Ljava/lang/String;", true, year_to_string)?;
+    register(
+        vm,
+        YEAR,
+        "toString",
+        "()Ljava/lang/String;",
+        true,
+        year_to_string,
+    )?;
     register(vm, YEAR, "isLeap", "()Z", true, year_is_leap)?;
     register(vm, YEAR, "isLeap", "(J)Z", false, year_static_is_leap)?;
     register(vm, YEAR, "length", "()I", true, year_length)?;
-    register(vm, YEAR, "compareTo", "(Ljava/time/Year;)I", true, year_compare)?;
-    register(vm, YEAR, "compareTo", "(Ljava/lang/Object;)I", true, year_compare)?;
-    register(vm, YEAR, "equals", "(Ljava/lang/Object;)Z", true, year_equals)?;
+    register(
+        vm,
+        YEAR,
+        "compareTo",
+        "(Ljava/time/Year;)I",
+        true,
+        year_compare,
+    )?;
+    register(
+        vm,
+        YEAR,
+        "compareTo",
+        "(Ljava/lang/Object;)I",
+        true,
+        year_compare,
+    )?;
+    register(
+        vm,
+        YEAR,
+        "equals",
+        "(Ljava/lang/Object;)Z",
+        true,
+        year_equals,
+    )?;
     register(vm, YEAR, "hashCode", "()I", true, year_hash)?;
 
-    register(vm, "Lkotlin/time/Duration;", "div-UwyO8pc", "(JI)J", false, duration_div)?;
+    register(
+        vm,
+        "Lkotlin/time/Duration;",
+        "div-UwyO8pc",
+        "(JI)J",
+        false,
+        duration_div,
+    )?;
 
-    for class in ["Lokio/BufferedSource;", "Lokio/Buffer;", "Lokio/RealBufferedSource;"] {
-        register(vm, class, "readUtf8Line", "()Ljava/lang/String;", true, read_line)?;
-        register(vm, class, "readUtf8LineStrict", "()Ljava/lang/String;", true, read_line_strict)?;
+    for class in [
+        "Lokio/BufferedSource;",
+        "Lokio/Buffer;",
+        "Lokio/RealBufferedSource;",
+    ] {
+        register(
+            vm,
+            class,
+            "readUtf8Line",
+            "()Ljava/lang/String;",
+            true,
+            read_line,
+        )?;
+        register(
+            vm,
+            class,
+            "readUtf8LineStrict",
+            "()Ljava/lang/String;",
+            true,
+            read_line_strict,
+        )?;
     }
 
-    if let Some(resources) = existing(vm, "Landroid/content/res/Resources;", "getSystem", "()Landroid/content/res/Resources;") {
-        for class in ["Landroid/app/Application;", "Landroid/content/Context;", "Landroid/content/ContextWrapper;"] {
-            if existing(vm, class, "getResources", "()Landroid/content/res/Resources;").is_none() {
-                register(vm, class, "getResources", "()Landroid/content/res/Resources;", true, resources)?;
+    if let Some(resources) = existing(
+        vm,
+        "Landroid/content/res/Resources;",
+        "getSystem",
+        "()Landroid/content/res/Resources;",
+    ) {
+        for class in [
+            "Landroid/app/Application;",
+            "Landroid/content/Context;",
+            "Landroid/content/ContextWrapper;",
+        ] {
+            if existing(
+                vm,
+                class,
+                "getResources",
+                "()Landroid/content/res/Resources;",
+            )
+            .is_none()
+            {
+                register(
+                    vm,
+                    class,
+                    "getResources",
+                    "()Landroid/content/res/Resources;",
+                    true,
+                    resources,
+                )?;
             }
         }
     }
 
-    register(vm, LOCALE_LIST, "getDefault", "()Landroid/os/LocaleList;", false, locale_list)?;
-    register(vm, LOCALE_LIST, "getAdjustedDefault", "()Landroid/os/LocaleList;", false, locale_list)?;
-    register(vm, LOCALE_LIST, "get", "(I)Ljava/util/Locale;", true, locale_list_get)?;
+    register(
+        vm,
+        LOCALE_LIST,
+        "getDefault",
+        "()Landroid/os/LocaleList;",
+        false,
+        locale_list,
+    )?;
+    register(
+        vm,
+        LOCALE_LIST,
+        "getAdjustedDefault",
+        "()Landroid/os/LocaleList;",
+        false,
+        locale_list,
+    )?;
+    register(
+        vm,
+        LOCALE_LIST,
+        "get",
+        "(I)Ljava/util/Locale;",
+        true,
+        locale_list_get,
+    )?;
     register(vm, LOCALE_LIST, "size", "()I", true, locale_list_size)?;
     register(vm, LOCALE_LIST, "isEmpty", "()Z", true, locale_list_empty)?;
-    register(vm, LOCALE_LIST, "toLanguageTags", "()Ljava/lang/String;", true, locale_list_tags)?;
+    register(
+        vm,
+        LOCALE_LIST,
+        "toLanguageTags",
+        "()Ljava/lang/String;",
+        true,
+        locale_list_tags,
+    )?;
 
     register(vm, "Lorg/jsoup/Jsoup;", "parse",
         "(Ljava/io/InputStream;Ljava/lang/String;Ljava/lang/String;Lorg/jsoup/parser/Parser;)Lorg/jsoup/nodes/Document;", false,
@@ -686,18 +1128,43 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
 
     // Adapted function references (`::function` passed where a different
     // shape is expected): the guest subclass implements invoke itself.
-    register(vm, ADAPTED, "<init>", "(ILjava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V", true, adapted_init_static)?;
-    register(vm, ADAPTED, "<init>", "(ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V", true, adapted_init_bound)?;
+    register(
+        vm,
+        ADAPTED,
+        "<init>",
+        "(ILjava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V",
+        true,
+        adapted_init_static,
+    )?;
+    register(
+        vm,
+        ADAPTED,
+        "<init>",
+        "(ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V",
+        true,
+        adapted_init_bound,
+    )?;
     register(vm, ADAPTED, "getArity", "()I", true, adapted_arity)?;
     let adapted = vm.ensure_class_by_desc(ADAPTED)?;
     if vm.classes[adapted as usize].instance_fields.is_empty() {
         for (offset, (name, ty)) in ADAPTED_FIELDS.iter().enumerate() {
             let (name, ty) = (vm.intern(name), vm.intern(ty));
-            vm.classes[adapted as usize].instance_fields.push((name, ty, 0x0004));
-            vm.classes[adapted as usize].field_offsets.insert((name, ty), offset as u32);
+            vm.classes[adapted as usize]
+                .instance_fields
+                .push((name, ty, 0x0004));
+            vm.classes[adapted as usize]
+                .field_offsets
+                .insert((name, ty), offset as u32);
         }
     }
-    register(vm, "Lokhttp3/HttpUrl$Companion;", "defaultPort", "(Ljava/lang/String;)I", true, default_port)?;
+    register(
+        vm,
+        "Lokhttp3/HttpUrl$Companion;",
+        "defaultPort",
+        "(Ljava/lang/String;)I",
+        true,
+        default_port,
+    )?;
     link_array_elements(vm)?;
     Ok(())
 }
@@ -710,29 +1177,50 @@ mod tests {
     fn companion_byte_string_factories_read_their_text_argument() {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
         install(&mut vm).unwrap();
-        let companion = vm.alloc_native("Lokio/ByteString$Companion;", Native::Opaque).unwrap();
+        let companion = vm
+            .alloc_native("Lokio/ByteString$Companion;", Native::Opaque)
+            .unwrap();
         let text = vm.alloc_string("héllo");
         let encoded = byte_string_encode_utf8(&mut vm, &[companion, text]).unwrap();
-        let bytes: Vec<u8> = byte_array(&vm, encoded).unwrap().into_iter().map(|b| b as u8).collect();
+        let bytes: Vec<u8> = byte_array(&vm, encoded)
+            .unwrap()
+            .into_iter()
+            .map(|b| b as u8)
+            .collect();
         assert_eq!(bytes, "héllo".as_bytes());
         let base64 = vm.alloc_string("aGk_\n-w");
         let decoded = byte_string_decode_base64(&mut vm, &[companion, base64]).unwrap();
-        let bytes: Vec<u8> = byte_array(&vm, decoded).unwrap().into_iter().map(|b| b as u8).collect();
+        let bytes: Vec<u8> = byte_array(&vm, decoded)
+            .unwrap()
+            .into_iter()
+            .map(|b| b as u8)
+            .collect();
         assert_eq!(bytes, [0x68, 0x69, 0x3f, 0xfb]);
         let abc = vm.alloc_string("abc");
         let abc = byte_string_encode_utf8(&mut vm, &[abc]).unwrap();
         let md5 = byte_string_md5(&mut vm, &[abc]).unwrap();
-        let hex: String = byte_array(&vm, md5).unwrap().into_iter().map(|b| format!("{:02x}", b as u8)).collect();
+        let hex: String = byte_array(&vm, md5)
+            .unwrap()
+            .into_iter()
+            .map(|b| format!("{:02x}", b as u8))
+            .collect();
         assert_eq!(hex, "900150983cd24fb0d6963f7d28e17f72");
         let key = vm.alloc_string("key");
         let key = byte_string_encode_utf8(&mut vm, &[key]).unwrap();
         let fox = vm.alloc_string("The quick brown fox jumps over the lazy dog");
         let fox = byte_string_encode_utf8(&mut vm, &[fox]).unwrap();
         let mac = byte_string_hmac_sha1(&mut vm, &[fox, key]).unwrap();
-        let hex: String = byte_array(&vm, mac).unwrap().into_iter().map(|b| format!("{:02x}", b as u8)).collect();
+        let hex: String = byte_array(&vm, mac)
+            .unwrap()
+            .into_iter()
+            .map(|b| format!("{:02x}", b as u8))
+            .collect();
         assert_eq!(hex, "de7c9b85b8b78aa6bc8a7a36f70a90701c9db4d9");
         let invalid = vm.alloc_string("***");
-        assert_eq!(byte_string_decode_base64(&mut vm, &[invalid]).unwrap(), JValue::Null);
+        assert_eq!(
+            byte_string_decode_base64(&mut vm, &[invalid]).unwrap(),
+            JValue::Null
+        );
     }
 
     fn vm() -> Vm {
@@ -744,18 +1232,55 @@ mod tests {
     #[test]
     fn byte_string_of_default_slices_with_defaults() {
         let mut vm = vm();
-        let bytes = vm.alloc_native("[B", Native::Array(ArrayData::Byte(vec![1, 2, 3, 4]))).unwrap();
-        let all = byte_string_of_default(&mut vm, &[JValue::Null, bytes, JValue::Int(0), JValue::Int(0), JValue::Int(6), JValue::Null]).unwrap();
+        let bytes = vm
+            .alloc_native("[B", Native::Array(ArrayData::Byte(vec![1, 2, 3, 4])))
+            .unwrap();
+        let all = byte_string_of_default(
+            &mut vm,
+            &[
+                JValue::Null,
+                bytes,
+                JValue::Int(0),
+                JValue::Int(0),
+                JValue::Int(6),
+                JValue::Null,
+            ],
+        )
+        .unwrap();
         assert_eq!(byte_array(&vm, all), Some(vec![1, 2, 3, 4]));
-        let tail = byte_string_of_default(&mut vm, &[JValue::Null, bytes, JValue::Int(1), JValue::Int(0), JValue::Int(4), JValue::Null]).unwrap();
+        let tail = byte_string_of_default(
+            &mut vm,
+            &[
+                JValue::Null,
+                bytes,
+                JValue::Int(1),
+                JValue::Int(0),
+                JValue::Int(4),
+                JValue::Null,
+            ],
+        )
+        .unwrap();
         assert_eq!(byte_array(&vm, tail), Some(vec![2, 3, 4]));
-        assert!(byte_string_of_default(&mut vm, &[JValue::Null, bytes, JValue::Int(3), JValue::Int(5), JValue::Int(0), JValue::Null]).is_err());
+        assert!(byte_string_of_default(
+            &mut vm,
+            &[
+                JValue::Null,
+                bytes,
+                JValue::Int(3),
+                JValue::Int(5),
+                JValue::Int(0),
+                JValue::Null
+            ]
+        )
+        .is_err());
     }
 
     #[test]
     fn weak_references_return_their_referent_until_cleared() {
         let mut vm = vm();
-        let class = vm.ensure_class_by_desc("Ljava/lang/ref/WeakReference;").unwrap();
+        let class = vm
+            .ensure_class_by_desc("Ljava/lang/ref/WeakReference;")
+            .unwrap();
         let reference = JValue::Obj(vm.alloc_instance(class).unwrap());
         let value = vm.alloc_string("kept");
         reference_init(&mut vm, &[reference, value]).unwrap();
@@ -767,7 +1292,15 @@ mod tests {
     #[test]
     fn lines_split_on_crlf_and_end_with_null() {
         let mut vm = vm();
-        let source = vm.alloc_native("Lokio/Buffer;", Native::OkioBuf { bytes: b"one\r\ntwo".to_vec(), pos: 0 }).unwrap();
+        let source = vm
+            .alloc_native(
+                "Lokio/Buffer;",
+                Native::OkioBuf {
+                    bytes: b"one\r\ntwo".to_vec(),
+                    pos: 0,
+                },
+            )
+            .unwrap();
         let first = read_line(&mut vm, &[source]).unwrap();
         assert_eq!(vm.str_of_jvalue(first).as_deref(), Some("one"));
         let second = read_line(&mut vm, &[source]).unwrap();
@@ -789,7 +1322,13 @@ mod tests {
     #[test]
     fn duration_division_keeps_milliseconds() {
         let mut vm = vm();
-        assert_eq!(duration_div(&mut vm, &[JValue::Long(9_000), JValue::Int(3)]).unwrap(), JValue::Long(3_000));
-        assert_eq!(duration_div(&mut vm, &[JValue::Long(5), JValue::Int(0)]).unwrap(), JValue::Long(i64::MAX));
+        assert_eq!(
+            duration_div(&mut vm, &[JValue::Long(9_000), JValue::Int(3)]).unwrap(),
+            JValue::Long(3_000)
+        );
+        assert_eq!(
+            duration_div(&mut vm, &[JValue::Long(5), JValue::Int(0)]).unwrap(),
+            JValue::Long(i64::MAX)
+        );
     }
 }

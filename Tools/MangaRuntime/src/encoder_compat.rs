@@ -35,7 +35,8 @@ fn encode_not_null_mark(_: &mut Vm, _: &[JValue]) -> R {
 
 /// `Encoder.beginCollection(descriptor, size)` = `beginStructure(descriptor)`.
 fn begin_collection(vm: &mut Vm, args: &[JValue]) -> R {
-    vm.invoke_virtual_args(args[0], "beginStructure", BEGIN, vec![args[1]]).map_err(thrown)
+    vm.invoke_virtual_args(args[0], "beginStructure", BEGIN, vec![args[1]])
+        .map_err(thrown)
 }
 
 /// `Encoder.encodeSerializableValue(serializer, value)` = `serializer.serialize(this, value)`.
@@ -43,7 +44,8 @@ fn encode_serializable_value(vm: &mut Vm, args: &[JValue]) -> R {
     if args[1].is_null() {
         return Err(NatErr::Throw(vm.err_npe()));
     }
-    vm.invoke_virtual_args(args[1], "serialize", SERIALIZE, vec![args[0], args[2]]).map_err(thrown)?;
+    vm.invoke_virtual_args(args[1], "serialize", SERIALIZE, vec![args[0], args[2]])
+        .map_err(thrown)?;
     Ok(JValue::Null)
 }
 
@@ -51,10 +53,12 @@ fn encode_serializable_value(vm: &mut Vm, args: &[JValue]) -> R {
 /// inner serializer here, so null is always written by the encoder itself.
 fn encode_nullable_serializable_value(vm: &mut Vm, args: &[JValue]) -> R {
     if args[2].is_null() {
-        vm.invoke_virtual(args[0], "encodeNull", "()V").map_err(thrown)?;
+        vm.invoke_virtual(args[0], "encodeNull", "()V")
+            .map_err(thrown)?;
         return Ok(JValue::Null);
     }
-    vm.invoke_virtual(args[0], "encodeNotNullMark", "()V").map_err(thrown)?;
+    vm.invoke_virtual(args[0], "encodeNotNullMark", "()V")
+        .map_err(thrown)?;
     vm.invoke_virtual_args(
         args[0],
         "encodeSerializableValue",
@@ -84,22 +88,42 @@ fn primitive_serialize(vm: &mut Vm, args: &[JValue]) -> R {
     }
     let (name, sig, value) = match (kind, boxed(vm, args[2])) {
         (PrimitiveSerializerKind::String, _) => ("encodeString", "(Ljava/lang/String;)V", args[2]),
-        (PrimitiveSerializerKind::Int, Some(Native::IntBox(v))) => ("encodeInt", "(I)V", JValue::Int(v)),
-        (PrimitiveSerializerKind::Long, Some(Native::LongBox(v))) => ("encodeLong", "(J)V", JValue::Long(v)),
-        (PrimitiveSerializerKind::Long, Some(Native::IntBox(v))) => ("encodeLong", "(J)V", JValue::Long(v.into())),
-        (PrimitiveSerializerKind::Float, Some(Native::FloatBox(v))) => ("encodeFloat", "(F)V", JValue::Float(v)),
-        (PrimitiveSerializerKind::Double, Some(Native::DoubleBox(v))) => ("encodeDouble", "(D)V", JValue::Double(v)),
-        (PrimitiveSerializerKind::Double, Some(Native::FloatBox(v))) => ("encodeDouble", "(D)V", JValue::Double(v.into())),
-        _ => return Err(NatErr::Throw(vm.throwable_of("Ljava/lang/ClassCastException;", "Value does not match its serializer"))),
+        (PrimitiveSerializerKind::Int, Some(Native::IntBox(v))) => {
+            ("encodeInt", "(I)V", JValue::Int(v))
+        }
+        (PrimitiveSerializerKind::Long, Some(Native::LongBox(v))) => {
+            ("encodeLong", "(J)V", JValue::Long(v))
+        }
+        (PrimitiveSerializerKind::Long, Some(Native::IntBox(v))) => {
+            ("encodeLong", "(J)V", JValue::Long(v.into()))
+        }
+        (PrimitiveSerializerKind::Float, Some(Native::FloatBox(v))) => {
+            ("encodeFloat", "(F)V", JValue::Float(v))
+        }
+        (PrimitiveSerializerKind::Double, Some(Native::DoubleBox(v))) => {
+            ("encodeDouble", "(D)V", JValue::Double(v))
+        }
+        (PrimitiveSerializerKind::Double, Some(Native::FloatBox(v))) => {
+            ("encodeDouble", "(D)V", JValue::Double(v.into()))
+        }
+        _ => {
+            return Err(NatErr::Throw(vm.throwable_of(
+                "Ljava/lang/ClassCastException;",
+                "Value does not match its serializer",
+            )))
+        }
     };
-    vm.invoke_virtual_args(args[1], name, sig, vec![value]).map_err(thrown)?;
+    vm.invoke_virtual_args(args[1], name, sig, vec![value])
+        .map_err(thrown)?;
     Ok(JValue::Null)
 }
 
 /// `ObjectSerializer(serialName, objectInstance, annotations)`: keeps both,
 /// with the same opaque payload the VM gives other plugin serializers.
 fn object_serializer_init(vm: &mut Vm, args: &[JValue]) -> R {
-    let JValue::Obj(this) = args[0] else { return Err(NatErr::Throw(vm.err_npe())) };
+    let JValue::Obj(this) = args[0] else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
     let object = &mut vm.arena.objects[this as usize];
     object.native = Some(Native::Opaque);
     object.fields = vec![args[1], args[2]];
@@ -108,16 +132,29 @@ fn object_serializer_init(vm: &mut Vm, args: &[JValue]) -> R {
 
 fn object_field(vm: &Vm, this: JValue, index: usize) -> JValue {
     match this {
-        JValue::Obj(id) => vm.arena.objects[id as usize].fields.get(index).copied().unwrap_or(JValue::Null),
-        JValue::Null | JValue::Int(_) | JValue::Long(_) | JValue::Float(_) | JValue::Double(_) => JValue::Null,
+        JValue::Obj(id) => vm.arena.objects[id as usize]
+            .fields
+            .get(index)
+            .copied()
+            .unwrap_or(JValue::Null),
+        JValue::Null | JValue::Int(_) | JValue::Long(_) | JValue::Float(_) | JValue::Double(_) => {
+            JValue::Null
+        }
     }
 }
 
 fn object_descriptor(vm: &mut Vm, args: &[JValue]) -> R {
     let name = object_field(vm, args[0], 0);
     let name = vm.str_of_jvalue(name).unwrap_or_default();
-    vm.alloc_native(DESCRIPTOR, Native::SerialDescriptor { name, elements: vec![], element_annotations: vec![] })
-        .map_err(NatErr::Fatal)
+    vm.alloc_native(
+        DESCRIPTOR,
+        Native::SerialDescriptor {
+            name,
+            elements: vec![],
+            element_annotations: vec![],
+        },
+    )
+    .map_err(NatErr::Fatal)
 }
 
 /// Upstream: `encoder.beginStructure(descriptor).endStructure(descriptor)`.
@@ -126,11 +163,14 @@ fn object_serialize(vm: &mut Vm, args: &[JValue]) -> R {
         return Err(NatErr::Throw(vm.err_npe()));
     }
     let descriptor = object_descriptor(vm, args)?;
-    let composite = vm.invoke_virtual_args(args[1], "beginStructure", BEGIN, vec![descriptor]).map_err(thrown)?;
+    let composite = vm
+        .invoke_virtual_args(args[1], "beginStructure", BEGIN, vec![descriptor])
+        .map_err(thrown)?;
     if composite.is_null() {
         return Err(NatErr::Throw(vm.err_npe()));
     }
-    vm.invoke_virtual_args(composite, "endStructure", END, vec![descriptor]).map_err(thrown)?;
+    vm.invoke_virtual_args(composite, "endStructure", END, vec![descriptor])
+        .map_err(thrown)?;
     Ok(JValue::Null)
 }
 
@@ -146,16 +186,31 @@ const ELEMENT: &str = "(Lkotlinx/serialization/descriptors/SerialDescriptor;ILko
 fn items_of(vm: &mut Vm, value: JValue) -> Result<Vec<JValue>, NatErr> {
     use dexvm::vm::object::ArrayData;
     match vm.payload_of(value) {
-        Some(Native::List(items) | Native::Set(items) | Native::ArrayDeque(items) | Native::SFilterList(items)) => Ok(items),
+        Some(
+            Native::List(items)
+            | Native::Set(items)
+            | Native::ArrayDeque(items)
+            | Native::SFilterList(items),
+        ) => Ok(items),
         Some(Native::Array(ArrayData::Obj(items))) => Ok(items),
         _ => {
-            let iterator = vm.invoke_virtual(value, "iterator", "()Ljava/util/Iterator;").map_err(thrown)?;
+            let iterator = vm
+                .invoke_virtual(value, "iterator", "()Ljava/util/Iterator;")
+                .map_err(thrown)?;
             let mut items = Vec::new();
-            while vm.invoke_virtual(iterator, "hasNext", "()Z").map_err(thrown)?.as_int() != 0 {
+            while vm
+                .invoke_virtual(iterator, "hasNext", "()Z")
+                .map_err(thrown)?
+                .as_int()
+                != 0
+            {
                 if items.len() >= 100_000 {
                     return Err(NatErr::Fatal(JvmError::BudgetExceeded));
                 }
-                items.push(vm.invoke_virtual(iterator, "next", "()Ljava/lang/Object;").map_err(thrown)?);
+                items.push(
+                    vm.invoke_virtual(iterator, "next", "()Ljava/lang/Object;")
+                        .map_err(thrown)?,
+                );
             }
             Ok(items)
         }
@@ -180,16 +235,25 @@ fn list_serialize(vm: &mut Vm, args: &[JValue]) -> R {
         vm.arena.objects[root].fields.extend(items.iter().copied());
         let size = JValue::Int(i32::try_from(items.len()).unwrap_or(i32::MAX));
         let begin = "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)Lkotlinx/serialization/encoding/CompositeEncoder;";
-        let composite = vm.invoke_virtual_args(args[1], "beginCollection", begin, vec![descriptor, size]).map_err(thrown)?;
+        let composite = vm
+            .invoke_virtual_args(args[1], "beginCollection", begin, vec![descriptor, size])
+            .map_err(thrown)?;
         if composite.is_null() {
             return Err(NatErr::Throw(vm.err_npe()));
         }
         vm.arena.objects[root].fields.push(composite);
         for (index, item) in items.into_iter().enumerate() {
             let index = JValue::Int(index as i32);
-            vm.invoke_virtual_args(composite, "encodeSerializableElement", ELEMENT, vec![descriptor, index, child, item]).map_err(thrown)?;
+            vm.invoke_virtual_args(
+                composite,
+                "encodeSerializableElement",
+                ELEMENT,
+                vec![descriptor, index, child, item],
+            )
+            .map_err(thrown)?;
         }
-        vm.invoke_virtual_args(composite, "endStructure", END, vec![descriptor]).map_err(thrown)?;
+        vm.invoke_virtual_args(composite, "endStructure", END, vec![descriptor])
+            .map_err(thrown)?;
         Ok(JValue::Null)
     })();
     vm.arena.objects[root].fields.truncate(base);
@@ -221,7 +285,13 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         "Lkotlinx/serialization/internal/FloatSerializer;",
         "Lkotlinx/serialization/internal/DoubleSerializer;",
     ] {
-        vm.register_native(NativeEntry { class, name: "serialize", sig: SERIALIZE, instance: true, f: primitive_serialize })?;
+        vm.register_native(NativeEntry {
+            class,
+            name: "serialize",
+            sig: SERIALIZE,
+            instance: true,
+            f: primitive_serialize,
+        })?;
     }
     vm.register_native(NativeEntry {
         class: "Lkotlinx/serialization/internal/ArrayListSerializer;",
@@ -231,23 +301,55 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         f: list_serialize,
     })?;
     for (name, sig, f) in [
-        ("<init>", "(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/annotation/Annotation;)V", object_serializer_init as dexvm::vm::NativeFn),
-        ("getDescriptor", "()Lkotlinx/serialization/descriptors/SerialDescriptor;", object_descriptor),
+        (
+            "<init>",
+            "(Ljava/lang/String;Ljava/lang/Object;[Ljava/lang/annotation/Annotation;)V",
+            object_serializer_init as dexvm::vm::NativeFn,
+        ),
+        (
+            "getDescriptor",
+            "()Lkotlinx/serialization/descriptors/SerialDescriptor;",
+            object_descriptor,
+        ),
         ("serialize", SERIALIZE, object_serialize),
-        ("deserialize", "(Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;", object_deserialize),
+        (
+            "deserialize",
+            "(Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;",
+            object_deserialize,
+        ),
     ] {
-        vm.register_native(NativeEntry { class: OBJECT_SERIALIZER, name, sig, instance: true, f })?;
+        vm.register_native(NativeEntry {
+            class: OBJECT_SERIALIZER,
+            name,
+            sig,
+            instance: true,
+            f,
+        })?;
     }
     // Upstream InlineClassDescriptor extends PluginGeneratedSerialDescriptor;
     // keep its layout so element names, descriptors and annotations resolve.
     const INLINE: &str = "Lkotlinx/serialization/internal/InlineClassDescriptor;";
     use super::serialization_compat::{descriptor_add_element, descriptor_init};
     for (name, sig, f) in [
-        ("<init>", "(Ljava/lang/String;Lkotlinx/serialization/internal/GeneratedSerializer;)V", descriptor_init as dexvm::vm::NativeFn),
-        ("addElement", "(Ljava/lang/String;Z)V", descriptor_add_element),
+        (
+            "<init>",
+            "(Ljava/lang/String;Lkotlinx/serialization/internal/GeneratedSerializer;)V",
+            descriptor_init as dexvm::vm::NativeFn,
+        ),
+        (
+            "addElement",
+            "(Ljava/lang/String;Z)V",
+            descriptor_add_element,
+        ),
         ("isInline", "()Z", inline_descriptor_is_inline),
     ] {
-        vm.register_native(NativeEntry { class: INLINE, name, sig, instance: true, f })?;
+        vm.register_native(NativeEntry {
+            class: INLINE,
+            name,
+            sig,
+            instance: true,
+            f,
+        })?;
     }
     let inline = vm.ensure_class_by_desc(INLINE)?;
     let parent = vm.ensure_class_by_desc(DESCRIPTOR)?;
@@ -297,19 +399,32 @@ mod tests {
     }
 
     fn vm() -> Vm {
-        let dex = dexvm::dex::DexFile::parse(include_bytes!("../support/serialization-decoder.dex")).unwrap();
+        let dex =
+            dexvm::dex::DexFile::parse(include_bytes!("../support/serialization-decoder.dex"))
+                .unwrap();
         let mut vm = Vm::new(vec![dex], Box::new(std::io::sink())).unwrap();
         super::super::java_compat::install(&mut vm).unwrap();
         super::super::kotlin_runtime_compat::install(&mut vm).unwrap();
         install(&mut vm).unwrap();
         for (name, sig, f) in [
-            ("encodeElement", "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)Z", element as dexvm::vm::NativeFn),
+            (
+                "encodeElement",
+                "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)Z",
+                element as dexvm::vm::NativeFn,
+            ),
             ("encodeValue", "(Ljava/lang/Object;)V", value),
             ("encodeNull", "()V", null),
             ("beginStructure", BEGIN, begin),
             ("endStructure", END, end),
         ] {
-            vm.register_native(NativeEntry { class: RECORDER, name, sig, instance: true, f }).unwrap();
+            vm.register_native(NativeEntry {
+                class: RECORDER,
+                name,
+                sig,
+                instance: true,
+                f,
+            })
+            .unwrap();
         }
         let parent = vm.ensure_class_by_desc(ABSTRACT_ENCODER).unwrap();
         let recorder = vm.ensure_class_by_desc(RECORDER).unwrap();
@@ -323,24 +438,70 @@ mod tests {
         let mut vm = vm();
         let encoder = vm.alloc_native(RECORDER, Native::Opaque).unwrap();
         let descriptor = vm
-            .alloc_native(DESCRIPTOR, Native::SerialDescriptor { name: "Request".into(), elements: vec![], element_annotations: vec![] })
+            .alloc_native(
+                DESCRIPTOR,
+                Native::SerialDescriptor {
+                    name: "Request".into(),
+                    elements: vec![],
+                    element_annotations: vec![],
+                },
+            )
             .unwrap();
         let text = vm.alloc_string("abc");
-        vm.invoke_virtual_args(encoder, "encodeStringElement", "(Lkotlinx/serialization/descriptors/SerialDescriptor;ILjava/lang/String;)V", vec![descriptor, JValue::Int(0), text])
+        vm.invoke_virtual_args(
+            encoder,
+            "encodeStringElement",
+            "(Lkotlinx/serialization/descriptors/SerialDescriptor;ILjava/lang/String;)V",
+            vec![descriptor, JValue::Int(0), text],
+        )
+        .unwrap();
+        let int_serializer = vm
+            .alloc_native(
+                "Lkotlinx/serialization/internal/IntSerializer;",
+                Native::PrimitiveSerializer(PrimitiveSerializerKind::Int),
+            )
             .unwrap();
-        let int_serializer = vm.alloc_native("Lkotlinx/serialization/internal/IntSerializer;", Native::PrimitiveSerializer(PrimitiveSerializerKind::Int)).unwrap();
-        let five = vm.alloc_native("Ljava/lang/Integer;", Native::IntBox(5)).unwrap();
+        let five = vm
+            .alloc_native("Ljava/lang/Integer;", Native::IntBox(5))
+            .unwrap();
         let element_sig = ELEMENT;
-        vm.invoke_virtual_args(encoder, "encodeSerializableElement", element_sig, vec![descriptor, JValue::Int(1), int_serializer, five])
+        vm.invoke_virtual_args(
+            encoder,
+            "encodeSerializableElement",
+            element_sig,
+            vec![descriptor, JValue::Int(1), int_serializer, five],
+        )
+        .unwrap();
+        let long_serializer = vm
+            .alloc_native(
+                "Lkotlinx/serialization/internal/LongSerializer;",
+                Native::PrimitiveSerializer(PrimitiveSerializerKind::Long),
+            )
             .unwrap();
-        let long_serializer = vm.alloc_native("Lkotlinx/serialization/internal/LongSerializer;", Native::PrimitiveSerializer(PrimitiveSerializerKind::Long)).unwrap();
-        let seven = vm.alloc_native("Ljava/lang/Long;", Native::LongBox(7)).unwrap();
-        vm.invoke_virtual_args(encoder, "encodeNullableSerializableElement", element_sig, vec![descriptor, JValue::Int(2), long_serializer, seven])
+        let seven = vm
+            .alloc_native("Ljava/lang/Long;", Native::LongBox(7))
             .unwrap();
-        vm.invoke_virtual_args(encoder, "encodeNullableSerializableElement", element_sig, vec![descriptor, JValue::Int(3), long_serializer, JValue::Null])
-            .unwrap();
+        vm.invoke_virtual_args(
+            encoder,
+            "encodeNullableSerializableElement",
+            element_sig,
+            vec![descriptor, JValue::Int(2), long_serializer, seven],
+        )
+        .unwrap();
+        vm.invoke_virtual_args(
+            encoder,
+            "encodeNullableSerializableElement",
+            element_sig,
+            vec![descriptor, JValue::Int(3), long_serializer, JValue::Null],
+        )
+        .unwrap();
         let keep = vm
-            .invoke_virtual_args(encoder, "shouldEncodeElementDefault", "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)Z", vec![descriptor, JValue::Int(0)])
+            .invoke_virtual_args(
+                encoder,
+                "shouldEncodeElementDefault",
+                "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)Z",
+                vec![descriptor, JValue::Int(0)],
+            )
             .unwrap();
         assert_eq!(keep.as_int(), 1);
         let composite = vm
@@ -350,7 +511,17 @@ mod tests {
         let entries = LOG.with(|log| log.borrow().clone());
         assert_eq!(
             entries,
-            ["element 0", "value abc", "element 1", "value 5", "element 2", "value 7L", "element 3", "null", "begin Request"]
+            [
+                "element 0",
+                "value abc",
+                "element 1",
+                "value 5",
+                "element 2",
+                "value 7L",
+                "element 3",
+                "null",
+                "begin Request"
+            ]
         );
     }
 
@@ -360,33 +531,69 @@ mod tests {
         let mut vm = vm();
         let serializer = vm.alloc_native(OBJECT_SERIALIZER, Native::Opaque).unwrap();
         let name = vm.alloc_string("app.Query.All");
-        let instance = vm.alloc_native("Ljava/lang/Object;", Native::Opaque).unwrap();
+        let instance = vm
+            .alloc_native("Ljava/lang/Object;", Native::Opaque)
+            .unwrap();
         object_serializer_init(&mut vm, &[serializer, name, instance, JValue::Null]).unwrap();
         let encoder = vm.alloc_native(RECORDER, Native::Opaque).unwrap();
-        vm.invoke_virtual_args(serializer, "serialize", SERIALIZE, vec![encoder, instance]).unwrap();
-        assert_eq!(LOG.with(|log| log.borrow().clone()), ["begin app.Query.All", "end"]);
+        vm.invoke_virtual_args(serializer, "serialize", SERIALIZE, vec![encoder, instance])
+            .unwrap();
+        assert_eq!(
+            LOG.with(|log| log.borrow().clone()),
+            ["begin app.Query.All", "end"]
+        );
         let decoded = vm
-            .invoke_virtual_args(serializer, "deserialize", "(Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;", vec![JValue::Null])
+            .invoke_virtual_args(
+                serializer,
+                "deserialize",
+                "(Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;",
+                vec![JValue::Null],
+            )
             .unwrap();
         assert_eq!(decoded, instance);
-        assert!(matches!(object_serialize(&mut vm, &[serializer, JValue::Null, instance]), Err(NatErr::Throw(_))));
+        assert!(matches!(
+            object_serialize(&mut vm, &[serializer, JValue::Null, instance]),
+            Err(NatErr::Throw(_))
+        ));
     }
 
     #[test]
     fn lists_encode_as_a_sized_collection_of_elements() {
         LOG.with(|log| log.borrow_mut().clear());
         let mut vm = vm();
-        let child = vm.alloc_native("Lkotlinx/serialization/internal/StringSerializer;", Native::PrimitiveSerializer(PrimitiveSerializerKind::String)).unwrap();
-        let serializer = vm.alloc_native("Lkotlinx/serialization/internal/ArrayListSerializer;", Native::ArrayListSerializer { child }).unwrap();
+        let child = vm
+            .alloc_native(
+                "Lkotlinx/serialization/internal/StringSerializer;",
+                Native::PrimitiveSerializer(PrimitiveSerializerKind::String),
+            )
+            .unwrap();
+        let serializer = vm
+            .alloc_native(
+                "Lkotlinx/serialization/internal/ArrayListSerializer;",
+                Native::ArrayListSerializer { child },
+            )
+            .unwrap();
         let (a, b) = (vm.alloc_string("a"), vm.alloc_string("b"));
-        let list = vm.alloc_native("Ljava/util/ArrayList;", Native::List(vec![a, b])).unwrap();
+        let list = vm
+            .alloc_native("Ljava/util/ArrayList;", Native::List(vec![a, b]))
+            .unwrap();
         let encoder = vm.alloc_native(RECORDER, Native::Opaque).unwrap();
-        vm.invoke_virtual_args(serializer, "serialize", SERIALIZE, vec![encoder, list]).unwrap();
+        vm.invoke_virtual_args(serializer, "serialize", SERIALIZE, vec![encoder, list])
+            .unwrap();
         assert_eq!(
             LOG.with(|log| log.borrow().clone()),
-            ["begin kotlin.collections.ArrayList", "element 0", "value a", "element 1", "value b", "end"]
+            [
+                "begin kotlin.collections.ArrayList",
+                "element 0",
+                "value a",
+                "element 1",
+                "value b",
+                "end"
+            ]
         );
-        assert!(vm.arena.objects[serializer.as_obj() as usize].fields.is_empty());
+        assert!(vm.arena.objects[serializer.as_obj() as usize]
+            .fields
+            .is_empty());
     }
 
     #[test]
@@ -394,14 +601,50 @@ mod tests {
         let mut vm = vm();
         // Registered on the parent by the runtime's serialization table.
         let not_nullable: dexvm::vm::NativeFn = |_, _| Ok(JValue::Int(0));
-        vm.register_native(NativeEntry { class: DESCRIPTOR, name: "isNullable", sig: "()Z", instance: true, f: not_nullable }).unwrap();
-        let descriptor = vm.alloc_native("Lkotlinx/serialization/internal/InlineClassDescriptor;", Native::Opaque).unwrap();
+        vm.register_native(NativeEntry {
+            class: DESCRIPTOR,
+            name: "isNullable",
+            sig: "()Z",
+            instance: true,
+            f: not_nullable,
+        })
+        .unwrap();
+        let descriptor = vm
+            .alloc_native(
+                "Lkotlinx/serialization/internal/InlineClassDescriptor;",
+                Native::Opaque,
+            )
+            .unwrap();
         let name = vm.alloc_string("app.Id");
-        vm.invoke_virtual_args(descriptor, "<init>", "(Ljava/lang/String;Lkotlinx/serialization/internal/GeneratedSerializer;)V", vec![name, JValue::Null]).unwrap();
+        vm.invoke_virtual_args(
+            descriptor,
+            "<init>",
+            "(Ljava/lang/String;Lkotlinx/serialization/internal/GeneratedSerializer;)V",
+            vec![name, JValue::Null],
+        )
+        .unwrap();
         let element = vm.alloc_string("value");
-        vm.invoke_virtual_args(descriptor, "addElement", "(Ljava/lang/String;Z)V", vec![element, JValue::Int(0)]).unwrap();
-        assert_eq!(vm.invoke_virtual(descriptor, "isInline", "()Z").unwrap().as_int(), 1);
-        assert_eq!(vm.invoke_virtual(descriptor, "isNullable", "()Z").unwrap().as_int(), 0);
-        assert!(matches!(vm.payload_of(descriptor), Some(Native::SerialDescriptor { elements, .. }) if elements == ["value"]));
+        vm.invoke_virtual_args(
+            descriptor,
+            "addElement",
+            "(Ljava/lang/String;Z)V",
+            vec![element, JValue::Int(0)],
+        )
+        .unwrap();
+        assert_eq!(
+            vm.invoke_virtual(descriptor, "isInline", "()Z")
+                .unwrap()
+                .as_int(),
+            1
+        );
+        assert_eq!(
+            vm.invoke_virtual(descriptor, "isNullable", "()Z")
+                .unwrap()
+                .as_int(),
+            0
+        );
+        assert!(
+            matches!(vm.payload_of(descriptor), Some(Native::SerialDescriptor { elements, .. }) if elements == ["value"])
+        );
     }
 }

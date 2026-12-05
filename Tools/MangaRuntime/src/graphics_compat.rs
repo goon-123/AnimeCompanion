@@ -589,7 +589,13 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         }
     }
     for name in ["<init>", "set"] {
-        vm.register_native(NativeEntry { class: "Landroid/graphics/Point;", name, sig: "(II)V", instance: true, f: point_set })?;
+        vm.register_native(NativeEntry {
+            class: "Landroid/graphics/Point;",
+            name,
+            sig: "(II)V",
+            instance: true,
+            f: point_set,
+        })?;
     }
     let point = vm.ensure_class_by_desc("Landroid/graphics/Point;")?;
     vm.classes[point as usize].superclass = Some(vm.ensure_class_by_desc("Ljava/lang/Object;")?);
@@ -877,7 +883,11 @@ mod tests {
         install(&mut vm).unwrap();
         let class = vm.ensure_class_by_desc("Landroid/graphics/Point;").unwrap();
         let point = vm.alloc_instance(class).unwrap();
-        point_set(&mut vm, &[JValue::Obj(point), JValue::Int(390), JValue::Int(844)]).unwrap();
+        point_set(
+            &mut vm,
+            &[JValue::Obj(point), JValue::Int(390), JValue::Int(844)],
+        )
+        .unwrap();
         assert_eq!(vm.instance_field(point, "x"), Some(JValue::Int(390)));
         assert_eq!(vm.instance_field(point, "y"), Some(JValue::Int(844)));
     }

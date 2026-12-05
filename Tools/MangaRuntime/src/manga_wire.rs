@@ -49,8 +49,13 @@ fn default_filters(ext: &mut Keiyoushi, src: &Source) -> Result<JValue, String> 
         ),
     ];
     for (sig, args) in attempts {
-        if let Ok(list @ JValue::Obj(_)) = ext.ctx().invoke_on(src.inst(), "getFilterList", sig, &args) {
-            if matches!(ext.ctx().vm().payload_of(list), Some(Native::SFilterList(_))) {
+        if let Ok(list @ JValue::Obj(_)) =
+            ext.ctx().invoke_on(src.inst(), "getFilterList", sig, &args)
+        {
+            if matches!(
+                ext.ctx().vm().payload_of(list),
+                Some(Native::SFilterList(_))
+            ) {
                 return Ok(list);
             }
         }

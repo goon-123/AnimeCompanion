@@ -178,12 +178,20 @@ fn user_agent_set(vm: &mut Vm, args: &[JValue]) -> R {
 /// committed when the guest asks, so the callback completes right away.
 fn visual_state(vm: &mut Vm, args: &[JValue]) -> R {
     if !args[2].is_null_ref() {
-        invoke(vm, args[2], "onComplete", "(J)V", vec![JValue::Long(args[1].as_long())])?;
+        invoke(
+            vm,
+            args[2],
+            "onComplete",
+            "(J)V",
+            vec![JValue::Long(args[1].as_long())],
+        )?;
     }
     Ok(JValue::Null)
 }
 fn resource_error_description(vm: &mut Vm, args: &[JValue]) -> R {
-    let message = vm.str_of_jvalue(args[0]).unwrap_or_else(|| "net::ERR_FAILED".into());
+    let message = vm
+        .str_of_jvalue(args[0])
+        .unwrap_or_else(|| "net::ERR_FAILED".into());
     Ok(vm.alloc_string(&message))
 }
 fn multiple_windows(vm: &mut Vm, args: &[JValue]) -> R {

@@ -13,9 +13,11 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 const MAX_APK: usize = 32 * 1024 * 1024;
 const MAX_EXPANDED: u64 = 96 * 1024 * 1024;
 
+mod android_data_compat;
 mod array_compat;
 mod authenticator_compat;
 mod browser_compat;
+mod catalog_gap_compat;
 mod chapter_wire;
 mod collection_compat;
 #[cfg(test)]
@@ -27,12 +29,17 @@ mod date_amount_compat;
 mod date_compat;
 mod date_fields_compat;
 mod date_zone_compat;
+#[cfg(test)]
+mod debug_probe_tests;
 mod diagnostics;
+mod encoder_compat;
 mod executable_reflection_compat;
+mod file_compat;
 mod graphics_compat;
 mod headers_compat;
 mod http_query_compat;
 mod http_wire;
+mod image_filter_compat;
 mod image_io_compat;
 mod iso_date_compat;
 mod java_compat;
@@ -45,15 +52,21 @@ mod kotlin_collection_compat;
 mod kotlin_runtime_compat;
 mod kotlin_text_compat;
 mod kotlin_type_compat;
+#[cfg(test)]
+mod live_probe_tests;
 mod local_date_compat;
 mod locale_compat;
 mod manga_wire;
+#[cfg(test)]
+mod mangafire_tests;
 mod method_reflection_compat;
 mod multipart_compat;
+mod okio_binary_compat;
 mod okio_compat;
 mod okio_peek_compat;
-mod okio_binary_compat;
+mod platform_compat;
 mod property_reference_compat;
+mod redirect_compat;
 mod reflection_annotations;
 mod reflection_compat;
 mod regex_compat;
@@ -61,21 +74,8 @@ mod request_body_compat;
 #[cfg(test)]
 mod requested_source_tests;
 #[cfg(test)]
-mod live_probe_tests;
-#[cfg(test)]
-mod mangafire_tests;
-#[cfg(test)]
-mod debug_probe_tests;
-#[cfg(test)]
 mod search_regression_tests;
-mod platform_compat;
-mod catalog_gap_compat;
-mod android_data_compat;
-mod image_filter_compat;
 mod security_compat;
-mod encoder_compat;
-mod file_compat;
-mod redirect_compat;
 mod sequence_compat;
 mod serialization_compat;
 mod serialization_elements_compat;
@@ -1099,11 +1099,16 @@ where
         ext.ctx().revoke(&permission);
     }
     ext.ctx().grant(Permission::Network(NetworkPermission::Any));
-    let cache_folder = command.cache_directory.as_deref().map(file_compat::cache_folder).transpose()?;
+    let cache_folder = command
+        .cache_directory
+        .as_deref()
+        .map(file_compat::cache_folder)
+        .transpose()?;
     let _trim = CacheFolderTrim(cache_folder.clone());
     if let Some(folder) = cache_folder {
         ext.ctx().vm().cache_root = Some(folder.clone());
-        ext.ctx().grant(Permission::Filesystem(FilesystemPermission::Path(folder)));
+        ext.ctx()
+            .grant(Permission::Filesystem(FilesystemPermission::Path(folder)));
     }
     ext.ctx().vm().budget = 30_000_000;
     ext.ctx().vm().depth_limit = 256;
@@ -1440,7 +1445,10 @@ pub unsafe extern "C" fn ac_manga_execute(
             };
             let mut headers = response.headers;
             headers.retain(|(k, _)| !k.eq_ignore_ascii_case(redirect_compat::FINAL_URL_HEADER));
-            headers.extend(redirect_compat::final_url_header(&request.url, response.url.as_deref()));
+            headers.extend(redirect_compat::final_url_header(
+                &request.url,
+                response.url.as_deref(),
+            ));
             HttpResp {
                 code: response.code,
                 message: "HTTP response".into(),

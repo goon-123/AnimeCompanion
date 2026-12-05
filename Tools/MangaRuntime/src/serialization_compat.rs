@@ -65,7 +65,11 @@ pub(super) fn json_element_index(vm: &mut Vm, args: &[JValue]) -> Result<JValue,
     while position < names.len() {
         set_decoder_index(vm, decoder, members.len() + position + 1);
         let absent = !members.iter().any(|(name, _)| name == &names[position]);
-        if absent && optional.as_ref().is_some_and(|flags| flags.get(position) == Some(&false)) {
+        if absent
+            && optional
+                .as_ref()
+                .is_some_and(|flags| flags.get(position) == Some(&false))
+        {
             ABSENT_REQUIRED.with(|set| set.borrow_mut().insert((decoder, position as i32)));
             return Ok(JValue::Int(position as i32));
         }
@@ -93,9 +97,19 @@ fn set_decoder_index(vm: &mut Vm, decoder: u32, value: usize) {
 /// descriptors return `None`, which keeps the previous strict behaviour.
 fn element_optional_flags(vm: &Vm, descriptor: JValue) -> Option<Vec<bool>> {
     use dexvm::vm::object::{ArrayData, Native};
-    let JValue::Obj(object) = descriptor else { return None };
-    let flags = vm.arena.objects.get(object as usize)?.fields.get(1).copied()?;
-    let JValue::Obj(flags) = flags else { return None };
+    let JValue::Obj(object) = descriptor else {
+        return None;
+    };
+    let flags = vm
+        .arena
+        .objects
+        .get(object as usize)?
+        .fields
+        .get(1)
+        .copied()?;
+    let JValue::Obj(flags) = flags else {
+        return None;
+    };
     match &vm.arena.objects.get(flags as usize)?.native {
         Some(Native::Array(ArrayData::Bool(values))) => Some(values.clone()),
         _ => None,
@@ -104,7 +118,9 @@ fn element_optional_flags(vm: &Vm, descriptor: JValue) -> Option<Vec<bool>> {
 
 /// Consumes an absent-required marker for this element, if any.
 fn take_absent_required(args: &[JValue]) -> bool {
-    let (JValue::Obj(decoder), Some(index)) = (args[0], args.get(2)) else { return false };
+    let (JValue::Obj(decoder), Some(index)) = (args[0], args.get(2)) else {
+        return false;
+    };
     let index = index.as_int();
     ABSENT_REQUIRED.with(|set| set.borrow_mut().remove(&(decoder, index)))
 }
@@ -115,7 +131,10 @@ fn missing_field(vm: &mut Vm, args: &[JValue]) -> NatErr {
     let name = match args.get(1).and_then(|d| vm.payload_of(*d)) {
         Some(Native::SerialDescriptor { elements, name, .. }) => format!(
             "Field '{}' is required for type with serial name '{name}', but it was missing",
-            elements.get(index.max(0) as usize).cloned().unwrap_or_default()
+            elements
+                .get(index.max(0) as usize)
+                .cloned()
+                .unwrap_or_default()
         ),
         _ => "required serialized field is missing".to_owned(),
     };
@@ -126,10 +145,13 @@ fn missing_field(vm: &mut Vm, args: &[JValue]) -> NatErr {
 /// for members that were only reported because they were absent.
 macro_rules! absent_aware {
     ($wrapper:ident, $original:ident, $nullable:expr) => {
-        pub(super) static $original: std::sync::OnceLock<dexvm::vm::NativeFn> = std::sync::OnceLock::new();
+        pub(super) static $original: std::sync::OnceLock<dexvm::vm::NativeFn> =
+            std::sync::OnceLock::new();
         pub(super) fn $wrapper(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
             if take_absent_required(args) {
-                if $nullable { return Ok(JValue::Null); }
+                if $nullable {
+                    return Ok(JValue::Null);
+                }
                 return Err(missing_field(vm, args));
             }
             let original = *$original.get().ok_or_else(|| abstract_json_error(vm))?;
@@ -143,31 +165,93 @@ absent_aware!(json_long_element, ORIGINAL_LONG_ELEMENT, false);
 absent_aware!(json_float_element, ORIGINAL_FLOAT_ELEMENT, false);
 absent_aware!(json_double_element, ORIGINAL_DOUBLE_ELEMENT, false);
 absent_aware!(json_boolean_element, ORIGINAL_BOOLEAN_ELEMENT, false);
-absent_aware!(json_serializable_element, ORIGINAL_SERIALIZABLE_ELEMENT, false);
-absent_aware!(json_nullable_serializable_element, ORIGINAL_NULLABLE_SERIALIZABLE_ELEMENT, true);
+absent_aware!(
+    json_serializable_element,
+    ORIGINAL_SERIALIZABLE_ELEMENT,
+    false
+);
+absent_aware!(
+    json_nullable_serializable_element,
+    ORIGINAL_NULLABLE_SERIALIZABLE_ELEMENT,
+    true
+);
 
 /// Wraps the decoder's element reads; call after every other JSON override.
 pub(super) fn install_absent_required(vm: &mut Vm) -> Result<(), String> {
     const DECODER: &str = "Lkotlinx/serialization/json/internal/StreamingJsonDecoder;";
     const SERIALIZABLE: &str = "(Lkotlinx/serialization/descriptors/SerialDescriptor;ILkotlinx/serialization/DeserializationStrategy;Ljava/lang/Object;)Ljava/lang/Object;";
-    let entries: [(&'static str, &'static str, &std::sync::OnceLock<dexvm::vm::NativeFn>, dexvm::vm::NativeFn); 8] = [
-        ("decodeStringElement", "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)Ljava/lang/String;", &ORIGINAL_STRING_ELEMENT, json_string_element),
-        ("decodeIntElement", "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)I", &ORIGINAL_INT_ELEMENT, json_int_element),
-        ("decodeLongElement", "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)J", &ORIGINAL_LONG_ELEMENT, json_long_element),
-        ("decodeFloatElement", "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)F", &ORIGINAL_FLOAT_ELEMENT, json_float_element),
-        ("decodeDoubleElement", "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)D", &ORIGINAL_DOUBLE_ELEMENT, json_double_element),
-        ("decodeBooleanElement", "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)Z", &ORIGINAL_BOOLEAN_ELEMENT, json_boolean_element),
-        ("decodeSerializableElement", SERIALIZABLE, &ORIGINAL_SERIALIZABLE_ELEMENT, json_serializable_element),
-        ("decodeNullableSerializableElement", SERIALIZABLE, &ORIGINAL_NULLABLE_SERIALIZABLE_ELEMENT, json_nullable_serializable_element),
+    let entries: [(
+        &'static str,
+        &'static str,
+        &std::sync::OnceLock<dexvm::vm::NativeFn>,
+        dexvm::vm::NativeFn,
+    ); 8] = [
+        (
+            "decodeStringElement",
+            "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)Ljava/lang/String;",
+            &ORIGINAL_STRING_ELEMENT,
+            json_string_element,
+        ),
+        (
+            "decodeIntElement",
+            "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)I",
+            &ORIGINAL_INT_ELEMENT,
+            json_int_element,
+        ),
+        (
+            "decodeLongElement",
+            "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)J",
+            &ORIGINAL_LONG_ELEMENT,
+            json_long_element,
+        ),
+        (
+            "decodeFloatElement",
+            "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)F",
+            &ORIGINAL_FLOAT_ELEMENT,
+            json_float_element,
+        ),
+        (
+            "decodeDoubleElement",
+            "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)D",
+            &ORIGINAL_DOUBLE_ELEMENT,
+            json_double_element,
+        ),
+        (
+            "decodeBooleanElement",
+            "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)Z",
+            &ORIGINAL_BOOLEAN_ELEMENT,
+            json_boolean_element,
+        ),
+        (
+            "decodeSerializableElement",
+            SERIALIZABLE,
+            &ORIGINAL_SERIALIZABLE_ELEMENT,
+            json_serializable_element,
+        ),
+        (
+            "decodeNullableSerializableElement",
+            SERIALIZABLE,
+            &ORIGINAL_NULLABLE_SERIALIZABLE_ELEMENT,
+            json_nullable_serializable_element,
+        ),
     ];
     for (name, sig, slot, wrapper) in entries {
         let key = (vm.intern(DECODER), vm.intern(name), vm.intern(sig));
-        let current = *vm.natives.get(&key).ok_or_else(|| format!("Missing JSON decoder {name}"))?;
+        let current = *vm
+            .natives
+            .get(&key)
+            .ok_or_else(|| format!("Missing JSON decoder {name}"))?;
         if current as usize != wrapper as usize {
             let _ = slot.set(current);
         }
-        vm.register_native(dexvm::vm::NativeEntry { class: DECODER, name, sig, instance: true, f: wrapper })
-            .map_err(|e| e.to_string())?;
+        vm.register_native(dexvm::vm::NativeEntry {
+            class: DECODER,
+            name,
+            sig,
+            instance: true,
+            f: wrapper,
+        })
+        .map_err(|e| e.to_string())?;
     }
     Ok(())
 }

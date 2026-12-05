@@ -181,7 +181,9 @@ fn map(vm: &mut Vm, args: &[JValue]) -> R {
 /// failed on every guest lambda, e.g. Mangakakalot's page list).
 fn map_indexed(vm: &mut Vm, args: &[JValue]) -> R {
     let value = transform(vm, args, false)?;
-    vm.arena.objects[value.as_obj() as usize].fields.push(JValue::Int(0));
+    vm.arena.objects[value.as_obj() as usize]
+        .fields
+        .push(JValue::Int(0));
     Ok(value)
 }
 fn filter(vm: &mut Vm, args: &[JValue]) -> R {
@@ -247,7 +249,8 @@ fn transform_next(vm: &mut Vm, args: &[JValue]) -> R {
     }
     let value = next(vm, f[0])?;
     if let Some(index) = f.get(5).map(|i| i.as_int()) {
-        vm.arena.objects[args[0].as_obj() as usize].fields[5] = JValue::Int(index.saturating_add(1));
+        vm.arena.objects[args[0].as_obj() as usize].fields[5] =
+            JValue::Int(index.saturating_add(1));
         let index = method_reflection_compat::boxed(vm, JValue::Int(index), "I")?;
         return invoke(
             vm,

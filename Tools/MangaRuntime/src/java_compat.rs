@@ -253,15 +253,25 @@ fn string_builder_insert_char(vm: &mut Vm, args: &[JValue]) -> ResultValue {
     let Some(Native::StringBuilder(value)) =
         vm.arena.objects[args[0].as_obj() as usize].native.as_ref()
     else {
-        return Err(exception(vm, "Ljava/lang/IllegalStateException;", "Invalid string builder"));
+        return Err(exception(
+            vm,
+            "Ljava/lang/IllegalStateException;",
+            "Invalid string builder",
+        ));
     };
     let mut units: Vec<u16> = value.encode_utf16().collect();
     if offset < 0 || offset as usize > units.len() {
-        return Err(exception(vm, "Ljava/lang/StringIndexOutOfBoundsException;", "offset out of range"));
+        return Err(exception(
+            vm,
+            "Ljava/lang/StringIndexOutOfBoundsException;",
+            "offset out of range",
+        ));
     }
     units.insert(offset as usize, unit);
     let text = String::from_utf16_lossy(&units);
-    if let Some(Native::StringBuilder(value)) = vm.arena.objects[args[0].as_obj() as usize].native.as_mut() {
+    if let Some(Native::StringBuilder(value)) =
+        vm.arena.objects[args[0].as_obj() as usize].native.as_mut()
+    {
         *value = text;
     }
     Ok(args[0])

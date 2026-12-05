@@ -1,11 +1,7 @@
 //! Android value objects extensions read fields from (ApplicationInfo,
 //! Configuration, DisplayMetrics), Locale.Builder, the ICU collator
 //! (RuleBasedCollator with numeric ordering) and the SuspendFunction marker.
-use dexvm::vm::{
-    error::JvmError,
-    object::Native,
-    NatErr, NativeEntry, NativeFn, Vm,
-};
+use dexvm::vm::{error::JvmError, object::Native, NatErr, NativeEntry, NativeFn, Vm};
 use dexvm::JValue;
 use std::cmp::Ordering;
 type R = Result<JValue, NatErr>;
@@ -30,9 +26,21 @@ const APPLICATION_FIELDS: &[(&str, &str, Value)] = &[
     ("flags", "I", Value::Int(0)),
     ("packageName", "Ljava/lang/String;", Value::Text(PACKAGE)),
     ("processName", "Ljava/lang/String;", Value::Text(PACKAGE)),
-    ("dataDir", "Ljava/lang/String;", Value::Text("/data/user/0/eu.kanade.tachiyomi")),
-    ("nativeLibraryDir", "Ljava/lang/String;", Value::Text("/data/app/eu.kanade.tachiyomi/lib")),
-    ("sourceDir", "Ljava/lang/String;", Value::Text("/data/app/eu.kanade.tachiyomi/base.apk")),
+    (
+        "dataDir",
+        "Ljava/lang/String;",
+        Value::Text("/data/user/0/eu.kanade.tachiyomi"),
+    ),
+    (
+        "nativeLibraryDir",
+        "Ljava/lang/String;",
+        Value::Text("/data/app/eu.kanade.tachiyomi/lib"),
+    ),
+    (
+        "sourceDir",
+        "Ljava/lang/String;",
+        Value::Text("/data/app/eu.kanade.tachiyomi/base.apk"),
+    ),
     ("targetSdkVersion", "I", Value::Int(34)),
     ("minSdkVersion", "I", Value::Int(26)),
     ("uid", "I", Value::Int(10_000)),
@@ -74,8 +82,21 @@ fn charge(vm: &mut Vm, cost: i64) -> Result<(), NatErr> {
     Ok(())
 }
 
-fn register(vm: &mut Vm, class: &'static str, name: &'static str, sig: &'static str, instance: bool, f: NativeFn) -> Result<(), JvmError> {
-    vm.register_native(NativeEntry { class, name, sig, instance, f })
+fn register(
+    vm: &mut Vm,
+    class: &'static str,
+    name: &'static str,
+    sig: &'static str,
+    instance: bool,
+    f: NativeFn,
+) -> Result<(), JvmError> {
+    vm.register_native(NativeEntry {
+        class,
+        name,
+        sig,
+        instance,
+        f,
+    })
 }
 
 fn existing(vm: &mut Vm, class: &str, name: &str, sig: &str) -> Option<NativeFn> {
@@ -107,8 +128,12 @@ fn data_class(vm: &mut Vm, desc: &str, fields: &[(&str, &str, Value)]) -> Result
     }
     for (offset, (name, ty, _)) in fields.iter().enumerate() {
         let (name, ty) = (vm.intern(name), vm.intern(ty));
-        vm.classes[id as usize].instance_fields.push((name, ty, 0x0001));
-        vm.classes[id as usize].field_offsets.insert((name, ty), offset as u32);
+        vm.classes[id as usize]
+            .instance_fields
+            .push((name, ty, 0x0001));
+        vm.classes[id as usize]
+            .field_offsets
+            .insert((name, ty), offset as u32);
     }
     Ok(())
 }
@@ -135,7 +160,13 @@ fn data_object(vm: &mut Vm, desc: &str, fields: &[(&str, &str, Value)]) -> R {
 }
 
 fn default_locale(vm: &mut Vm) -> R {
-    let f = existing(vm, "Ljava/util/Locale;", "getDefault", "()Ljava/util/Locale;").ok_or_else(|| missing("Locale.getDefault"))?;
+    let f = existing(
+        vm,
+        "Ljava/util/Locale;",
+        "getDefault",
+        "()Ljava/util/Locale;",
+    )
+    .ok_or_else(|| missing("Locale.getDefault"))?;
     f(vm, &[])
 }
 
@@ -152,7 +183,13 @@ fn display_metrics(vm: &mut Vm, _args: &[JValue]) -> R {
 }
 
 fn configuration_locales(vm: &mut Vm, _args: &[JValue]) -> R {
-    let f = existing(vm, "Landroid/os/LocaleList;", "getDefault", "()Landroid/os/LocaleList;").ok_or_else(|| missing("LocaleList.getDefault"))?;
+    let f = existing(
+        vm,
+        "Landroid/os/LocaleList;",
+        "getDefault",
+        "()Landroid/os/LocaleList;",
+    )
+    .ok_or_else(|| missing("LocaleList.getDefault"))?;
     f(vm, &[])
 }
 
@@ -182,13 +219,31 @@ fn builder_set(vm: &mut Vm, args: &[JValue], slot: usize) -> R {
     if !value.is_null_ref() {
         let text = vm.str_of_jvalue(value).unwrap_or_default();
         let valid = match slot {
-            0 => text.is_empty() || (2..=8).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_alphabetic()),
-            1 => text.is_empty() || text.len() == 4 && text.bytes().all(|b| b.is_ascii_alphabetic()),
-            2 => text.is_empty() || (text.len() == 2 && text.bytes().all(|b| b.is_ascii_alphabetic())) || (text.len() == 3 && text.bytes().all(|b| b.is_ascii_digit())),
-            _ => text.len() <= 64 && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'),
+            0 => {
+                text.is_empty()
+                    || (2..=8).contains(&text.len())
+                        && text.bytes().all(|b| b.is_ascii_alphabetic())
+            }
+            1 => {
+                text.is_empty() || text.len() == 4 && text.bytes().all(|b| b.is_ascii_alphabetic())
+            }
+            2 => {
+                text.is_empty()
+                    || (text.len() == 2 && text.bytes().all(|b| b.is_ascii_alphabetic()))
+                    || (text.len() == 3 && text.bytes().all(|b| b.is_ascii_digit()))
+            }
+            _ => {
+                text.len() <= 64
+                    && text
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+            }
         };
         if !valid {
-            return Err(NatErr::Throw(vm.throwable_of("Ljava/util/IllformedLocaleException;", format!("Ill-formed locale part: {text}"))));
+            return Err(NatErr::Throw(vm.throwable_of(
+                "Ljava/util/IllformedLocaleException;",
+                format!("Ill-formed locale part: {text}"),
+            )));
         }
     }
     builder_parts(vm, args[0])?[slot] = value;
@@ -217,7 +272,13 @@ fn builder_clear(vm: &mut Vm, args: &[JValue]) -> R {
 }
 
 fn builder_set_locale(vm: &mut Vm, args: &[JValue]) -> R {
-    let tag = existing(vm, "Ljava/util/Locale;", "toLanguageTag", "()Ljava/lang/String;").ok_or_else(|| missing("Locale.toLanguageTag"))?;
+    let tag = existing(
+        vm,
+        "Ljava/util/Locale;",
+        "toLanguageTag",
+        "()Ljava/lang/String;",
+    )
+    .ok_or_else(|| missing("Locale.toLanguageTag"))?;
     let text = tag(vm, &[args[1]])?;
     builder_tag(vm, &[args[0], text])
 }
@@ -225,7 +286,12 @@ fn builder_set_locale(vm: &mut Vm, args: &[JValue]) -> R {
 fn builder_tag(vm: &mut Vm, args: &[JValue]) -> R {
     let text = vm.str_of_jvalue(args[1]).unwrap_or_default();
     let mut parts = vec![JValue::Null; 4];
-    for (index, piece) in text.split(['-', '_']).filter(|p| !p.is_empty()).take(3).enumerate() {
+    for (index, piece) in text
+        .split(['-', '_'])
+        .filter(|p| !p.is_empty())
+        .take(3)
+        .enumerate()
+    {
         let slot = match (index, piece.len()) {
             (0, _) => 0,
             (_, 4) => 1,
@@ -257,20 +323,42 @@ fn builder_build(vm: &mut Vm, args: &[JValue]) -> R {
     if !pieces[2].is_empty() {
         tag = format!("{tag}-{}", pieces[2].to_ascii_uppercase());
     }
-    let for_tag = existing(vm, "Ljava/util/Locale;", "forLanguageTag", "(Ljava/lang/String;)Ljava/util/Locale;").ok_or_else(|| missing("Locale.forLanguageTag"))?;
+    let for_tag = existing(
+        vm,
+        "Ljava/util/Locale;",
+        "forLanguageTag",
+        "(Ljava/lang/String;)Ljava/util/Locale;",
+    )
+    .ok_or_else(|| missing("Locale.forLanguageTag"))?;
     let text = vm.alloc_string(&tag);
     for_tag(vm, &[text])
 }
 
 /// `Locale.toLanguageTag()` from the language and country natives.
 fn language_tag(vm: &mut Vm, args: &[JValue]) -> R {
-    let language = existing(vm, "Ljava/util/Locale;", "getLanguage", "()Ljava/lang/String;").ok_or_else(|| missing("Locale.getLanguage"))?;
-    let country = existing(vm, "Ljava/util/Locale;", "getCountry", "()Ljava/lang/String;").ok_or_else(|| missing("Locale.getCountry"))?;
+    let language = existing(
+        vm,
+        "Ljava/util/Locale;",
+        "getLanguage",
+        "()Ljava/lang/String;",
+    )
+    .ok_or_else(|| missing("Locale.getLanguage"))?;
+    let country = existing(
+        vm,
+        "Ljava/util/Locale;",
+        "getCountry",
+        "()Ljava/lang/String;",
+    )
+    .ok_or_else(|| missing("Locale.getCountry"))?;
     let language = language(vm, args)?;
     let language = vm.str_of_jvalue(language).unwrap_or_default();
     let country = country(vm, args)?;
     let country = vm.str_of_jvalue(country).unwrap_or_default();
-    let mut tag = if language.is_empty() { "und".to_owned() } else { language.replace('_', "-") };
+    let mut tag = if language.is_empty() {
+        "und".to_owned()
+    } else {
+        language.replace('_', "-")
+    };
     if !country.is_empty() {
         tag = format!("{tag}-{country}");
     }
@@ -282,14 +370,16 @@ fn language_tag(vm: &mut Vm, args: &[JValue]) -> R {
 
 fn icu_collator(vm: &mut Vm, _args: &[JValue]) -> R {
     charge(vm, 1)?;
-    vm.alloc_native(RULE_COLLATOR, Native::AtomicBool(false)).map_err(NatErr::Fatal)
+    vm.alloc_native(RULE_COLLATOR, Native::AtomicBool(false))
+        .map_err(NatErr::Fatal)
 }
 
 fn numeric_collation(vm: &mut Vm, args: &[JValue]) -> R {
     if args[0].is_null_ref() {
         return Err(npe(vm));
     }
-    vm.arena.objects[args[0].as_obj() as usize].native = Some(Native::AtomicBool(args[1].as_int() != 0));
+    vm.arena.objects[args[0].as_obj() as usize].native =
+        Some(Native::AtomicBool(args[1].as_int() != 0));
     Ok(JValue::Null)
 }
 
@@ -345,45 +435,213 @@ fn icu_compare(vm: &mut Vm, args: &[JValue]) -> R {
 }
 
 pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
-    register(vm, APPLICATION_INFO, "toString", "()Ljava/lang/String;", true, |vm, _| Ok(vm.alloc_string("ApplicationInfo{eu.kanade.tachiyomi}")))?;
+    register(
+        vm,
+        APPLICATION_INFO,
+        "toString",
+        "()Ljava/lang/String;",
+        true,
+        |vm, _| Ok(vm.alloc_string("ApplicationInfo{eu.kanade.tachiyomi}")),
+    )?;
     data_class(vm, APPLICATION_INFO, APPLICATION_FIELDS)?;
-    for class in ["Landroid/content/Context;", "Landroid/content/ContextWrapper;", "Landroid/app/Application;"] {
-        register(vm, class, "getApplicationInfo", "()Landroid/content/pm/ApplicationInfo;", true, application_info)?;
+    for class in [
+        "Landroid/content/Context;",
+        "Landroid/content/ContextWrapper;",
+        "Landroid/app/Application;",
+    ] {
+        register(
+            vm,
+            class,
+            "getApplicationInfo",
+            "()Landroid/content/pm/ApplicationInfo;",
+            true,
+            application_info,
+        )?;
     }
 
-    register(vm, CONFIGURATION, "getLocales", "()Landroid/os/LocaleList;", true, configuration_locales)?;
-    register(vm, CONFIGURATION, "getLayoutDirection", "()I", true, |_, _| Ok(JValue::Int(0)))?;
+    register(
+        vm,
+        CONFIGURATION,
+        "getLocales",
+        "()Landroid/os/LocaleList;",
+        true,
+        configuration_locales,
+    )?;
+    register(
+        vm,
+        CONFIGURATION,
+        "getLayoutDirection",
+        "()I",
+        true,
+        |_, _| Ok(JValue::Int(0)),
+    )?;
     data_class(vm, CONFIGURATION, CONFIGURATION_FIELDS)?;
-    register(vm, "Landroid/content/res/Resources;", "getConfiguration", "()Landroid/content/res/Configuration;", true, configuration)?;
+    register(
+        vm,
+        "Landroid/content/res/Resources;",
+        "getConfiguration",
+        "()Landroid/content/res/Configuration;",
+        true,
+        configuration,
+    )?;
     register(vm, DISPLAY_METRICS, "setToDefaults", "()V", true, nothing)?;
     data_class(vm, DISPLAY_METRICS, DISPLAY_FIELDS)?;
-    register(vm, "Landroid/content/res/Resources;", "getDisplayMetrics", "()Landroid/util/DisplayMetrics;", true, display_metrics)?;
+    register(
+        vm,
+        "Landroid/content/res/Resources;",
+        "getDisplayMetrics",
+        "()Landroid/util/DisplayMetrics;",
+        true,
+        display_metrics,
+    )?;
 
-    if existing(vm, "Ljava/util/Locale;", "toLanguageTag", "()Ljava/lang/String;").is_none() {
-        register(vm, "Ljava/util/Locale;", "toLanguageTag", "()Ljava/lang/String;", true, language_tag)?;
+    if existing(
+        vm,
+        "Ljava/util/Locale;",
+        "toLanguageTag",
+        "()Ljava/lang/String;",
+    )
+    .is_none()
+    {
+        register(
+            vm,
+            "Ljava/util/Locale;",
+            "toLanguageTag",
+            "()Ljava/lang/String;",
+            true,
+            language_tag,
+        )?;
     }
     register(vm, LOCALE_BUILDER, "<init>", "()V", true, builder_init)?;
-    register(vm, LOCALE_BUILDER, "setLanguage", "(Ljava/lang/String;)Ljava/util/Locale$Builder;", true, builder_language)?;
-    register(vm, LOCALE_BUILDER, "setScript", "(Ljava/lang/String;)Ljava/util/Locale$Builder;", true, builder_script)?;
-    register(vm, LOCALE_BUILDER, "setRegion", "(Ljava/lang/String;)Ljava/util/Locale$Builder;", true, builder_region)?;
-    register(vm, LOCALE_BUILDER, "setVariant", "(Ljava/lang/String;)Ljava/util/Locale$Builder;", true, builder_variant)?;
-    register(vm, LOCALE_BUILDER, "setLanguageTag", "(Ljava/lang/String;)Ljava/util/Locale$Builder;", true, builder_tag)?;
-    register(vm, LOCALE_BUILDER, "setLocale", "(Ljava/util/Locale;)Ljava/util/Locale$Builder;", true, builder_set_locale)?;
-    register(vm, LOCALE_BUILDER, "clear", "()Ljava/util/Locale$Builder;", true, builder_clear)?;
-    register(vm, LOCALE_BUILDER, "build", "()Ljava/util/Locale;", true, builder_build)?;
+    register(
+        vm,
+        LOCALE_BUILDER,
+        "setLanguage",
+        "(Ljava/lang/String;)Ljava/util/Locale$Builder;",
+        true,
+        builder_language,
+    )?;
+    register(
+        vm,
+        LOCALE_BUILDER,
+        "setScript",
+        "(Ljava/lang/String;)Ljava/util/Locale$Builder;",
+        true,
+        builder_script,
+    )?;
+    register(
+        vm,
+        LOCALE_BUILDER,
+        "setRegion",
+        "(Ljava/lang/String;)Ljava/util/Locale$Builder;",
+        true,
+        builder_region,
+    )?;
+    register(
+        vm,
+        LOCALE_BUILDER,
+        "setVariant",
+        "(Ljava/lang/String;)Ljava/util/Locale$Builder;",
+        true,
+        builder_variant,
+    )?;
+    register(
+        vm,
+        LOCALE_BUILDER,
+        "setLanguageTag",
+        "(Ljava/lang/String;)Ljava/util/Locale$Builder;",
+        true,
+        builder_tag,
+    )?;
+    register(
+        vm,
+        LOCALE_BUILDER,
+        "setLocale",
+        "(Ljava/util/Locale;)Ljava/util/Locale$Builder;",
+        true,
+        builder_set_locale,
+    )?;
+    register(
+        vm,
+        LOCALE_BUILDER,
+        "clear",
+        "()Ljava/util/Locale$Builder;",
+        true,
+        builder_clear,
+    )?;
+    register(
+        vm,
+        LOCALE_BUILDER,
+        "build",
+        "()Ljava/util/Locale;",
+        true,
+        builder_build,
+    )?;
     vm.ensure_class_by_desc(LOCALE_BUILDER)?;
 
-    register(vm, ICU_COLLATOR, "getInstance", "()Landroid/icu/text/Collator;", false, icu_collator)?;
-    register(vm, ICU_COLLATOR, "getInstance", "(Ljava/util/Locale;)Landroid/icu/text/Collator;", false, icu_collator)?;
-    register(vm, ICU_COLLATOR, "compare", "(Ljava/lang/String;Ljava/lang/String;)I", true, icu_compare)?;
-    register(vm, ICU_COLLATOR, "compare", "(Ljava/lang/Object;Ljava/lang/Object;)I", true, icu_compare)?;
-    register(vm, ICU_COLLATOR, "freeze", "()Landroid/icu/text/Collator;", true, this)?;
+    register(
+        vm,
+        ICU_COLLATOR,
+        "getInstance",
+        "()Landroid/icu/text/Collator;",
+        false,
+        icu_collator,
+    )?;
+    register(
+        vm,
+        ICU_COLLATOR,
+        "getInstance",
+        "(Ljava/util/Locale;)Landroid/icu/text/Collator;",
+        false,
+        icu_collator,
+    )?;
+    register(
+        vm,
+        ICU_COLLATOR,
+        "compare",
+        "(Ljava/lang/String;Ljava/lang/String;)I",
+        true,
+        icu_compare,
+    )?;
+    register(
+        vm,
+        ICU_COLLATOR,
+        "compare",
+        "(Ljava/lang/Object;Ljava/lang/Object;)I",
+        true,
+        icu_compare,
+    )?;
+    register(
+        vm,
+        ICU_COLLATOR,
+        "freeze",
+        "()Landroid/icu/text/Collator;",
+        true,
+        this,
+    )?;
     register(vm, ICU_COLLATOR, "setStrength", "(I)V", true, nothing)?;
-    register(vm, RULE_COLLATOR, "setNumericCollation", "(Z)V", true, numeric_collation)?;
-    register(vm, RULE_COLLATOR, "freeze", "()Landroid/icu/text/Collator;", true, this)?;
+    register(
+        vm,
+        RULE_COLLATOR,
+        "setNumericCollation",
+        "(Z)V",
+        true,
+        numeric_collation,
+    )?;
+    register(
+        vm,
+        RULE_COLLATOR,
+        "freeze",
+        "()Landroid/icu/text/Collator;",
+        true,
+        this,
+    )?;
     let collator = vm.ensure_class_by_desc(ICU_COLLATOR)?;
     let comparator = vm.ensure_class_by_desc("Ljava/util/Comparator;")?;
-    if !vm.classes[collator as usize].interfaces.contains(&comparator) {
+    if !vm.classes[collator as usize]
+        .interfaces
+        .contains(&comparator)
+    {
         vm.classes[collator as usize].interfaces.push(comparator);
     }
 
@@ -409,17 +667,29 @@ mod tests {
         let (name, ty) = (vm.intern("dataDir"), vm.intern("Ljava/lang/String;"));
         let offset = vm.field_offset(class, name, ty).unwrap();
         let value = vm.arena.objects[info.as_obj() as usize].fields[offset as usize];
-        assert_eq!(vm.str_of_jvalue(value).as_deref(), Some("/data/user/0/eu.kanade.tachiyomi"));
+        assert_eq!(
+            vm.str_of_jvalue(value).as_deref(),
+            Some("/data/user/0/eu.kanade.tachiyomi")
+        );
     }
 
     #[test]
     fn numeric_collation_orders_chapter_numbers() {
         let mut vm = vm();
         let collator = icu_collator(&mut vm, &[]).unwrap();
-        let (two, ten) = (vm.alloc_string("Capítulo 2"), vm.alloc_string("Capítulo 10"));
-        assert_eq!(icu_compare(&mut vm, &[collator, two, ten]).unwrap(), JValue::Int(1));
+        let (two, ten) = (
+            vm.alloc_string("Capítulo 2"),
+            vm.alloc_string("Capítulo 10"),
+        );
+        assert_eq!(
+            icu_compare(&mut vm, &[collator, two, ten]).unwrap(),
+            JValue::Int(1)
+        );
         numeric_collation(&mut vm, &[collator, JValue::Int(1)]).unwrap();
-        assert_eq!(icu_compare(&mut vm, &[collator, two, ten]).unwrap(), JValue::Int(-1));
+        assert_eq!(
+            icu_compare(&mut vm, &[collator, two, ten]).unwrap(),
+            JValue::Int(-1)
+        );
     }
 
     #[test]
@@ -433,7 +703,13 @@ mod tests {
         builder_language(&mut vm, &[builder, pt]).unwrap();
         builder_region(&mut vm, &[builder, br]).unwrap();
         let locale = builder_build(&mut vm, &[builder]).unwrap();
-        let tag = existing(&mut vm, "Ljava/util/Locale;", "toLanguageTag", "()Ljava/lang/String;").unwrap();
+        let tag = existing(
+            &mut vm,
+            "Ljava/util/Locale;",
+            "toLanguageTag",
+            "()Ljava/lang/String;",
+        )
+        .unwrap();
         let text = tag(&mut vm, &[locale]).unwrap();
         assert_eq!(vm.str_of_jvalue(text).as_deref(), Some("pt-BR"));
         let bad = vm.alloc_string("p1");

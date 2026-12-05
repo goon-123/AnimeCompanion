@@ -18,7 +18,11 @@ fn apk() -> Vec<u8> {
     .unwrap()
 }
 
-fn run(apk: &[u8], mut command: Value, http: impl Fn(&HttpData) -> HttpResp + 'static) -> Result<Value, String> {
+fn run(
+    apk: &[u8],
+    mut command: Value,
+    http: impl Fn(&HttpData) -> HttpResp + 'static,
+) -> Result<Value, String> {
     command["modern"] = json!(true);
     command["source"] = json!(0);
     command["timeZoneID"] = json!("UTC");
@@ -28,7 +32,11 @@ fn run(apk: &[u8], mut command: Value, http: impl Fn(&HttpData) -> HttpResp + 's
 fn api(request: &HttpData) -> HttpResp {
     eprintln!("mangafire: {} {}", request.method, request.url);
     let path = request.url.split('?').next().unwrap();
-    assert!(request.url.contains("vrf="), "API requests are signed: {}", request.url);
+    assert!(
+        request.url.contains("vrf="),
+        "API requests are signed: {}",
+        request.url
+    );
     let file = match path {
         "https://mangafire.to/api/titles" => "titles",
         "https://mangafire.to/api/titles/ownedid" => "details",
@@ -51,22 +59,46 @@ fn mangafire_1_6_41_owned_reading_flow() {
     eprintln!("description: {description:?}");
     // Keiyoushi's MarkdownDescription walks jsoup nodes (Element is a Node,
     // block tags become paragraphs).
-    assert!(description.contains("Owned **bold** description\n\nSecond [link](https://example.com/x)\n\n- One\n- Two"), "{description}");
-    assert!(description.contains("[MangaBaka](https://mangabaka.org/1)"), "{description}");
+    assert!(
+        description.contains(
+            "Owned **bold** description\n\nSecond [link](https://example.com/x)\n\n- One\n- Two"
+        ),
+        "{description}"
+    );
+    assert!(
+        description.contains("[MangaBaka](https://mangabaka.org/1)"),
+        "{description}"
+    );
     assert_eq!(book["manga"]["author"], "Owned Author");
     let chapters = book["chapters"].as_array().unwrap();
     assert_eq!(chapters.len(), 2);
     assert_eq!(chapters[0]["name"], "Ch. 2 - Second");
     assert_eq!(chapters[0]["uploadedAt"], 1_709_210_096_000_i64);
     let pages = run(&apk, json!({"op":"pages","chapter":chapters[0]}), api).unwrap();
-    assert_eq!(pages[0]["imageURL"], "https://images.example/owned-page-1.webp");
-    assert_eq!(pages[1]["imageURL"], "https://images.example/owned-page-2.webp");
+    assert_eq!(
+        pages[0]["imageURL"],
+        "https://images.example/owned-page-1.webp"
+    );
+    assert_eq!(
+        pages[1]["imageURL"],
+        "https://images.example/owned-page-2.webp"
+    );
     let image = run(&apk, json!({"op":"image","image":pages[0]}), |r| {
         assert_eq!(r.url, "https://images.example/owned-page-1.webp");
-        HttpResp { code: 200, message: "OK".into(), headers: vec![], body: Some(vec![0, 255, 23, 128]) }
+        HttpResp {
+            code: 200,
+            message: "OK".into(),
+            headers: vec![],
+            body: Some(vec![0, 255, 23, 128]),
+        }
     })
     .unwrap();
-    assert_eq!(STANDARD.decode(image["bodyBase64"].as_str().unwrap()).unwrap(), [0, 255, 23, 128]);
+    assert_eq!(
+        STANDARD
+            .decode(image["bodyBase64"].as_str().unwrap())
+            .unwrap(),
+        [0, 255, 23, 128]
+    );
     let search = run(&apk, json!({"op":"search","query":"owned"}), |r| {
         assert!(r.url.contains("keyword=owned"));
         api(r)
@@ -90,5 +122,8 @@ fn mangafire_1_6_41_reports_captcha_for_manual_verification() {
     })
     .unwrap_err();
     assert!(error.contains("captcha"), "{error}");
-    assert_eq!(crate::diagnostics::diagnostic(&error).unwrap()["kind"], "websiteVerification");
+    assert_eq!(
+        crate::diagnostics::diagnostic(&error).unwrap()["kind"],
+        "websiteVerification"
+    );
 }

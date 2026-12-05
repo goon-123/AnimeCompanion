@@ -159,7 +159,9 @@ fn instant_difference(vm: &mut Vm, args: &[JValue]) -> R {
     let a = kotlin_instant_nanos(vm, args[0])?;
     let b = kotlin_instant_nanos(vm, args[1])?;
     let millis = (a - b).div_euclid(1_000_000);
-    Ok(JValue::Long(millis.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64))
+    Ok(JValue::Long(
+        millis.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64,
+    ))
 }
 fn instant_compare(vm: &mut Vm, args: &[JValue]) -> R {
     charge(vm, 1)?;

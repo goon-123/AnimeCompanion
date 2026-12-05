@@ -97,7 +97,11 @@ fn static_map(vm: &mut Vm, args: &[JValue]) -> R {
 fn builder_get(vm: &mut Vm, args: &[JValue]) -> R {
     let name = string(vm, args[1])?;
     let value = match vm.payload_of(args[0]) {
-        Some(Native::Headers(pairs)) => pairs.iter().rev().find(|(key, _)| key.eq_ignore_ascii_case(&name)).map(|(_, v)| v.clone()),
+        Some(Native::Headers(pairs)) => pairs
+            .iter()
+            .rev()
+            .find(|(key, _)| key.eq_ignore_ascii_case(&name))
+            .map(|(_, v)| v.clone()),
         _ => return Err(NatErr::Throw(vm.err_npe())),
     };
     match value {
@@ -112,8 +116,11 @@ fn builder_self(_vm: &mut Vm, args: &[JValue]) -> R {
 /// `HttpSource.headersBuilder()`: a builder holding the host's User-Agent.
 fn default_headers(vm: &mut Vm, _args: &[JValue]) -> Result<JValue, NatErr> {
     let agent = host_agent(vm).unwrap_or_else(|| "Mozilla/5.0".to_string());
-    vm.alloc_native("Lokhttp3/Headers$Builder;", Native::Headers(vec![("User-Agent".to_string(), agent)]))
-        .map_err(NatErr::Fatal)
+    vm.alloc_native(
+        "Lokhttp3/Headers$Builder;",
+        Native::Headers(vec![("User-Agent".to_string(), agent)]),
+    )
+    .map_err(NatErr::Fatal)
 }
 
 fn host_agent(vm: &mut Vm) -> Option<String> {
@@ -133,14 +140,35 @@ pub(super) fn install(vm: &mut Vm, user_agent: &str) -> Result<(), JvmError> {
         f: builder_get,
     })?;
     for (name, sig) in [
-        ("callTimeout", "(JLjava/util/concurrent/TimeUnit;)Lokhttp3/OkHttpClient$Builder;"),
-        ("connectTimeout", "(JLjava/util/concurrent/TimeUnit;)Lokhttp3/OkHttpClient$Builder;"),
-        ("readTimeout", "(JLjava/util/concurrent/TimeUnit;)Lokhttp3/OkHttpClient$Builder;"),
-        ("writeTimeout", "(JLjava/util/concurrent/TimeUnit;)Lokhttp3/OkHttpClient$Builder;"),
-        ("pingInterval", "(JLjava/util/concurrent/TimeUnit;)Lokhttp3/OkHttpClient$Builder;"),
+        (
+            "callTimeout",
+            "(JLjava/util/concurrent/TimeUnit;)Lokhttp3/OkHttpClient$Builder;",
+        ),
+        (
+            "connectTimeout",
+            "(JLjava/util/concurrent/TimeUnit;)Lokhttp3/OkHttpClient$Builder;",
+        ),
+        (
+            "readTimeout",
+            "(JLjava/util/concurrent/TimeUnit;)Lokhttp3/OkHttpClient$Builder;",
+        ),
+        (
+            "writeTimeout",
+            "(JLjava/util/concurrent/TimeUnit;)Lokhttp3/OkHttpClient$Builder;",
+        ),
+        (
+            "pingInterval",
+            "(JLjava/util/concurrent/TimeUnit;)Lokhttp3/OkHttpClient$Builder;",
+        ),
         ("pingInterval-LRDsOJo", "(J)Lokhttp3/OkHttpClient$Builder;"),
     ] {
-        vm.register_native(NativeEntry { class: "Lokhttp3/OkHttpClient$Builder;", name, sig, instance: true, f: builder_self })?;
+        vm.register_native(NativeEntry {
+            class: "Lokhttp3/OkHttpClient$Builder;",
+            name,
+            sig,
+            instance: true,
+            f: builder_self,
+        })?;
     }
     // Default DNS is a configuration token. Swift still resolves and connects.
     super::kotlin_type_compat::marker(vm, "Lokhttp3/Dns;");
@@ -306,13 +334,25 @@ mod tests {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
         install(&mut vm, "Owned runtime").unwrap();
         let builder = vm
-            .alloc_native("Lokhttp3/Headers$Builder;", Native::Headers(vec![("Referer".into(), "a".into()), ("referer".into(), "b".into())]))
+            .alloc_native(
+                "Lokhttp3/Headers$Builder;",
+                Native::Headers(vec![
+                    ("Referer".into(), "a".into()),
+                    ("referer".into(), "b".into()),
+                ]),
+            )
             .unwrap();
         let name = vm.alloc_string("REFERER");
         let value = builder_get(&mut vm, &[builder, name]).unwrap();
         assert_eq!(vm.str_of_jvalue(value).as_deref(), Some("b"));
         let missing = vm.alloc_string("Cookie");
-        assert_eq!(builder_get(&mut vm, &[builder, missing]).unwrap(), JValue::Null);
-        assert_eq!(builder_self(&mut vm, &[builder, JValue::Long(5), JValue::Null]).unwrap(), builder);
+        assert_eq!(
+            builder_get(&mut vm, &[builder, missing]).unwrap(),
+            JValue::Null
+        );
+        assert_eq!(
+            builder_self(&mut vm, &[builder, JValue::Long(5), JValue::Null]).unwrap(),
+            builder
+        );
     }
 }
