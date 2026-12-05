@@ -19,12 +19,21 @@ of spinning (Dream-Manga, InfinityScans); decoded `Map<String, Long>` values
 are boxed (Guya, Danke fürs Lesen, Hachirumi, Magical Translators); a null in
 `listOf(null, …)` no longer stops the VM (Pixiv); `sortedWith`/`sortWith` are
 n log n instead of insertion sorts (Kemono's creator list); Jsoup `data()`
-accepts inline scripts up to the response size (Ahri Gallery).
+accepts inline scripts up to the response size (Ahri Gallery). Descriptors
+report nullable members, so extensions that ship their own kotlinx-protobuf
+read proto3's omitted strings as null instead of failing on a missing field
+(Manga UP!, Manga Million, BookWalker); missing-field errors now name the
+field. OkHttp `Headers` iterate as name/value pairs (Comikey's chapter pages).
+`Okio.cipherSource` with AES/CTR decrypts any length (Philia Scans' images).
 
 **Failure origins:** running out of instructions reads as the execution
 limit; exceptions our runtime raises for missing features (charset, date
-pattern, Jsoup limits, protobuf fields) count as *AniNext side*; JSON of
-another shape than the extension's model counts as an unreadable response.
+pattern, Jsoup limits) count as *AniNext side*; JSON of another shape than
+the extension's model, or a required field the response lacks, counts as an
+unreadable response.
+
+**Hosted validation:** iOS build run 47568186362 on `bc5a728` (runtime tests
+306 passed, 5 ignored, clippy clean locally).
 
 ## Sources page, catalog check and failure origins — version 0.62.16 / build 171
 

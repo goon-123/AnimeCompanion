@@ -10,7 +10,16 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   (`debug_source_probe`, fixtures under the scratchpad) confirmed each fix:
   Coolmic page decryption, Kemono Café, Clown Corps, Pepper&Carrot eachCount,
   the Guya family, Pixiv details, PandaChaika, KillSixBillionDemons and
-  Everia.club extra pages.
+  Everia.club extra pages. Later commits on the same build: nullable members
+  for bundled kotlinx-protobuf (Manga UP!/Manga Million/BookWalker; test
+  `bundled_protobuf_reads_absent_nullable_members_as_null`), named
+  missing-field errors, `Headers` as `Iterable<Pair>` (Comikey), AES/CTR
+  `Okio.cipherSource` (Philia Scans). IPA: CI run 47568186362 on `bc5a728`.
+  - Nullability: `getNullable` returns its argument, except while
+    `element_descriptor` lists `childSerializers()`; then it hands out marked
+    copies, and the member's descriptor comes back as a copy whose serial
+    name ends in `?` (`descriptor_nullable`, `base_name` in
+    `serialization_compat.rs`).
 - **Open from that export (runtime side):**
   - *Lunar Manga* reads pages through androidx.webkit: `addDocumentStartJavaScript`,
     `addWebMessageListener` and `JsReplyProxy`, reached via
@@ -29,6 +38,9 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   - *Pepper&Carrot* `ProtoBuf.encodeToByteArray`: the patched VM's
     `pb_encode_unsupported` and missing top-level list decoding; it is the
     only failing source that uses it.
+  - *emaqi* GCM failure (RSA-OAEP key exchange, then AES-GCM through
+    `cipherSource`) and *DLsite* `MS932` (no Shift_JIS decoder in the
+    runtime; would need a new crate such as `encoding_rs`) are still open.
   - Not reproducible offline (need the site's real response): Infinite-Scan,
     Leslie&Victims, Mangack, MadaraDex, DC Universe Infinite, HNI-Scantrad.
     0.62.17 names the missing method or class in runtime gaps, so the next
