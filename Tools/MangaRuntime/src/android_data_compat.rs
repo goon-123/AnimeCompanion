@@ -120,6 +120,44 @@ fn missing(what: &str) -> NatErr {
     NatErr::Fatal(JvmError::Resolution(format!("no method {what}")))
 }
 
+fn escape_html(vm: &mut Vm, args: &[JValue]) -> R {
+    use std::fmt::Write;
+    if args[0].is_null_ref() {
+        return Err(npe(vm));
+    }
+    let text = match vm.str_of_jvalue(args[0]) {
+        Some(text) => text,
+        None => {
+            let string = vm
+                .invoke_virtual(args[0], "toString", "()Ljava/lang/String;")
+                .map_err(|error| match error {
+                    JvmError::Uncaught(id) => NatErr::Throw(id),
+                    other => NatErr::Fatal(other),
+                })?;
+            vm.str_of_jvalue(string).ok_or_else(|| npe(vm))?
+        }
+    };
+    let mut result = String::new();
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        charge(vm, 1)?;
+        match ch {
+            '<' => result.push_str("&lt;"),
+            '>' => result.push_str("&gt;"),
+            '&' => result.push_str("&amp;"),
+            ' ' if chars.peek() == Some(&' ') => result.push_str("&nbsp;"),
+            ' '..='~' => result.push(ch),
+            _ => write!(result, "&#{};", u32::from(ch)).unwrap(),
+        }
+        if result.len() > 16 * 1024 * 1024 {
+            return Err(NatErr::Fatal(JvmError::Resolution(
+                "HTML output exceeds size limit".into(),
+            )));
+        }
+    }
+    Ok(vm.alloc_string(&result))
+}
+
 /// Gives a host class public instance fields so guest `iget`/`iput` work.
 fn data_class(vm: &mut Vm, desc: &str, fields: &[(&str, &str, Value)]) -> Result<(), JvmError> {
     let id = vm.ensure_class_by_desc(desc)?;
@@ -437,6 +475,14 @@ fn icu_compare(vm: &mut Vm, args: &[JValue]) -> R {
 pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     register(
         vm,
+        "Landroid/text/Html;",
+        "escapeHtml",
+        "(Ljava/lang/CharSequence;)Ljava/lang/String;",
+        false,
+        escape_html,
+    )?;
+    register(
+        vm,
         APPLICATION_INFO,
         "toString",
         "()Ljava/lang/String;",
@@ -657,6 +703,24 @@ mod tests {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
         install(&mut vm).unwrap();
         vm
+    }
+
+    #[test]
+    fn android_html_escapes_caption_text_and_preserves_runs_of_spaces() {
+        let mut vm = vm();
+        let caption = vm.alloc_string("<&> '  é😀\n");
+        let escaped = vm
+            .invoke_static(
+                "Landroid/text/Html;",
+                "escapeHtml",
+                "(Ljava/lang/CharSequence;)Ljava/lang/String;",
+                vec![caption],
+            )
+            .unwrap();
+        assert_eq!(
+            vm.str_of_jvalue(escaped).unwrap(),
+            "&lt;&amp;&gt; '&nbsp; &#233;&#128512;&#10;"
+        );
     }
 
     #[test]

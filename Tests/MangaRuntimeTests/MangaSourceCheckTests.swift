@@ -6,6 +6,25 @@ import AnimeCore
 final class MangaSourceCheckTests: XCTestCase {
     private let source = MangaSourceReference(extensionID: "owned", sourceID: "1", name: "Owned", language: "en", homeURL: "https://owned.invalid")
 
+    func testCatalogHistoryResumesOnlyChecksMadeWithTheCurrentAppBuild() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let old = MangaCatalogCheckHistory(url: url, build: "172")
+        let current = MangaCatalogCheckHistory(url: url, build: "173")
+        let entry = MangaCatalogCheckEntry(name: "Owned", language: "en", extensionName: "Example",
+                                          record: .init(result: .failed, stage: "Popular list", detail: "Old failure",
+                                                        extensionVersion: "1.0", checkedAt: Date(), origin: .aniNext))
+        let entries = ["owned/1": entry]
+        // The original on-disk format did not record which app ran the checks.
+        try JSONEncoder().encode(entries).write(to: url)
+        XCTAssertTrue(MangaCatalogCheck(history: current).entries.isEmpty)
+        old.save(entries)
+        XCTAssertEqual(MangaCatalogCheck(history: old).entries, entries)
+        XCTAssertTrue(MangaCatalogCheck(history: current).entries.isEmpty)
+        current.save(entries)
+        XCTAssertEqual(MangaCatalogCheck(history: current).entries, entries)
+    }
+
     func testPassesEveryStepReadingTheOldestChapterAndItsFirstPage() async {
         let store = OwnedSource()
         let check = MangaSourceCheck()

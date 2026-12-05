@@ -1,3 +1,9 @@
+## English catalog retest — version 0.62.18 / build 173
+
+The build 172 export counted 377 reads in 715 entries and zero package-download failures. The catalog checker could reuse a result across app updates and label the export with the currently installed build. Catalog history now records the build that ran it. Older results start a fresh check, and closing and reopening the same build preserves progress.
+
+The Rust runtime now moves existing Jsoup child nodes into streamed HTML placeholders using their sibling positions. Toonz 1.6.8 returns its Popular title on an owned response. Android HTML escaping lets The Draw Play 1.6.0 return its strip and caption pages on an owned response. Both published APKs have regression tests. The report groups all 83 AniNext failures by cause and records what still needs a phone retest. [Catalog analysis](docs/catalog-check-0.62.17.md)
+
 ## English catalog check fixes — version 0.62.17 / build 172
 
 Fixes from the English *Check the catalog* export of 0.62.16 (285 of 715

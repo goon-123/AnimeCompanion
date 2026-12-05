@@ -233,3 +233,48 @@ fn mangadex_image_reuses_a_fresh_at_home_host() {
     });
     assert_eq!(image["bodyBase64"], "iVBORw==");
 }
+
+#[test]
+fn toonz_popular_moves_a_streamed_card_into_its_placeholder() {
+    let apk = std::fs::read(
+        std::path::Path::new(&std::env::var("MANGA_TEST_APK_DIR").unwrap())
+            .join("tachiyomi-en.toonz-v1.6.8.apk"),
+    )
+    .unwrap();
+    let result = run(&apk, json!({"op":"popular"}), 0, |_| {
+        HttpResp::ok(
+            r#"<main>before<!--slot--><span id="P:0"></span></main><div hidden id="S:0"><article><a href="/manga/owned"><img data-cover alt="Owned" src="/owned.png"></a></article></div>"#,
+        )
+    });
+    assert_eq!(result["mangas"].as_array().unwrap().len(), 1);
+    assert_eq!(result["mangas"][0]["url"], "/manga/owned");
+    assert_eq!(result["mangas"][0]["title"], "Owned");
+}
+
+#[test]
+fn draw_play_hover_text_adds_an_escaped_caption_page() {
+    let apk = std::fs::read(
+        std::path::Path::new(&std::env::var("MANGA_TEST_APK_DIR").unwrap())
+            .join("tachiyomi-en.thedrawplay-v1.6.0.apk"),
+    )
+    .unwrap();
+    let pages = run(
+        &apk,
+        json!({"op":"pages","chapter":{"url":"/owned","name":"Owned"}}),
+        0,
+        |_| {
+            HttpResp::ok(
+                r#"<section id="comic"><img src="/owned.png" title="Owned &amp; caption"></section>"#,
+            )
+        },
+    );
+    assert_eq!(pages.as_array().unwrap().len(), 2);
+    assert!(pages[0]["imageURL"]
+        .as_str()
+        .unwrap()
+        .ends_with("/owned.png"));
+    assert!(pages[1]["imageURL"]
+        .as_str()
+        .unwrap()
+        .ends_with("/Owned%20%26amp%3B%20caption"));
+}

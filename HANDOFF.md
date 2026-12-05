@@ -3,7 +3,15 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
-## Current state (read first)
+## Codex checkpoint for Claude — 0.62.18 / build 173
+
+The build 172 export improved from 285/715 to 377/715. Many rows repeat symptoms from build 171. Catalog history previously tracked only extension versions and the export stamped every result with the current app version. Build 173 scopes saved catalog results to the app build. Legacy records have unknown provenance and are excluded. Same-build resume still works. A simulator test writes all three history cases. See [the full grouped analysis, prior-fix status and phone checklist](docs/catalog-check-0.62.17.md).
+
+Two APK stages reproduced offline. Toonz 1.6.8 calls Node.siblingIndex followed by Element.insertChildren. Both now work on same-document nodes, including text and comments. Cross-document adoption and Element.before(Node) remain open. The Draw Play 1.6.0 calls android.text.Html.escapeHtml for a hover caption. Its pages result now includes the image and escaped caption. Fixtures for both use published APKs and made-up responses. Manga Ball's existing exact-APK rating test remains the offline reference.
+
+Ask for a fresh build 173 catalog export after the device checks. Start with Manga Ball details and chapters, Toonz Popular and The Draw Play pages. No live reading audit was run. For independent offline work, pick Element.before(Node) for PornhwaDB Reader or the Windows-31J decoder for DLsite. Use the fresh export to decide which earlier fixes need another trace.
+
+## Previous checkpoint — build 172
 
 - `0.62.17` / build 172 (see `BUILD_STATUS.md`) carries the fixes from the
   user's English *Check the catalog* export of 0.62.16. Offline probes

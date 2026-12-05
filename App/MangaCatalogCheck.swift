@@ -41,12 +41,21 @@ struct MangaCatalogCheckEntry: Codable, Equatable, Sendable {
 struct MangaCatalogCheckHistory {
     var url: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("manga-catalog-check.json")
+    var build: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "development"
+
+    private struct Snapshot: Codable {
+        let build: String
+        let entries: [String: MangaCatalogCheckEntry]
+    }
+
     func load() -> [String: MangaCatalogCheckEntry] {
         guard let data = try? Data(contentsOf: url) else { return [:] }
-        return (try? JSONDecoder().decode([String: MangaCatalogCheckEntry].self, from: data)) ?? [:]
+        guard let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data),
+              snapshot.build == build else { return [:] }
+        return snapshot.entries
     }
     func save(_ entries: [String: MangaCatalogCheckEntry]) {
-        guard let data = try? JSONEncoder().encode(entries) else { return }
+        guard let data = try? JSONEncoder().encode(Snapshot(build: build, entries: entries)) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
@@ -253,7 +262,7 @@ struct MangaCatalogCheckView: View {
                     }
                 }
             } footer: {
-                Text("Keep AniNext open on this screen; the screen stays on while it runs. If it stops, Continue picks up after the last source and retries extensions that could not be downloaded. Sites that ask for verification are marked and skipped; nothing is solved automatically.")
+                Text("Keep AniNext open on this screen; the screen stays on while it runs. Continue resumes checks made on this build and retries extensions that could not be downloaded. Updating AniNext starts a fresh check. Sites that ask for verification are marked and skipped; nothing is solved automatically.")
             }
             let counts = check.counts
             if !check.entries.isEmpty {

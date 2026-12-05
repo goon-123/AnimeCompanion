@@ -73,6 +73,57 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     let node = vm.ensure_class_by_desc("Lorg/jsoup/nodes/Node;")?;
     let element = vm.ensure_class_by_desc("Lorg/jsoup/nodes/Element;")?;
     vm.classes[element as usize].superclass = Some(node);
+    for (class, name, sig, f) in [
+        (
+            "Lorg/jsoup/nodes/Element;",
+            "childNodes",
+            "()Ljava/util/List;",
+            child_nodes as NativeFn,
+        ),
+        (
+            "Lorg/jsoup/nodes/Element;",
+            "insertChildren",
+            "(ILjava/util/Collection;)Lorg/jsoup/nodes/Element;",
+            insert_children,
+        ),
+        (
+            "Lorg/jsoup/nodes/TextNode;",
+            "text",
+            "()Ljava/lang/String;",
+            text_node_value,
+        ),
+        (
+            "Lorg/jsoup/nodes/TextNode;",
+            "getWholeText",
+            "()Ljava/lang/String;",
+            text_node_value,
+        ),
+        (
+            "Lorg/jsoup/nodes/Comment;",
+            "getData",
+            "()Ljava/lang/String;",
+            comment_data,
+        ),
+    ] {
+        vm.register_native(NativeEntry {
+            class,
+            name,
+            sig,
+            instance: true,
+            f,
+        })?;
+    }
+    for class in ["Lorg/jsoup/nodes/TextNode;", "Lorg/jsoup/nodes/Comment;"] {
+        let id = vm.ensure_class_by_desc(class)?;
+        vm.classes[id as usize].superclass = Some(node);
+    }
+    vm.register_native(NativeEntry {
+        class: "Lorg/jsoup/nodes/Node;",
+        name: "siblingIndex",
+        sig: "()I",
+        instance: true,
+        f: sibling_index,
+    })?;
     vm.register_native(NativeEntry {
         class: "Lorg/jsoup/nodes/Element;",
         name: "isBlock",
@@ -229,15 +280,147 @@ fn raw_data(vm: &mut Vm, node: NodeRef, inspected: &mut usize) -> Result<String,
     }
     Ok(result)
 }
-fn element_data(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
-    let (doc, id) = match vm.payload_of(args[0]) {
+fn node_handle(vm: &mut Vm, receiver: JValue) -> Result<(JsoupDocRef, NodeId), NatErr> {
+    match vm.payload_of(receiver) {
         Some(Native::JsoupDoc(doc)) => {
             let id = doc.doc.root().id;
-            (doc, id)
+            Ok((doc, id))
         }
-        Some(Native::JsoupElement { doc, id }) => (doc, id),
-        _ => return Err(invalid(vm, "Invalid Jsoup data receiver")),
+        Some(Native::JsoupElement { doc, id }) => Ok((doc, id)),
+        _ => Err(invalid(vm, "Invalid Jsoup node receiver")),
+    }
+}
+
+// Keep a reference to the original DOM node for every child. A string copy
+// of a text node cannot be detached and moved by insertChildren.
+fn child_nodes(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let (doc, id) = node_handle(vm, args[0])?;
+    let mut children = Vec::new();
+    for child in NodeRef::new(id, &doc.doc.tree).children_it(false) {
+        consume_budget(vm, 1)?;
+        let class = if child.is_element() {
+            "Lorg/jsoup/nodes/Element;"
+        } else if child.is_text() {
+            "Lorg/jsoup/nodes/TextNode;"
+        } else if child.is_comment() {
+            "Lorg/jsoup/nodes/Comment;"
+        } else {
+            "Lorg/jsoup/nodes/Node;"
+        };
+        children.push(
+            vm.alloc_native(
+                class,
+                Native::JsoupElement {
+                    doc: doc.clone(),
+                    id: child.id,
+                },
+            )
+            .map_err(NatErr::Fatal)?,
+        );
+    }
+    vm.alloc_native("Ljava/util/ArrayList;", Native::List(children))
+        .map_err(NatErr::Fatal)
+}
+
+fn comment_data(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let Some(Native::JsoupElement { doc, id }) = vm.payload_of(args[0]) else {
+        return Err(NatErr::Throw(vm.err_npe()));
     };
+    let text = NodeRef::new(id, &doc.doc.tree)
+        .query(|node| match &node.data {
+            NodeData::Comment { contents } => Some(contents.to_string()),
+            _ => None,
+        })
+        .flatten()
+        .ok_or_else(|| invalid(vm, "Invalid Jsoup comment"))?;
+    Ok(vm.alloc_string(&text))
+}
+
+fn text_node_value(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let text = match vm.payload_of(args[0]) {
+        Some(Native::JsoupElement { doc, id }) => {
+            NodeRef::new(id, &doc.doc.tree).text().to_string()
+        }
+        Some(Native::Str(text)) => text,
+        _ => return Err(NatErr::Throw(vm.err_npe())),
+    };
+    Ok(vm.alloc_string(&text))
+}
+
+fn insert_children(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    use std::collections::HashSet;
+    let (doc, id) = node_handle(vm, args[0])?;
+    let items = match vm.payload_of(args[2]) {
+        Some(Native::List(items) | Native::Set(items)) => items,
+        _ => return Err(invalid(vm, "Unsupported Jsoup node collection")),
+    };
+    let parent = NodeRef::new(id, &doc.doc.tree);
+    let mut existing = Vec::new();
+    for child in parent.children_it(false) {
+        consume_budget(vm, 1)?;
+        existing.push(child.id);
+    }
+    let mut index = i64::from(args[1].as_int());
+    if index < 0 {
+        index += existing.len() as i64 + 1;
+    }
+    if !(0..=existing.len() as i64).contains(&index) {
+        return Err(invalid(vm, "Child insertion index out of bounds"));
+    }
+    let mut ancestors = HashSet::from([id]);
+    for ancestor in parent.ancestors_it(None) {
+        consume_budget(vm, 1)?;
+        ancestors.insert(ancestor.id);
+    }
+    let mut ordered = Vec::new();
+    let mut moving = HashSet::new();
+    for item in items {
+        consume_budget(vm, 1)?;
+        let child = match vm.payload_of(item) {
+            Some(Native::JsoupElement { doc: owner, id })
+                if std::rc::Rc::ptr_eq(&doc.doc, &owner.doc) =>
+            {
+                id
+            }
+            _ => {
+                return Err(NatErr::Fatal(JvmError::Resolution(
+                    "unsupported Jsoup insertion from another document".into(),
+                )))
+            }
+        };
+        if ancestors.contains(&child) || !moving.insert(child) {
+            return Err(invalid(vm, "Invalid child insertion"));
+        }
+        ordered.push(child);
+    }
+    let anchor = existing[index as usize..]
+        .iter()
+        .find(|id| !moving.contains(*id))
+        .map(|id| NodeRef::new(*id, &doc.doc.tree));
+    for child in ordered {
+        if let Some(anchor) = anchor {
+            anchor.insert_before(&child);
+        } else {
+            parent.append_child(&child);
+        }
+    }
+    Ok(args[0])
+}
+
+fn sibling_index(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let (doc, id) = node_handle(vm, args[0])?;
+    let mut node = NodeRef::new(id, &doc.doc.tree);
+    let mut index = 0;
+    while let Some(previous) = node.prev_sibling() {
+        consume_budget(vm, 1)?;
+        index += 1;
+        node = previous;
+    }
+    Ok(JValue::Int(index))
+}
+
+fn element_data(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let (doc, id) = node_handle(vm, args[0])?;
     let data = raw_data(vm, NodeRef::new(id, &doc.doc.tree), &mut 0)?;
     Ok(vm.alloc_string(&data))
 }
@@ -637,6 +820,72 @@ mod tests {
                     .to_string()
             })
             .collect()
+    }
+
+    #[test]
+    fn sibling_index_counts_text_and_comments_as_well_as_elements() {
+        let (mut vm, _, _) = fixture();
+        let doc = JsoupDocRef::new(Document::from(
+            "<main><b id='first'></b> text <!--owned--><i id='last'></i></main>",
+        ));
+        let root = vm
+            .alloc_native("Lorg/jsoup/nodes/Document;", Native::JsoupDoc(doc))
+            .unwrap();
+        for (selector, expected) in [("#first", 0), ("#last", 3)] {
+            let node = query(&mut vm, root, selector, true);
+            assert_eq!(
+                vm.invoke_virtual(node, "siblingIndex", "()I")
+                    .unwrap()
+                    .as_int(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn streamed_children_move_in_order_and_keep_their_original_node_handles() {
+        let (mut vm, _, _) = fixture();
+        let doc = JsoupDocRef::new(Document::from(
+            "<main><b></b><i></i></main><aside>text<!--owned--><p id='card'></p></aside>",
+        ));
+        let root = vm
+            .alloc_native("Lorg/jsoup/nodes/Document;", Native::JsoupDoc(doc))
+            .unwrap();
+        let source = query(&mut vm, root, "aside", true);
+        let parent = query(&mut vm, root, "main", true);
+        let children = vm
+            .invoke_virtual(source, "childNodes", "()Ljava/util/List;")
+            .unwrap();
+        let Some(Native::List(nodes)) = vm.payload_of(children) else {
+            panic!("Expected child nodes");
+        };
+        let sig = "(ILjava/util/Collection;)Lorg/jsoup/nodes/Element;";
+        vm.invoke_virtual_args(
+            parent,
+            "insertChildren",
+            sig,
+            vec![JValue::Int(1), children],
+        )
+        .unwrap();
+        for (i, node) in nodes.iter().enumerate() {
+            assert_eq!(
+                vm.invoke_virtual(*node, "siblingIndex", "()I")
+                    .unwrap()
+                    .as_int(),
+                i as i32 + 1
+            );
+        }
+        let html = vm
+            .invoke_virtual(parent, "html", "()Ljava/lang/String;")
+            .unwrap();
+        assert_eq!(
+            vm.str_of_jvalue(html).unwrap(),
+            r#"<b></b>text<!--owned--><p id="card"></p><i></i>"#
+        );
+        let html = vm
+            .invoke_virtual(source, "html", "()Ljava/lang/String;")
+            .unwrap();
+        assert_eq!(vm.str_of_jvalue(html).unwrap(), "");
     }
 
     #[test]

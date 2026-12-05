@@ -17,6 +17,8 @@ python3 - "$fixture_dir" <<'PY'
 import hashlib, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 expected = {
+    'tachiyomi-en.toonz-v1.6.8.apk': 'ae84ef4709700c93405fe94b780e52f84d8400ffd674ca3f0072d8123010b600',
+    'tachiyomi-en.thedrawplay-v1.6.0.apk': '31d313fd1af048c2ee2d35d084ec51c38731ffdb87571be93211b049e8fb563d',
     'tachiyomi-en.omegascans-v1.6.53.apk': '4f1162c84020f7f292ac3d713a7afbaab6f3de876bcda89d9ab14e58dfd1c927',
     'tachiyomi-en.toonily-v1.6.81.apk': 'a953f158f254749db710d95e9827afb359d458c60c91e992669c3ee95c4ce1ed',
     'tachiyomi-all.mangaball-v1.6.8.apk': '469684289efc454669060b5a0f6034b0a43a3de4a8915a6a3a5bb1a00dff021c',
