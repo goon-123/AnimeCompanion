@@ -690,6 +690,48 @@ fn proto_int(field: u32, mut value: u32) -> Vec<u8> {
 }
 
 #[test]
+fn bundled_protobuf_reads_absent_nullable_members_as_null() {
+    // Manga UP! ships kotlinx-protobuf, which asks each member's descriptor
+    // whether it is nullable: proto3 omits empty strings and lists, and the
+    // model's `String?` and `List` members then decode as null and empty.
+    let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
+    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaup-v1.6.4.apk")).unwrap();
+    let command = serde_json::from_value(
+        json!({"op":"book","modern":true,"manga":{"url":"123","title":"One"}}),
+    )
+    .unwrap();
+    let events = std::cell::RefCell::new(std::collections::VecDeque::<Value>::new());
+    let result = execute(&apk, command, move |request| {
+        if request.method != "AC_BROWSER" {
+            assert!(request.url.contains("/api/manga/detail_v2"), "{}", request.url);
+            return HttpResp::ok_bytes(proto(3, b"Owned story"));
+        }
+        let value: Value = serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
+        let response = match value["op"].as_str().unwrap() {
+            "load" => {
+                events.borrow_mut().extend([
+                    json!({"type":"request","requestID":1,"url":value["url"],"method":"GET","headers":[],"mainFrame":true}),
+                    json!({"type":"started","url":value["url"]}),
+                    json!({"type":"finished","url":value["url"]}),
+                ]);
+                json!({})
+            }
+            "next" => events
+                .borrow_mut()
+                .pop_front()
+                .unwrap_or_else(|| json!({"type":"idle"})),
+            "evaluate" => json!({"value":"null"}),
+            _ => json!({}),
+        };
+        HttpResp::ok(response.to_string())
+    })
+    .unwrap();
+    assert_eq!(result["manga"]["title"], "Owned story");
+    assert_eq!(result["manga"]["description"], "");
+    assert_eq!(result["chapters"].as_array().unwrap().len(), 0);
+}
+
+#[test]
 fn mangaplus_catalog_details_and_dated_chapters_use_real_serializers() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
     let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.69.apk")).unwrap();

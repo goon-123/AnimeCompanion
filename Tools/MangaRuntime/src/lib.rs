@@ -193,7 +193,7 @@ fn descriptor_kind(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
         .invoke_virtual(args[0], "getSerialName", "()Ljava/lang/String;")
         .map_err(NatErr::Fatal)?;
     let name = vm.str_of_jvalue(name).unwrap_or_default();
-    let class = match name.as_str() {
+    let class = match serialization_compat::base_name(&name) {
         "kotlin.String"
         | "kotlinx.serialization.json.JsonPrimitive"
         | "kotlinx.serialization.json.JsonLiteral" => {
@@ -490,7 +490,7 @@ static FUNCTION_INTERFACES: &[NativeEntry] = &[
         name: "isNullable",
         sig: "()Z",
         instance: true,
-        f: descriptor_not_nullable,
+        f: serialization_compat::descriptor_nullable,
     },
     NativeEntry {
         class: "Lkotlinx/serialization/internal/PluginGeneratedSerialDescriptor;",
@@ -505,6 +505,27 @@ static FUNCTION_INTERFACES: &[NativeEntry] = &[
         sig: "(I)Lkotlinx/serialization/descriptors/SerialDescriptor;",
         instance: true,
         f: element_descriptor,
+    },
+    NativeEntry {
+        class: "Lkotlinx/serialization/builtins/BuiltinSerializersKt;",
+        name: "getNullable",
+        sig: "(Lkotlinx/serialization/KSerializer;)Lkotlinx/serialization/KSerializer;",
+        instance: false,
+        f: serialization_compat::nullable_serializer,
+    },
+    NativeEntry {
+        class: "Lkotlinx/serialization/internal/PluginExceptionsKt;",
+        name: "throwMissingFieldException",
+        sig: "(IILkotlinx/serialization/descriptors/SerialDescriptor;)V",
+        instance: false,
+        f: serialization_compat::throw_missing_field,
+    },
+    NativeEntry {
+        class: "Lkotlinx/serialization/internal/PluginExceptionsKt;",
+        name: "throwArrayMissingFieldException",
+        sig: "([I[ILkotlinx/serialization/descriptors/SerialDescriptor;)V",
+        instance: false,
+        f: serialization_compat::throw_array_missing_field,
     },
     NativeEntry {
         class: "Lkotlinx/coroutines/BuildersKt;",
