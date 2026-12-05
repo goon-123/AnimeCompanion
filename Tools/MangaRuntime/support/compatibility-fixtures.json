@@ -1812,6 +1812,27 @@
           ]
         }
       ]
+    },
+    {
+      "name": "tachiyomi-en.mangapill-v1.6.1.apk",
+      "sha256": "b94626f89395340eafb0a30092bfb5bd188736704860c5e8e211d33dfc0f80ec",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/b4f9106-1/tachiyomi-en.mangapill-v1.6.1.apk",
+      "package": "eu.kanade.tachiyomi.extension.en.mangapill",
+      "cases": [
+        {
+          "test": "network_extension_tests::mangapill_current_trending_details_chapters_and_reader",
+          "stages": [
+            "popular",
+            "details",
+            "chapters",
+            "pages",
+            "images"
+          ],
+          "sources": [
+            0
+          ]
+        }
+      ]
     }
   ]
 }

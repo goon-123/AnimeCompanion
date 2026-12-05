@@ -27,6 +27,7 @@ expected = {
     'tachiyomi-ru.senkuro-v1.6.2.apk': 'e20d6ec92fe63d847dcac742f4e5c421c45093c667f436195d33ee2b624f5a3e',
     'tachiyomi-ru.senkognito-v1.6.2.apk': 'e884b157f0fefdc582f4a10f48ae341c80dd054b37220076970d899f233b955f',
     'tachiyomi-en.mangapill-v1.4.9.apk': 'a89cedebe600d4545625b59022b4f241d8416c245916cb451476aaa954451b5c',
+    'tachiyomi-en.mangapill-v1.6.1.apk': 'b94626f89395340eafb0a30092bfb5bd188736704860c5e8e211d33dfc0f80ec',
     'tachiyomi-vi.cuutruyenmoe-v1.6.4.apk': 'd4e91b8afab8d47801bc66c4758319c768c018b59d9caa75d8d9c63122f6dcdb',
     'tachiyomi-all.akuma-v1.4.10.apk': '9f5e744ee3066ccf0c785dc8f427af8b7854933997eee1fe349fea388d4ba39a',
     'tachiyomi-all.commitstrip-v1.6.1.apk': '1d2267accb8fbda682ad2ca72a09d589a1436522445b59acc6f970722e39c920',

@@ -196,3 +196,67 @@ fn mccms_header_factory_catalog_details_chapters_pages_and_images() {
     assert_eq!(book["chapters"][0]["name"], "Chapter 2");
     ordered_reader(&apk, &book, |_| HttpResp::ok(fixture("mccms-pages.html")));
 }
+const MANGAPILL_HOME: &str = r#"<html><body>
+<div><h4>Recent Chapters</h4><div class="grid"><div><a href="/manga/9/other"><img data-src="https://cdn.example/other.jpg"></a><div class="line-clamp-2">Not trending</div></div></div></div>
+<div><h4>Trending Mangas</h4><div class="grid">
+<div><a href="/manga/1/owned"><img data-src="https://cdn.example/owned-cover.jpg"></a><div class="line-clamp-2">Owned story</div></div>
+<div class="ad">Advertisement</div>
+</div></div>
+</body></html>"#;
+const MANGAPILL_BOOK: &str = r#"<html><body>
+<div class="container"><div class="flex">
+<div class="cover"><img data-src="https://cdn.example/owned-cover-large.jpg"></div>
+<div class="info">
+<div><h1>Owned story</h1></div>
+<div class="text-sm"><p>Owned description</p></div>
+<div class="grid"><div><label>Type</label><div>Manga</div></div><div><label>Status</label><div>Publishing</div></div></div>
+<div><a href="/search?genre=Action">Action</a><a href="/search?genre=Drama">Drama</a></div>
+</div></div></div>
+<div id="chapters"><div>
+<a href="/chapters/1-10002000/owned-chapter-2">Chapter 2</a>
+<a href="/chapters/1-10001000/owned-chapter-1">Chapter 1</a>
+</div></div>
+</body></html>"#;
+const MANGAPILL_PAGES: &str = r#"<html><body>
+<chapter-page><picture><img data-src="https://images.example/owned-page-2.webp"></picture></chapter-page>
+<chapter-page><picture><img data-src="https://images.example/owned-page-1.webp"></picture></chapter-page>
+</body></html>"#;
+fn mangapill_http(request: &HttpData) -> HttpResp {
+    assert_eq!(request.method, "GET");
+    HttpResp::ok(match request.url.as_str() {
+        "https://mangapill.com/" => MANGAPILL_HOME,
+        "https://mangapill.com/manga/1/owned" => MANGAPILL_BOOK,
+        "https://mangapill.com/chapters/1-10002000/owned-chapter-2" => MANGAPILL_PAGES,
+        other => panic!("Unexpected Mangapill request: {other}"),
+    })
+}
+#[test]
+fn mangapill_current_trending_details_chapters_and_reader() {
+    let apk = apk("tachiyomi-en.mangapill-v1.6.1.apk");
+    let catalog = run(&apk, json!({"op":"popular","modern":true}), mangapill_http);
+    let mangas = catalog["mangas"].as_array().unwrap();
+    assert_eq!(mangas.len(), 1, "{catalog}");
+    assert_eq!(mangas[0]["title"], "Owned story");
+    assert_eq!(mangas[0]["url"], "/manga/1/owned");
+    assert_eq!(
+        mangas[0]["thumbnailURL"],
+        "https://cdn.example/owned-cover.jpg"
+    );
+    let book = run(
+        &apk,
+        json!({"op":"book","modern":true,"manga":mangas[0]}),
+        mangapill_http,
+    );
+    assert_eq!(book["manga"]["description"], "Owned description");
+    assert_eq!(book["manga"]["genre"], "Action, Drama");
+    assert_eq!(book["manga"]["status"], 1);
+    assert_eq!(
+        book["manga"]["thumbnailURL"],
+        "https://cdn.example/owned-cover-large.jpg"
+    );
+    let chapters = book["chapters"].as_array().unwrap();
+    assert_eq!(chapters.len(), 2);
+    assert_eq!(chapters[0]["url"], "/chapters/1-10002000/owned-chapter-2");
+    assert_eq!(chapters[0]["name"], "Chapter 2");
+    ordered_reader(&apk, &book, mangapill_http);
+}
