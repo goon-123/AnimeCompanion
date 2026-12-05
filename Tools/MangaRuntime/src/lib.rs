@@ -1083,6 +1083,23 @@ fn source_json(ext: &mut Keiyoushi, source: &Source, index: usize) -> Result<Val
     )
 }
 
+/// The URL a request is sent to, as OkHttp writes it: without a fragment,
+/// and with "/" as the path of a bare `scheme://host`.
+fn network_url(url: &str) -> String {
+    let url = url.split_once('#').map_or(url, |(url, _)| url);
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_owned();
+    };
+    if !matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https") {
+        return url.to_owned();
+    }
+    let end = rest.find(['/', '?']).unwrap_or(rest.len());
+    if rest[end..].starts_with('/') {
+        url.to_owned()
+    } else {
+        format!("{scheme}://{}/{}", &rest[..end], &rest[end..])
+    }
+}
 fn execute<F>(apk: &[u8], command: Command, http: F) -> Result<Value, String>
 where
     F: Fn(&HttpData) -> HttpResp + 'static,
@@ -1256,10 +1273,12 @@ where
     ext.set_http(move |request| {
         // A source may retain an image-decryption key in the URL fragment.
         // HTTP never transmits fragments; keep it in the VM for interceptors,
-        // while the Swift transport receives only the network URL.
-        if let Some((url, _)) = request.url.split_once('#') {
+        // while the Swift transport receives only the network URL, in
+        // OkHttp's form (a bare host gets its "/" path).
+        let url = network_url(&request.url);
+        if url != request.url {
             let mut transport = request.clone();
-            transport.url = url.to_owned();
+            transport.url = url;
             http(&transport)
         } else {
             http(request)
@@ -1499,6 +1518,25 @@ mod weebcentral_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn network_urls_drop_fragments_and_give_bare_hosts_a_path() {
+        for (input, sent) in [
+            ("https://dynasty-scans.com", "https://dynasty-scans.com/"),
+            (
+                "https://host.example?page=2",
+                "https://host.example/?page=2",
+            ),
+            ("https://host.example#key", "https://host.example/"),
+            (
+                "https://host.example:8443/a/?b=1#k",
+                "https://host.example:8443/a/?b=1",
+            ),
+            ("https://host.example/serie/", "https://host.example/serie/"),
+            ("data:image/png;base64,AA", "data:image/png;base64,AA"),
+        ] {
+            assert_eq!(network_url(input), sent, "{input}");
+        }
+    }
     #[test]
     fn image_bytes_follow_the_real_source_client_and_headers_for_both_apis() {
         let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");

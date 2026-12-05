@@ -32,6 +32,11 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
 - Mangapill 1.4.9 and Akuma 1.4.10 stay: they are dexvm's own fixtures for
   the classic 1.4 extension API (`tests::loads_both_extension_generations_*`).
   To cover their current 1.6 versions, add new tests rather than moving them.
+- Requests leave the runtime in OkHttp's form (`lib.rs::network_url`): no
+  fragment, and a bare `https://host` becomes `https://host/`. A check that
+  logged every URL the Rust tests request (temporary `MANGA_LOG_URLS` hook in
+  `execute`'s `set_http`, not committed) against every Swift fixture key found
+  only these two mismatches (Dynasty Scans, Flame Comics), now fixed.
 - Open: a `SwitchPreferenceCompat` with no key and only a change listener
   (Jinmantiantang's "立即签到" check-in button) is reported as
   `control: "unsupported"`, so the app cannot show it as a button.

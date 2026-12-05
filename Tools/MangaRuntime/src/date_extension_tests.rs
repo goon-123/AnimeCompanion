@@ -113,10 +113,8 @@ fn foolslide_calendar_defaults_catalog_dated_chapters_and_ordered_pages() {
 fn dynasty_formatter_zone_dated_chapter_and_json_reader() {
     let apk = apk("tachiyomi-en.dynasty-v1.6.3.apk");
     let catalog = run(&apk, json!({"op":"popular","modern":true}), |request| {
-        assert!(
-            request.url == "https://dynasty-scans.com"
-                || request.url == "https://dynasty-scans.com/"
-        );
+        // OkHttp's form of the bare base URL, as the device sends it.
+        assert_eq!(request.url, "https://dynasty-scans.com/");
         HttpResp::ok(DYNASTY_CATALOG)
     });
     assert_eq!(catalog["mangas"].as_array().unwrap().len(), 1);

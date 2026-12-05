@@ -14,7 +14,7 @@ fn run(apk: &[u8], command: Value, http: impl Fn(&HttpData) -> HttpResp + 'stati
 }
 fn flame_http(request: &HttpData) -> HttpResp {
     assert_eq!(request.method, "GET");
-    if request.url == "https://flamecomics.xyz" || request.url == "https://flamecomics.xyz/" {
+    if request.url == "https://flamecomics.xyz/" {
         return HttpResp::ok(include_str!(
             "../../../Tests/MangaRuntimeTests/OwnedFixtures/flame-home.html"
         ));
