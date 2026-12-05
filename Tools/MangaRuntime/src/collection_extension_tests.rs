@@ -128,6 +128,27 @@ fn comicabc_utf16_dictionary_catalog_details_and_chapters() {
     assert_eq!(book["manga"]["description"], "Owned description");
     assert_eq!(book["chapters"][0]["name"], "Chapter 2");
     assert_eq!(book["chapters"][1]["name"], "Chapter 1");
+    // The reader page builds its image addresses in JavaScript; QuickJS must
+    // hand the JS array back as Object[] (it was null, so "no pages").
+    let pages = run(
+        &bytes,
+        json!({"op":"pages","chapter":book["chapters"][0]}),
+        |r| {
+            assert_eq!(
+                r.url,
+                "https://articles.onemoreplace.tw/online/new-owned.html?ch=2"
+            );
+            HttpResp::ok(fixture("comicabc-pages.html"))
+        },
+    );
+    assert_eq!(
+        pages[0]["imageURL"],
+        "https://images.example/owned/2/001.jpg"
+    );
+    assert_eq!(
+        pages[1]["imageURL"],
+        "https://images.example/owned/2/002.jpg"
+    );
 }
 #[test]
 fn webcomics_latest_unflattens_the_nuxt_payload_and_reads_alternative_names() {
