@@ -60,6 +60,7 @@ mod kotlin_type_compat;
 mod live_probe_tests;
 mod local_date_compat;
 mod locale_compat;
+mod lru_cache_compat;
 mod manga_wire;
 #[cfg(test)]
 mod mangafire_tests;
@@ -94,6 +95,7 @@ mod time_source_compat;
 mod time_unit_compat;
 mod uri_compat;
 mod url_resolve_compat;
+mod vararg_null_compat;
 use serialization_compat::*;
 
 #[cfg(test)]
@@ -1271,6 +1273,8 @@ where
     file_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     url_resolve_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     quickjs_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    lru_cache_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    vararg_null_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     source_settings::seed(
         &mut ext,
         command.settings_source_id.as_deref(),
