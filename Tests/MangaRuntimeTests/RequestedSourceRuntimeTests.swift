@@ -15,12 +15,12 @@ final class RequestedSourceRuntimeTests: XCTestCase {
             ("tachiyomi-en.toonily-v1.6.81.apk", "toonily", 0,
              ["https://toonily.com/serie/", "https://toonily.com/serie/owned/", "https://toonily.com/serie/owned/ajax/chapters/", "https://toonily.com/serie/owned/chapter-3/"], 1_709_164_800_000),
             ("tachiyomi-all.mangaball-v1.6.8.apk", "mangaball", 8,
-             ["https://mangaball.com/api/v1/title/search-advanced", "https://mangaball.com/api/v1/title/detail/owned-id", "https://mangaball.com/api/v1/chapter/chapter-listing-by-title-id", "https://mangaball.com/api/v1/chapter-detail"], 1_709_210_096_123)
+             ["https://mangaball.net/api/v1/title/search-advanced", "https://mangaball.net/api/v1/title/detail/owned-id", "https://mangaball.net/api/v1/chapter/chapter-listing-by-title-id", "https://mangaball.net/api/v1/chapter-detail"], 1_709_210_096_123)
         ]
         let imageBytes = Data([0, 255, 23, 128])
         for (apk, prefix, source, urls, uploadedAt) in cases {
             var responses = ["https://images.example/owned-page-2.webp": imageBytes,
-                             "https://mangaball.com/api/v1/views/update": Data("{}".utf8)]
+                             "https://mangaball.net/api/v1/views/update": Data("{}".utf8)]
             for (index, stage) in ["catalog", "book", "chapters", "pages"].enumerated() {
                 responses[urls[index]] = try fixture("\(prefix)-\(stage).\(prefix == "toonily" ? "html" : "json")")
             }

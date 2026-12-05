@@ -1,9 +1,10 @@
 import SwiftUI
 import AnimeCore
 
-/// One page for sources. Read: pinned favourites, recent sources, then every
-/// source A–Z or grouped. Manage: the repository and installed extensions
-/// (update, languages, turn off, remove). Add: install from the repository.
+/// One page for sources. Sources: pinned favourites, recent sources, then
+/// every source A–Z or grouped. Extensions: one list of updates, installed
+/// extensions (select several to update, turn off or remove) and everything
+/// the repository offers.
 struct MangaInstalledSourcesView: View {
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var reading: MangaReadingStore
@@ -12,8 +13,11 @@ struct MangaInstalledSourcesView: View {
     @AppStorage("manga.sources.language") private var language = ""
     @AppStorage("manga.sources.tab") private var tab = Tab.read.rawValue
 
-    enum Tab: String, CaseIterable { case read, manage, add }
-    private var selectedTab: Tab { Tab(rawValue: tab) ?? .read }
+    enum Tab: String, CaseIterable { case read, extensions }
+    /// Older builds stored "manage" or "add", both now the Extensions tab.
+    private var selectedTab: Tab { tab == "manage" || tab == "add" ? .extensions : Tab(rawValue: tab) ?? .read }
+    @State private var selecting = false
+    @State private var selectedExtensions: Set<String> = []
     @AppStorage("manga.sources.grouping") private var grouping = Grouping.alphabetical.rawValue
 
     enum Grouping: String, CaseIterable {
@@ -35,8 +39,9 @@ struct MangaInstalledSourcesView: View {
     private var tabLanguages: [String] {
         switch selectedTab {
         case .read: return allSources.map(\.language)
-        case .manage: return extensions.state.installations.flatMap { $0.activeSources.map(\.language) }
-        case .add: return (extensions.catalog?.extensions ?? []).flatMap { $0.sources.map(\.language) }
+        case .extensions:
+            return extensions.state.installations.flatMap { $0.activeSources.map(\.language) }
+                + (extensions.catalog?.extensions ?? []).flatMap { $0.sources.map(\.language) }
         }
     }
     private var updateCount: Int { extensions.updates.filter { showMature || !$0.adult }.count }
@@ -66,16 +71,26 @@ struct MangaInstalledSourcesView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22, pinnedViews: []) {
-                summary
+                hero
                 tabPicker
                 MangaLanguageChips(selection: $language, codes: tabLanguages)
                 switch selectedTab {
                 case .read: readContent
-                case .manage: MangaManageExtensionsPanel(query: query, language: language) { tab = Tab.add.rawValue }
-                case .add: MangaAddExtensionsPanel(query: query, language: language)
+                case .extensions:
+                    MangaExtensionsPanel(query: query, language: language, selecting: $selecting, selected: $selectedExtensions)
                 }
             }.padding(18).frame(maxWidth: 1100).frame(maxWidth: .infinity)
         }
+        .safeAreaInset(edge: .bottom) {
+            if selecting && selectedTab == .extensions {
+                MangaExtensionSelectionBar(selecting: $selecting, selected: $selectedExtensions,
+                    visible: MangaExtensionsPanel.installed(extensions, query: query, language: language, includeAdult: showMature).map(\.id))
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: selecting)
+        .onChange(of: tab) { _, _ in selecting = false; selectedExtensions = [] }
+        .onChange(of: extensions.state.installations.map(\.id)) { _, ids in selectedExtensions.formIntersection(ids) }
         .accessibilityIdentifier("manga-sources")
         .task { await extensions.load() }
         .onChange(of: MangaLanguages.options(tabLanguages)) { _, options in
@@ -90,11 +105,11 @@ struct MangaInstalledSourcesView: View {
                     ContentUnavailableView {
                         Label("Add your first source", systemImage: "puzzlepiece.extension")
                     } description: { Text("Install a manga or manhwa extension from Keiyoushi.") }
-                    actions: { Button("Add sources") { tab = Tab.add.rawValue }.buttonStyle(.borderedProminent) }
+                    actions: { Button("Add sources") { tab = Tab.extensions.rawValue }.buttonStyle(.borderedProminent) }
                 } else {
                     if sources.isEmpty {
                         ContentUnavailableView("No matching sources", systemImage: "magnifyingglass",
-                            description: Text(query.isEmpty ? "Try another language, or turn an extension on in Manage." : "No source is named “\(query)”."))
+                            description: Text(query.isEmpty ? "Try another language, or turn an extension on in Extensions." : "No source is named “\(query)”."))
                         if !language.isEmpty { Button("Show all languages") { language = "" }.frame(maxWidth: .infinity) }
                     } else {
                         checkCard
@@ -105,30 +120,35 @@ struct MangaInstalledSourcesView: View {
                 }
     }
     private var tabPicker: some View {
-        Picker("Sources", selection: $tab) {
-            Text("Read").tag(Tab.read.rawValue)
-            Text(updateCount > 0 ? "Manage (\(updateCount))" : "Manage").tag(Tab.manage.rawValue)
-            Text("Add").tag(Tab.add.rawValue)
+        Picker("Sources", selection: Binding(get: { selectedTab.rawValue }, set: { tab = $0 })) {
+            Text("Sources").tag(Tab.read.rawValue)
+            Text(updateCount > 0 ? "Extensions (\(updateCount))" : "Extensions").tag(Tab.extensions.rawValue)
         }.pickerStyle(.segmented).accessibilityIdentifier("manga-sources-tab")
     }
 
     // MARK: Header
 
-    private var summary: some View {
-        HStack(spacing: 10) {
-            stat("\(allSources.count)", "Sources", symbol: "square.stack.3d.up")
-            stat("\(enabled.count)", "Extensions", symbol: "puzzlepiece.extension")
-            stat("\(languages.count + (allSources.contains { $0.language == "all" } ? 1 : 0))", "Languages", symbol: "globe")
+    /// One line of totals, with a shortcut to updates when there are any.
+    private var hero: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("\(allSources.count) \(allSources.count == 1 ? "source" : "sources")").font(.title2.bold()).monospacedDigit()
+                Text(heroDetail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if updateCount > 0 && selectedTab == .read {
+                Button { tab = Tab.extensions.rawValue } label: {
+                    Label(updateCount == 1 ? "1 update" : "\(updateCount) updates", systemImage: "arrow.down.circle.fill")
+                        .font(.subheadline.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(MangaStyle.accent.opacity(0.16), in: Capsule()).foregroundStyle(MangaStyle.accent)
+                }.buttonStyle(.plain).accessibilityIdentifier("manga-sources-updates")
+            }
         }
     }
-    private func stat(_ value: String, _ label: String, symbol: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: symbol).font(.caption.weight(.semibold)).foregroundStyle(MangaStyle.accent)
-            Text(value).font(.title3.bold()).monospacedDigit()
-            Text(label).font(.caption2).foregroundStyle(.secondary)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
-            .background(MangaStyle.surface, in: RoundedRectangle(cornerRadius: 16))
-            .accessibilityElement(children: .combine)
+    private var heroDetail: String {
+        let languageCount = languages.count + (allSources.contains { $0.language == "all" } ? 1 : 0)
+        return [enabled.count == 1 ? "1 extension" : "\(enabled.count) extensions",
+                languageCount == 1 ? "1 language" : "\(languageCount) languages"].joined(separator: " · ")
     }
     private var searchCard: some View {
         NavigationLink(value: MangaSearchRoute(titles: [])) {
@@ -306,7 +326,7 @@ struct MangaInstalledSourcesView: View {
         if let url = URL(string: source.homeURL), url.scheme == "https" {
             Link(destination: url) { Label("Open website", systemImage: "safari") }
         }
-        Button { tab = Tab.manage.rawValue } label: { Label("Manage extensions", systemImage: "puzzlepiece.extension") }
+        Button { tab = Tab.extensions.rawValue } label: { Label("Manage extensions", systemImage: "puzzlepiece.extension") }
     }
     private func heading(_ title: String, count: Int) -> some View {
         HStack {

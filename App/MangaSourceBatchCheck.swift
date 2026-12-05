@@ -138,25 +138,37 @@ final class MangaSourceBatchCheck: ObservableObject {
         }
     }
 
-    /// A plain-text summary to share: failures first, with the step and the
-    /// error, then sources that need verification, then the ones that read.
+    /// What a report lists for one source; catalog checks report sources
+    /// that are not installed.
+    struct Subject: Equatable {
+        let id: String, name: String, language: String
+    }
+
     static func report(_ sources: [MangaSourceReference], records: [String: MangaSourceCheckRecord],
                        app: String, now: Date = Date()) -> String {
+        report(subjects: sources.map { Subject(id: $0.id, name: $0.name, language: $0.language) }, records: records, app: app, now: now)
+    }
+
+    /// A plain-text summary to share: failures first, grouped by who can fix
+    /// them, with the step and the error, then sources that need
+    /// verification, then the ones that read.
+    static func report(subjects sources: [Subject], records: [String: MangaSourceCheckRecord],
+                       app: String, title: String = "source check", now: Date = Date()) -> String {
         let day = Date.FormatStyle(date: .abbreviated, time: .omitted)
         let stamp = Date.FormatStyle(date: .abbreviated, time: .shortened)
-        func name(_ source: MangaSourceReference) -> String {
+        func name(_ source: Subject) -> String {
             let version = records[source.id]?.extensionVersion.map { ", v\($0)" } ?? ""
             let date = records[source.id].map { Calendar.current.isDate($0.checkedAt, inSameDayAs: now) ? "" : ", checked \($0.checkedAt.formatted(day))" } ?? ""
             return "\(source.name) (\(source.language)\(version)\(date))"
         }
-        func section(_ title: String, _ result: MangaSourceCheckRecord.Result?, line: (MangaSourceReference, MangaSourceCheckRecord?) -> String) -> [String] {
+        func section(_ title: String, _ result: MangaSourceCheckRecord.Result?, line: (Subject, MangaSourceCheckRecord?) -> String) -> [String] {
             let matching = sources.filter { records[$0.id]?.result == result }
             guard !matching.isEmpty else { return [] }
             return ["", "\(title) (\(matching.count))"] + matching.map { "• " + line($0, records[$0.id]) }
         }
         let read = sources.filter { records[$0.id]?.result == .read }.count
         let checked = sources.filter { records[$0.id] != nil }.count
-        var lines = ["\(app) · source check · \(now.formatted(stamp))",
+        var lines = ["\(app) · \(title) · \(now.formatted(stamp))",
                      "\(read) of \(checked) checked sources read a chapter end to end."]
         // Failures grouped by who can fix them, AniNext's own first.
         let failed = sources.filter { records[$0.id]?.result == .failed }

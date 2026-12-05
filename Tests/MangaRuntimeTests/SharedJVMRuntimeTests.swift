@@ -111,8 +111,8 @@ final class SharedJVMRuntimeTests: XCTestCase {
 
     func testProComicMutablePropertyCursorSkipsUnreadablePageThroughNativeBridge() throws {
         let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-ar.procomic-v1.6.12.apk", responses: [
-            "https://procomic.pro/api/public/content?sort=popular&limit=50&page=1": try fixture("procomic-catalog-1.json"),
-            "https://procomic.pro/api/public/content?sort=popular&limit=50&page=2": try fixture("procomic-catalog-2.json")
+            "https://procomic.pro/api/public/content?sort=popular&limit=12&page=1": try fixture("procomic-catalog-1.json"),
+            "https://procomic.pro/api/public/content?sort=popular&limit=12&page=2": try fixture("procomic-catalog-2.json")
         ])
         let catalog: SourceMangaPage = try host.execute(["op": "popular"])
         XCTAssertEqual(catalog.mangas.map(\.title), ["Owned story"])

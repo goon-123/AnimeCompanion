@@ -43,7 +43,7 @@ struct MangaHubView: View {
                         NavigationLink(value: MangaReadingDestination.sources) { Label("Installed sources", systemImage: "square.stack.3d.up") }
                         NavigationLink(value: MangaReadingDestination.history) { Label("Reading history", systemImage: "clock") }
                         Button("Manage sources", systemImage: "puzzlepiece.extension") {
-                            if destination == .sources { sourcesTab = "manage" } else { manage = true }
+                            if destination == .sources { sourcesTab = "extensions" } else { manage = true }
                         }
                     } label: { Image(systemName: "ellipsis") }
                         .accessibilityLabel("Reading options").accessibilityIdentifier("local-reading-options")
