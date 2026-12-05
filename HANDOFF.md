@@ -12,10 +12,17 @@ work is already on this branch.
 
 The build and native checks for `1342d51` run in
 [GitHub Actions run 47488240305](https://github.com/goon-123/AnimeCompanion/actions/runs/47488240305).
-Verify the artifact comes from that 0.62.15/170 commit before sharing it.
+The native runtime build and C-bridge tests passed. The macOS IPA packaging
+job is queued. Verify the artifact comes from that 0.62.15/170 commit before
+sharing it.
 Check the native fixture tests for request URL mismatches if the Swift
 regressions fail. The follow-up audit test uses HentaiNexus 1.6.22, the
 current pinned APK. All 23 audit-script tests pass with that fixture.
+
+The local runtime rerun passed 279 tests. Four opt-in probes stayed skipped.
+The focused offline audit of catalog `84bc090` verified the nine updated
+APKs, enumerated all 15 source IDs, and completed all 129 probes. Five
+sources have exact-APK reading-flow evidence from owned fixtures.
 
 On device, try MangaBall with English selected in the install prompt and
 check that only the selected languages appear. Then try Toonily's Filters
@@ -30,6 +37,8 @@ offline catalog audit after CI passes.
   compatibility natives). Keep the in-app compatibility badges current.
 - The user tests on their phone. Keep a "what to test" list for them (below, and
   on the plan page: https://claude.ai/artifact/6smN7hvr7q4j27XzKKZiLa).
+- At an IPA checkpoint, update this handoff with the build commit and
+  workflow link, verification results, device test list, and next step.
 - Do not open pull requests unless asked. Commit and push to `claude/0.62.6`.
 - Never bypass Cloudflare, Turnstile or captchas automatically. Website
   verification stays a manual step for the user.
@@ -97,7 +106,9 @@ any change to URL handling.
   - `scripts/move-manga-fixture-pin.py` moves one fixture to a newer APK.
   - Results: 279 Rust runtime tests pass, audit tests pass.
 
-## Next steps, in order
+## Claude's original next steps
+
+The Codex checkpoint above records the follow-through on items 1 and 2.
 
 1. **Start a CI build for the latest commit** and check the Swift
    `MangaRuntimeTests`. The URL resolver now keeps trailing slashes and empty
