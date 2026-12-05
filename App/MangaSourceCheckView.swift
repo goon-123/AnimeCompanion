@@ -116,7 +116,13 @@ struct MangaSourceCheckView: View {
             }
             Section {
                 Button(check.running ? "Checking…" : (check.finished ? "Check again" : "Run check")) {
-                    Task { await check.run(source, using: extensions) }
+                    Task {
+                        await check.run(source, using: extensions)
+                        // Counts toward "Check sources" results too.
+                        if let record = check.record(extensionVersion: extensions.installed(source.extensionID)?.descriptor.versionName) {
+                            MangaSourceCheckHistory().save(record, for: source.id)
+                        }
+                    }
                 }.disabled(check.running).accessibilityIdentifier("source-check-run")
             } footer: {
                 if check.needsVerification {

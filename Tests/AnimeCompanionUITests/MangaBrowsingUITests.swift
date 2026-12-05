@@ -144,6 +144,21 @@ final class MangaBrowsingUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Check again"].exists)
         capture("Source-Check", app)
     }
+    @MainActor
+    func testCheckSourcesReadsEachListedSourceAndOffersAShareableReport() {
+        let app = launch()
+        let card = app.buttons["manga-check-sources"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10)); app.revealInContent(card); card.tap()
+        let run = app.buttons["source-check-all-run"]
+        XCTAssertTrue(run.waitForExistence(timeout: 10)); run.tap()
+        let row = app.descendants(matching: .any)["source-check-all-preview-en"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        let read = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Read"), object: row)
+        XCTAssertEqual(XCTWaiter.wait(for: [read], timeout: 30), .completed, String(describing: row.value))
+        XCTAssertTrue(app.buttons["source-check-all-share"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["source-check-all-run"].exists, "The run button returns when the check ends")
+        capture("Check-Sources", app)
+    }
     @MainActor private func launch(_ extra: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait

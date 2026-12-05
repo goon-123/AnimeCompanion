@@ -1,3 +1,19 @@
+## Check sources — version 0.62.14 / build 169
+
+The Read tab of Installed sources gains "Check sources". It runs "Check
+this source" over every source listed (after the language chips and
+search, so a run can be narrowed to one language), one source at a time
+with a pause between, and marks each as read, failed at a named step with
+the source's error, or waiting on website verification. Results stay on
+the device with the extension version and date; single checks count too.
+"Share results" sends a plain-text list, failures first, and "Check the N
+that did not read" retries only those. Runs of more than 20 sources ask
+first, and a run stops when its screen closes.
+
+The simulator suites find Explore by its options button: search moved into
+that menu, and every suite's launch check was still waiting for the old
+floating search button.
+
 ## Check this source — version 0.62.13 / build 168
 
 A source's settings gain "Check this source". It reads one series the way

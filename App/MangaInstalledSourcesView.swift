@@ -97,6 +97,7 @@ struct MangaInstalledSourcesView: View {
                             description: Text(query.isEmpty ? "Try another language, or turn an extension on in Manage." : "No source is named “\(query)”."))
                         if !language.isEmpty { Button("Show all languages") { language = "" }.frame(maxWidth: .infinity) }
                     } else {
+                        checkCard
                         if !pinned.isEmpty { pinnedSection }
                         if !recent.isEmpty && query.isEmpty { recentSection }
                         allSection
@@ -144,6 +145,22 @@ struct MangaInstalledSourcesView: View {
                 .background(MangaStyle.surface, in: RoundedRectangle(cornerRadius: 18))
                 .overlay(RoundedRectangle(cornerRadius: 18).stroke(MangaStyle.accent.opacity(0.18)))
         }.buttonStyle(.plain).accessibilityIdentifier("manga-discover-stories")
+    }
+    /// Checks the sources listed below (after language and search), one at a time.
+    private var checkCard: some View {
+        NavigationLink { MangaSourceBatchCheckView(sources: sources) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "stethoscope").font(.headline).foregroundStyle(MangaStyle.accent)
+                    .frame(width: 32, height: 32).background(MangaStyle.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Check sources").font(.subheadline.weight(.semibold))
+                    Text(sources.count == 1 ? "See whether this source reads" : "See which of these \(sources.count) sources read")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            }.padding(12).background(MangaStyle.surface, in: RoundedRectangle(cornerRadius: 16)).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityIdentifier("manga-check-sources")
     }
     // MARK: Sections
 
