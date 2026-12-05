@@ -1,3 +1,27 @@
+## BookWalker catalog, Hanabi Manga settings, fresher badges — version 0.62.11 / build 166
+
+The runtime now encodes Kotlin sealed classes (upstream
+`AbstractPolymorphicSerializer`): a cached descriptor of kind
+`PolymorphicKind.SEALED`, the subclass serializer picked by the value's class,
+and upstream's JSON form for JSON encoders. BookWalker's popular, latest and
+search requests carry a protobuf one-of and are now built; the offline probe
+checked the bytes (limit, sort, formats, and the one-of written as the chosen
+subclass's own field). Hanabi Manga's settings screen opens: a plain
+`Preference` row accepts a click listener like its subclasses.
+
+The full-catalog audit on this runtime (Keiyoushi `f8311c3`, 1,729 packages,
+2,837 sources) leaves 2 sources with a Known issue, down from 8 two audits
+ago: Epsilon Scan and Soft Epsilon Scan. Their shared module drives the
+whole site in an off-screen Android web view on a virtual display, with
+simulated taps and swipes and frame capture for pages and covers; supporting
+it means emulating those Android display and input APIs on WebKit, and is
+deferred. The bundled compatibility badges are refreshed from this audit.
+
+The audit retries GitHub release lookups that fail on the network and says
+which one failed, instead of silently auditing nothing. Runtime sources pass
+`cargo fmt --check` and `cargo clippy -D warnings` again. SubManhwa's website
+verification and search were confirmed working on a device with 0.62.10.
+
 ## Verification check finishes, cached searches — version 0.62.10 / build 165
 
 Website verification no longer spins forever. Cloudflare's check widget builds
