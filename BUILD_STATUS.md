@@ -32,8 +32,10 @@ pattern, Jsoup limits) count as *AniNext side*; JSON of another shape than
 the extension's model, or a required field the response lacks, counts as an
 unreadable response.
 
-**Hosted validation:** iOS build run 47568186362 on `bc5a728` (runtime tests
-306 passed, 5 ignored, clippy clean locally).
+**Hosted validation:** iOS build run 47568186362 on `bc5a728`: build, core,
+on-device runtime, startup cache, Safari and MangaBaka jobs passed; unsigned
+IPA artifact `AniNext-unsigned-IPA` (id 15954116125). Locally: runtime tests
+306 passed, 5 ignored, clippy clean.
 
 ## Sources page, catalog check and failure origins — version 0.62.16 / build 171
 

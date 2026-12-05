@@ -14,7 +14,7 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   for bundled kotlinx-protobuf (Manga UP!/Manga Million/BookWalker; test
   `bundled_protobuf_reads_absent_nullable_members_as_null`), named
   missing-field errors, `Headers` as `Iterable<Pair>` (Comikey), AES/CTR
-  `Okio.cipherSource` (Philia Scans). IPA: CI run 47568186362 on `bc5a728`.
+  `Okio.cipherSource` (Philia Scans). IPA: CI run 47568186362 on `bc5a728`, artifact 15954116125.
   - Nullability: `getNullable` returns its argument, except while
     `element_descriptor` lists `childSerializers()`; then it hands out marked
     copies, and the member's descriptor comes back as a copy whose serial
