@@ -5,7 +5,44 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
 
 ## Current state (read first)
 
-- `0.62.16` / build 171 is the new checkpoint (see `BUILD_STATUS.md`); every
+- `0.62.17` / build 172 (see `BUILD_STATUS.md`) carries the fixes from the
+  user's English *Check the catalog* export of 0.62.16. Offline probes
+  (`debug_source_probe`, fixtures under the scratchpad) confirmed each fix:
+  Coolmic page decryption, Kemono Café, Clown Corps, Pepper&Carrot eachCount,
+  the Guya family, Pixiv details, PandaChaika, KillSixBillionDemons and
+  Everia.club extra pages.
+- **Open from that export (runtime side):**
+  - *Lunar Manga* reads pages through androidx.webkit: `addDocumentStartJavaScript`,
+    `addWebMessageListener` and `JsReplyProxy`, reached via
+    `WebView.getWebViewClassLoader()` and `java.lang.reflect.Proxy`. The bridge
+    has none of these, so the reader script never reports back and the read
+    times out. It needs a bridge feature: document-start scripts and a
+    message channel in `App/MangaRuntimeBrowser.swift` plus the boundary
+    interfaces in `browser_compat.rs`.
+  - *Coomer*: the full `/api/v1/creators` list is larger than the 16 MB
+    response cap (Swift `MangaRuntime.swift` and the Rust 16 MB limits in
+    `okio_compat`, `okio_peek_compat`, `request_body_compat`, `lib.rs`).
+    Raising it means raising all of them together and watching memory.
+  - *Kemono*: with the n log n sort a 60,000-creator list fits; a
+    100,000-creator list (19 MB) still runs out of the 30M instruction budget
+    (most of it is guest comparator calls). The real list is under 16 MB.
+  - *Pepper&Carrot* `ProtoBuf.encodeToByteArray`: the patched VM's
+    `pb_encode_unsupported` and missing top-level list decoding; it is the
+    only failing source that uses it.
+  - Not reproducible offline (need the site's real response): Infinite-Scan,
+    Leslie&Victims, Mangack, MadaraDex, DC Universe Infinite, HNI-Scantrad.
+    0.62.17 names the missing method or class in runtime gaps, so the next
+    export should say what they need.
+- **VM quirks found this round** (worked around from `src/`, not in the
+  patched VM): `filled-new-array` stores a null element as `Int(0)`
+  (`vararg_null_compat.rs` rewrites them in vararg collection builders); the
+  primitive serializers return unboxed values from an `Object` method
+  (`serialization_elements_compat.rs::box_contents` boxes decoded map and list
+  contents); `CollectionsKt.sortedWith`/`sortWith` were insertion sorts
+  (`kotlin_helpers_compat.rs` registers the merge sort); `LruCache` was a stub
+  (`lru_cache_compat.rs`).
+
+- `0.62.16` / build 171 was the previous checkpoint (see `BUILD_STATUS.md`); every
   CI job passed in [run 47543510951](https://github.com/goon-123/AnimeCompanion/actions/runs/47543510951)
   ([unsigned IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/47543510951/artifacts/15942969268)). The
   user tested 0.62.15 on a phone: Check sources read 7 of 8; 無限動漫 failed

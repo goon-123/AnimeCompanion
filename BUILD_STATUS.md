@@ -1,3 +1,31 @@
+## English catalog check fixes — version 0.62.17 / build 172
+
+Fixes from the English *Check the catalog* export of 0.62.16 (285 of 715
+read). Most of its 214 "Website side" failures were GitHub throttling our
+package downloads; release data is now kept for hours and the check stops on
+GitHub's request limit instead of failing every source.
+
+**Runtime APIs added:** `java.math.RoundingMode`, `Instant.fromEpochMilliseconds`,
+`MatchResult.range`, `GZIPOutputStream`, Kotlin collection helpers
+(`IndexedValue`, `Long` bit operations, unsigned strings), coroutine
+`Semaphore` and `CoroutineScope.cancel(message)`, `YearMonth`,
+`DateTimeFormatter.parse(text, query)`, LocalDate comparisons,
+`Grouping.eachCount`, JSON `Set` serialization, OkHttp `removePathSegment`
+keeping the trailing slash, readable `okio.cipherSource`, `TimeMark.hasPassedNow`,
+a working `android.util.LruCache`, and zone names (`z`) in date formats.
+
+**Runtime fixes:** keiyoushi's `runWebViewBlocking` waits for the page instead
+of spinning (Dream-Manga, InfinityScans); decoded `Map<String, Long>` values
+are boxed (Guya, Danke fürs Lesen, Hachirumi, Magical Translators); a null in
+`listOf(null, …)` no longer stops the VM (Pixiv); `sortedWith`/`sortWith` are
+n log n instead of insertion sorts (Kemono's creator list); Jsoup `data()`
+accepts inline scripts up to the response size (Ahri Gallery).
+
+**Failure origins:** running out of instructions reads as the execution
+limit; exceptions our runtime raises for missing features (charset, date
+pattern, Jsoup limits, protobuf fields) count as *AniNext side*; JSON of
+another shape than the extension's model counts as an unreadable response.
+
 ## Sources page, catalog check and failure origins — version 0.62.16 / build 171
 
 **Sources page.** Two tabs instead of three. *Sources* is for reading
