@@ -27,6 +27,8 @@ extension, never URLs or tokens.
 returns them (arrays as `Object[]`, boxed numbers, thrown script errors), so
 無限動漫 (ComicABC 1.6.2) lists its chapter pages again.
 
+Hosted validation passed at [run 47543510951](https://github.com/goon-123/AnimeCompanion/actions/runs/47543510951) on `8fc6100`: build, Swift manga runtime tests (133), core, runtime regressions and Safari checks. [Download the 0.62.16 / build 171 unsigned IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/47543510951/artifacts/15942969268). Device testing is left to the user.
+
 ## Extension reading and filters — version 0.62.15 / build 170
 
 This test build includes the runtime changes from `ce02e55`. The runtime

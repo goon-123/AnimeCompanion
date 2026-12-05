@@ -5,7 +5,9 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
 
 ## Current state (read first)
 
-- `0.62.16` / build 171 is the new checkpoint (see `BUILD_STATUS.md`). The
+- `0.62.16` / build 171 is the new checkpoint (see `BUILD_STATUS.md`); every
+  CI job passed in [run 47543510951](https://github.com/goon-123/AnimeCompanion/actions/runs/47543510951)
+  ([unsigned IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/47543510951/artifacts/15942969268)). The
   user tested 0.62.15 on a phone: Check sources read 7 of 8; 無限動漫 failed
   "0話 has no pages" (fixed, below); MangaBall's **Popular** tab fails while
   Latest works.
