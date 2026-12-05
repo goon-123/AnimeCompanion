@@ -1,7 +1,7 @@
 //! OkHttp's rooted Headers companion and bounded immutable factories.
 use dexvm::vm::{
     error::JvmError,
-    object::{ArrayData, Native},
+    object::{ArrayData, IterKind, Native},
     NatErr, NativeEntry, Vm,
 };
 use dexvm::JValue;
@@ -131,7 +131,46 @@ fn host_agent(vm: &mut Vm) -> Option<String> {
     vm.str_of_jvalue(value)
 }
 
+/// OkHttp's `Headers` is an `Iterable<Pair<String, String>>`, so
+/// `headers.toMap()` and `for ((name, value) in headers)` see name/value pairs.
+fn pairs_iterator(vm: &mut Vm, args: &[JValue]) -> R {
+    let headers = match vm.payload_of(args[0]) {
+        Some(Native::Headers(headers)) => headers,
+        _ => return Err(NatErr::Throw(vm.err_npe())),
+    };
+    let mut pairs = Vec::with_capacity(headers.len());
+    for (name, value) in headers {
+        let (name, value) = (vm.alloc_string(&name), vm.alloc_string(&value));
+        pairs.push(
+            vm.alloc_native("Lkotlin/Pair;", Native::Pair(name, value))
+                .map_err(NatErr::Fatal)?,
+        );
+    }
+    let list = vm
+        .alloc_native("Ljava/util/ArrayList;", Native::List(pairs))
+        .map_err(NatErr::Fatal)?;
+    vm.alloc_native(
+        "Ljava/util/Iterator;",
+        Native::Iter(IterKind::List {
+            list: list.as_obj(),
+            idx: 0,
+        }),
+    )
+    .map_err(NatErr::Fatal)
+}
 pub(super) fn install(vm: &mut Vm, user_agent: &str) -> Result<(), JvmError> {
+    let headers = vm.ensure_class_by_desc("Lokhttp3/Headers;")?;
+    let iterable = vm.ensure_class_by_desc("Ljava/lang/Iterable;")?;
+    if !vm.classes[headers as usize].interfaces.contains(&iterable) {
+        vm.classes[headers as usize].interfaces.push(iterable);
+    }
+    vm.register_native(NativeEntry {
+        class: "Lokhttp3/Headers;",
+        name: "iterator",
+        sig: "()Ljava/util/Iterator;",
+        instance: true,
+        f: pairs_iterator,
+    })?;
     vm.register_native(NativeEntry {
         class: "Lokhttp3/Headers$Builder;",
         name: "get",
@@ -267,6 +306,43 @@ pub(super) fn install(vm: &mut Vm, user_agent: &str) -> Result<(), JvmError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn headers_iterate_as_name_value_pairs() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        install(&mut vm, "Owned runtime").unwrap();
+        let headers = vm
+            .alloc_native(
+                "Lokhttp3/Headers;",
+                Native::Headers(vec![
+                    ("Referer".into(), "https://owned.example/".into()),
+                    ("X-Owned".into(), "1".into()),
+                ]),
+            )
+            .unwrap();
+        let map = vm
+            .invoke_static(
+                "Lkotlin/collections/MapsKt;",
+                "toMap",
+                "(Ljava/lang/Iterable;)Ljava/util/Map;",
+                vec![headers],
+            )
+            .unwrap();
+        let Some(Native::Map(entries)) = vm.payload_of(map) else {
+            panic!("Expected a map");
+        };
+        let entries: Vec<(String, String)> = entries
+            .iter()
+            .map(|(k, v)| (vm.str_of_jvalue(*k).unwrap(), vm.str_of_jvalue(*v).unwrap()))
+            .collect();
+        assert_eq!(
+            entries,
+            [
+                ("Referer".to_owned(), "https://owned.example/".to_owned()),
+                ("X-Owned".to_owned(), "1".to_owned())
+            ]
+        );
+    }
     #[test]
     fn header_factories_keep_order_duplicates_gc_roots_and_validation() {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
