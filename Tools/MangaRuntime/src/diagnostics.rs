@@ -112,6 +112,17 @@ fn platform_api(error: &str) -> Option<String> {
 /// An exception the extension did not catch, sorted by who can fix it: the
 /// runtime (a Java API it lacks), the website (an HTTP error status, the
 /// network) or the source (its own code stopped on what the site sent).
+const RUNTIME_LIMITS: [&str; 9] = [
+    "Jsoup data exceeds text limit",
+    "Jsoup selector exceeds size limit",
+    "not a collection",
+    "Unsupported charset",
+    "Expected a JSON object and descriptor",
+    "Unsupported date pattern",
+    "Unsupported date representation",
+    "required serialized field is missing",
+    "AES input is not block-aligned",
+];
 fn guest_failure(error: &str) -> Option<Value> {
     let rest = error.strip_prefix("uncaught ")?;
     let (class, message) = rest.split_once(": ").unwrap_or((rest, ""));
@@ -140,6 +151,14 @@ fn guest_failure(error: &str) -> Option<Value> {
         "UnsupportedOperationException",
     ]
     .contains(&simple)
+    {
+        return Some(json!({"kind":"runtimeGap","api":class}));
+    }
+    // Our own natives raise these for features or limits the runtime lacks;
+    // they say nothing about the website or the extension.
+    if RUNTIME_LIMITS
+        .iter()
+        .any(|prefix| message.starts_with(prefix))
     {
         return Some(json!({"kind":"runtimeGap","api":class}));
     }
@@ -265,6 +284,18 @@ mod tests {
         .unwrap();
         assert_eq!(thrown["kind"], "sourceResponse");
         assert!(!bad_json.to_string().contains("secret"));
+    }
+    #[test]
+    fn runtime_limits_thrown_as_exceptions_are_aninext_gaps() {
+        for error in [
+            "uncaught java.lang.IllegalArgumentException: Jsoup data exceeds text limit",
+            "uncaught java.nio.charset.UnsupportedCharsetException: Unsupported charset: MS932",
+            "uncaught java.time.DateTimeException: Unsupported date pattern",
+        ] {
+            assert_eq!(diagnostic(error).unwrap()["kind"], "runtimeGap", "{error}");
+        }
+        let thrown = diagnostic("uncaught java.lang.Exception: Chapter not found").unwrap();
+        assert_eq!(thrown["kind"], "sourceError");
     }
     #[test]
     fn uncaught_exceptions_say_who_can_fix_them_without_private_text() {

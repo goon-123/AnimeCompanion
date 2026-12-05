@@ -1,7 +1,7 @@
 //! IANA zone rules are compiled in. Guest code never reads host zone files or
 //! environment variables; the Swift host supplies the device's default ID.
 use chrono::{DateTime, Datelike, LocalResult, Offset, TimeZone, Utc};
-use chrono_tz::{GapInfo, Tz};
+use chrono_tz::{GapInfo, OffsetName, Tz};
 use dexvm::vm::error::JvmError;
 use dexvm::vm::object::Native;
 use dexvm::vm::{NatErr, NativeEntry, Vm};
@@ -86,6 +86,19 @@ pub(super) fn zone_id(vm: &mut Vm, value: JValue) -> Result<String, NatErr> {
         }
         _ => Err(error(vm, "Invalid zone ID")),
     }
+}
+/// Pattern letter `z`: a fixed zone prints its ID; a region prints the
+/// abbreviation in force at the instant (JST, PST), else its ID.
+pub(super) fn short_name(vm: &mut Vm, value: JValue, millis: i64) -> Result<String, NatErr> {
+    let id = zone_id(vm, value)?;
+    let Some(Zone::Region(tz)) = parse_zone(&id) else {
+        return Ok(id);
+    };
+    let Some(instant) = DateTime::<Utc>::from_timestamp_millis(millis) else {
+        return Ok(id);
+    };
+    let offset = tz.offset_from_utc_datetime(&instant.naive_utc());
+    Ok(offset.abbreviation().map(str::to_owned).unwrap_or(id))
 }
 fn zone(vm: &mut Vm, value: JValue) -> Result<Zone, NatErr> {
     let id = zone_id(vm, value)?;
@@ -584,6 +597,19 @@ pub(super) fn install(vm: &mut Vm, default_id: &str) -> Result<(), JvmError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn zone_names_follow_the_rules_in_force() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        let tokyo = vm.alloc_string("Asia/Tokyo");
+        let new_york = vm.alloc_string("America/New_York");
+        let fixed = vm.alloc_string("+09:00");
+        let winter = millis("2024-01-15T12:00:00Z");
+        let summer = millis("2024-07-15T12:00:00Z");
+        assert_eq!(short_name(&mut vm, tokyo, winter).unwrap(), "JST");
+        assert_eq!(short_name(&mut vm, new_york, winter).unwrap(), "EST");
+        assert_eq!(short_name(&mut vm, new_york, summer).unwrap(), "EDT");
+        assert_eq!(short_name(&mut vm, fixed, summer).unwrap(), "+09:00");
+    }
     fn millis(text: &str) -> i64 {
         DateTime::parse_from_rfc3339(text)
             .unwrap()

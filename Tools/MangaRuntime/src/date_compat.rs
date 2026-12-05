@@ -876,6 +876,7 @@ fn format_date(vm: &mut Vm, args: &[JValue]) -> R {
         .object_class(args[1])
         .ok_or_else(|| NatErr::Throw(vm.err_npe()))?;
     let desc = vm.str_of(vm.classes[class as usize].descriptor).to_owned();
+    let mut zone_name = None;
     let (wall, has_time, offset) = match vm.payload_of(args[1]) {
         Some(Native::LocalDay(day)) => (i64::from(day) * 86_400_000, false, None),
         Some(Native::LongBox(day)) if desc == "Ljava/time/LocalDate;" => {
@@ -896,6 +897,7 @@ fn format_date(vm: &mut Vm, args: &[JValue]) -> R {
                 )));
             };
             let offset = super::date_zone_compat::offset_at(vm, zone, millis)?;
+            zone_name = Some(super::date_zone_compat::short_name(vm, zone, millis)?);
             (
                 super::date_zone_compat::local_millis(vm, zone, millis)?,
                 true,
@@ -1068,7 +1070,8 @@ fn format_date(vm: &mut Vm, args: &[JValue]) -> R {
                 ('X' | 'x' | 'Z', 1..=5) if offset.is_some() => {
                     Some(render_offset(offset.unwrap(), c, count))
                 }
-                ('H' | 'h' | 'k' | 'K' | 'm' | 's' | 'a' | 'S' | 'X' | 'x' | 'Z', _) => None,
+                ('z', 1..=4) if zone_name.is_some() => zone_name.clone(),
+                ('H' | 'h' | 'k' | 'K' | 'm' | 's' | 'a' | 'S' | 'X' | 'x' | 'Z' | 'z', _) => None,
                 _ => {
                     return Err(NatErr::Throw(vm.throwable_of(
                         "Ljava/time/DateTimeException;",
