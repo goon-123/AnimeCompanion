@@ -525,6 +525,59 @@ fn gzip_close(vm: &mut Vm, args: &[JValue]) -> R {
     invoke(vm, out, "close", "()V", vec![])
 }
 
+/// `Grouping.eachCount()`: counts of each key, in first-seen order, with the
+/// grouping's own `sourceIterator` and `keyOf` (from `groupingBy { }`).
+fn each_count(vm: &mut Vm, args: &[JValue]) -> R {
+    let grouping = args[0];
+    if grouping.is_null_ref() {
+        return Err(npe(vm));
+    }
+    let iterator = invoke(
+        vm,
+        grouping,
+        "sourceIterator",
+        "()Ljava/util/Iterator;",
+        vec![],
+    )?;
+    let mut counts: Vec<(JValue, i32)> = vec![];
+    let mut seen = 0;
+    while invoke(vm, iterator, "hasNext", "()Z", vec![])?.as_int() != 0 {
+        seen += 1;
+        if seen > LIMIT {
+            return Err(NatErr::Fatal(JvmError::BudgetExceeded));
+        }
+        let element = invoke(vm, iterator, "next", "()Ljava/lang/Object;", vec![])?;
+        let key = invoke(
+            vm,
+            grouping,
+            "keyOf",
+            "(Ljava/lang/Object;)Ljava/lang/Object;",
+            vec![element],
+        )?;
+        charge(vm, counts.len())?;
+        let mut found = None;
+        for (index, (existing, _)) in counts.iter().enumerate() {
+            if equals(vm, *existing, key)? {
+                found = Some(index);
+                break;
+            }
+        }
+        match found {
+            Some(index) => counts[index].1 += 1,
+            None => counts.push((key, 1)),
+        }
+    }
+    let mut entries = Vec::with_capacity(counts.len());
+    for (key, count) in counts {
+        let boxed = vm
+            .alloc_native("Ljava/lang/Integer;", Native::IntBox(count))
+            .map_err(NatErr::Fatal)?;
+        entries.push((key, boxed));
+    }
+    vm.alloc_native("Ljava/util/LinkedHashMap;", Native::Map(entries))
+        .map_err(NatErr::Fatal)
+}
+
 fn nothing(_vm: &mut Vm, _args: &[JValue]) -> R {
     Ok(JValue::Null)
 }
@@ -575,6 +628,11 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         (GZIP, "close", "()V", true, gzip_close),
         // Java's ByteArrayOutputStream.close and flush do nothing; streams
         // that wrap one (GZIPOutputStream.use { }) close it.
+        ("Lkotlin/collections/GroupingKt;", "eachCount", "(Lkotlin/collections/Grouping;)Ljava/util/Map;", false, each_count),
+        ("Lkotlin/collections/GroupingKt__GroupingJVMKt;", "eachCount", "(Lkotlin/collections/Grouping;)Ljava/util/Map;", false, each_count),
+        // Guest `groupingBy { }` objects implement this interface.
+        ("Lkotlin/collections/Grouping;", "sourceIterator", "()Ljava/util/Iterator;", true, super::abstract_function),
+        ("Lkotlin/collections/Grouping;", "keyOf", "(Ljava/lang/Object;)Ljava/lang/Object;", true, super::abstract_function),
         ("Ljava/io/ByteArrayOutputStream;", "close", "()V", true, nothing),
         ("Ljava/io/ByteArrayOutputStream;", "flush", "()V", true, nothing),
     ] {

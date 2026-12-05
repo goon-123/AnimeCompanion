@@ -14,6 +14,8 @@ const OFFSET: usize = 4;
 const WRITE: usize = 5;
 const ORIGIN: usize = 6;
 const LIMIT: usize = 16_000_000;
+/// In-memory sources the VM builds already decrypted or inflated.
+const TRANSFORMED: [&str; 2] = ["Lokio/CipherSource;", "Lokio/InflaterSource;"];
 
 fn object_initialize(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     let buffer = vm.intern("Lokio/Buffer;");
@@ -184,7 +186,24 @@ fn buffered_source(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
             .map_err(NatErr::Fatal)?,
         Target::Native(_)
     ) {
-        return Ok(source);
+        // Cipher and inflater sources only implement `read`; the buffered view
+        // has to answer every BufferedSource call, so it gets its own copy.
+        let descriptor = vm.str_of(vm.classes[class as usize].descriptor);
+        if !TRANSFORMED.contains(&descriptor) {
+            return Ok(source);
+        }
+        let bytes = match &vm.arena.objects[source.as_obj() as usize].native {
+            Some(Native::OkioBuf { bytes, pos }) if *pos <= bytes.len() => bytes[*pos..].to_vec(),
+            _ => return Err(error(vm, "Invalid source buffer")),
+        };
+        if let Some(Native::OkioBuf { bytes, pos }) =
+            vm.arena.objects[source.as_obj() as usize].native.as_mut()
+        {
+            *pos = bytes.len();
+        }
+        return vm
+            .alloc_native("Lokio/Buffer;", Native::OkioBuf { bytes, pos: 0 })
+            .map_err(NatErr::Fatal);
     }
     let buffer = vm
         .alloc_native(
@@ -260,7 +279,10 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         instance: true,
         f: object_initialize,
     })?;
-    for class in ["Lokio/Source;", "Lokio/BufferedSource;", "Lokio/Buffer;"] {
+    for class in ["Lokio/Source;", "Lokio/BufferedSource;", "Lokio/Buffer;"]
+        .into_iter()
+        .chain(TRANSFORMED)
+    {
         vm.register_native(NativeEntry {
             class,
             name: "read",
@@ -443,6 +465,48 @@ mod tests {
             matches!(vm.payload_of(buffer), Some(Native::OkioBuf { bytes, pos: 1 }) if bytes == vec![10,20,30,40])
         );
     }
+    #[test]
+    fn decrypted_cipher_source_reads_and_buffers_into_a_full_buffer() {
+        let (mut vm, _, _) = context();
+        let cipher = vm
+            .alloc_native(
+                "Lokio/CipherSource;",
+                Native::OkioBuf {
+                    bytes: vec![1, 2, 3],
+                    pos: 1,
+                },
+            )
+            .unwrap();
+        let buffered = buffered_source(&mut vm, &[cipher]).unwrap();
+        assert_ne!(buffered, cipher);
+        let class = vm.object_class(buffered).unwrap();
+        assert_eq!(
+            vm.str_of(vm.classes[class as usize].descriptor),
+            "Lokio/Buffer;"
+        );
+        assert!(
+            matches!(vm.payload_of(buffered), Some(Native::OkioBuf { bytes, pos: 0 }) if bytes == vec![2, 3])
+        );
+        let sink = vm
+            .alloc_native(
+                "Lokio/Buffer;",
+                Native::OkioBuf {
+                    bytes: vec![],
+                    pos: 0,
+                },
+            )
+            .unwrap();
+        let read = vm
+            .invoke_virtual_args(
+                cipher,
+                "read",
+                "(Lokio/Buffer;J)J",
+                vec![sink, JValue::Long(8)],
+            )
+            .unwrap();
+        assert_eq!(read.as_long(), -1);
+    }
+
     #[test]
     fn buffered_source_inherits_bounded_read_with_correct_zero_and_eof_semantics() {
         let (mut vm, _, source) = context();

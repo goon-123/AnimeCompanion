@@ -797,6 +797,44 @@ fn local_date(vm: &mut Vm, args: &[JValue]) -> R {
     let (_, day) = parsed(vm, args)?;
     super::local_date_compat::from_day(vm, i64::from(day))
 }
+/// Whether a formatter pattern carries a time of day, outside quoted text.
+fn pattern_has_time(pattern: &str) -> bool {
+    let mut quoted = false;
+    pattern.chars().any(|c| {
+        if c == '\'' {
+            quoted = !quoted;
+        }
+        !quoted && "HhKkmsSan".contains(c)
+    })
+}
+/// `DateTimeFormatter.parse(text, query)`: the text parsed as a LocalDate
+/// (or a LocalDateTime when the pattern has a time), handed to the guest's
+/// query, such as `YearMonth::from` or `LocalDate::from`.
+fn parse_query(vm: &mut Vm, args: &[JValue]) -> R {
+    if args[2].is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    let timed = match vm.payload_of(args[0]) {
+        Some(Native::DateFormatter { pattern, .. }) => pattern_has_time(&pattern),
+        _ => false,
+    };
+    let parse = [args[1], args[0]];
+    let accessor = if timed {
+        local_datetime(vm, &parse)?
+    } else {
+        local_date(vm, &parse)?
+    };
+    vm.invoke_virtual_args(
+        args[2],
+        "queryFrom",
+        "(Ljava/time/temporal/TemporalAccessor;)Ljava/lang/Object;",
+        vec![accessor],
+    )
+    .map_err(|e| match e {
+        JvmError::Uncaught(id) => NatErr::Throw(id),
+        e => NatErr::Fatal(e),
+    })
+}
 fn local_datetime(vm: &mut Vm, args: &[JValue]) -> R {
     if super::iso_date_compat::is_iso(vm, args[1]) {
         return super::iso_date_compat::local_datetime(vm, args);
@@ -1321,6 +1359,9 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         ("Ljava/time/format/DateTimeFormatterBuilder;", "toFormatter", "(Ljava/util/Locale;)Ljava/time/format/DateTimeFormatter;", true, to_formatter),
         ("Ljava/time/format/DateTimeFormatterBuilder;", "toFormatter", "()Ljava/time/format/DateTimeFormatter;", true, to_formatter),
         ("Ljava/time/LocalDate;", "parse", "(Ljava/lang/CharSequence;Ljava/time/format/DateTimeFormatter;)Ljava/time/LocalDate;", false, local_date),
+        ("Ljava/time/format/DateTimeFormatter;", "parse", "(Ljava/lang/CharSequence;Ljava/time/temporal/TemporalQuery;)Ljava/lang/Object;", true, parse_query),
+        // Guest method references (YearMonth::from) implement this interface.
+        ("Ljava/time/temporal/TemporalQuery;", "queryFrom", "(Ljava/time/temporal/TemporalAccessor;)Ljava/lang/Object;", true, super::abstract_function),
         ("Ljava/time/LocalDate;", "atStartOfDay", "(Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;", true, start_of_day),
         ("Ljava/time/LocalDateTime;", "parse", "(Ljava/lang/CharSequence;Ljava/time/format/DateTimeFormatter;)Ljava/time/LocalDateTime;", false, local_datetime),
         ("Ljava/time/ZonedDateTime;", "parse", "(Ljava/lang/CharSequence;Ljava/time/format/DateTimeFormatter;)Ljava/time/ZonedDateTime;", false, zoned_datetime),

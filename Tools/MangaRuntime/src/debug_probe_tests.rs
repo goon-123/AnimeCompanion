@@ -34,6 +34,14 @@ fn debug_source_probe() {
     // in-app browser: events queued on each load ($URL is the loaded URL),
     // then idle. MANGA_DEBUG_HEADERS_ONCE adds the headers to the first
     // response only.
+    // MANGA_DEBUG_ROUTES='last_updated=/tmp/a.txt|episodes=/tmp/b.json' serves
+    // the first file whose key the URL contains, else MANGA_DEBUG_BODY.
+    let routes: Vec<(String, Vec<u8>)> = std::env::var("MANGA_DEBUG_ROUTES")
+        .unwrap_or_default()
+        .split('|')
+        .filter_map(|r| r.split_once('='))
+        .map(|(k, f)| (k.to_string(), std::fs::read(f).unwrap()))
+        .collect();
     let script = std::env::var("MANGA_DEBUG_BROWSER").unwrap_or_else(|_| "[]".into());
     let once = std::env::var_os("MANGA_DEBUG_HEADERS_ONCE").is_some();
     let events = std::cell::RefCell::new(std::collections::VecDeque::<Value>::new());
@@ -78,11 +86,12 @@ fn debug_source_probe() {
             if !once || served.get() == 1 {
                 headers.extend(extra.iter().cloned());
             }
+            let routed = routes.iter().find(|(key, _)| r.url.contains(key.as_str()));
             HttpResp {
                 code: 200,
                 message: "OK".into(),
                 headers,
-                body: Some(body.clone()),
+                body: Some(routed.map_or_else(|| body.clone(), |(_, file)| file.clone())),
             }
         },
     );

@@ -260,6 +260,65 @@ fn list_serialize(vm: &mut Vm, args: &[JValue]) -> R {
     result
 }
 
+/// `LinkedHashSetSerializer.serialize`: a set encodes as its elements in
+/// order, as a list does.
+fn set_serialize(vm: &mut Vm, args: &[JValue]) -> R {
+    let child = vm.arena.objects[args[0].as_obj() as usize]
+        .fields
+        .first()
+        .copied()
+        .unwrap_or(JValue::Null);
+    if child.is_null() || args[1].is_null() || args[2].is_null() {
+        return Err(NatErr::Throw(vm.err_iae("Unknown set serializer")));
+    }
+    // The JSON encoder builds objects only: encode each element as a member,
+    // then keep the members' values as the array.
+    if let JValue::Obj(encoder) = args[1] {
+        if matches!(vm.payload_of(args[1]), Some(Native::JsonEncoder { .. })) {
+            let root = args[0].as_obj() as usize;
+            let base = vm.arena.objects[root].fields.len();
+            let result = (|| {
+                let items = items_of(vm, args[2])?;
+                vm.arena.objects[root].fields.extend(items.iter().copied());
+                if let Some(Native::JsonEncoder { value, elements }) =
+                    vm.arena.objects[encoder as usize].native.as_mut()
+                {
+                    *value = None;
+                    elements.clear();
+                }
+                for (index, item) in items.into_iter().enumerate() {
+                    vm.invoke_virtual_args(
+                        args[1],
+                        "encodeSerializableElement",
+                        ELEMENT,
+                        vec![JValue::Null, JValue::Int(index as i32), child, item],
+                    )
+                    .map_err(thrown)?;
+                }
+                if let Some(Native::JsonEncoder { value, elements }) =
+                    vm.arena.objects[encoder as usize].native.as_mut()
+                {
+                    let values = std::mem::take(elements)
+                        .into_iter()
+                        .map(|(_, v)| v)
+                        .collect();
+                    *value = Some(dexvm::vm::object::JsonVal::Array(values));
+                }
+                Ok(JValue::Null)
+            })();
+            vm.arena.objects[root].fields.truncate(base);
+            return result;
+        }
+    }
+    let list = vm
+        .alloc_native(
+            "Lkotlinx/serialization/internal/ArrayListSerializer;",
+            Native::ArrayListSerializer { child },
+        )
+        .map_err(NatErr::Fatal)?;
+    list_serialize(vm, &[list, args[1], args[2]])
+}
+
 /// Value-class descriptors are plugin descriptors that report `isInline`.
 fn inline_descriptor_is_inline(_: &mut Vm, _: &[JValue]) -> R {
     Ok(JValue::Int(1))
@@ -299,6 +358,13 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         sig: SERIALIZE,
         instance: true,
         f: list_serialize,
+    })?;
+    vm.register_native(NativeEntry {
+        class: "Lkotlinx/serialization/internal/LinkedHashSetSerializer;",
+        name: "serialize",
+        sig: SERIALIZE,
+        instance: true,
+        f: set_serialize,
     })?;
     for (name, sig, f) in [
         (

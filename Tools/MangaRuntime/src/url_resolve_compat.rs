@@ -403,7 +403,47 @@ fn wrap(
     register(vm, class, name, STRING_TO_STRING, f)
 }
 
+/// OkHttp's `removePathSegment`: segments keep the empty one a trailing slash
+/// makes, so "/a/b/" without segment 0 is "/b/", and no segments is "/".
+fn remove_path_segment(vm: &mut Vm, args: &[JValue]) -> R {
+    let index = args[1].as_int();
+    let Some(Native::HttpUrl(url)) = vm.payload_of(args[0]) else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
+    let parts = split(&url);
+    let mut segments: Vec<&str> = parts
+        .path
+        .strip_prefix('/')
+        .unwrap_or(parts.path)
+        .split('/')
+        .collect();
+    if index < 0 || index as usize >= segments.len() {
+        return Err(NatErr::Throw(vm.throwable_of(
+            "Ljava/lang/IndexOutOfBoundsException;",
+            format!("Index: {index}, Size: {}", segments.len()),
+        )));
+    }
+    segments.remove(index as usize);
+    let path = format!("/{}", segments.join("/"));
+    let updated = assemble(
+        parts.scheme,
+        parts.authority,
+        &path,
+        parts.query,
+        parts.fragment,
+    );
+    vm.arena.objects[args[0].as_obj() as usize].native = Some(Native::HttpUrl(updated));
+    Ok(args[0])
+}
+
 pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    register(
+        vm,
+        "Lokhttp3/HttpUrl$Builder;",
+        "removePathSegment",
+        "(I)Lokhttp3/HttpUrl$Builder;",
+        remove_path_segment,
+    )?;
     register(
         vm,
         URL,
@@ -429,6 +469,42 @@ mod tests {
 
     fn r(base: &str, link: &str) -> String {
         resolve(base, link).unwrap()
+    }
+
+    #[test]
+    fn remove_path_segment_keeps_the_trailing_slash_like_okhttp() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        for (url, index, expected) in [
+            (
+                "https://kemono.cafe/owned/comic/owned-1/?a=1",
+                0,
+                "https://kemono.cafe/comic/owned-1/?a=1",
+            ),
+            (
+                "https://kemono.cafe/owned/comic",
+                1,
+                "https://kemono.cafe/owned",
+            ),
+            ("https://kemono.cafe/owned/", 0, "https://kemono.cafe/"),
+            ("https://kemono.cafe/owned", 0, "https://kemono.cafe/"),
+        ] {
+            let builder = vm
+                .alloc_native("Lokhttp3/HttpUrl$Builder;", Native::HttpUrl(url.into()))
+                .unwrap();
+            remove_path_segment(&mut vm, &[builder, JValue::Int(index)]).unwrap();
+            assert!(
+                matches!(vm.payload_of(builder), Some(Native::HttpUrl(u)) if u == expected),
+                "{url}"
+            );
+        }
+        let builder = vm
+            .alloc_native(
+                "Lokhttp3/HttpUrl$Builder;",
+                Native::HttpUrl("https://kemono.cafe/owned".into()),
+            )
+            .unwrap();
+        assert!(remove_path_segment(&mut vm, &[builder, JValue::Int(1)]).is_err());
     }
 
     #[test]
