@@ -23,6 +23,7 @@ fn respond(prefix: &str, request: &HttpData) -> HttpResp {
     let file = if request.url.contains("search-advanced")
         || request.url.contains("api.omegascans.org/query?")
         || request.url.ends_with("/wp-admin/admin-ajax.php")
+        || request.url.ends_with("/serie/?m_orderby=views")
     {
         "catalog"
     } else if request.url.contains("chapter/query")
@@ -138,7 +139,7 @@ fn omega_owned_reading_flow() {
 }
 #[test]
 fn toonily_owned_reading_flow() {
-    flow("tachiyomi-en.toonily-v1.6.72.apk", "toonily", 0)
+    flow("tachiyomi-en.toonily-v1.6.81.apk", "toonily", 0)
 }
 #[test]
 fn mangaball_owned_reading_flow() {

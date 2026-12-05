@@ -136,7 +136,7 @@ fn digitalcomicmuseum_multipart_search_catalog_book_lazy_pages_and_images() {
 }
 #[test]
 fn natsuid_multipart_nonce_dtos_dated_chapters_and_ordered_reader() {
-    let apk = apk("tachiyomi-ja.rawkuma-v1.6.41.apk");
+    let apk = apk("tachiyomi-ja.rawkuma-v1.6.44.apk");
     let catalog = run(&apk, json!({"op":"popular","modern":true}), |request| {
         if request.url.contains("action=get_nonce") {
             return HttpResp::ok(fixture("natsuid-nonce.html"));
@@ -166,7 +166,10 @@ fn natsuid_multipart_nonce_dtos_dated_chapters_and_ordered_reader() {
     );
     assert_eq!(book["manga"]["author"], "Owned author");
     assert_eq!(book["chapters"][0]["uploadedAt"], 1725062400000_i64);
-    ordered_reader(&apk, &book, |_| HttpResp::ok(fixture("natsuid-pages.html")));
+    ordered_reader(&apk, &book, |r| {
+        assert_eq!(r.url, "https://rawkuma.net/read/owned/2");
+        HttpResp::ok(fixture("natsuid-pages.html"))
+    });
 }
 #[test]
 fn mccms_header_factory_catalog_details_chapters_pages_and_images() {

@@ -140,7 +140,7 @@ fn choices_that_no_longer_line_up_keep_the_source_defaults() {
 
 #[test]
 fn weebcentral_applies_sort_selects_and_excluded_tags() {
-    let apk = apk("tachiyomi-en.weebcentral-v1.6.25.apk");
+    let apk = apk("tachiyomi-en.weebcentral-v1.6.27.apk");
     let sheet = sheet(&apk);
     let sort = choose(&sheet, &["Sort"], json!(2));
     assert!(searched(&apk, "", sort["filters"].clone()).contains("sort=Popularity"));
@@ -171,11 +171,67 @@ fn mangadex_applies_sort_direction_and_checkbox_groups() {
 
 #[test]
 fn madara_sheets_say_when_the_genre_list_could_not_load() {
-    let apk = apk("tachiyomi-en.toonily-v1.6.72.apk");
+    let apk = apk("tachiyomi-en.toonily-v1.6.81.apk");
     let sheet = sheet(&apk);
     let filters = sheet["filters"].as_array().unwrap();
     assert!(filters
         .iter()
         .any(|f| f["type"] == "select" && f["name"] == "Order By"));
     assert_eq!(filters.last().unwrap()["type"], "header");
+}
+#[test]
+fn keiyoushi_fetched_filters_show_a_hint_then_load_from_the_cache_on_reset() {
+    // KeiSource fetches the genre list in a background coroutine whose own
+    // try/catch handles failures, then caches it (zstd over okio) for the
+    // next getFilterList(): the sheet the app shows after Reset.
+    let apk = apk("tachiyomi-en.toonily-v1.6.81.apk");
+    let names = |sheet: &Value| -> Vec<String> {
+        sheet["filters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["name"].as_str().unwrap_or_default().to_owned())
+            .collect()
+    };
+    let failed = run(&apk, json!({"op":"filters"}), |_| HttpResp {
+        code: 404,
+        message: "Not Found".into(),
+        headers: vec![],
+        body: Some(vec![]),
+    })
+    .unwrap();
+    assert_eq!(
+        names(&failed).last().map(String::as_str),
+        Some("Tap 'Reset' to load filters")
+    );
+    let pages = |r: &HttpData| {
+        if r.url.ends_with("/serie/") {
+            HttpResp::ok(
+                r#"<html><body><div class="genres"><a href="https://toonily.com/genre/action/">Action</a></div></body></html>"#,
+            )
+        } else {
+            assert_eq!(r.url, "https://toonily.com/wp-manga-tag-sitemap.xml");
+            HttpResp::ok(
+                r#"<?xml version="1.0"?><urlset><url><loc>https://toonily.com/tag/owned-tag/</loc></url></urlset>"#,
+            )
+        }
+    };
+    let first = run(&apk, json!({"op":"filters"}), pages).unwrap();
+    assert!(names(&first).contains(&"Tap 'Reset' to load filters".to_owned()));
+    let reset = run(&apk, json!({"op":"filters"}), |_| {
+        panic!("The cached list needs no request")
+    })
+    .unwrap();
+    let genres = reset["filters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["name"] == "Genres")
+        .expect("Genres load from the cache");
+    assert!(genres["filters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|g| g["name"] == "Action"));
+    assert!(names(&reset).contains(&"Tag".to_owned()));
 }

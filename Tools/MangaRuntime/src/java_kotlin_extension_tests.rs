@@ -10,7 +10,7 @@ fn apk(name: &str) -> Vec<u8> {
 }
 #[test]
 fn komga_coroutine_context_factory_and_settings() {
-    let bytes = apk("tachiyomi-all.komga-v1.6.74.apk");
+    let bytes = apk("tachiyomi-all.komga-v1.6.76.apk");
     let inspect = execute(
         &bytes,
         serde_json::from_value(json!({"op":"inspect","modern":true})).unwrap(),
@@ -39,7 +39,7 @@ fn fixture(name: &str) -> String {
     .unwrap()
 }
 fn komga(command: Value) -> Value {
-    let bytes = apk("tachiyomi-all.komga-v1.6.74.apk");
+    let bytes = apk("tachiyomi-all.komga-v1.6.76.apk");
     let mut command = command;
     command["modern"] = json!(true);
     command["timeZoneID"] = json!("UTC");
@@ -51,7 +51,14 @@ fn komga(command: Value) -> Value {
             .headers
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("X-API-Key") && v == "owned-key"));
-        let name = if r.url.contains("/series?") {
+        let name = if r.url.contains("/series/list?") {
+            // Komga 1.19's list API: a POST whose condition hides deleted series.
+            assert_eq!(r.method, "POST");
+            let body: Value = serde_json::from_str(r.body.as_deref().unwrap()).unwrap();
+            assert_eq!(
+                body["condition"]["allOf"][0]["deleted"]["operator"], "isFalse",
+                "{body}"
+            );
             "komga-catalog.json"
         } else if r.url == "https://library.example/api/v1/series/owned" {
             "komga-series.json"
@@ -110,13 +117,13 @@ fn komga_authenticator_retries_once_with_guest_credentials_and_preserves_rejecti
         atomic::{AtomicUsize, Ordering},
         Arc,
     };
-    let bytes = apk("tachiyomi-all.komga-v1.6.74.apk");
+    let bytes = apk("tachiyomi-all.komga-v1.6.76.apk");
     for accepted in [true, false] {
         let requests = Arc::new(AtomicUsize::new(0));
         let count = requests.clone();
         let result=execute(&bytes,serde_json::from_value(json!({"op":"popular","modern":true,"settingsSourceID":"4508733312114627536","settings":{"Address":{"type":"string","value":"https://library.example"},"Username":{"type":"string","value":"owned-user"},"Password":{"type":"string","value":"owned-password"}}})).unwrap(),move |r| {
             let n=count.fetch_add(1,Ordering::SeqCst);assert!(n<2);
-            assert!(r.url.starts_with("https://library.example/api/v1/series?"));
+            assert!(r.url.starts_with("https://library.example/api/v1/series/list?"));
             let auth=r.headers.iter().find(|(k,_)|k.eq_ignore_ascii_case("Authorization")).map(|(_,v)|v.as_str());
             if n==0 {assert_eq!(auth,None);}else{assert_eq!(auth,Some("Basic b3duZWQtdXNlcjpvd25lZC1wYXNzd29yZA=="));}
             if n==1 && accepted {HttpResp::ok(fixture("komga-catalog.json"))}else{HttpResp{code:401,message:"Unauthorized".into(),headers:vec![],body:Some(vec![])}}

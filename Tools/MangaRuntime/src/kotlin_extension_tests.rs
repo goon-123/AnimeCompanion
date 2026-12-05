@@ -96,9 +96,9 @@ fn furyosquad_french_locale_catalog_dated_chapters_ordered_pages_and_images() {
 }
 #[test]
 fn mangahub_random_key_catalog_dated_chapters_plain_pages_and_images() {
-    let apk = apk("tachiyomi-en.mangafoxfun-v1.6.38.apk");
+    let apk = apk("tachiyomi-en.mangafoxfun-v1.6.41.apk");
     let catalog = run(&apk, json!({"op":"popular","modern":true}), |request| {
-        assert_eq!(request.url, "https://api.mghcdn.com/graphql");
+        assert_eq!(request.url, "https://mangafox.fun/graphql");
         let key = &request
             .headers
             .iter()

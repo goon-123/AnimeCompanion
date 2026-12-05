@@ -49,12 +49,12 @@ fn collection_extension_factories_and_settings_use_real_guest_types() {
         "tachiyomi-all.danbooru-v1.6.2.apk",
         "tachiyomi-all.hentaifox-v1.6.22.apk",
         "tachiyomi-all.pixiv-v1.6.1.apk",
-        "tachiyomi-all.webcomics-v1.6.11.apk",
+        "tachiyomi-all.webcomics-v1.6.14.apk",
         "tachiyomi-en.hentaihere-v1.6.2.apk",
         "tachiyomi-ko.sbxh-v1.6.2.apk",
         "tachiyomi-pt.nexusmangas-v1.6.4.apk",
         "tachiyomi-ru.wamanga-v1.6.3.apk",
-        "tachiyomi-zh.comicabc-v1.6.0.apk",
+        "tachiyomi-zh.comicabc-v1.6.2.apk",
     ] {
         let bytes = apk(name);
         for op in ["inspect", "settings"] {
@@ -105,12 +105,17 @@ fn wamanga_lazy_svelte_lines_catalog_dated_chapters_sorted_pages_and_image() {
 }
 #[test]
 fn comicabc_utf16_dictionary_catalog_details_and_chapters() {
-    let bytes = apk("tachiyomi-zh.comicabc-v1.6.0.apk");
+    let bytes = apk("tachiyomi-zh.comicabc-v1.6.2.apk");
     let catalog = run(&bytes, json!({"op":"popular"}), |r| {
         assert_eq!(r.url, "https://www.8comic.com/comic/h-1.html");
         HttpResp::ok(fixture("comicabc-catalog.html"))
     });
     assert_eq!(catalog["mangas"][0]["title"], "Owned story");
+    // Lazy covers keep the real address in data-cc-src.
+    assert_eq!(
+        catalog["mangas"][0]["thumbnailURL"],
+        "https://images.example/owned-cover.webp"
+    );
     assert_eq!(catalog["hasNext"], true);
     let book = run(
         &bytes,
@@ -125,22 +130,24 @@ fn comicabc_utf16_dictionary_catalog_details_and_chapters() {
     assert_eq!(book["chapters"][1]["name"], "Chapter 1");
 }
 #[test]
-fn webcomics_latest_uses_array_last_and_the_guest_user_agent_interceptor() {
-    let bytes = apk("tachiyomi-all.webcomics-v1.6.11.apk");
+fn webcomics_latest_unflattens_the_nuxt_payload_and_reads_alternative_names() {
+    let bytes = apk("tachiyomi-all.webcomics-v1.6.14.apk");
     let catalog = run(&bytes, json!({"op":"latest"}), |r| {
-        if r.url == "https://keiyoushi.github.io/user-agents/user-agents.json" {
-            return HttpResp::ok(r#"{"desktop":["Owned desktop agent"]}"#);
-        }
         assert_eq!(r.url, "https://webcomicsapp.com/en/genres/all/all/newest/1");
-        assert!(r
-            .headers
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("user-agent") && v == "Owned desktop agent"));
-        HttpResp::ok(
-            r#"<html><body><div class="grid"><a href="/en/owned/owned-name/owned-id"><p class="text-ink">Owned story</p><img src="https://images.example/owned-cover.webp"></a></div></body></html>"#,
-        )
+        // Nuxt payload: values are indexes into the root array; the listing
+        // names the category sub_title (an alternative JSON name).
+        let payload = r#"[{"data":1},{"list":2,"pagination":7},[3],{"book_id":4,"name":5,"cover":6,"sub_title":8},"owned-id","Owned story","https://images.example/owned-cover.webp",{"next":10},[9],"Owned Romance",true]"#;
+        HttpResp::ok(format!(
+            r#"<html><body><script id="__NUXT_DATA__" type="application/json">{payload}</script></body></html>"#
+        ))
     });
     assert_eq!(catalog["mangas"][0]["title"], "Owned story");
+    assert_eq!(catalog["mangas"][0]["url"], "owned-id");
+    assert_eq!(
+        catalog["mangas"][0]["thumbnailURL"],
+        "https://images.example/owned-cover.webp"
+    );
+    assert_eq!(catalog["hasNext"], true);
 }
 #[test]
 fn hentaihere_character_range_filters_catalog_chapters_ordered_pages_and_image() {

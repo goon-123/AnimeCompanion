@@ -363,17 +363,76 @@ pub(super) fn contains_main(vm: &mut Vm, context: JValue) -> Result<bool, NatErr
     }
     Ok(false)
 }
+const SCOPE_COMPLETION: &str = "Lapp/animecompanion/ScopeCompletion;";
+/// `coroutineScope { }` owns a job: a failed child cancels that job, not the
+/// caller's, and the scope rethrows the child's exception to its caller (as
+/// kotlinx does), so a `try`/`catch` around it sees the original failure.
 fn coroutine_scope(vm: &mut Vm, args: &[JValue]) -> R {
     let ctx = current(vm)?;
     let s = scope(vm, ctx)?;
     ensure_active(vm, s)?;
-    vm.invoke_virtual_args(
-        args[0],
-        "invoke",
-        "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
-        vec![s, args[1]],
-    )
-    .map_err(|e| java(vm, e))
+    let outer = context_job(vm, ctx)?;
+    let boundary = new_job(vm, outer)?;
+    let inner = plus(vm, &[ctx, boundary])?;
+    let inner_scope = scope(vm, inner)?;
+    let completion = vm
+        .alloc_native(SCOPE_COMPLETION, Native::Opaque)
+        .map_err(NatErr::Fatal)?;
+    vm.arena.objects[completion.as_obj() as usize].fields = vec![args[1], boundary, inner];
+    let previous = enter(vm, inner)?;
+    let result = vm
+        .invoke_virtual_args(
+            args[0],
+            "invoke",
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+            vec![inner_scope, completion],
+        )
+        .map_err(|e| java(vm, e));
+    restore(vm, previous)?;
+    match result {
+        Ok(value) if value == super::continuation_compat::suspended(vm, &[])? => Ok(value),
+        Ok(value) => match scope_failure(vm, boundary)? {
+            Some(cause) => Err(NatErr::Throw(cause.as_obj())),
+            None => Ok(value),
+        },
+        Err(NatErr::Throw(id)) => {
+            let cause = scope_failure(vm, boundary)?.unwrap_or(JValue::Obj(id));
+            job_cancel(vm, &[boundary, cause])?;
+            Err(NatErr::Throw(cause.as_obj()))
+        }
+        Err(error) => Err(error),
+    }
+}
+/// The first non-cancellation exception that cancelled a scope's own job.
+fn scope_failure(vm: &mut Vm, boundary: JValue) -> Result<Option<JValue>, NatErr> {
+    let fields = vm.arena.objects[boundary.as_obj() as usize].fields.clone();
+    let cause = fields.get(2).copied().unwrap_or(JValue::Null);
+    if fields.get(1) != Some(&JValue::Int(1)) || cause.is_null_ref() {
+        return Ok(None);
+    }
+    if is_type(vm, cause, "Ljava/util/concurrent/CancellationException;")? {
+        return Ok(None);
+    }
+    Ok(Some(cause))
+}
+fn scope_completion_context(vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(vm.arena.objects[args[0].as_obj() as usize].fields[2])
+}
+fn scope_completion_resume(vm: &mut Vm, args: &[JValue]) -> R {
+    let fields = vm.arena.objects[args[0].as_obj() as usize].fields.clone();
+    let (caller, boundary) = (fields[0], fields[1]);
+    let result = match scope_failure(vm, boundary)? {
+        Some(cause) => vm
+            .alloc_native("Lkotlin/Result$Failure;", Native::ResultFailure(cause))
+            .map_err(NatErr::Fatal)?,
+        None => {
+            if let Some(Native::ResultFailure(error)) = vm.payload_of(args[1]) {
+                job_cancel(vm, &[boundary, error])?;
+            }
+            args[1]
+        }
+    };
+    super::continuation_compat::resume_value(vm, caller, result)
 }
 fn launch(vm: &mut Vm, args: &[JValue]) -> R {
     let task = async_task(vm, args)?;
@@ -897,12 +956,25 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         ("Lkotlinx/coroutines/DelayKt;","delay-VtjQ1oo","(JLkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,delay),
         ("Lkotlinx/coroutines/YieldKt;","yield","(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,yield_task),
         ("Lapp/animecompanion/TaskFinalizer;","resumeWith","(Ljava/lang/Object;)V",true,finalize_children),
+        (SCOPE_COMPLETION,"resumeWith","(Ljava/lang/Object;)V",true,scope_completion_resume),
+        (SCOPE_COMPLETION,"getContext","()Lkotlin/coroutines/CoroutineContext;",true,scope_completion_context),
         ("Lkotlinx/coroutines/BuildersKt;","runBlockingK","(Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;",false,run_blocking),
         ("Lkotlinx/coroutines/BuildersKt;","runBlockingK$default","(Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Ljava/lang/Object;",false,run_blocking),
         ("Lkotlinx/coroutines/BuildersKt;","runBlocking","(Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;",false,run_blocking),
         ("Lkotlinx/coroutines/BuildersKt;","runBlocking$default","(Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Ljava/lang/Object;",false,run_blocking),
         ("Lkotlinx/coroutines/BuildersKt;","launch$default","(Lkotlinx/coroutines/CoroutineScope;Lkotlin/coroutines/CoroutineContext;Lkotlinx/coroutines/CoroutineStart;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lkotlinx/coroutines/Job;",false,launch),
     ] {vm.register_native(NativeEntry {class,name,sig,instance,f})?;}
+    // The scope's completion is handed to compiled lambdas as a Continuation.
+    let continuation = vm.ensure_class_by_desc("Lkotlin/coroutines/Continuation;")?;
+    let completion = vm.ensure_class_by_desc(SCOPE_COMPLETION)?;
+    if !vm.classes[completion as usize]
+        .interfaces
+        .contains(&continuation)
+    {
+        vm.classes[completion as usize]
+            .interfaces
+            .push(continuation);
+    }
     let class = "Lkotlinx/coroutines/CoroutineStart;";
     let owner = super::kotlin_type_compat::marker(vm, class);
     vm.classes[owner as usize].is_interface = false;

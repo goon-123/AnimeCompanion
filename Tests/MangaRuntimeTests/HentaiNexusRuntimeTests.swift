@@ -8,7 +8,7 @@ final class HentaiNexusRuntimeTests: XCTestCase {
         return try Data(contentsOf: folder.appendingPathComponent(name))
     }
     private func makeHost(reader: String = "hentainexus-pages.html") throws -> OwnedExtensionFixtureHTTP {
-        try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.hentainexus-v1.6.20.apk", responses: [
+        try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.hentainexus-v1.6.22.apk", responses: [
             "https://hentainexus.com/explore/hot": try fixture("hentainexus-catalog.html"),
             "https://hentainexus.com/page/2": try fixture("hentainexus-catalog.html"),
             "https://hentainexus.com/view/42": try fixture("hentainexus-details.html"),
@@ -32,7 +32,8 @@ final class HentaiNexusRuntimeTests: XCTestCase {
         }
         let manga = try XCTUnwrap(catalog.mangas.first)
         let book: MangaBook = try host.execute(["op": "book", "manga": ["url": manga.url, "title": manga.title]])
-        XCTAssertEqual(book.manga.author, "Owned author, Owned artist")
+        XCTAssertEqual(book.manga.author, "Owned author")
+        XCTAssertEqual(book.manga.artist, "Owned artist")
         let chapter = try XCTUnwrap(book.chapters.first)
         XCTAssertEqual(chapter.url, "/read/42")
         XCTAssertEqual(chapter.uploadedAt, 1_792_454_400_000)

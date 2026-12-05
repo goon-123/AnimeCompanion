@@ -3,7 +3,7 @@ use super::*;
 
 fn apk() -> Vec<u8> {
     std::fs::read(format!(
-        "{}/tachiyomi-en.hentainexus-v1.6.20.apk",
+        "{}/tachiyomi-en.hentainexus-v1.6.22.apk",
         std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh")
     ))
     .unwrap()
@@ -45,7 +45,9 @@ fn hentainexus_popular_latest_search_and_dated_chapter() {
         json!({"op":"book","modern":true,"manga":{"url":"/view/42","title":"Owned story"}}),
         DETAILS,
     );
-    assert_eq!(book["manga"]["author"], "Owned author, Owned artist");
+    // Author and artist are separate fields since 1.6.22.
+    assert_eq!(book["manga"]["author"], "Owned author");
+    assert_eq!(book["manga"]["artist"], "Owned artist");
     assert_eq!(book["manga"]["genre"], "Owned tag");
     assert_eq!(book["chapters"].as_array().unwrap().len(), 1);
     assert_eq!(book["chapters"][0]["url"], "/read/42");

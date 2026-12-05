@@ -72,8 +72,8 @@ final class FrameworkCompatibilityRuntimeTests: XCTestCase {
         XCTAssertEqual(filter["direction"] as? String, "DESC")
     }
     func testKomgaCoroutineContextTypedSetsReflectionAndCompleteReader() throws {
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.komga-v1.6.74.apk", responses: [
-            "https://library.example/api/v1/series": try fixture("komga-catalog.json"),
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.komga-v1.6.76.apk", responses: [
+            "https://library.example/api/v1/series/list": try fixture("komga-catalog.json"),
             "https://library.example/api/v1/series/owned": try fixture("komga-series.json"),
             "https://library.example/api/v1/series/owned/books": try fixture("komga-books.json"),
             "https://library.example/api/v1/books/chapter2/pages": try fixture("komga-pages.json"),

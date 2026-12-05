@@ -42,7 +42,7 @@ final class NetworkCompatibilityRuntimeTests: XCTestCase {
     func testRawkumaNonceMultipartDTOsAndReaderThroughTheNativeBridge() throws {
         let book = try fixture("natsuid-book.json")
         let listing = Data("[".utf8) + book + Data("]".utf8)
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-ja.rawkuma-v1.6.41.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-ja.rawkuma-v1.6.44.apk", responses: [
             "https://rawkuma.net/wp-admin/admin-ajax.php?type=search_form&action=get_nonce": try fixture("natsuid-nonce.html"),
             "https://rawkuma.net/wp-admin/admin-ajax.php?action=advanced_search": try fixture("natsuid-catalog.html"),
             "https://rawkuma.net/wp-json/wp/v2/manga": listing,

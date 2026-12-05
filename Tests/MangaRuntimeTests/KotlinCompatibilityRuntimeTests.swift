@@ -28,8 +28,8 @@ final class KotlinCompatibilityRuntimeTests: XCTestCase {
     }
 
     func testMangaHubRandomKeyAndPlainMetadataReaderThroughTheNativeBridge() throws {
-        let apk = "tachiyomi-en.mangafoxfun-v1.6.38.apk"
-        let api = "https://api.mghcdn.com/graphql"
+        let apk = "tachiyomi-en.mangafoxfun-v1.6.41.apk"
+        let api = "https://mangafox.fun/graphql"
         let catalogHost = try OwnedExtensionFixtureHTTP(apkName: apk, responses: [api: try fixture("mangahub-catalog.json")])
         let catalog: SourceMangaPage = try catalogHost.execute(["op": "popular"])
         let manga = try XCTUnwrap(catalog.mangas.first)

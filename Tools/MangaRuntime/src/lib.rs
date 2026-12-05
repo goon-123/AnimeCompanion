@@ -91,6 +91,7 @@ mod source_settings;
 mod time_source_compat;
 mod time_unit_compat;
 mod uri_compat;
+mod url_resolve_compat;
 use serialization_compat::*;
 
 #[cfg(test)]
@@ -1246,6 +1247,7 @@ where
     security_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     encoder_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     file_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    url_resolve_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     source_settings::seed(
         &mut ext,
         command.settings_source_id.as_deref(),

@@ -233,7 +233,26 @@ fn buffered_source(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     result
 }
 
+/// Sources read from memory; closing one releases nothing. Without this,
+/// `file.source().buffer().use { }` and `body.source().use { }` stop on the
+/// abstract `Closeable.close`.
+fn close_source(_vm: &mut Vm, _args: &[JValue]) -> Result<JValue, NatErr> {
+    Ok(JValue::Null)
+}
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    for class in [
+        "Lokio/BufferedSource;",
+        "Lokio/InflaterSource;",
+        "Lokio/CipherSource;",
+    ] {
+        vm.register_native(NativeEntry {
+            class,
+            name: "close",
+            sig: "()V",
+            instance: true,
+            f: close_source,
+        })?;
+    }
     vm.register_native(NativeEntry {
         class: "Ljava/lang/Object;",
         name: "<init>",

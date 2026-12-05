@@ -323,18 +323,18 @@ fn namicomi_catalog_uses_configured_serializers_and_unknown_relationships() {
 #[test]
 fn hiper_catalog_uses_nullable_filters_and_guest_serializers() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.89.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.92.apk")).unwrap();
     for op in ["popular", "latest", "search"] {
         let command = serde_json::from_value(json!({"op":op,"modern":true,"query":"Owned", "settingsSourceID":"3064755045370217842", "settings":{"MAX_RATING":{"type":"string","value":"safe"}}})).unwrap();
         let result = execute(&apk, command, move |request| {
             assert!(request.url.contains("/api/trpc/search.query?"));
             assert_eq!(request.method, "GET");
             let input: Value = serde_json::from_str(&http_query_compat::decode(
-                request.url.split("&input=").nth(1).unwrap(),
+                request.url.split("?input=").nth(1).unwrap(),
             ))
             .unwrap();
-            assert_eq!(input["0"]["json"]["maxRating"], "safe");
-            assert_eq!(input["0"]["json"]["filters"]["type"], Value::Null);
+            assert_eq!(input["json"]["maxRating"], "safe");
+            assert_eq!(input["json"]["filters"]["type"], Value::Null);
             HttpResp::ok(include_str!(
                 "../../../Tests/MangaRuntimeTests/OwnedFixtures/hiper-catalog.json"
             ))
@@ -352,7 +352,7 @@ fn hiper_catalog_uses_nullable_filters_and_guest_serializers() {
 #[test]
 fn hiper_book_and_pages_use_real_dto_serializers() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.89.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.92.apk")).unwrap();
     let book = execute(
         &apk,
         serde_json::from_value(
@@ -367,10 +367,10 @@ fn hiper_book_and_pages_use_real_dto_serializers() {
             } else {
                 assert!(request.url.contains("series.chapters?"), "{}", request.url);
                 let input: Value = serde_json::from_str(&http_query_compat::decode(
-                    request.url.split("&input=").nth(1).unwrap(),
+                    request.url.split("?input=").nth(1).unwrap(),
                 ))
                 .unwrap();
-                assert_eq!(input["1"]["json"]["seriesId"], 1234567890123_i64);
+                assert_eq!(input["json"]["seriesId"], 1234567890123_i64);
                 HttpResp::ok(include_str!(
                     "../../../Tests/MangaRuntimeTests/OwnedFixtures/hiper-chapters.json"
                 ))
@@ -390,11 +390,11 @@ fn hiper_book_and_pages_use_real_dto_serializers() {
         |request| {
             assert!(request.url.contains("reader.chapterPages?"));
             let input: Value = serde_json::from_str(&http_query_compat::decode(
-                request.url.split("&input=").nth(1).unwrap(),
+                request.url.split("?input=").nth(1).unwrap(),
             ))
             .unwrap();
-            assert_eq!(input["2"]["json"]["chapterNumber"], 2.5);
-            assert_eq!(input["2"]["json"]["chapterId"], 9000000000002_i64);
+            assert_eq!(input["json"]["chapterNumber"], 2.5);
+            assert_eq!(input["json"]["chapterId"], 9000000000002_i64);
             HttpResp::ok(include_str!(
                 "../../../Tests/MangaRuntimeTests/OwnedFixtures/hiper-pages.json"
             ))
@@ -411,7 +411,7 @@ fn hiper_reader_retries_with_headers_captured_by_its_browser_callback() {
     use std::collections::VecDeque;
     use std::rc::Rc;
     let dir = std::env::var("MANGA_TEST_APK_DIR").unwrap();
-    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.89.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.92.apk")).unwrap();
     let count = Rc::new(Cell::new(0));
     let calls = count.clone();
     let events = RefCell::new(VecDeque::new());
@@ -433,7 +433,7 @@ fn hiper_reader_retries_with_headers_captured_by_its_browser_callback() {
         }
         if request.url.contains("reader.chapterPages?") {
             calls.set(calls.get() + 1);
-            if calls.get() == 1 { return HttpResp::ok(r#"[{"error":{"message":"Owned session refresh required"}}]"#); }
+            if calls.get() == 1 { return HttpResp::ok(r#"{"error":{"message":"Owned session refresh required"}}"#); }
             assert!(request.headers.iter().any(|(k,v)| k.eq_ignore_ascii_case("X-Owned-Session") && v == "owned-session"));
             return HttpResp::ok(include_str!("../../../Tests/MangaRuntimeTests/OwnedFixtures/hiper-pages.json"));
         }
@@ -449,7 +449,7 @@ fn hiper_catalog_401_follows_the_guest_homepage_refresh_and_retry() {
     use std::cell::Cell;
     use std::rc::Rc;
     let dir = std::env::var("MANGA_TEST_APK_DIR").unwrap();
-    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.89.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.92.apk")).unwrap();
     let count = Rc::new(Cell::new(0));
     let calls = count.clone();
     let result = execute(
@@ -484,10 +484,10 @@ fn hiper_catalog_401_follows_the_guest_homepage_refresh_and_retry() {
 #[test]
 fn hiper_fractional_reader_request_does_not_expand_float_rounding_error() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").unwrap();
-    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.89.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.92.apk")).unwrap();
     let result = execute(&apk, serde_json::from_value(json!({"op":"pages","modern":true,"chapter":{"url":"/manga/owned/1.1","name":"Chapter 1.1","chapterNumber":1.1}})).unwrap(), |request| {
-        let input: Value = serde_json::from_str(&http_query_compat::decode(request.url.split("&input=").nth(1).unwrap())).unwrap();
-        assert_eq!(input["2"]["json"]["chapterNumber"],1.1);
+        let input: Value = serde_json::from_str(&http_query_compat::decode(request.url.split("?input=").nth(1).unwrap())).unwrap();
+        assert_eq!(input["json"]["chapterNumber"],1.1);
         HttpResp::ok(include_str!("../../../Tests/MangaRuntimeTests/OwnedFixtures/hiper-pages.json"))
     }).unwrap();
     assert_eq!(result.as_array().unwrap().len(), 2);
@@ -496,7 +496,7 @@ fn hiper_fractional_reader_request_does_not_expand_float_rounding_error() {
 #[test]
 fn malformed_or_oversized_chapter_metadata_is_rejected_before_networking() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").unwrap();
-    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.89.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.92.apk")).unwrap();
     for memo in [
         "[]".into(),
         "{bad}".into(),

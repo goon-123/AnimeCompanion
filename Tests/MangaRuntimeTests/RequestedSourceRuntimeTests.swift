@@ -12,8 +12,8 @@ final class RequestedSourceRuntimeTests: XCTestCase {
         let cases: [(String, String, Int, [String], Int64)] = [
             ("tachiyomi-en.omegascans-v1.6.53.apk", "omega", 0,
              ["https://api.omegascans.org/query", "https://api.omegascans.org/series/owned", "https://api.omegascans.org/chapter/query", "https://api.omegascans.org/chapter/owned/chapter-3"], 1_709_210_096_123),
-            ("tachiyomi-en.toonily-v1.6.72.apk", "toonily", 0,
-             ["https://toonily.com/wp-admin/admin-ajax.php", "https://toonily.com/serie/owned", "https://toonily.com/serie/owned/ajax/chapters/", "https://toonily.com/serie/owned/chapter-3/"], 1_709_164_800_000),
+            ("tachiyomi-en.toonily-v1.6.81.apk", "toonily", 0,
+             ["https://toonily.com/serie/", "https://toonily.com/serie/owned/", "https://toonily.com/serie/owned/ajax/chapters/", "https://toonily.com/serie/owned/chapter-3/"], 1_709_164_800_000),
             ("tachiyomi-all.mangaball-v1.6.8.apk", "mangaball", 8,
              ["https://mangaball.com/api/v1/title/search-advanced", "https://mangaball.com/api/v1/title/detail/owned-id", "https://mangaball.com/api/v1/chapter/chapter-listing-by-title-id", "https://mangaball.com/api/v1/chapter-detail"], 1_709_210_096_123)
         ]
