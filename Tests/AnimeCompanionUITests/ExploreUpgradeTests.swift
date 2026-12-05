@@ -30,7 +30,7 @@ final class ExploreUpgradeTests: XCTestCase {
         app.buttons["featured-details-\(id)"].tap()
         XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 35))
         app.returnToBrowsing()
-        XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.waitForExplore(timeout: 10))
         XCTAssertEqual(app.buttons["featured-page-1"].value as? String, "Selected")
         if UIDevice.current.userInterfaceIdiom == .pad {
             XCUIDevice.shared.orientation = .landscapeLeft
@@ -51,7 +51,7 @@ final class ExploreUpgradeTests: XCTestCase {
         XCTAssertTrue(app.buttons["library-entry-1"].waitForExistence(timeout: 40))
         app.appTab("Explore").tap()
         resetFilters(in: app)
-        app.buttons["explore-search"].tap()
+        app.openExploreSearch()
         XCTAssertTrue(app.textFields["discovery-search"].waitForExistence(timeout: 15))
         app.textFields["discovery-search"].tap(); app.textFields["discovery-search"].typeText("Cowboy\n")
         XCTAssertTrue(app.buttons["discovery-entry-1"].waitForExistence(timeout: 40))
@@ -94,7 +94,7 @@ final class ExploreUpgradeTests: XCTestCase {
         XCTAssertEqual(app.switches["dub-filter-hide-completed"].value as? String, "1")
         app.buttons["Done"].tap()
         resetFilters(in: app)
-        app.buttons["explore-search"].tap()
+        app.openExploreSearch()
         app.textFields["discovery-search"].tap(); app.textFields["discovery-search"].typeText("Cowboy\n")
         XCTAssertTrue(app.buttons["discovery-entry-5"].waitForExistence(timeout: 40))
     }

@@ -112,7 +112,7 @@ final class AppSmokeTests: XCTestCase {
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-next-")).firstMatch.exists)
         capture("Explore-Glance-Shelves")
 
-        app.buttons["explore-search"].tap()
+        app.openExploreSearch()
         let search = app.textFields["discovery-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         if app.buttons["discovery-layout"].label.contains("Grid") {
@@ -220,7 +220,7 @@ final class AppSmokeTests: XCTestCase {
             XCTAssertTrue(tab.waitForExistence(timeout: 15), "Missing tab: \(title)")
             tab.tap()
             let navigationTitle = title == "News" ? "Anime News" : title
-            if title == "Explore" { XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 10)) }
+            if title == "Explore" { XCTAssertTrue(app.waitForExplore(timeout: 10)) }
             else { XCTAssertTrue(app.navigationBars[navigationTitle].waitForExistence(timeout: 10)) }
             if title == "Explore" { waitForLoadingToFinish("Finding your season…", in: app) }
             if title == "Schedule" { waitForLoadingToFinish("Loading releases…", in: app) }

@@ -42,7 +42,7 @@ final class ExplorePresentationUITests: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         let app = launchPreview()
-        app.buttons["explore-search"].tap()
+        app.openExploreSearch()
         let search = app.textFields["discovery-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         selectList(in: app)

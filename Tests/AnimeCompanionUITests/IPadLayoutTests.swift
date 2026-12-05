@@ -181,7 +181,7 @@ final class IPadLayoutTests: XCTestCase {
         rotate(.landscapeLeft, in: app)
         for title in ["Explore", "Schedule", "News", "My Library"] {
             selectTab(title, in: app)
-            if title == "Explore" { XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 15)) }
+            if title == "Explore" { XCTAssertTrue(app.waitForExplore(timeout: 15)) }
             else { XCTAssertTrue(app.navigationBars[title == "News" ? "Anime News" : title].waitForExistence(timeout: 15)) }
             if title == "Explore" { waitForLoading("Finding your season…", in: app) }
             if title == "Schedule" { waitForLoading("Loading releases…", in: app) }

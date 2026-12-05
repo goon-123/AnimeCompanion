@@ -75,7 +75,7 @@ final class CatalogUpdatesUITests: XCTestCase {
         continueAfterFailure = false; XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launchArguments = ["--ui-phase2-preview", "--ui-reset-content-preferences", "--ui-catalog-loading-preview", "-metadata.source", "livechart"]
-        app.launch(); XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 15))
+        app.launch(); XCTAssertTrue(app.waitForExplore(timeout: 15))
         return app
     }
     @MainActor private func capture(_ name: String, _ app: XCUIApplication) {

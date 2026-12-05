@@ -74,7 +74,7 @@ final class NativeVisualGalleryUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-phase2-preview", "--ui-reset-content-preferences", "--ui-catalog-loading-preview", "--ui-visuals-preview"]
         if denied { app.launchArguments.append("--ui-visuals-denied") }
-        app.launch(); XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 15))
+        app.launch(); XCTAssertTrue(app.waitForExplore(timeout: 15))
         return app
     }
     @MainActor private func waitForLabel(_ value: String, on element: XCUIElement) {

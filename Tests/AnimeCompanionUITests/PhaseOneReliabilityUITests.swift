@@ -84,11 +84,11 @@ final class PhaseOneReliabilityUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-discovery-preview", "--ui-reset-content-preferences"]
         app.launch()
-        XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.waitForExplore(timeout: 20))
         app.openExploreControl("explore-dub-filter-toolbar")
         XCTAssertTrue(app.buttons["dub-filter-reset"].waitForExistence(timeout: 10)); app.buttons["dub-filter-reset"].tap()
         app.buttons["dub-filter-available"].tap(); app.buttons["Done"].tap()
-        app.buttons["explore-search"].tap()
+        app.openExploreSearch()
         let field = app.textFields["discovery-search"]
         XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText(search + "\n")
         return app

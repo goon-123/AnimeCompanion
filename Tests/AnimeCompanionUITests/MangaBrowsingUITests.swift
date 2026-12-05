@@ -59,7 +59,7 @@ final class MangaBrowsingUITests: XCTestCase {
     func testUnifiedSearchShowsSourceGroupsAndOpensTheNativeSeries() {
         let app = launch()
         app.openMangaExplore()
-        app.buttons["explore-search"].tap()
+        app.openExploreSearch()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText("Glass\n")
         app.buttons["search-scope-sources"].tap()
@@ -150,7 +150,7 @@ final class MangaBrowsingUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-phase2-preview", "--ui-reset-content-preferences", "--ui-webtoon-preview", "--ui-webtoon-session", UUID().uuidString] + extra
         app.launch()
-        XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.waitForExplore(timeout: 15))
         app.openMangaCollection("sources")
         XCTAssertTrue(app.buttons["manga-source-preview-en"].waitForExistence(timeout: 15))
         return app

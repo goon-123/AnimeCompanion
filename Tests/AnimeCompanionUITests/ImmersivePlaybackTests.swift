@@ -7,7 +7,7 @@ final class ImmersivePlaybackTests: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication(); app.launch()
-        XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.waitForExplore(timeout: 20))
         app.openExploreControl("explore-display-options")
         let balanced = app.switches["explore-featured-balanced"]
         for _ in 0..<12 where !balanced.isHittable { app.contentSurface.swipeUp() }

@@ -159,7 +159,7 @@ final class NewsExperienceUITests: XCTestCase {
         if partial { app.launchArguments.append("--ui-news-partial") }
         if series { app.launchArguments.append("--ui-news-series-preview") }
         app.launch()
-        XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.waitForExplore(timeout: 20))
         let news = app.appTab("News")
         XCTAssertTrue(news.waitForExistence(timeout: 20)); news.tap()
         XCTAssertTrue(app.segmentedControls["news-collections"].waitForExistence(timeout: 30))

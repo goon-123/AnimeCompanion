@@ -25,8 +25,8 @@ final class PhaseTwoNavigationUITests: XCTestCase {
             XCTAssertFalse(app.buttons["continue-watch-1"].exists)
             XCTAssertFalse(app.buttons["library-coming-up"].exists)
             app.appTab("Explore").tap()
-            XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 10))
-            XCTAssertTrue(app.buttons["explore-search"].isHittable)
+            XCTAssertTrue(app.waitForExplore(timeout: 10))
+            XCTAssertTrue(app.buttons["explore-customize"].isHittable)
             XCTAssertFalse(app.buttons["explore-display-options"].isHittable)
         }
         capture("Initial-Tab-Browsing-Visibility")
@@ -110,7 +110,7 @@ final class PhaseTwoNavigationUITests: XCTestCase {
     @MainActor
     func testBrowseDetailRotationRetainsQueryResultsAndGenreNavigation() throws {
         let app = launch(["--ui-ipad-split-preview"])
-        app.buttons["explore-search"].tap()
+        app.openExploreSearch()
         let search = app.textFields["discovery-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         search.tap(); search.typeText("Phase\n")
@@ -152,7 +152,7 @@ final class PhaseTwoNavigationUITests: XCTestCase {
         let pane = app.scrollViews["explore-scroll"]
         XCTAssertEqual(carousel.frame.width, pane.frame.width, accuracy: 2)
         XCTAssertGreaterThan(carousel.frame.height, pane.frame.height * 0.9)
-        XCTAssertTrue(app.buttons["explore-search"].isHittable)
+        XCTAssertTrue(app.buttons["explore-customize"].isHittable)
         XCTAssertFalse(app.buttons["explore-dub-filter-toolbar"].isHittable)
         XCTAssertFalse(app.navigationBars["Explore"].isHittable)
         let add = app.buttons["featured-add-library-1"]
@@ -182,7 +182,7 @@ final class PhaseTwoNavigationUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-phase2-preview", "--ui-playback-preview", "--ui-playback-stale-resume", "--ui-reset-content-preferences"] + extra
         app.launch()
-        XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.waitForExplore(timeout: 15))
         return app
     }
     @MainActor private func reveal(_ element: XCUIElement, in app: XCUIApplication, upward: Bool = true) {
