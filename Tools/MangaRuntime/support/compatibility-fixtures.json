@@ -175,13 +175,13 @@
       ]
     },
     {
-      "name": "tachiyomi-zh.jinmantiantang-v1.6.59.apk",
-      "sha256": "baebb449741b28f110f88408ff5a7edf6fc76fae0d60134e4b71c15cb7c3d56a",
-      "url": "https://github.com/keiyoushi/extensions/releases/download/2ba5b61/tachiyomi-zh.jinmantiantang-v1.6.59.apk",
+      "name": "tachiyomi-zh.jinmantiantang-v1.6.66.apk",
+      "sha256": "1417074dcc4eb6e20c4e2a96aa13ddacfb2478774edf3714bff477d6c3afb047",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/c5803ad/tachiyomi-zh.jinmantiantang-v1.6.66.apk",
       "package": "eu.kanade.tachiyomi.extension.zh.jinmantiantang",
       "cases": [
         {
-          "test": "java_kotlin_extension_tests::jinman_typed_string_array_settings",
+          "test": "java_kotlin_extension_tests::jinman_mirror_choice_and_account_settings",
           "stages": [
             "settings"
           ],
@@ -190,7 +190,7 @@
           ]
         },
         {
-          "test": "java_kotlin_extension_tests::jinman_catalog_dated_book_ordered_pages_and_unscrambled_image",
+          "test": "java_kotlin_extension_tests::jinman_app_api_with_encrypted_server_list_and_responses",
           "stages": [
             "popular",
             "details",

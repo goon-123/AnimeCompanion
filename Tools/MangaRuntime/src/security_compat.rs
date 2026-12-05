@@ -1577,6 +1577,9 @@ fn cipher_init_spec(vm: &mut Vm, args: &[JValue]) -> R {
         Some(t) if t.starts_with("RSA") => {
             rsa_init(vm, args[0], args[1].as_int(), args[2], args[3])
         }
+        // `init(mode, key, null)`, as Keiyoushi's aesEcb() calls it: no
+        // parameters, the same as `init(mode, key)`.
+        _ if matches!(args[3], JValue::Null) => cipher_init_key(vm, &args[..3]),
         _ => match CIPHER_INIT_SPEC.get() {
             Some(original) => original(vm, args),
             None => Err(npe(vm)),

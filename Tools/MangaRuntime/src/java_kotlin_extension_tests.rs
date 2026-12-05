@@ -137,74 +137,149 @@ fn komga_authenticator_retries_once_with_guest_credentials_and_preserves_rejecti
     }
 }
 #[test]
-fn jinman_typed_string_array_settings() {
-    let bytes = apk("tachiyomi-zh.jinmantiantang-v1.6.59.apk");
+fn jinman_mirror_choice_and_account_settings() {
+    let bytes = apk("tachiyomi-zh.jinmantiantang-v1.6.66.apk");
     let settings = execute(
         &bytes,
         serde_json::from_value(json!({"op":"settings","modern":true})).unwrap(),
         |_| panic!("Settings must not network"),
     )
     .unwrap();
-    let mirror = settings["settings"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|p| p["key"] == "useMirrorWebsitePreference")
-        .unwrap();
+    let settings = settings["settings"].as_array().unwrap();
+    let find = |key: &str| {
+        settings
+            .iter()
+            .find(|p| p["key"] == key)
+            .unwrap_or_else(|| panic!("{key} missing: {settings:#?}"))
+    };
+    // The mirror list now comes from the source's build file.
+    let mirror = find("preferred_mirror");
     assert_eq!(mirror["control"], "choice");
-    assert_eq!(mirror["choices"].as_array().unwrap().len(), 7);
-    assert_eq!(mirror["choices"][6]["value"], "6");
+    assert_eq!(mirror["choices"].as_array().unwrap().len(), 4);
+    assert_eq!(mirror["choices"][3]["label"], "东南亚线路2");
+    assert_eq!(mirror["defaultValue"]["value"], "0");
+    assert_eq!(find("username")["control"], "text");
+    assert_eq!(find("password")["control"], "text");
+    assert_eq!(find("auto_checkin")["control"], "toggle");
+    assert_eq!(find("BLOCK_GENRES_LIST")["control"], "text");
+}
+const JM_SERVER_LIST: &str = "https://rup4a04-c02.tos-cn-hongkong.bytepluses.com/newsvr-2025.txt";
+const JM_SERVER_SECRET: &str = "diosfjckwpqpdfjkvnqQjsik";
+const JM_TOKEN_SECRET: &str = "185Hcomic3PAPP7R";
+
+fn md5_hex(text: &str) -> String {
+    use md5::Digest as _;
+    md5::Md5::digest(text.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+/// The app API's encryption: AES-256-ECB, PKCS#7, keyed by the MD5 hex of a secret.
+fn jm_encrypt(plain: &str, secret: &str) -> String {
+    use aes::cipher::{BlockCipherEncrypt as _, KeyInit as _};
+    let cipher = aes::Aes256::new_from_slice(md5_hex(secret).as_bytes()).unwrap();
+    let mut data = plain.as_bytes().to_vec();
+    let pad = 16 - data.len() % 16;
+    data.extend(std::iter::repeat_n(pad as u8, pad));
+    for block in data.chunks_mut(16) {
+        cipher.encrypt_block(block.try_into().unwrap());
+    }
+    STANDARD.encode(data)
 }
 fn jinman(command: Value) -> Value {
-    let bytes = apk("tachiyomi-zh.jinmantiantang-v1.6.59.apk");
+    let bytes = apk("tachiyomi-zh.jinmantiantang-v1.6.66.apk");
     let mut command = command;
     command["modern"] = json!(true);
     command["timeZoneID"] = json!("UTC");
     execute(&bytes, serde_json::from_value(command).unwrap(), |r| {
-        let path = r
-            .url
-            .split_once("://")
-            .unwrap()
-            .1
-            .split_once('/')
-            .unwrap()
-            .1;
-        let name = if path.starts_with("albums?") {
-            "jinman-catalog.html"
-        } else if path == "album/1/" || path == "album/1" {
-            "jinman-book.html"
-        } else if path == "photo/1/" {
-            "jinman-pages.html"
-        } else if path.starts_with("media/photos/1/") {
+        if r.url == JM_SERVER_LIST {
+            // The list starts with a byte order mark, as the real one does.
+            let list = jm_encrypt(r#"{"Server":["api.owned.example"]}"#, JM_SERVER_SECRET);
+            return HttpResp::ok(format!("\u{feff}{list}"));
+        }
+        if let Some(path) = r.url.strip_prefix("https://images.example/media/photos/") {
+            assert!(path.starts_with("12/"), "{}", r.url);
             return HttpResp {
                 code: 200,
                 message: "OK".into(),
                 headers: vec![],
                 body: Some(vec![0, 255, 23, 128]),
             };
-        } else {
-            panic!("Unexpected fixture request: {}", r.url)
+        }
+        let rest = r
+            .url
+            .strip_prefix("https://api.owned.example/")
+            .unwrap_or_else(|| panic!("Unexpected fixture request: {}", r.url));
+        let header = |name: &str| {
+            r.headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v.clone())
+                .unwrap_or_else(|| panic!("{name} header missing on {}", r.url))
         };
-        HttpResp::ok(fixture(name))
+        let param = header("Tokenparam");
+        let (timestamp, version) = param.split_once(',').unwrap();
+        assert_eq!(version, "2.1.12");
+        assert_eq!(
+            header("Token"),
+            md5_hex(&format!("{timestamp}{JM_TOKEN_SECRET}"))
+        );
+        let (path, query) = rest.split_once('?').unwrap();
+        assert!(query.ends_with("lang=CN"), "{}", r.url);
+        let data = match path {
+            "categories/filter" => {
+                assert_eq!(query, "page=1&c=0&o=mv&lang=CN");
+                json!({"content":[{"id":"1","name":"Owned &amp; story","author":"Owned author",
+                    "category":{"title":"Doujin"},"category_sub":{"title":"Original"}}]})
+            }
+            "album" => {
+                assert_eq!(query, "id=1&lang=CN");
+                json!({"id":1,"name":"Owned story","author":["Owned author","Second author"],
+                    "description":" Owned description ","tags":["连载中","Owned tag"],
+                    "works":["Owned work"],"actors":[],
+                    "series":[{"id":"11","name":""},{"id":"12","name":"Second"}],
+                    "series_id":"0","addtime":"1709164800","related_list":[]})
+            }
+            "comic_read" => {
+                assert_eq!(query, "id=12&express=&lang=CN");
+                json!({"images":[{"image":"https://images.example/media/photos/12/00001.webp"},
+                    {"image":"https://images.example/media/photos/12/00002.webp"}]})
+            }
+            _ => panic!("Unexpected API request: {}", r.url),
+        };
+        let data = jm_encrypt(&data.to_string(), &format!("{timestamp}{JM_TOKEN_SECRET}"));
+        HttpResp::ok(json!({"code":200,"data":data}).to_string())
     })
     .unwrap()
 }
 #[test]
-fn jinman_catalog_dated_book_ordered_pages_and_unscrambled_image() {
+fn jinman_app_api_with_encrypted_server_list_and_responses() {
     let catalog = jinman(json!({"op":"popular"}));
     let manga = &catalog["mangas"][0];
-    assert_eq!(manga["title"], "Owned story");
-    let book = jinman(json!({"op":"book","manga":manga}));
-    assert_eq!(book["manga"]["description"], "Owned description");
-    assert_eq!(book["chapters"][0]["uploadedAt"], 1_709_164_800_000_i64);
-    let pages = jinman(json!({"op":"pages","chapter":book["chapters"][0]}));
+    assert_eq!(manga["title"], "Owned & story");
+    assert_eq!(manga["url"], "/album/1/");
+    assert_eq!(manga["genre"], "Doujin, Original");
     assert_eq!(
-        pages[0]["imageURL"],
-        "https://images.example/media/photos/1/owned-page-2.webp"
+        manga["thumbnailURL"],
+        "https://cdn-msp.18comic.vip/media/albums/1_3x4.jpg"
     );
+    let book = jinman(json!({"op":"book","manga":manga}));
+    assert_eq!(book["manga"]["author"], "Owned author, Second author");
+    assert_eq!(
+        book["manga"]["description"],
+        "Owned description\n\n**作品:**\n- Owned work"
+    );
+    assert_eq!(book["manga"]["genre"], "Owned tag");
+    let chapters = book["chapters"].as_array().unwrap();
+    assert_eq!(chapters.len(), 2);
+    assert_eq!(chapters[0]["url"], "/photo/12");
+    assert_eq!(chapters[0]["name"], "第2话 Second");
+    assert_eq!(chapters[0]["uploadedAt"], 1_709_164_800_000_i64);
+    assert_eq!(chapters[1]["name"], "第1话");
+    let pages = jinman(json!({"op":"pages","chapter":chapters[0]}));
     assert_eq!(
         pages[1]["imageURL"],
-        "https://images.example/media/photos/1/owned-page-1.webp"
+        "https://images.example/media/photos/12/00002.webp"
     );
     let image = jinman(json!({"op":"image","image":pages[0]}));
     assert_eq!(
@@ -230,7 +305,7 @@ fn jinman_image(aid: u32, body: Vec<u8>, gzip: bool) -> Result<Vec<u8>, String> 
     } else {
         body
     };
-    let bytes = apk("tachiyomi-zh.jinmantiantang-v1.6.59.apk");
+    let bytes = apk("tachiyomi-zh.jinmantiantang-v1.6.66.apk");
     let url = format!("https://images.example/media/photos/{aid}/owned.webp");
     let result = execute(
         &bytes,

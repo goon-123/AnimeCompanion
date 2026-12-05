@@ -20,6 +20,21 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   fixtures, then fix what fails.
 - `scripts/move-manga-fixture-pin.py` now also updates `scripts/tests/*.py`
   (the HentaiNexus audit test was missed before).
+- Jinmantiantang moved to 1.6.66. It is a rewrite on the app API: an
+  AES-encrypted server list, `Token`/`Tokenparam` headers, and AES-ECB
+  responses keyed by the request timestamp. The runtime fix it needed:
+  `Cipher.init(mode, key, null)` threw a NullPointerException, so every
+  extension using Keiyoushi's `aesEcb()` helper failed to decrypt
+  (`src/security_compat.rs::cipher_init_spec`). Test:
+  `java_kotlin_extension_tests::jinman_app_api_with_encrypted_server_list_and_responses`.
+  The Swift test only checks settings now (a fixed response table cannot
+  serve time-keyed encrypted answers).
+- Mangapill 1.4.9 and Akuma 1.4.10 stay: they are dexvm's own fixtures for
+  the classic 1.4 extension API (`tests::loads_both_extension_generations_*`).
+  To cover their current 1.6 versions, add new tests rather than moving them.
+- Open: a `SwitchPreferenceCompat` with no key and only a change listener
+  (Jinmantiantang's "立即签到" check-in button) is reported as
+  `control: "unsupported"`, so the app cannot show it as a button.
 
 ## Codex checkpoint for Claude — 0.62.15 / build 170
 
@@ -150,10 +165,9 @@ The Codex checkpoint above records the follow-through on items 1 and 2.
    stamp and test list.
 3. Remaining fixtures on old versions (the newest APKs differ too much for the
    current tests):
-   - Mangapill 1.4.9 → 1.6.1 and Akuma 1.4.10 → 1.6.11: tests call methods
-     that the new versions no longer have. Rewrite the tests around the public
-     operations (`popular`, `book`, `pages`).
-   - Jinmantiantang 1.6.59 → 1.6.66: two tests fail; not investigated yet.
+   - Mangapill 1.4.9 and Akuma 1.4.10: keep (classic API coverage, see
+     "Current state"); add separate tests for 1.6.1 and 1.6.11 if wanted.
+   - Jinmantiantang: done (1.6.66).
    - Comix 1.6.54: 1.6.68 is a rewrite with a signed and encrypted API behind
      Turnstile. Keep the old pin. Do not automate the verification.
    Source code: `https://raw.githubusercontent.com/keiyoushi/extensions-source/main/src/<lang>/<name>/src/eu/kanade/tachiyomi/extension/<lang>/<name>/<File>.kt`

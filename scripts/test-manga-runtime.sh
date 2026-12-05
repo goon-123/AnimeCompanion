@@ -63,7 +63,7 @@ expected = {
     'tachiyomi-zh.favcomic-v1.6.4.apk': '5b582b534d6f37850480d4ab0b74013b7020415337fff155f4fe1a0bf946933e',
     'tachiyomi-zh.noyacg-v1.6.8.apk': '26dc5422709b3485973bdc94fe3788838cf7c0be7a44fd3c78d28de67a17d94f',
     'tachiyomi-all.komga-v1.6.76.apk': 'dede0bffee741e570b0a6d781b094b10b3a49bafd366aa86937759296708c606',
-    'tachiyomi-zh.jinmantiantang-v1.6.59.apk': 'baebb449741b28f110f88408ff5a7edf6fc76fae0d60134e4b71c15cb7c3d56a',
+    'tachiyomi-zh.jinmantiantang-v1.6.66.apk': '1417074dcc4eb6e20c4e2a96aa13ddacfb2478774edf3714bff477d6c3afb047',
     'tachiyomi-all.tappytoon-v1.6.4.apk': 'd56494a8c1cb2a6638bedf93f77d6e6045deadc07848b4b3ad7a4bf1df8f2041',
     'tachiyomi-ar.arabmanhwa-v1.6.58.apk': 'f71a7bcd711fecbbbb85410e3c1b967355395fac1b738ac4fc7faf1dce185ec8',
     'tachiyomi-ar.procomic-v1.6.12.apk': 'f74b3c7a20630a75bd1d2f01603e02bc6b53f6b3e2a2ec38f8735d6afccbacf5',
