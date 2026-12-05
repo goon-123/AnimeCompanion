@@ -10,10 +10,12 @@ includes Claude's runtime changes and updated fixtures. The app and Safari
 extension version stamps are aligned. The language picker from the earlier
 work is already on this branch.
 
-The IPA and Swift runtime regressions run in the **AniNext iOS unsigned IPA**
-workflow for this branch. Verify the artifact comes from the 0.62.15/170
-commit before sharing it. Check the native fixture tests for request URL
-mismatches if the Swift regressions fail.
+The build and native checks for `1342d51` run in
+[GitHub Actions run 47488240305](https://github.com/goon-123/AnimeCompanion/actions/runs/47488240305).
+Verify the artifact comes from that 0.62.15/170 commit before sharing it.
+Check the native fixture tests for request URL mismatches if the Swift
+regressions fail. The follow-up audit test uses HentaiNexus 1.6.22, the
+current pinned APK. All 23 audit-script tests pass with that fixture.
 
 On device, try MangaBall with English selected in the install prompt and
 check that only the selected languages appear. Then try Toonily's Filters

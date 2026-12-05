@@ -92,7 +92,7 @@ class DexInventoryTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("MANGA_TEST_APK_DIR"), "Pinned APK directory required")
     def test_actual_pinned_hentainexus_references_the_slice_api(self):
         root = Path(os.environ["MANGA_TEST_APK_DIR"])
-        value = apk_inventory((root / "tachiyomi-en.hentainexus-v1.6.20.apk").read_bytes())
+        value = apk_inventory((root / "tachiyomi-en.hentainexus-v1.6.22.apk").read_bytes())
         self.assertIn(("Lkotlin/collections/ArraysKt;", "slice",
                        "([BLkotlin/ranges/IntRange;)Ljava/util/List;"), value["references"])
 
