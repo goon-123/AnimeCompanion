@@ -167,8 +167,10 @@ class EvidenceTests(unittest.TestCase):
     def test_release_lookup_failure_and_wrong_digest_cannot_supply_apk_bytes(self):
         url = "https://github.com/keiyoushi/extensions/releases/download/frozen/tachiyomi-test.apk"
         entry = {"url": url}
-        with patch.object(catalog, "fetch", side_effect=OSError), tempfile.TemporaryDirectory() as tmp:
+        with patch.object(catalog, "fetch", side_effect=OSError) as fetch, \
+                patch.object(catalog, "RELEASE_RETRY_DELAYS", (0, 0)), tempfile.TemporaryDirectory() as tmp:
             catalog.resolve_apk_digests([entry])
+            self.assertEqual(fetch.call_count, 3)
             with self.assertRaisesRegex(ValueError, "checksum unavailable"):
                 catalog.verified_apk(entry, Path(tmp))
         with patch.object(catalog, "fetch", return_value=b"wrong APK"), tempfile.TemporaryDirectory() as tmp:

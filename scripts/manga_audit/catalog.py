@@ -6,7 +6,9 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 import tempfile
+import time
 import urllib.parse
 import urllib.request
 
@@ -155,6 +157,22 @@ def release_assets(tag):
     return assets
 
 
+# Pauses before retrying a release lookup that failed on the network. One
+# transient API error otherwise leaves every APK of that release unchecked.
+RELEASE_RETRY_DELAYS = (2.0, 6.0)
+
+
+def release_assets_with_retry(tag):
+    for delay in (*RELEASE_RETRY_DELAYS, None):
+        try:
+            return release_assets(tag)
+        except OSError:
+            if delay is None:
+                raise
+            time.sleep(delay)
+    raise OSError("unreachable")
+
+
 def resolve_apk_digests(entries):
     """Query each release once and hash the exact URL/digest pairs used by the audit."""
     releases = {}
@@ -164,8 +182,9 @@ def resolve_apk_digests(entries):
         tag, name = apk_location(url)
         if tag not in releases:
             try:
-                releases[tag] = release_assets(tag)
-            except (OSError, ValueError, KeyError, TypeError):
+                releases[tag] = release_assets_with_retry(tag)
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                print(json.dumps({"releaseLookupFailed": tag, "error": type(error).__name__}), file=sys.stderr, flush=True)
                 releases[tag] = {}
         digest = releases[tag].get((name, url))
         match = re.fullmatch(r"sha256:([a-fA-F0-9]{64})", digest) if isinstance(digest, str) else None
