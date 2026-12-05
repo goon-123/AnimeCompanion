@@ -178,6 +178,29 @@ class EvidenceTests(unittest.TestCase):
                 catalog.verified_apk({**entry, "sha256": "a" * 64}, Path(tmp))
             self.assertEqual(list(Path(tmp).iterdir()), [])
 
+    def test_release_lookups_are_reused_from_the_cache_and_failures_name_the_status(self):
+        import urllib.error
+        url = "https://github.com/keiyoushi/extensions/releases/download/frozen/tachiyomi-test.apk"
+        release = {"tag_name": "frozen", "draft": False, "assets": [
+            {"state": "uploaded", "name": "tachiyomi-test.apk", "browser_download_url": url, "digest": "sha256:" + "a" * 64}]}
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(catalog, "fetch", return_value=json.dumps(release).encode()) as fetch:
+            first = [{"url": url}]
+            catalog.resolve_apk_digests(first, Path(tmp))
+            again = [{"url": url}]
+            catalog.resolve_apk_digests(again, Path(tmp))
+            self.assertEqual(fetch.call_count, 1)
+            self.assertEqual(first, again)
+            self.assertEqual(again[0]["sha256"], "a" * 64)
+        limited = urllib.error.HTTPError("https://api.github.com", 403, "rate limited", {}, None)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(catalog, "fetch", side_effect=limited), \
+                patch.object(catalog, "RELEASE_RETRY_DELAYS", (0, 0)), patch("sys.stderr") as err:
+            entry = {"url": url}
+            catalog.resolve_apk_digests([entry], Path(tmp))
+            self.assertEqual(entry["sha256"], "")
+            self.assertIn("HTTPError 403", "".join(c.args[0] for c in err.write.call_args_list))
+            self.assertFalse((Path(tmp) / "releases").exists(), "Failed lookups are not cached")
+
     def test_latest_catalog_resolves_to_one_pinned_commit(self):
         sha = "84bc090b9e55ab397dcf865ceb068be6df409e5f"
         with patch.object(catalog, "fetch", return_value=json.dumps({"sha": sha}).encode()) as fetch:

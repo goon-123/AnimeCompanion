@@ -121,8 +121,8 @@ def main():
             for suffix in args.packages)]
         if not entries:
             parser.error("No requested packages in pinned catalog")
-    snapshot["assetManifestSHA256"] = resolve_apk_digests(entries)
     args.cache.mkdir(parents=True, exist_ok=True)
+    snapshot["assetManifestSHA256"] = resolve_apk_digests(entries, args.cache)
     args.output.mkdir(parents=True, exist_ok=True)
     args.library = args.library.resolve()
     capabilities = json.loads(args.capabilities.read_text())

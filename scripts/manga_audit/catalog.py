@@ -186,7 +186,35 @@ def release_assets_with_retry(tag):
     raise OSError("unreachable")
 
 
-def resolve_apk_digests(entries):
+def cached_release_assets(tag, cache):
+    """A release's asset digests, kept in the APK cache between runs.
+
+    Keiyoushi publishes a new tag for each build, so a tag's assets do not
+    change; a full audit otherwise spends one API call per release (about
+    650) and two audits within an hour exhaust the job token's rate limit.
+    A digest that did change still cannot supply bytes: the download is
+    checked against it and fails. Only complete lookups are kept.
+    """
+    path = cache / "releases" / (tag + ".json") if cache else None
+    if path is not None and path.is_file():
+        try:
+            stored = json.loads(path.read_text())
+            return {(name, url): digest for name, url, digest in stored}
+        except (OSError, ValueError, TypeError):
+            pass
+    assets = release_assets_with_retry(tag)
+    if path is not None and assets and all(isinstance(d, str) for d in assets.values()):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(sorted([name, url, digest] for (name, url), digest in assets.items())))
+    return assets
+
+
+def lookup_error(error):
+    status = getattr(error, "code", None)
+    return f"{type(error).__name__} {status}" if isinstance(status, int) else type(error).__name__
+
+
+def resolve_apk_digests(entries, cache=None):
     """Query each release once and hash the exact URL/digest pairs used by the audit."""
     releases = {}
     digests = {}
@@ -194,10 +222,12 @@ def resolve_apk_digests(entries):
         url = entry["url"]
         tag, name = apk_location(url)
         if tag not in releases:
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", tag):
+                raise ValueError("Unexpected release tag")
             try:
-                releases[tag] = release_assets_with_retry(tag)
+                releases[tag] = cached_release_assets(tag, cache)
             except (OSError, ValueError, KeyError, TypeError) as error:
-                print(json.dumps({"releaseLookupFailed": tag, "error": type(error).__name__}), file=sys.stderr, flush=True)
+                print(json.dumps({"releaseLookupFailed": tag, "error": lookup_error(error)}), file=sys.stderr, flush=True)
                 releases[tag] = {}
         digest = releases[tag].get((name, url))
         match = re.fullmatch(r"sha256:([a-fA-F0-9]{64})", digest) if isinstance(digest, str) else None
