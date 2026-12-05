@@ -127,6 +127,23 @@ final class MangaBrowsingUITests: XCTestCase {
         XCTAssertTrue(app.buttons["manga-title-0"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["manga-title-0"].label.contains("The Glass Harbor"))
     }
+    @MainActor
+    func testSourceCheckReadsOneSeriesThroughEveryStep() {
+        let app = launch()
+        openSource(app)
+        app.buttons["manga-source-settings"].tap()
+        let open = app.buttons["source-check-open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 15)); open.tap()
+        let run = app.buttons["source-check-run"]
+        XCTAssertTrue(run.waitForExistence(timeout: 10)); run.tap()
+        XCTAssertTrue(app.staticTexts["source-check-passed"].waitForExistence(timeout: 30))
+        for stage in ["catalog", "series", "pages", "image"] {
+            let row = app.descendants(matching: .any)["source-check-\(stage)"].firstMatch
+            XCTAssertEqual(row.value as? String, "Passed", stage)
+        }
+        XCTAssertTrue(app.buttons["Check again"].exists)
+        capture("Source-Check", app)
+    }
     @MainActor private func launch(_ extra: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
