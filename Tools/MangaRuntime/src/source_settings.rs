@@ -466,6 +466,16 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         let listener = vm.ensure_class_by_desc(class)?;
         vm.classes[listener as usize].is_interface = true;
     }
+    // A plain `Preference` used as a button (an "open website" or "clear
+    // cache" row) sets a click listener on the base class. The schema shows
+    // it as a row; the listener never runs.
+    vm.register_native(NativeEntry {
+        class: "Landroidx/preference/Preference;",
+        name: "setOnPreferenceClickListener",
+        sig: "(Landroidx/preference/Preference$OnPreferenceClickListener;)V",
+        instance: true,
+        f: schema_presentation,
+    })?;
     let presentation: Vec<((u32, u32, u32), bool)> = vm
         .natives
         .keys()
@@ -686,6 +696,38 @@ mod tests {
                 default_value: JValue::Int(1),
                 ..
             })
+        ));
+    }
+
+    #[test]
+    fn plain_preference_rows_accept_click_listeners() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let row = vm
+            .alloc_native(
+                "Landroidx/preference/Preference;",
+                Native::Preference {
+                    key: None,
+                    title: None,
+                    summary: None,
+                    default_value: JValue::Null,
+                    enabled: true,
+                    visible: true,
+                    entries: vec![],
+                    entry_values: vec![],
+                },
+            )
+            .unwrap();
+        vm.invoke_virtual_args(
+            row,
+            "setOnPreferenceClickListener",
+            "(Landroidx/preference/Preference$OnPreferenceClickListener;)V",
+            vec![JValue::Null],
+        )
+        .unwrap();
+        assert!(matches!(
+            vm.payload_of(row),
+            Some(Native::Preference { enabled: true, .. })
         ));
     }
 

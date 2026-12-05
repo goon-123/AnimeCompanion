@@ -194,7 +194,10 @@ fn model_memo(vm: &mut Vm, args: &[JValue]) -> R {
 fn sealed_init(vm: &mut Vm, args: &[JValue]) -> R {
     let object = &mut vm.arena.objects[args[0].as_obj() as usize];
     object.native = Some(Native::Opaque);
+    // [serialName, baseClass, subclasses, subclassSerializers, annotations];
+    // the constructor without class annotations leaves the last one null.
     object.fields = args[1..].to_vec();
+    object.fields.resize(5, JValue::Null);
     Ok(JValue::Null)
 }
 fn builder_module(vm: &mut Vm, args: &[JValue]) -> R {
@@ -477,6 +480,7 @@ pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
     }
     for (class, name, sig, instance, f) in [
         ("Lkotlinx/serialization/SealedClassSerializer;", "<init>", "(Ljava/lang/String;Lkotlin/reflect/KClass;[Lkotlin/reflect/KClass;[Lkotlinx/serialization/KSerializer;[Ljava/lang/annotation/Annotation;)V", true, sealed_init as dexvm::vm::NativeFn),
+        ("Lkotlinx/serialization/SealedClassSerializer;", "<init>", "(Ljava/lang/String;Lkotlin/reflect/KClass;[Lkotlin/reflect/KClass;[Lkotlinx/serialization/KSerializer;)V", true, sealed_init),
         ("Lkotlinx/serialization/SealedClassSerializer;", "deserialize", "(Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;", true, sealed_deserialize),
         ("Lkotlinx/serialization/json/JsonBuilder;", "getSerializersModule", "()Lkotlinx/serialization/modules/SerializersModule;", true, builder_module),
         (ELEMENT, "getJsonPrimitive", "(Lkotlinx/serialization/json/JsonElement;)Lkotlinx/serialization/json/JsonPrimitive;", false, primitive as dexvm::vm::NativeFn),
