@@ -115,9 +115,9 @@ fn platform_api(error: &str) -> Option<String> {
 const RUNTIME_LIMITS: [&str; 9] = [
     "Jsoup data exceeds text limit",
     "Jsoup selector exceeds size limit",
+    "Jsoup selection exceeds text limit",
     "not a collection",
     "Unsupported charset",
-    "Expected a JSON object and descriptor",
     "Unsupported date pattern",
     "Unsupported date representation",
     "required serialized field is missing",
@@ -153,6 +153,11 @@ fn guest_failure(error: &str) -> Option<Value> {
     .contains(&simple)
     {
         return Some(json!({"kind":"runtimeGap","api":class}));
+    }
+    // The decoder met JSON of another shape than the extension's model:
+    // kotlinx reports that as a SerializationException.
+    if message.starts_with("Expected a JSON object and descriptor") {
+        return Some(json!({"kind":"sourceResponse","api":null}));
     }
     // Our own natives raise these for features or limits the runtime lacks;
     // they say nothing about the website or the extension.

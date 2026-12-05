@@ -218,10 +218,12 @@ fn raw_data(vm: &mut Vm, node: NodeRef, inspected: &mut usize) -> Result<String,
             .flatten();
         if let Some(data) = data {
             *inspected += data.len();
-            if *inspected > 2_000_000 {
+            // A response is at most 16 MB; one inline script (a site's whole
+            // gallery state) may be most of it. Copying is charged per 8 bytes.
+            if *inspected > 16_000_000 {
                 return Err(invalid(vm, "Jsoup data exceeds text limit"));
             }
-            consume_budget(vm, data.len())?;
+            consume_budget(vm, data.len() / 8 + 1)?;
             result.push_str(&data);
         }
     }
