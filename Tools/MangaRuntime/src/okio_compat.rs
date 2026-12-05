@@ -258,7 +258,66 @@ fn buffered_source(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
 fn close_source(_vm: &mut Vm, _args: &[JValue]) -> Result<JValue, NatErr> {
     Ok(JValue::Null)
 }
+static ORIGINAL_CIPHER_SOURCE: std::sync::OnceLock<dexvm::vm::NativeFn> =
+    std::sync::OnceLock::new();
+/// `Okio.cipherSource(source, cipher)`. The interpreter's own version runs
+/// the bytes through its block-mode AES directly, which skips the runtime's
+/// stream modes (AES/CTR), so those go through the registered `doFinal`.
+fn cipher_source(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let stream = matches!(
+        vm.payload_of(args[1]),
+        Some(Native::CipherState { transformation, .. })
+            if transformation.to_ascii_uppercase().starts_with("AES/CTR/")
+    );
+    if !stream {
+        let original = ORIGINAL_CIPHER_SOURCE
+            .get()
+            .ok_or_else(|| error(vm, "Missing cipher source"))?;
+        return original(vm, args);
+    }
+    let buffered = vm
+        .invoke_static(
+            "Lokio/Okio;",
+            "buffer",
+            "(Lokio/Source;)Lokio/BufferedSource;",
+            vec![args[0]],
+        )
+        .map_err(NatErr::Fatal)?;
+    let input = vm
+        .invoke_virtual(buffered, "readByteArray", "()[B")
+        .map_err(NatErr::Fatal)?;
+    let output = vm
+        .invoke_virtual_args(args[1], "doFinal", "([B)[B", vec![input])
+        .map_err(|e| match e {
+            JvmError::Uncaught(id) => NatErr::Throw(id),
+            e => NatErr::Fatal(e),
+        })?;
+    let bytes = match vm.payload_of(output) {
+        Some(Native::Array(ArrayData::Byte(bytes))) => bytes.iter().map(|&b| b as u8).collect(),
+        _ => return Err(error(vm, "Cipher returned no bytes")),
+    };
+    vm.alloc_native("Lokio/CipherSource;", Native::OkioBuf { bytes, pos: 0 })
+        .map_err(NatErr::Fatal)
+}
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    const CIPHER_SOURCE: &str = "(Lokio/Source;Ljavax/crypto/Cipher;)Lokio/CipherSource;";
+    let key = (
+        vm.intern("Lokio/Okio;"),
+        vm.intern("cipherSource"),
+        vm.intern(CIPHER_SOURCE),
+    );
+    if let Some(original) = vm.natives.get(&key).copied() {
+        if original as usize != cipher_source as dexvm::vm::NativeFn as usize {
+            let _ = ORIGINAL_CIPHER_SOURCE.set(original);
+        }
+        vm.register_native(NativeEntry {
+            class: "Lokio/Okio;",
+            name: "cipherSource",
+            sig: CIPHER_SOURCE,
+            instance: false,
+            f: cipher_source,
+        })?;
+    }
     for class in [
         "Lokio/BufferedSource;",
         "Lokio/InflaterSource;",
@@ -465,6 +524,47 @@ mod tests {
             matches!(vm.payload_of(buffer), Some(Native::OkioBuf { bytes, pos: 1 }) if bytes == vec![10,20,30,40])
         );
     }
+    #[test]
+    fn aes_ctr_cipher_sources_decrypt_lengths_that_are_not_whole_blocks() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        crate::security_compat::install(&mut vm).unwrap();
+        install(&mut vm).unwrap();
+        let hex = |text: &str| -> Vec<u8> {
+            (0..text.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+                .collect()
+        };
+        // NIST SP 800-38A F.5.1 (CTR-AES128), first five bytes only.
+        let cipher = vm
+            .alloc_native(
+                "Ljavax/crypto/Cipher;",
+                Native::CipherState {
+                    transformation: "AES/CTR/NOPADDING".into(),
+                    mode: 2,
+                    key: hex("2b7e151628aed2a6abf7158809cf4f3c"),
+                    iv: hex("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"),
+                    tag_bits: 0,
+                    aad: vec![],
+                },
+            )
+            .unwrap();
+        let source = vm
+            .alloc_native(
+                "Lokio/Buffer;",
+                Native::OkioBuf {
+                    bytes: hex("874d6191b6"),
+                    pos: 0,
+                },
+            )
+            .unwrap();
+        let decrypted = cipher_source(&mut vm, &[source, cipher]).unwrap();
+        assert!(
+            matches!(vm.payload_of(decrypted), Some(Native::OkioBuf { bytes, pos: 0 }) if bytes == hex("6bc1bee22e"))
+        );
+    }
+
     #[test]
     fn decrypted_cipher_source_reads_and_buffers_into_a_full_buffer() {
         let (mut vm, _, _) = context();
