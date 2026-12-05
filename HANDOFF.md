@@ -3,6 +3,24 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## Codex checkpoint for Claude — 0.62.15 / build 170
+
+Codex continued from `ce02e55` on `claude/0.62.6`. The test candidate
+includes Claude's runtime changes and updated fixtures. The app and Safari
+extension version stamps are aligned. The language picker from the earlier
+work is already on this branch.
+
+The IPA and Swift runtime regressions run in the **AniNext iOS unsigned IPA**
+workflow for this branch. Verify the artifact comes from the 0.62.15/170
+commit before sharing it. Check the native fixture tests for request URL
+mismatches if the Swift regressions fail.
+
+On device, try MangaBall with English selected in the install prompt and
+check that only the selected languages appear. Then try Toonily's Filters
+Reset and use **Check sources** for the sources listed below. The next
+runtime work is to update the remaining pinned fixtures and refresh the
+offline catalog audit after CI passes.
+
 ## Goal and standing rules
 
 - Goal: run every Keiyoushi (Tachiyomi/Mihon) manga extension on iOS through the

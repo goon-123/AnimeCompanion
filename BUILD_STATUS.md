@@ -1,3 +1,16 @@
+## Extension reading and filters — version 0.62.15 / build 170
+
+This test build includes the runtime changes from `ce02e55`. The runtime
+preserves trailing slashes and resolves query-only URLs the way OkHttp does.
+Coroutine scopes contain child failures, and closing a buffered source lets
+KeiSource finish loading its filter cache. The native reading fixtures now
+exercise nine more current APK versions.
+
+On device, try the language picker with MangaBall and confirm only the
+selected languages appear. In Toonily, open Filters, tap Reset when prompted,
+and check that Genres and Tags appear. Use **Check sources** to capture any
+reading failures and the step where they occur.
+
 ## Check sources — version 0.62.14 / build 169
 
 The Read tab of Installed sources gains "Check sources". It runs "Check
