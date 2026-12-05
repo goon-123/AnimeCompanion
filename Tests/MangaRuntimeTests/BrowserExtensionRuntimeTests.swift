@@ -110,7 +110,7 @@ final class BrowserExtensionRuntimeTests: XCTestCase {
         let fixtures = try XCTUnwrap(bundle.url(forResource: "OwnedFixtures", withExtension: nil))
         let history = try String(contentsOf: fixtures.appendingPathComponent("cubari-history.json"), encoding: .utf8)
         let catalog = try String(contentsOf: fixtures.appendingPathComponent("comix-catalog.json"), encoding: .utf8)
-        for name in ["tachiyomi-all.cubari-v1.6.0.apk", "tachiyomi-en.comix-v1.6.54.apk", "tachiyomi-all.mangaup-v1.6.3.apk"] {
+        for name in ["tachiyomi-all.cubari-v1.6.3.apk", "tachiyomi-en.comix-v1.6.54.apk", "tachiyomi-all.mangaup-v1.6.4.apk"] {
             let key = "owned-browser-" + UUID().uuidString
             let apk = try Data(contentsOf: apks.appendingPathComponent(name))
             let browser = MangaRuntimeBrowser(sourceKey: key) { web, url in

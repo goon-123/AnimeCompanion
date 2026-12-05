@@ -1502,7 +1502,7 @@ mod tests {
         let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
         for (file, modern) in [
             ("tachiyomi-all.akuma-v1.4.10.apk", false),
-            ("tachiyomi-all.commitstrip-v1.6.0.apk", true),
+            ("tachiyomi-all.commitstrip-v1.6.1.apk", true),
         ] {
             let apk = std::fs::read(format!("{dir}/{file}")).unwrap();
             let command = serde_json::from_value(json!({"op":"image","modern":modern,
@@ -1537,7 +1537,7 @@ mod tests {
             Arc,
         };
         let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-        let apk = std::fs::read(format!("{dir}/tachiyomi-all.commitstrip-v1.6.0.apk")).unwrap();
+        let apk = std::fs::read(format!("{dir}/tachiyomi-all.commitstrip-v1.6.1.apk")).unwrap();
         let command = serde_json::from_value(json!({"op":"image","modern":true,
             "image":{"imageURL":"https://images.example/unavailable.jpg"}}))
         .unwrap();
@@ -1558,7 +1558,7 @@ mod tests {
     #[test]
     fn modern_book_and_pages_execute_real_extension_parsers() {
         let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-        let apk = std::fs::read(format!("{dir}/tachiyomi-all.commitstrip-v1.6.0.apk")).unwrap();
+        let apk = std::fs::read(format!("{dir}/tachiyomi-all.commitstrip-v1.6.1.apk")).unwrap();
         let command = serde_json::from_value(json!({"op":"book","modern":true,
             "manga":{"url":"https://www.commitstrip.com/en/2026","title":"Owned parser fixture"}}))
         .unwrap();
@@ -1627,7 +1627,7 @@ mod tests {
     #[test]
     fn modern_extension_executes_its_real_catalog_and_detail_code() {
         let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-        let apk = std::fs::read(format!("{dir}/tachiyomi-all.commitstrip-v1.6.0.apk")).unwrap();
+        let apk = std::fs::read(format!("{dir}/tachiyomi-all.commitstrip-v1.6.1.apk")).unwrap();
         let command = serde_json::from_value(json!({"op":"popular","modern":true})).unwrap();
         let page = execute(&apk, command, |_| {
             panic!("This extension builds its year catalog without HTTP")
@@ -1683,7 +1683,7 @@ mod tests {
             .expect("Run scripts/test-manga-runtime.sh to prepare pinned fixtures");
         for (file, modern) in [
             ("tachiyomi-en.mangapill-v1.4.9.apk", false),
-            ("tachiyomi-vi.cuutruyenmoe-v1.6.3.apk", true),
+            ("tachiyomi-vi.cuutruyenmoe-v1.6.4.apk", true),
         ] {
             let apk = std::fs::read(format!("{dir}/{file}")).unwrap();
             let command: Command =

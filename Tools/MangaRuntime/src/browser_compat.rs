@@ -425,6 +425,26 @@ fn deferred_complete(vm: &mut Vm, args: &[JValue]) -> R {
 fn deferred_fail(vm: &mut Vm, args: &[JValue]) -> R {
     complete(vm, args, true)
 }
+/// `withTimeoutOrNull`: `withTimeout` whose own expiry returns null. An
+/// outer timeout that has also passed still propagates, as in kotlinx.
+fn with_timeout_or_null(vm: &mut Vm, args: &[JValue]) -> R {
+    if args[0].as_long() <= 0 {
+        return Ok(JValue::Null);
+    }
+    let state = root(vm)?;
+    let outer = field(vm, state, 2).as_long();
+    match with_timeout(vm, args) {
+        Err(NatErr::Throw(error)) if now() < outer && is_timeout(vm, error)? => Ok(JValue::Null),
+        other => other,
+    }
+}
+fn is_timeout(vm: &mut Vm, error: u32) -> Result<bool, NatErr> {
+    let timeout = vm
+        .ensure_class_by_desc("Lkotlinx/coroutines/TimeoutCancellationException;")
+        .map_err(NatErr::Fatal)?;
+    let class = vm.arena.objects[error as usize].class;
+    vm.is_assignable(class, timeout).map_err(NatErr::Fatal)
+}
 fn with_timeout(vm: &mut Vm, args: &[JValue]) -> R {
     let state = root(vm)?;
     let previous = field(vm, state, 2);
@@ -576,6 +596,24 @@ fn deferred_await(vm: &mut Vm, args: &[JValue]) -> R {
         Some(Native::Deferred { value, error }) if error.is_null() => Ok(value),
         Some(Native::Deferred { error, .. }) => Err(NatErr::Throw(error.as_obj())),
         _ => Err(err(vm, "Invalid deferred result")),
+    }
+}
+/// `Job.join()` on a deferred: waits as `await` does, but a deferred that
+/// failed completes the join normally; kotlinx's join does not rethrow it.
+fn deferred_join(vm: &mut Vm, args: &[JValue]) -> R {
+    // Launched and async tasks are joined by the coroutine scheduler.
+    if super::coroutine_compat::is_app_task(vm, args[0]) {
+        return super::coroutine_compat::join(vm, args);
+    }
+    match deferred_await(vm, args) {
+        Ok(_) => super::coroutine_compat::unit(vm),
+        Err(NatErr::Throw(thrown))
+            if matches!(vm.payload_of(args[0]),
+                Some(Native::Deferred { error, .. }) if !error.is_null() && error.as_obj() == thrown) =>
+        {
+            super::coroutine_compat::unit(vm)
+        }
+        Err(other) => Err(other),
     }
 }
 pub(super) fn check_deadline(vm: &mut Vm) -> Result<(), NatErr> {
@@ -777,8 +815,12 @@ pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
         n!(DEFERRED,"isCompleted","()Z",true,deferred_completed),
         n!(DEFERRED,"await","(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",true,deferred_await),
         n!("Lkotlinx/coroutines/Deferred;","await","(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",true,deferred_await),
+        n!(DEFERRED,"join","(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",true,deferred_join),
+        n!("Lkotlinx/coroutines/Deferred;","join","(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",true,deferred_join),
         n!("Lkotlinx/coroutines/TimeoutKt;","withTimeout-KLykuaI","(JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,with_timeout),
         n!("Lkotlinx/coroutines/TimeoutKt;","withTimeout","(JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,with_timeout),
+        n!("Lkotlinx/coroutines/TimeoutKt;","withTimeoutOrNull-KLykuaI","(JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,with_timeout_or_null),
+        n!("Lkotlinx/coroutines/TimeoutKt;","withTimeoutOrNull","(JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,with_timeout_or_null),
     ] { vm.register_native(entry)?; }
     for name in ["v", "d", "i", "w", "e"] {
         vm.register_native(NativeEntry {

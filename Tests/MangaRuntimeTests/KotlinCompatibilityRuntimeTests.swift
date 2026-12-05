@@ -11,7 +11,7 @@ final class KotlinCompatibilityRuntimeTests: XCTestCase {
     }
 
     func testFuryoFrenchChapterDatesAndReaderThroughTheNativeBridge() throws {
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-fr.furyosquad-v1.6.0.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-fr.furyosquad-v1.6.1.apk", responses: [
             "https://www.furyosociety.com/mangas": try fixture("furyo-catalog.html"),
             "https://www.furyosociety.com/series/owned/": try fixture("furyo-book.html"),
             "https://www.furyosociety.com/read/owned/2": try fixture("furyo-pages.html"),
@@ -52,7 +52,7 @@ final class KotlinCompatibilityRuntimeTests: XCTestCase {
     }
 
     func testMangAdventureIterableAndNullableBooleanDTOThroughTheNativeBridge() throws {
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.assortedscans-v1.6.0.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.assortedscans-v1.6.2.apk", responses: [
             "https://assortedscans.com/api/v2/series": try fixture("mangadventure-catalog.json"),
             "https://assortedscans.com/api/v2/series/owned": try fixture("mangadventure-book.json"),
             "https://assortedscans.com/api/v2/series/owned/chapters": try fixture("mangadventure-chapters.json"),

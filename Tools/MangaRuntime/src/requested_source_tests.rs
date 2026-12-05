@@ -134,7 +134,7 @@ fn flow(name: &str, prefix: &'static str, source: usize) {
 }
 #[test]
 fn omega_owned_reading_flow() {
-    flow("tachiyomi-en.omegascans-v1.6.52.apk", "omega", 0)
+    flow("tachiyomi-en.omegascans-v1.6.53.apk", "omega", 0)
 }
 #[test]
 fn toonily_owned_reading_flow() {
@@ -142,7 +142,7 @@ fn toonily_owned_reading_flow() {
 }
 #[test]
 fn mangaball_owned_reading_flow() {
-    flow("tachiyomi-all.mangaball-v1.6.5.apk", "mangaball", 8)
+    flow("tachiyomi-all.mangaball-v1.6.8.apk", "mangaball", 8)
 }
 /// 1.6.8 parses through Keiyoushi's `parseAs`, i.e. Mihon's injected
 /// `Json { explicitNulls = false }`. Its ImageDto declares nullable CDN and
@@ -155,7 +155,7 @@ fn mangaball_absent_nullable_fields_reading_flow() {
 #[test]
 fn invalid_title_metadata_is_rejected_before_any_source_request() {
     let apk = std::fs::read(format!(
-        "{}/tachiyomi-all.mangaball-v1.6.5.apk",
+        "{}/tachiyomi-all.mangaball-v1.6.8.apk",
         std::env::var("MANGA_TEST_APK_DIR").unwrap()
     ))
     .unwrap();

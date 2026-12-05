@@ -56,7 +56,7 @@ fn ordered_reader(apk: &[u8], book: &Value, http: impl Fn(&HttpData) -> HttpResp
 }
 #[test]
 fn digitalcomicmuseum_multipart_search_catalog_book_lazy_pages_and_images() {
-    let apk = apk("tachiyomi-en.digitalcomicmuseum-v1.6.0.apk");
+    let apk = apk("tachiyomi-en.digitalcomicmuseum-v1.6.1.apk");
     let catalog = run(&apk, json!({"op":"popular","modern":true}), |request| {
         assert!(request
             .url
@@ -170,7 +170,7 @@ fn natsuid_multipart_nonce_dtos_dated_chapters_and_ordered_reader() {
 }
 #[test]
 fn mccms_header_factory_catalog_details_chapters_pages_and_images() {
-    let apk = apk("tachiyomi-zh.manhuawu-v1.6.0.apk");
+    let apk = apk("tachiyomi-zh.manhuawu-v1.6.4.apk");
     let catalog = run(&apk, json!({"op":"popular","modern":true}), |request| {
         assert_eq!(
             request.url,

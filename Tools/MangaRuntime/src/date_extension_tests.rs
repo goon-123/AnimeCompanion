@@ -51,7 +51,7 @@ fn image(apk: &[u8], page: &Value) {
 
 #[test]
 fn foolslide_calendar_defaults_catalog_dated_chapters_and_ordered_pages() {
-    let apk = apk("tachiyomi-en.deathtollscans-v1.6.6.apk");
+    let apk = apk("tachiyomi-en.deathtollscans-v1.6.7.apk");
     let catalog = run(&apk, json!({"op":"popular","modern":true}), |request| {
         assert!(request.url.ends_with("/directory/1/"));
         HttpResp::ok(FOOL_CATALOG)
@@ -111,7 +111,7 @@ fn foolslide_calendar_defaults_catalog_dated_chapters_and_ordered_pages() {
 
 #[test]
 fn dynasty_formatter_zone_dated_chapter_and_json_reader() {
-    let apk = apk("tachiyomi-en.dynasty-v1.6.1.apk");
+    let apk = apk("tachiyomi-en.dynasty-v1.6.3.apk");
     let catalog = run(&apk, json!({"op":"popular","modern":true}), |request| {
         assert!(
             request.url == "https://dynasty-scans.com"
@@ -152,7 +152,7 @@ fn dynasty_formatter_zone_dated_chapter_and_json_reader() {
 
 #[test]
 fn hiveworks_latest_uses_the_real_calendar_weekday() {
-    let apk = apk("tachiyomi-en.hiveworks-v1.6.2.apk");
+    let apk = apk("tachiyomi-en.hiveworks-v1.6.4.apk");
     let expected = time::OffsetDateTime::now_utc()
         .weekday()
         .to_string()

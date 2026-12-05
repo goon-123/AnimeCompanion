@@ -213,6 +213,36 @@ fn compare_values(vm: &mut Vm, a: JValue, b: JValue) -> Result<i32, NatErr> {
     }
 }
 
+fn as_mutable(vm: &mut Vm, args: &[JValue]) -> R {
+    charge(vm, 1)?;
+    Ok(args[0])
+}
+
+/// Kotlin's `minOf(a, b)`: the first when equal.
+fn min_of(vm: &mut Vm, args: &[JValue]) -> R {
+    charge(vm, 1)?;
+    Ok(if compare_values(vm, args[0], args[1])? <= 0 {
+        args[0]
+    } else {
+        args[1]
+    })
+}
+
+/// Kotlin's `minOf(a, b, c)` is `minOf(a, minOf(b, c))`.
+fn min_of3(vm: &mut Vm, args: &[JValue]) -> R {
+    charge(vm, 1)?;
+    let rest = if compare_values(vm, args[1], args[2])? <= 0 {
+        args[1]
+    } else {
+        args[2]
+    };
+    Ok(if compare_values(vm, args[0], rest)? <= 0 {
+        args[0]
+    } else {
+        rest
+    })
+}
+
 fn selectors_compare(vm: &mut Vm, args: &[JValue]) -> R {
     let array = vm.arena.objects[args[0].as_obj() as usize].fields[0];
     let Some(Native::Array(ArrayData::Obj(selectors))) = vm.payload_of(array) else {
@@ -460,6 +490,69 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         "([Lkotlin/jvm/functions/Function1;)Ljava/util/Comparator;",
         false,
         compare_by,
+    )?;
+    // Kotlin's `as MutableCollection` and friends. They only reject Kotlin's
+    // read-only collection classes, which this runtime backs with mutable
+    // Java collections, so the value passes through; the bytecode's own
+    // checkcast still checks the type.
+    for (name, sig) in [
+        (
+            "asMutableCollection",
+            "(Ljava/lang/Object;)Ljava/util/Collection;",
+        ),
+        ("asMutableList", "(Ljava/lang/Object;)Ljava/util/List;"),
+        ("asMutableSet", "(Ljava/lang/Object;)Ljava/util/Set;"),
+        ("asMutableMap", "(Ljava/lang/Object;)Ljava/util/Map;"),
+        (
+            "asMutableIterable",
+            "(Ljava/lang/Object;)Ljava/lang/Iterable;",
+        ),
+        (
+            "asMutableIterator",
+            "(Ljava/lang/Object;)Ljava/util/Iterator;",
+        ),
+        (
+            "asMutableListIterator",
+            "(Ljava/lang/Object;)Ljava/util/ListIterator;",
+        ),
+        (
+            "asMutableMapEntry",
+            "(Ljava/lang/Object;)Ljava/util/Map$Entry;",
+        ),
+        (
+            "castToCollection",
+            "(Ljava/lang/Object;)Ljava/util/Collection;",
+        ),
+        ("castToList", "(Ljava/lang/Object;)Ljava/util/List;"),
+        ("castToSet", "(Ljava/lang/Object;)Ljava/util/Set;"),
+        ("castToMap", "(Ljava/lang/Object;)Ljava/util/Map;"),
+        ("castToIterable", "(Ljava/lang/Object;)Ljava/lang/Iterable;"),
+    ] {
+        register(
+            vm,
+            "Lkotlin/jvm/internal/TypeIntrinsics;",
+            name,
+            sig,
+            false,
+            as_mutable,
+        )?;
+    }
+    // maxOf is native in the interpreter; Cubari 1.6.3 also calls minOf.
+    register(
+        vm,
+        "Lkotlin/comparisons/ComparisonsKt;",
+        "minOf",
+        "(Ljava/lang/Comparable;Ljava/lang/Comparable;)Ljava/lang/Comparable;",
+        false,
+        min_of,
+    )?;
+    register(
+        vm,
+        "Lkotlin/comparisons/ComparisonsKt;",
+        "minOf",
+        "(Ljava/lang/Comparable;Ljava/lang/Comparable;Ljava/lang/Comparable;)Ljava/lang/Comparable;",
+        false,
+        min_of3,
     )?;
 
     alias(

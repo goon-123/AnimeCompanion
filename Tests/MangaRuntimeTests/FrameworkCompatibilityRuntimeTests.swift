@@ -31,7 +31,7 @@ final class FrameworkCompatibilityRuntimeTests: XCTestCase {
     }
     func testLANraragiConfiguredServerAndCompleteReaderThroughTheNativeBridge() throws {
         let archive = "1111111111111111111111111111111111111111"
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.lanraragi-v1.6.1.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.lanraragi-v1.6.3.apk", responses: [
             "https://library.example/api/search": try fixture("lanraragi-catalog.json"),
             "https://library.example/api/archives/\(archive)/metadata": try fixture("lanraragi-book.json"),
             "https://library.example/api/archives/\(archive)/files": try fixture("lanraragi-pages.json"),
@@ -42,7 +42,7 @@ final class FrameworkCompatibilityRuntimeTests: XCTestCase {
                  expectedImages: ["https://library.example/owned-page-2.webp", "https://library.example/owned-page-1.webp"])
     }
     func testMangoKeepsTheSavedURLAndAuthenticatesEachFreshRuntime() throws {
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.mango-v1.6.0.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.mango-v1.6.1.apk", responses: [
             "https://library.example/login": Data(),
             "https://library.example/api/library": try fixture("mango-catalog.json"),
             "https://library.example/api/book/owned": try fixture("mango-book.json"),
@@ -56,7 +56,7 @@ final class FrameworkCompatibilityRuntimeTests: XCTestCase {
         XCTAssertTrue(host.urls.allSatisfy { $0.hasPrefix("https://library.example/") })
     }
     func testStashAppEnumGraphQLAndCompleteReaderThroughTheNativeBridge() throws {
-        let apk = "tachiyomi-all.stashapp-v1.6.0.apk", api = "https://library.example/graphql"
+        let apk = "tachiyomi-all.stashapp-v1.6.2.apk", api = "https://library.example/graphql"
         let catalogHost = try OwnedExtensionFixtureHTTP(apkName: apk, responses: [api: try fixture("stash-catalog.json")])
         let bookHost = try OwnedExtensionFixtureHTTP(apkName: apk, responses: [api: try fixture("stash-book.json")])
         let readerHost = try OwnedExtensionFixtureHTTP(apkName: apk, responses: [

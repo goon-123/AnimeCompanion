@@ -70,7 +70,7 @@ fn assert_reader(apk: &[u8], book: &Value, http: impl Fn(&HttpData) -> HttpResp 
 }
 #[test]
 fn furyosquad_french_locale_catalog_dated_chapters_ordered_pages_and_images() {
-    let apk = apk("tachiyomi-fr.furyosquad-v1.6.0.apk");
+    let apk = apk("tachiyomi-fr.furyosquad-v1.6.1.apk");
     let catalog = run(&apk, json!({"op":"popular","modern":true}), |request| {
         assert_eq!(request.url, "https://www.furyosociety.com/mangas");
         HttpResp::ok(FURYO_CATALOG)
@@ -122,7 +122,7 @@ fn mangahub_random_key_catalog_dated_chapters_plain_pages_and_images() {
 }
 #[test]
 fn mangadventure_delegated_iterables_catalog_book_pages_and_images() {
-    let apk = apk("tachiyomi-en.assortedscans-v1.6.0.apk");
+    let apk = apk("tachiyomi-en.assortedscans-v1.6.2.apk");
     let catalog = run(&apk, json!({"op":"popular","modern":true}), |request| {
         assert!(request
             .url

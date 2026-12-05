@@ -338,6 +338,42 @@ class MatrixTests(unittest.TestCase):
             self.assertNotIn(secret, text)
             self.assertEqual(cli.read_probe(root / "probe.jsonl")["sourceMetadata"], [{"index": 0, "id": "42", "language": "en"}])
 
+    def test_filter_lists_run_after_every_reading_probe_and_never_count_as_reading_cells(self):
+        from manga_audit.runtime import probe
+        commands = []
+        class FakeRuntime:
+            def __init__(self, _path): pass
+            def execute(self, _apk, command):
+                commands.append(command)
+                if command["op"] == "inspect":
+                    return {"ok": True, "data": {"sources": [{"index": 0, "id": "42", "language": "en"},
+                                                             {"index": 1, "id": "43", "language": "fr"}]}}, 0, 0
+                if command["op"] == "filters":
+                    return {"ok": True, "data": {"filters": [
+                        {"type": "header", "name": "Owned"}, {"type": "unsupported", "name": "Range"},
+                        {"type": "group", "name": "Genres", "filters": [{"type": "unsupported", "name": "Slider"}]}]}}, 0, 0
+                return {"ok": True, "data": {"mangas": []}}, 0, 0
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); (root / "owned.apk").write_bytes(b"owned")
+            with patch("manga_audit.runtime.OfflineRuntime", FakeRuntime):
+                probe("unused", root / "owned.apk", root / "probe.jsonl", True, seconds=30)
+            ops = [command["op"] for command in commands]
+            self.assertEqual(ops[-2:], ["filters", "filters"], "Filter lists come after every source's reading probes")
+            self.assertTrue(all(command.get("cacheDirectory") for command in commands if command["op"] == "filters"))
+            result = cli.read_probe(root / "probe.jsonl")
+            filters = [op for op in result["operations"] if op["op"] == "filters"]
+            self.assertEqual([op["unsupportedFilters"] for op in filters], [2, 2])
+        from manga_audit.report import filter_summary
+        self.assertEqual(filter_summary([{"probe": result}]),
+                         {"probed": 2, "listed": 2, "withUnsupportedKinds": 2, "runtimeAPIErrors": 0})
+        # A filter probe never stands in for a reading probe that did not run.
+        result["operations"] = [op for op in result["operations"] if op["op"] != "image"]
+        with patch.object(cli, "read_probe", return_value=result), patch("subprocess.run") as run:
+            run.return_value.returncode = 0
+            counted = cli.run_probe("unused", root / "owned.apk", True, 5, Path(tempfile.gettempdir()))
+        self.assertEqual(counted["expectedOperationCells"], 14)
+        self.assertEqual(counted["unexecutedOperationCells"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

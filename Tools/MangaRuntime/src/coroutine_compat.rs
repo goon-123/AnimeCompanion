@@ -613,7 +613,7 @@ fn cancelled(vm: &mut Vm, args: &[JValue]) -> R {
             || fields.get(2).is_some_and(|v| !v.is_null_ref()),
     )))
 }
-fn join(vm: &mut Vm, args: &[JValue]) -> R {
+pub(super) fn join(vm: &mut Vm, args: &[JValue]) -> R {
     start_task(vm, &args[..1])?;
     let driving = super::coroutine_event_compat::driving(vm)?;
     if !join_ready(vm, args[0])? {

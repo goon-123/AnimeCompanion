@@ -61,7 +61,7 @@ final class HiperRuntimeTests: XCTestCase {
 
     func testNamiComiConfiguredAndSealedSerializersReturnCoversAndAuthors() throws {
         let root = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "OwnedFixtures", withExtension: nil))
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.namicomi-v1.6.0.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.namicomi-v1.6.3.apk", responses: [
             "https://api.namicomi.com/title/search": Data(contentsOf: root.appendingPathComponent("namicomi-catalog.json"))
         ])
         let page: SourceMangaPage = try host.execute(["op": "popular"])

@@ -19,7 +19,7 @@ from manga_audit.catalog import catalog, latest_ref, resolve_apk_digests, verifi
 from manga_audit.dex import Dex, apk_inventory, unmatched_references
 from manga_audit.dependencies import dependency_families
 from manga_audit.report import fixture_evidence, passing_tests, write_report
-from manga_audit.runtime import probe, safe_reference
+from manga_audit.runtime import OPS, probe, safe_reference
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "Tools/MangaRuntime/support/compatibility-fixtures.json"
@@ -58,10 +58,10 @@ def run_probe(library, apk, modern, seconds, directory):
             status = "timedOut"
         result = read_probe(output)
         result["processStatus"] = status
-        result["expectedOperationCells"] = len(result["sources"]) * 7
+        result["expectedOperationCells"] = len(result["sources"]) * len(OPS)
         result["unexecutedOperationCells"] = max(
             0, result["expectedOperationCells"]
-            - sum(op.get("source") is not None for op in result["operations"]))
+            - sum(op.get("source") is not None and op.get("op") in OPS for op in result["operations"]))
         return result
 
 

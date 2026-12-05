@@ -8,7 +8,7 @@ final class AdditionalReaderRuntimeTests: XCTestCase {
         return try Data(contentsOf: folder.appendingPathComponent(name))
     }
     func testComicFuryChapterAndPageParsersThroughTheNativeBridge() throws {
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.comicfury-v1.6.0.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.comicfury-v1.6.1.apk", responses: [
             "https://comicfury.com/search.php": try fixture("comicfury-catalog.html"),
             "https://comicfury.com/profile.php": Data("<html><div class=\"username-and-title\"><em>Owned description</em></div><a class=\"authorname\">Owned author</a></html>".utf8),
             "https://comicfury.com/read/owned/archive": try fixture("comicfury-archive.html"),
@@ -31,7 +31,7 @@ final class AdditionalReaderRuntimeTests: XCTestCase {
     func testComicsKingdomCompactReaderRetainsTheSourcePageOrder() throws {
         let manga = try fixture("comicskingdom-manga.json")
         let catalog = Data("[".utf8) + manga + Data("]".utf8)
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.comicskingdom-v1.6.0.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.comicskingdom-v1.6.1.apk", responses: [
             "https://wp.comicskingdom.com/wp-json/wp/v2/ck_feature": catalog,
             "https://wp.comicskingdom.com/wp-json/wp/v2/ck_feature/42": manga,
             "https://comicskingdom.com/owned": Data("<script>{\"totalItems\":2}</script>".utf8),
@@ -48,7 +48,7 @@ final class AdditionalReaderRuntimeTests: XCTestCase {
         XCTAssertEqual(pages.map(\.imageURL), ["https://images.example/owned-page-2.png", "https://images.example/owned-page-1.png"])
     }
     func testProjectSukiNumericPageSortAndMangaBuddyNextJSReader() throws {
-        let suki = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.projectsuki-v1.6.0.apk", responses: [
+        let suki = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.projectsuki-v1.6.2.apk", responses: [
             "https://projectsuki.com/browse/0": try fixture("projectsuki-catalog.html"),
             "https://projectsuki.com/callpage": try fixture("projectsuki-pages.json")
         ])
@@ -57,7 +57,7 @@ final class AdditionalReaderRuntimeTests: XCTestCase {
         XCTAssertEqual(catalog.mangas.first?.thumbnailURL, "https://projectsuki.com/images/gallery/42/thumb.png")
         let pages: [SourceMangaImage] = try suki.execute(["op": "pages", "chapter": ["url": "/read/42/7/1", "name": "Owned chapter"]])
         XCTAssertEqual(pages.map(\.imageURL), [1, 2, 10].map { "https://projectsuki.com/images/gallery/42/owned/\($0)" })
-        let buddy = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.mangabuddy-v1.6.34.apk", responses: [
+        let buddy = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.mangabuddy-v1.6.41.apk", responses: [
             "https://api.mangak.io/titles/search": try fixture("mangabuddy-catalog.json"),
             "https://mangak.io/manga/owned/chapter-1": try fixture("mangabuddy-pages.html")
         ], responseHeaders: [["Content-Type", "text/html; charset=utf-8"]])

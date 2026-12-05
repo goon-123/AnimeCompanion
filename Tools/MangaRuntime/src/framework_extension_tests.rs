@@ -47,7 +47,7 @@ fn lan_settings() -> Value {
 }
 #[test]
 fn lanraragi_configured_catalog_dated_chapter_ordered_pages_and_images() {
-    let apk = apk("tachiyomi-all.lanraragi-v1.6.1.apk");
+    let apk = apk("tachiyomi-all.lanraragi-v1.6.3.apk");
     let id = "4482480338677079857";
     let catalog = run(&apk, id, lan_settings(), json!({"op":"popular"}), |r| {
         assert_eq!(r.url, "https://library.example/api/search?start=0");
@@ -127,7 +127,7 @@ fn login(r: &HttpData) -> Option<HttpResp> {
 }
 #[test]
 fn mango_configured_login_catalog_dated_chapters_pages_and_images() {
-    let apk = apk("tachiyomi-all.mango-v1.6.0.apk");
+    let apk = apk("tachiyomi-all.mango-v1.6.1.apk");
     let id = "2882993841250976719";
     let catalog = run(&apk, id, mango_settings(), json!({"op":"popular"}), |r| {
         if let Some(v) = login(r) {
@@ -207,7 +207,7 @@ fn stash_http(r: &HttpData) -> HttpResp {
 }
 #[test]
 fn stashapp_configured_enum_graphql_catalog_dated_chapter_pages_and_images() {
-    let apk = apk("tachiyomi-all.stashapp-v1.6.0.apk");
+    let apk = apk("tachiyomi-all.stashapp-v1.6.2.apk");
     let id = "4332882684116196542";
     let catalog = run(
         &apk,
@@ -263,7 +263,7 @@ fn stashapp_configured_enum_graphql_catalog_dated_chapter_pages_and_images() {
 }
 #[test]
 fn mangadot_all_languages_enumerate_after_typed_preference_migrations() {
-    let a = apk("tachiyomi-en.mangadotnet-v1.6.25.apk");
+    let a = apk("tachiyomi-en.mangadotnet-v1.6.32.apk");
     let v = run(
         &a,
         "5900936305360403385",
@@ -287,7 +287,7 @@ fn mangadot_all_languages_enumerate_after_typed_preference_migrations() {
 fn favcomic_and_noyacg_native_settings_keep_guest_titles_and_keys() {
     for n in [
         "tachiyomi-zh.favcomic-v1.6.4.apk",
-        "tachiyomi-zh.noyacg-v1.6.7.apk",
+        "tachiyomi-zh.noyacg-v1.6.8.apk",
     ] {
         let v = execute(
             &apk(n),

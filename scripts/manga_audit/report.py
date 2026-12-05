@@ -94,6 +94,8 @@ def render(report):
         f"- Catalog-declared source IDs: {counts['declaredSources']}; packages with a published APK digest: {counts['checksummedPackages']}.",
         f"- Sources enumerated by runtime: {counts['enumeratedSources']}; operation probes: {counts['operationProbes']}.",
         f"- Exact-version sources with complete owned-flow evidence: {counts['completeOwnedSources']}.",
+        "- Search filter lists: {probed} probed, {listed} listed, {runtimeAPIErrors} runtime API errors, {withUnsupportedKinds} with a filter kind the app cannot show.".format(
+            **counts.get("filterLists", {"probed": 0, "listed": 0, "runtimeAPIErrors": 0, "withUnsupportedKinds": 0})),
         f"- Observed API-gap groups: {len(report['observedGaps'])}; unmatched static reference groups: {len(report['potentialGaps'])}.",
         "",
         "## Meaning of results",
@@ -151,6 +153,15 @@ def render(report):
     return "\n".join(lines) + "\n"
 
 
+def filter_summary(rows):
+    """Search filter lists probed after the reading steps (owned empty responses)."""
+    probes = [op for row in rows for op in row.get("probe", {}).get("operations", []) if op.get("op") == "filters"]
+    return {"probed": len(probes),
+            "listed": sum(op["status"] == "ownedResponseAccepted" for op in probes),
+            "withUnsupportedKinds": sum(op.get("unsupportedFilters", 0) > 0 for op in probes),
+            "runtimeAPIErrors": sum(op["status"] == "runtimeAPIError" for op in probes)}
+
+
 def write_report(output, rows, metadata):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
@@ -168,6 +179,7 @@ def write_report(output, rows, metadata):
                 for op in row.get("probe", {}).get("operations", [])),
             "completeOwnedSources": sum(data["completeOwnedFlow"]
                 for row in rows for data in row["evidence"]["sources"].values()),
+            "filterLists": filter_summary(rows),
         },
         "observedGaps": observed, "potentialGaps": potential, "packages": rows,
         "dependencySummary": dependency_summary(rows, observed),

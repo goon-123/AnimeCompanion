@@ -8,10 +8,15 @@ import ctypes
 import json
 from pathlib import Path
 import re
+import tempfile
 import time
 
 OWNED_HTML = b"<!doctype html><html><body></body></html>"
 OPS = ("settings", "popular", "latest", "search", "book", "pages", "image")
+# Run after every source's OPS, only while time remains: never counted as
+# expected cells and never part of a reading status, so they cannot displace
+# reading probes. Their API gaps still reach the report.
+LATE_OPS = ("filters",)
 IDENTIFIER = re.compile(r"^[A-Za-z0-9_$/;<>\[\]().-]{1,1200}$")
 
 
@@ -19,6 +24,15 @@ def safe_reference(value):
     return (isinstance(value, (list, tuple)) and len(value) == 3
             and all(isinstance(v, str) and IDENTIFIER.fullmatch(v) for v in value)
             and value[0].startswith(("L", "[")) and value[2].startswith("("))
+
+
+def unsupported_filters(data, depth=0):
+    """Count filters the app cannot show (kinds outside Mihon's set), groups included."""
+    filters = data.get("filters") if isinstance(data, dict) else None
+    if not isinstance(filters, list) or depth > 4:
+        return 0
+    return sum((item.get("type") == "unsupported") + unsupported_filters(item, depth + 1)
+               for item in filters if isinstance(item, dict))
 
 
 def classify(envelope, requests, browser):
@@ -171,3 +185,18 @@ def probe(library, apk_path, output, modern, seconds=15):
             result = classify(envelope, requests, browser)
             result.update({"record": "operation", "op": op, "source": index})
             record(result)
+    # Filter lists: some sources cache a genre page they fetch here, so give
+    # them a private cache folder, as the app does.
+    with tempfile.TemporaryDirectory(prefix="filters-") as cache:
+        for index in sorted(set(indices)):
+            for op in LATE_OPS:
+                if time.monotonic() >= deadline:
+                    record({"record": "deadline"})
+                    return
+                envelope, requests, browser = runtime.execute(
+                    apk, {"op": op, "source": index, "modern": modern, "cacheDirectory": cache})
+                result = classify(envelope, requests, browser)
+                if envelope.get("ok"):
+                    result["unsupportedFilters"] = unsupported_filters(envelope.get("data"))
+                result.update({"record": "operation", "op": op, "source": index})
+                record(result)

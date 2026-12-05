@@ -46,14 +46,14 @@ fn image(bytes: &[u8], page: &Value, referer: Option<&'static str>) {
 #[test]
 fn collection_extension_factories_and_settings_use_real_guest_types() {
     for name in [
-        "tachiyomi-all.danbooru-v1.6.0.apk",
-        "tachiyomi-all.hentaifox-v1.6.18.apk",
-        "tachiyomi-all.pixiv-v1.6.0.apk",
+        "tachiyomi-all.danbooru-v1.6.2.apk",
+        "tachiyomi-all.hentaifox-v1.6.22.apk",
+        "tachiyomi-all.pixiv-v1.6.1.apk",
         "tachiyomi-all.webcomics-v1.6.11.apk",
-        "tachiyomi-en.hentaihere-v1.6.1.apk",
-        "tachiyomi-ko.sbxh-v1.6.1.apk",
-        "tachiyomi-pt.nexusmangas-v1.6.1.apk",
-        "tachiyomi-ru.wamanga-v1.6.2.apk",
+        "tachiyomi-en.hentaihere-v1.6.2.apk",
+        "tachiyomi-ko.sbxh-v1.6.2.apk",
+        "tachiyomi-pt.nexusmangas-v1.6.4.apk",
+        "tachiyomi-ru.wamanga-v1.6.3.apk",
         "tachiyomi-zh.comicabc-v1.6.0.apk",
     ] {
         let bytes = apk(name);
@@ -69,7 +69,7 @@ fn collection_extension_factories_and_settings_use_real_guest_types() {
 }
 #[test]
 fn wamanga_lazy_svelte_lines_catalog_dated_chapters_sorted_pages_and_image() {
-    let bytes = apk("tachiyomi-ru.wamanga-v1.6.2.apk");
+    let bytes = apk("tachiyomi-ru.wamanga-v1.6.3.apk");
     let catalog = run(&bytes, json!({"op":"popular"}), |r| {
         assert!(r.url.starts_with("https://wamanga.ru/catalog/__data.json?"));
         HttpResp::ok(fixture("wamanga-catalog.jsonl"))
@@ -144,7 +144,7 @@ fn webcomics_latest_uses_array_last_and_the_guest_user_agent_interceptor() {
 }
 #[test]
 fn hentaihere_character_range_filters_catalog_chapters_ordered_pages_and_image() {
-    let bytes = apk("tachiyomi-en.hentaihere-v1.6.1.apk");
+    let bytes = apk("tachiyomi-en.hentaihere-v1.6.2.apk");
     let catalog = run(&bytes, json!({"op":"popular"}), |r| {
         assert!(r.url.starts_with("https://hentaihere.com/") && r.url.ends_with("/most-viewed"));
         HttpResp::ok(fixture("hentaihere-catalog.html"))

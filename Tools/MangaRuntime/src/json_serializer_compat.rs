@@ -983,7 +983,122 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         ("Lkotlinx/serialization/internal/BooleanSerializer;","getDescriptor","()Lkotlinx/serialization/descriptors/SerialDescriptor;",true,boolean_descriptor),
     ] { vm.register_native(NativeEntry {class,name,sig,instance,f})?; }
     install_singleton(vm, "Lkotlinx/serialization/internal/BooleanSerializer;")?;
+    for (name, sig, f) in [
+        (
+            "<init>",
+            "(Lkotlinx/serialization/KSerializer;)V",
+            transforming_init as dexvm::vm::NativeFn,
+        ),
+        (
+            "deserialize",
+            "(Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;",
+            transforming_deserialize,
+        ),
+        (
+            "getDescriptor",
+            "()Lkotlinx/serialization/descriptors/SerialDescriptor;",
+            transforming_descriptor,
+        ),
+        (
+            "transformDeserialize",
+            "(Lkotlinx/serialization/json/JsonElement;)Lkotlinx/serialization/json/JsonElement;",
+            transforming_identity,
+        ),
+        (
+            "transformSerialize",
+            "(Lkotlinx/serialization/json/JsonElement;)Lkotlinx/serialization/json/JsonElement;",
+            transforming_identity,
+        ),
+    ] {
+        vm.register_native(NativeEntry {
+            class: TRANSFORMING,
+            name,
+            sig,
+            instance: true,
+            f,
+        })?;
+    }
     Ok(())
+}
+
+const TRANSFORMING: &str = "Lkotlinx/serialization/json/JsonTransformingSerializer;";
+
+/// `JsonTransformingSerializer(tSerializer)`: keeps the wrapped serializer.
+/// Subclasses (MangaDex 1.6.6, for one) override `transformDeserialize` to
+/// reshape the JSON before the wrapped serializer reads it.
+fn transforming_init(vm: &mut Vm, args: &[JValue]) -> R {
+    let JValue::Obj(this) = args[0] else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
+    if args[1].is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    vm.arena.objects[this as usize].native = Some(Native::List(vec![args[1]]));
+    Ok(JValue::Null)
+}
+
+fn transforming_inner(vm: &mut Vm, this: JValue) -> R {
+    match vm.payload_of(this) {
+        Some(Native::List(values)) if values.len() == 1 => Ok(values[0]),
+        _ => Err(invalid(
+            vm,
+            "JsonTransformingSerializer was not initialized",
+        )),
+    }
+}
+
+/// `deserialize(decoder)`: the decoder's element, through the subclass's
+/// `transformDeserialize`, decoded by the wrapped serializer with the same
+/// serializers module.
+fn transforming_deserialize(vm: &mut Vm, args: &[JValue]) -> R {
+    let inner = transforming_inner(vm, args[0])?;
+    let Some(Native::JsonDecoder {
+        element, module, ..
+    }) = vm.payload_of(args[1])
+    else {
+        return Err(invalid(
+            vm,
+            "JsonTransformingSerializer can only be used with Json",
+        ));
+    };
+    let element = super::continuation_compat::invoke(
+        vm,
+        args[0],
+        "transformDeserialize",
+        "(Lkotlinx/serialization/json/JsonElement;)Lkotlinx/serialization/json/JsonElement;",
+        vec![element],
+    )?;
+    let json = match module {
+        Some(module) => vm.alloc_native(
+            "Lkotlinx/serialization/json/Json;",
+            Native::JsonWithModule { module },
+        ),
+        None => vm.alloc_native("Lkotlinx/serialization/json/Json;", Native::Opaque),
+    }
+    .map_err(NatErr::Fatal)?;
+    super::continuation_compat::invoke(
+        vm,
+        json,
+        "decodeFromJsonElement",
+        "(Lkotlinx/serialization/DeserializationStrategy;Lkotlinx/serialization/json/JsonElement;)Ljava/lang/Object;",
+        vec![inner, element],
+    )
+}
+
+fn transforming_descriptor(vm: &mut Vm, args: &[JValue]) -> R {
+    let inner = transforming_inner(vm, args[0])?;
+    super::continuation_compat::invoke(
+        vm,
+        inner,
+        "getDescriptor",
+        "()Lkotlinx/serialization/descriptors/SerialDescriptor;",
+        vec![],
+    )
+}
+
+/// The base class leaves the element unchanged.
+fn transforming_identity(_vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(args[1])
 }
 
 #[cfg(test)]

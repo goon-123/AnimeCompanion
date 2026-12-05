@@ -153,7 +153,7 @@ fn weebcentral_applies_sort_selects_and_excluded_tags() {
 
 #[test]
 fn mangadex_applies_sort_direction_and_checkbox_groups() {
-    let apk = apk("tachiyomi-all.mangadex-v1.6.0.apk");
+    let apk = apk("tachiyomi-all.mangadex-v1.6.6.apk");
     let sheet = sheet(&apk);
     let sort = sheet["filters"]
         .as_array()

@@ -12,7 +12,7 @@ final class JSONCompatibilityRuntimeTests: XCTestCase {
         let bytes = Data([0, 255, 23, 128])
         let home = try fixture("flame-home.html")
         let pageURL = "https://cdn.flamecomics.xyz/uploads/images/series/42/owned-token/owned-page-2.webp?1792300000"
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.flamecomics-v1.6.1.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.flamecomics-v1.6.3.apk", responses: [
             "https://flamecomics.xyz": home,
             "https://flamecomics.xyz/": home,
             "https://flamecomics.xyz/_next/data/owned-build/browse.json": try fixture("flame-catalog.json"),
@@ -38,13 +38,13 @@ final class JSONCompatibilityRuntimeTests: XCTestCase {
     }
 
     func testAllMangaJSONElementAndNestedBooleanMapEncodingThroughTheNativeBridge() throws {
-        let catalogHost = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.allanime-v1.6.29.apk", responses: [
+        let catalogHost = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.allanime-v1.6.32.apk", responses: [
             "https://api.mkissa.net/api": try fixture("allmanga-catalog.json")
         ])
         let catalog: SourceMangaPage = try catalogHost.execute(["op": "popular"])
         let manga = try XCTUnwrap(catalog.mangas.first)
         XCTAssertEqual(manga.title, "Owned story")
-        let bookHost = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.allanime-v1.6.29.apk", responses: [
+        let bookHost = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.allanime-v1.6.32.apk", responses: [
             "https://api.mkissa.net/api": try fixture("allmanga-book.json")
         ])
         let book: MangaBook = try bookHost.execute(["op": "book", "manga": ["url": manga.url, "title": manga.title]])

@@ -299,7 +299,7 @@ fn dalvik_float_comparisons_read_raw_constant_bits_and_preserve_nan_bias() {
 #[test]
 fn namicomi_catalog_uses_configured_serializers_and_unknown_relationships() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-all.namicomi-v1.6.0.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-all.namicomi-v1.6.3.apk")).unwrap();
     let catalog = execute(
         &apk,
         serde_json::from_value(json!({"op":"popular","modern":true})).unwrap(),
@@ -522,9 +522,9 @@ fn browser_sources_use_real_callbacks_to_decode_owned_catalogs() {
     use std::rc::Rc;
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
     for name in [
-        "tachiyomi-all.cubari-v1.6.0.apk",
+        "tachiyomi-all.cubari-v1.6.3.apk",
         "tachiyomi-en.comix-v1.6.54.apk",
-        "tachiyomi-all.mangaup-v1.6.3.apk",
+        "tachiyomi-all.mangaup-v1.6.4.apk",
     ] {
         let apk = std::fs::read(format!("{dir}/{name}")).unwrap();
         let command = serde_json::from_value(json!({"op":"popular","modern":true})).unwrap();
@@ -580,7 +580,7 @@ fn browser_sources_use_real_callbacks_to_decode_owned_catalogs() {
                     if script.contains("__comixBrowsePayload") && !delivered.replace(true) {
                         events.borrow_mut().push_back(json!({"type":"message","name":bridges.borrow()[0],"method":"post","message":include_str!("../../../Tests/MangaRuntimeTests/OwnedFixtures/comix-catalog.json")}));
                     } else if script.contains("globalHistoryHandler") && !delivered.replace(true) {
-                        events.borrow_mut().push_back(json!({"type":"message","name":"android","method":"post","message":include_str!("../../../Tests/MangaRuntimeTests/OwnedFixtures/cubari-history.json")}));
+                        events.borrow_mut().push_back(json!({"type":"message","name":"android","method":"postMessage","message":include_str!("../../../Tests/MangaRuntimeTests/OwnedFixtures/cubari-history.json")}));
                     }
                     json!({"value":"null"})
                 }
@@ -607,7 +607,7 @@ fn shared_runtime_loads_owned_catalog_entries_from_independent_current_families(
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
     let fixtures = [
         (
-            "tachiyomi-en.manhuaus-v1.6.60.apk",
+            "tachiyomi-en.manhuaus-v1.6.67.apk",
             0,
             "/wp-admin/admin-ajax.php",
             "POST",
@@ -615,7 +615,7 @@ fn shared_runtime_loads_owned_catalog_entries_from_independent_current_families(
                 .as_slice(),
         ),
         (
-            "tachiyomi-all.mangafire-v1.6.34.apk",
+            "tachiyomi-all.mangafire-v1.6.41.apk",
             0,
             "/api/titles?",
             "GET",
@@ -623,7 +623,7 @@ fn shared_runtime_loads_owned_catalog_entries_from_independent_current_families(
                 .as_slice(),
         ),
         (
-            "tachiyomi-all.mangadex-v1.6.0.apk",
+            "tachiyomi-all.mangadex-v1.6.6.apk",
             17,
             "/manga?",
             "GET",
@@ -692,7 +692,7 @@ fn proto_int(field: u32, mut value: u32) -> Vec<u8> {
 #[test]
 fn mangaplus_catalog_details_and_dated_chapters_use_real_serializers() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.67.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.69.apk")).unwrap();
     let mut title = proto_int(1, 123);
     title.extend(proto(2, b"Owned story"));
     title.extend(proto(3, b"Owned author"));
@@ -750,7 +750,7 @@ fn mangaplus_catalog_details_and_dated_chapters_use_real_serializers() {
 #[test]
 fn mangaplus_protobuf_reader_preserves_pages_and_view_token() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.67.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.69.apk")).unwrap();
     let mut first_image = proto(1, b"https://images.example/owned-2.webp");
     first_image.extend(proto(5, b"0f10aa"));
     let mut viewer = proto(1, &proto(1, &first_image));
@@ -811,7 +811,7 @@ fn mangaplus_protobuf_reader_preserves_pages_and_view_token() {
 #[test]
 fn mangaplus_truncated_protobuf_returns_an_error() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.67.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.69.apk")).unwrap();
     let command = serde_json::from_value(json!({"op":"pages","modern":true,
         "chapter":{"url":"#/viewer/12345","name":"Chapter 1"}}))
     .unwrap();
@@ -827,7 +827,7 @@ fn mangaplus_truncated_protobuf_returns_an_error() {
 #[test]
 fn source_preferences_are_declared_by_the_apk_and_change_its_requests() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.67.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.69.apk")).unwrap();
     let command = serde_json::from_value(json!({"op":"settings","modern":true})).unwrap();
     let schema = execute(&apk, command, |_| {
         panic!("Source settings must not use HTTP")
@@ -908,7 +908,7 @@ fn source_preferences_are_declared_by_the_apk_and_change_its_requests() {
 #[test]
 fn mangaplus_source_image_interceptor_decodes_owned_bytes() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.67.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.69.apk")).unwrap();
     let command = serde_json::from_value(json!({"op":"image","modern":true,
         "image":{"url":"owned-view-token","imageURL":"https://images.example/owned.webp#0f10"}}))
     .unwrap();
@@ -933,7 +933,7 @@ fn mangaplus_source_image_interceptor_decodes_owned_bytes() {
 #[test]
 fn mangaplus_source_transform_preserves_key_position_across_read_chunks() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.67.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.69.apk")).unwrap();
     let plain: Vec<u8> = (0..1_048_579).map(|i| (i % 251) as u8).collect();
     let key = [0x0f, 0x10, 0xaa];
     let encrypted: Vec<u8> = plain
@@ -1047,7 +1047,7 @@ fn mangapill_classic_reader_parses_lazy_images_in_document_order() {
 #[test]
 fn cuutruyen_modern_reader_parses_lazy_images_in_document_order() {
     let result = pages(
-        "tachiyomi-vi.cuutruyenmoe-v1.6.3.apk",
+        "tachiyomi-vi.cuutruyenmoe-v1.6.4.apk",
         true,
         r#"<html><body><div class="text-center"><img class="max-w-full" data-src="https://images.example/second.webp"><img class="max-w-full" src="https://images.example/first.webp"></div><img src="https://images.example/advert.webp"></body></html>"#,
     );
