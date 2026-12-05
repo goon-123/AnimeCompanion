@@ -260,3 +260,110 @@ fn mangapill_current_trending_details_chapters_and_reader() {
     assert_eq!(chapters[0]["name"], "Chapter 2");
     ordered_reader(&apk, &book, mangapill_http);
 }
+const AKUMA_HOME: &str =
+    r#"<html><head><meta name="csrf-token" content="owned-token"></head><body></body></html>"#;
+const AKUMA_SEARCH: &str = r#"<html><body><ul class="post-loop">
+<li><a href="/g/owned"><img src="/covers/owned.jpg"><div class="overlay-title">"[Owned circle] Owned story (Owned series)"</div></a></li>
+</ul><ul class="pagination"><li class="page-item"><a rel="next" href="https://akuma.moe/?cursor=owned-cursor">Next</a></li></ul></body></html>"#;
+const AKUMA_BOOK: &str = r#"<html><body>
+<h1 class="entry-title">Owned story</h1><span>オウンド</span>
+<img class="img-thumbnail" src="/covers/owned-large.jpg">
+<ul class="info-list">
+<li class="meta-data"><span class="category">Category</span><span class="value">Doujinshi</span></li>
+<li class="meta-data"><span class="group">Group</span><span class="value">Owned circle</span></li>
+<li class="meta-data"><span class="artist">Artist</span><span class="value">Owned artist</span></li>
+<li class="meta-data"><span class="female">Female</span><span class="value">owned tag</span></li>
+<li class="meta-data"><span class="language">Language</span><span class="value">english</span></li>
+<li class="meta-data pages"><span>Pages</span><span class="value">2</span></li>
+<li class="meta-data date"><span>Date</span><span class="value"><time>2024-02-29 12:30</time></span></li>
+</ul></body></html>"#;
+fn akuma_reader_page(number: u32) -> String {
+    format!(
+        r#"<html><body><select class="nav-select"><option value="1">1</option><option value="2">2</option></select>
+<div class="entry-content"><img src="/media/owned-page-{number}.webp"></div></body></html>"#
+    )
+}
+fn akuma_http(request: &HttpData) -> HttpResp {
+    let header = |name: &str| {
+        request
+            .headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    };
+    match (request.method.as_str(), request.url.as_str()) {
+        // The CSRF token comes from the home page, fetched inside the interceptor.
+        ("GET", "https://akuma.moe/") => HttpResp::ok(AKUMA_HOME),
+        ("POST", "https://akuma.moe/?q=%20language%3Aenglish%24") => {
+            assert_eq!(header("X-CSRF-TOKEN"), Some("owned-token"));
+            assert_eq!(header("X-Requested-With"), Some("XMLHttpRequest"));
+            assert_eq!(request.body.as_deref(), Some("view=3"));
+            HttpResp::ok(AKUMA_SEARCH)
+        }
+        ("GET", "https://akuma.moe/g/owned") => HttpResp::ok(AKUMA_BOOK),
+        ("GET", "https://akuma.moe/g/owned/1") => HttpResp::ok(akuma_reader_page(1)),
+        ("GET", "https://akuma.moe/g/owned/2") => HttpResp::ok(akuma_reader_page(2)),
+        ("GET", "https://akuma.moe/media/owned-page-2.webp") => HttpResp {
+            code: 200,
+            message: "OK".into(),
+            headers: vec![],
+            body: Some(vec![0, 255, 23, 128]),
+        },
+        (method, url) => panic!("Unexpected Akuma request: {method} {url}"),
+    }
+}
+#[test]
+fn akuma_current_csrf_search_details_and_lazy_reader() {
+    let apk = apk("tachiyomi-all.akuma-v1.6.11.apk");
+    // Source 1 is English: the search adds the site's language keyword.
+    let catalog = run(
+        &apk,
+        json!({"op":"popular","modern":true,"source":1}),
+        akuma_http,
+    );
+    let manga = &catalog["mangas"][0];
+    assert_eq!(manga["title"], "Owned story", "{catalog}");
+    assert_eq!(manga["url"], "/g/owned");
+    assert_eq!(manga["thumbnailURL"], "https://akuma.moe/covers/owned.jpg");
+    assert_eq!(catalog["hasNext"], true);
+    let book = run(
+        &apk,
+        json!({"op":"book","modern":true,"source":1,"timeZoneID":"UTC","manga":manga}),
+        akuma_http,
+    );
+    assert_eq!(book["manga"]["author"], "Owned circle");
+    assert_eq!(book["manga"]["artist"], "Owned artist");
+    assert_eq!(book["manga"]["genre"], "owned tag ♀");
+    assert_eq!(
+        book["manga"]["thumbnailURL"],
+        "https://akuma.moe/covers/owned-large.jpg"
+    );
+    let chapters = book["chapters"].as_array().unwrap();
+    assert_eq!(chapters.len(), 1);
+    assert_eq!(chapters[0]["url"], "/g/owned/1");
+    // tryParseDate keeps the date only: the start of 2024-02-29, as on Android.
+    assert_eq!(chapters[0]["uploadedAt"], 1_709_164_800_000_i64);
+    let pages = run(
+        &apk,
+        json!({"op":"pages","modern":true,"source":1,"chapter":chapters[0]}),
+        akuma_http,
+    );
+    assert_eq!(pages.as_array().unwrap().len(), 2, "{pages}");
+    assert_eq!(
+        pages[0]["imageURL"],
+        "https://akuma.moe/media/owned-page-1.webp"
+    );
+    assert_eq!(pages[1]["url"], "https://akuma.moe/g/owned/2");
+    // The second page's image is found on its own reader page.
+    let image = run(
+        &apk,
+        json!({"op":"image","modern":true,"source":1,"image":pages[1]}),
+        akuma_http,
+    );
+    assert_eq!(
+        STANDARD
+            .decode(image["bodyBase64"].as_str().unwrap())
+            .unwrap(),
+        [0, 255, 23, 128]
+    );
+}

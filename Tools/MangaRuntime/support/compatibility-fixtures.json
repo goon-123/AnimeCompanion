@@ -1833,6 +1833,27 @@
           ]
         }
       ]
+    },
+    {
+      "name": "tachiyomi-all.akuma-v1.6.11.apk",
+      "sha256": "42eb58229fdd014ba9fdce2da32213e371eba57a085bc24e935464cb76eebb06",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/b4f9106-0/tachiyomi-all.akuma-v1.6.11.apk",
+      "package": "eu.kanade.tachiyomi.extension.all.akuma",
+      "cases": [
+        {
+          "test": "network_extension_tests::akuma_current_csrf_search_details_and_lazy_reader",
+          "stages": [
+            "popular",
+            "details",
+            "chapters",
+            "pages",
+            "images"
+          ],
+          "sources": [
+            1
+          ]
+        }
+      ]
     }
   ]
 }

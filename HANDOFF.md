@@ -31,7 +31,11 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   serve time-keyed encrypted answers).
 - Mangapill 1.4.9 and Akuma 1.4.10 stay: they are dexvm's own fixtures for
   the classic 1.4 extension API (`tests::loads_both_extension_generations_*`).
-  To cover their current 1.6 versions, add new tests rather than moving them.
+  Their current versions are pinned beside them with their own tests:
+  `network_extension_tests::mangapill_current_trending_details_chapters_and_reader`
+  (1.6.1) and `network_extension_tests::akuma_current_csrf_search_details_and_lazy_reader`
+  (1.6.11; CSRF token fetched inside an interceptor, OkHttp query encoding,
+  lazy page images; the DDoS-Guard cookie path is deliberately not exercised).
 - Requests leave the runtime in OkHttp's form (`lib.rs::network_url`): no
   fragment, and a bare `https://host` becomes `https://host/`. A check that
   logged every URL the Rust tests request (temporary `MANGA_LOG_URLS` hook in
@@ -170,8 +174,7 @@ The Codex checkpoint above records the follow-through on items 1 and 2.
    stamp and test list.
 3. Remaining fixtures on old versions (the newest APKs differ too much for the
    current tests):
-   - Mangapill 1.4.9 and Akuma 1.4.10: keep (classic API coverage, see
-     "Current state"); add separate tests for 1.6.1 and 1.6.11 if wanted.
+   - Mangapill and Akuma: done (classic 1.4 pins kept, 1.6 pins added).
    - Jinmantiantang: done (1.6.66).
    - Comix 1.6.54: 1.6.68 is a rewrite with a signed and encrypted API behind
      Turnstile. Keep the old pin. Do not automate the verification.

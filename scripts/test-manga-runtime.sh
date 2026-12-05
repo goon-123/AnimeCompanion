@@ -30,6 +30,7 @@ expected = {
     'tachiyomi-en.mangapill-v1.6.1.apk': 'b94626f89395340eafb0a30092bfb5bd188736704860c5e8e211d33dfc0f80ec',
     'tachiyomi-vi.cuutruyenmoe-v1.6.4.apk': 'd4e91b8afab8d47801bc66c4758319c768c018b59d9caa75d8d9c63122f6dcdb',
     'tachiyomi-all.akuma-v1.4.10.apk': '9f5e744ee3066ccf0c785dc8f427af8b7854933997eee1fe349fea388d4ba39a',
+    'tachiyomi-all.akuma-v1.6.11.apk': '42eb58229fdd014ba9fdce2da32213e371eba57a085bc24e935464cb76eebb06',
     'tachiyomi-all.commitstrip-v1.6.1.apk': '1d2267accb8fbda682ad2ca72a09d589a1436522445b59acc6f970722e39c920',
     'tachiyomi-en.weebcentral-v1.6.27.apk': '35bf8f15a6f724279bc75a5a0b6b7df8b0d5ea8b6dcbda1cee22d582cf034d4d',
     'tachiyomi-all.mangaplus-v1.6.69.apk': '20977332afbd222ddd456cca3f818c218eda3108d3d0bf79b1c9f046cd33f705',
