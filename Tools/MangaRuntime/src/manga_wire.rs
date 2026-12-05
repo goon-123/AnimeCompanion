@@ -65,6 +65,11 @@ fn default_filters(ext: &mut Keiyoushi, src: &Source) -> Result<JValue, String> 
         .alloc_native(LIST, Native::SFilterList(vec![]))
         .map_err(|e| e.to_string())
 }
+/// The source's own filter sheet, with its default choices.
+pub(super) fn filters(ext: &mut Keiyoushi, src: &Source) -> Result<Value, String> {
+    let list = default_filters(ext, src)?;
+    Ok(filter_wire::describe_list(ext.ctx().vm(), list))
+}
 pub(super) fn browse(
     ext: &mut Keiyoushi,
     src: &Source,
@@ -84,6 +89,9 @@ pub(super) fn browse(
         ),
         _ => {
             let filters = default_filters(ext, src)?;
+            if let Some(wanted) = &command.filters {
+                filter_wire::apply_list(ext.ctx().vm(), filters, wanted);
+            }
             let query = ext.ctx().vm().alloc_string(&command.query);
             ("getSearchManga", "(ILjava/lang/String;Leu/kanade/tachiyomi/source/model/FilterList;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", vec![JValue::Int(command.page),query,filters,cont])
         }

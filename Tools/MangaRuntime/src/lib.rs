@@ -35,6 +35,9 @@ mod diagnostics;
 mod encoder_compat;
 mod executable_reflection_compat;
 mod file_compat;
+#[cfg(test)]
+mod filter_tests;
+mod filter_wire;
 mod graphics_compat;
 mod headers_compat;
 mod http_query_compat;
@@ -671,6 +674,10 @@ struct Command {
     /// points there and file access is granted inside it only.
     #[serde(default, rename = "cacheDirectory")]
     cache_directory: Option<String>,
+    /// The reader's filter choices for a search, shaped as `filters`
+    /// described them; absent means the source's own defaults.
+    #[serde(default)]
+    filters: Option<Vec<Value>>,
 }
 
 /// Trims a source's cache folder once its operation ends, however it ends.
@@ -1229,6 +1236,7 @@ where
     kotlin_text_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     sequence_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     source_settings::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    filter_wire::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     browser_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     coroutine_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     platform_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
@@ -1304,6 +1312,9 @@ where
     }
     if command.op == "settings" {
         return source_settings::definitions(&mut ext, src);
+    }
+    if command.op == "filters" {
+        return manga_wire::filters(&mut ext, src);
     }
     if command.modern {
         match command.op.as_str() {
