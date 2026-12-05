@@ -100,6 +100,21 @@ final class MangaBrowseModelTests: XCTestCase {
         navigation.openMangaSearch(for: Anime(id: 8, title: "Another title"))
         XCTAssertEqual(navigation.explore.path.count, 1, "A second shortcut must not stack an old title search")
     }
+    func testFilteredSearchesCarryTheirChoicesAndPopularNeverDoes() async {
+        let client = OwnedCatalog([.success(page("a", next: false)), .success(page("b", next: false)), .success(page("c", next: false))])
+        let model = MangaBrowseModel()
+        var status = MangaSourceFilter(kind: .select, name: "Status", options: ["Any", "Completed"]); status.index = 1
+        await model.loadIfNeeded(source, extensions: client, mode: "search", query: "", filters: [status])
+        await model.loadIfNeeded(source, extensions: client, mode: "search", query: "", filters: [status])
+        XCTAssertEqual(client.calls.count, 1, "The same filtered search must reuse its results")
+        XCTAssertEqual(client.calls.first?.filters, [status])
+        status.index = 0
+        await model.loadIfNeeded(source, extensions: client, mode: "search", query: "", filters: [status])
+        XCTAssertEqual(client.calls.count, 2, "Changed choices are a new search")
+        await model.loadIfNeeded(source, extensions: client, mode: "popular", query: "", filters: [status])
+        XCTAssertEqual(client.calls.count, 3)
+        XCTAssertEqual(client.calls.last?.filters, [], "Popular and Latest never carry search filters")
+    }
     private func load(_ model: MangaBrowseModel, _ client: OwnedCatalog, reset: Bool = false, automatic: Bool = false, query: String = "") async {
         await model.load(source, extensions: client, mode: query.isEmpty ? "popular" : "search", query: query, reset: reset, automatic: automatic)
     }
@@ -110,15 +125,15 @@ final class MangaBrowseModelTests: XCTestCase {
 
 @MainActor
 private final class OwnedCatalog: MangaCatalogLoading {
-    struct Call { let page: Int; let query: String }
+    struct Call { let page: Int; let query: String; var filters: [MangaSourceFilter] = [] }
     var calls: [Call] = []
     var holdNext = false
     var started: XCTestExpectation?
     private var pending: CheckedContinuation<SourceMangaPage, Error>?
     private var results: [Result<SourceMangaPage, Error>]
     init(_ results: [Result<SourceMangaPage, Error>]) { self.results = results }
-    func browse(extensionID: String, sourceID: String, mode: String, query: String, page: Int) async throws -> SourceMangaPage {
-        calls.append(.init(page: page, query: query))
+    func browse(extensionID: String, sourceID: String, mode: String, query: String, page: Int, filters: [MangaSourceFilter]) async throws -> SourceMangaPage {
+        calls.append(.init(page: page, query: query, filters: filters))
         if holdNext {
             holdNext = false
             return try await withCheckedThrowingContinuation { continuation in

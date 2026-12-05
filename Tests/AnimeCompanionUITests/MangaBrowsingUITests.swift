@@ -86,6 +86,47 @@ final class MangaBrowsingUITests: XCTestCase {
         XCTAssertTrue(icon.waitForExistence(timeout: 10))
         capture("Extension-Install-Icon", app)
     }
+    @MainActor
+    func testSourceFiltersSortTheCatalogAndClearBackToPopular() {
+        let app = launch()
+        openSource(app)
+        XCTAssertTrue(app.buttons["manga-title-0"].label.contains("The Glass Harbor"))
+        app.buttons["manga-source-filters"].tap()
+        let apply = app.buttons["source-filters-apply"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Filters apply to Glass House titles"].waitForExistence(timeout: 10))
+        // Sort by title: the first pick is descending, the second flips it.
+        app.buttons["source-filter-Sort"].tap()
+        let byTitle = app.buttons["source-filter-Sort-Title"]
+        XCTAssertTrue(byTitle.waitForExistence(timeout: 10))
+        byTitle.tap(); byTitle.tap()
+        XCTAssertEqual(byTitle.value as? String, "Ascending")
+        // Genres cycle through included and excluded.
+        app.buttons["source-filter-Genres"].tap()
+        let fantasy = app.buttons["source-filter-Fantasy"]
+        XCTAssertTrue(fantasy.waitForExistence(timeout: 10))
+        fantasy.tap()
+        XCTAssertEqual(fantasy.value as? String, "Included")
+        fantasy.tap()
+        XCTAssertEqual(fantasy.value as? String, "Excluded")
+        capture("Filters-Sheet", app)
+        apply.tap()
+        XCTAssertTrue(app.buttons["manga-source-clear-filters"].waitForExistence(timeout: 10))
+        let first = app.buttons["manga-title-0"]
+        XCTAssertTrue(first.waitForExistence(timeout: 15))
+        XCTAssertTrue(first.label.contains("A Map of Tomorrow"), first.label)
+        capture("Filters-Applied", app)
+        // Reopening keeps the choices; clearing returns to Popular.
+        app.buttons["manga-source-filters"].tap()
+        XCTAssertTrue(apply.waitForExistence(timeout: 10))
+        app.buttons["source-filter-Genres"].tap()
+        XCTAssertEqual(app.buttons["source-filter-Fantasy"].value as? String, "Excluded")
+        app.buttons["source-filters-cancel"].tap()
+        app.buttons["manga-source-clear-filters"].tap()
+        XCTAssertFalse(app.buttons["manga-source-clear-filters"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["manga-title-0"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["manga-title-0"].label.contains("The Glass Harbor"))
+    }
     @MainActor private func launch(_ extra: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait

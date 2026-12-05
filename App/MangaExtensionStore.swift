@@ -220,16 +220,28 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
         }
         return failures.isEmpty ? nil : "Still to restore: \(failures.joined(separator: ", ")). Sync again to retry. Older packages that are no longer published need a manual update."
     }
-    func browse(extensionID: String, sourceID: String, mode: String, query: String, page: Int) async throws -> SourceMangaPage {
+    func browse(extensionID: String, sourceID: String, mode: String, query: String, page: Int, filters: [MangaSourceFilter]) async throws -> SourceMangaPage {
         #if DEBUG
-        if MangaReaderPreview.owns(extensionID) { return try await MangaReaderPreview.browse(query: query, page: page) }
+        if MangaReaderPreview.owns(extensionID) { return try await MangaReaderPreview.browse(query: query, page: page, filters: filters) }
         #endif
         let (entry, apk) = try await storage.package(extensionID)
         guard let source = entry.sources.first(where: { $0.id == sourceID }) else { throw MangaExtensionError.sourceUnavailable }
         try verify(apk, descriptor: entry.descriptor)
         let reference = MangaSourceReference(installation: entry, source: source)
         let settings = try await sourceConfiguration(reference)
-        return try await MangaRuntime.browse(apk, source: source, modern: entry.descriptor.modernAPI, mode: mode, query: query, page: page, settings: settings)
+        return try await MangaRuntime.browse(apk, source: source, modern: entry.descriptor.modernAPI, mode: mode, query: query, page: page,
+            filters: filters, settings: settings)
+    }
+    func browse(extensionID: String, sourceID: String, mode: String, query: String, page: Int) async throws -> SourceMangaPage {
+        try await browse(extensionID: extensionID, sourceID: sourceID, mode: mode, query: query, page: page, filters: [])
+    }
+    func filters(_ source: MangaSourceReference) async throws -> [MangaSourceFilter] {
+        #if DEBUG
+        if MangaReaderPreview.owns(source.extensionID) { return try await MangaReaderPreview.filters() }
+        #endif
+        let (entry, runtimeSource, apk) = try await context(source)
+        let settings = try await sourceConfiguration(source)
+        return try await MangaRuntime.filters(apk, source: runtimeSource, modern: entry.descriptor.modernAPI, settings: settings)
     }
     func book(_ title: MangaTitleReference) async throws -> MangaBook {
         #if DEBUG

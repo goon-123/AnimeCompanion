@@ -28,8 +28,21 @@ enum MangaRuntime {
     static func inspect(_ apk: Data, modern: Bool) async throws -> MangaExtensionInspection {
         try await run(apk, command: ["op": "inspect", "modern": modern], networking: false)
     }
-    static func browse(_ apk: Data, source: MangaRuntimeSource, modern: Bool, mode: String, query: String, page: Int, settings: MangaSourceSettings = .init()) async throws -> SourceMangaPage {
-        try await run(apk, command: ["op": mode, "source": source.index, "modern": modern, "query": query, "page": page], networking: true, sourceID: source.id, settings: settings)
+    static func browse(_ apk: Data, source: MangaRuntimeSource, modern: Bool, mode: String, query: String, page: Int,
+                       filters: [MangaSourceFilter] = [], settings: MangaSourceSettings = .init()) async throws -> SourceMangaPage {
+        var command: [String: Any] = ["op": mode, "source": source.index, "modern": modern, "query": query, "page": page]
+        // Only searches carry choices; none means the source's own defaults.
+        if mode == "search", !filters.isEmpty {
+            command["filters"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(filters))
+        }
+        return try await run(apk, command: command, networking: true, sourceID: source.id, settings: settings)
+    }
+    /// The source's own search filters. Some sources load a genre list from
+    /// their website here (as they do in Mihon), so this may send a request.
+    static func filters(_ apk: Data, source: MangaRuntimeSource, modern: Bool, settings: MangaSourceSettings) async throws -> [MangaSourceFilter] {
+        let sheet: MangaSourceFilterSheet = try await run(apk, command: ["op": "filters", "source": source.index, "modern": modern],
+            networking: true, sourceID: source.id, settings: settings)
+        return sheet.filters
     }
     static func details(_ apk: Data, source: MangaRuntimeSource, modern: Bool, manga: SourceManga, settings: MangaSourceSettings = .init()) async throws -> SourceManga {
         try await run(apk, command: ["op": "details", "source": source.index, "modern": modern, "manga": mangaInput(manga)], networking: true, sourceID: source.id, settings: settings)

@@ -1,3 +1,28 @@
+## Source search filters, latest Keiyoushi catalog — version 0.62.12 / build 167
+
+Each source's own search filters are in the app. The filter button on a
+source's page opens the filters the extension itself offers (genres with
+include and exclude, status, type, sort with direction, author and similar
+text fields), exactly as the extension defines them in Mihon. Choosing
+filters runs a search, with or without search text; Clear filters returns
+to Popular. Reset reloads the source's filters: Madara-based sources load
+their genre list from the website and show "Tap 'Reset' to load filters"
+when that page could not be reached.
+
+The runtime lists `getFilterList()` as JSON and applies the reader's choices
+to a fresh list before each search, matched by kind and name, so a list that
+changed between calls keeps the source's defaults rather than sending a
+value meant for another filter. A three-state genre marked "exclude" is now
+reported as excluded (`STATE_EXCLUDE` is 2, as in Mihon; the runtime checked
+for -1), and `Filter.Text` accepts `setState`. Tests drive real MangaKatana,
+Weeb Central, MangaDex and Toonily extensions and check that each choice
+reaches the request the source builds.
+
+The audit moved to the latest Keiyoushi catalog (`84bc090`, 1,724 packages,
+2,832 sources): five extensions were removed upstream and Lunar Anime was
+updated. Every source still passes the offline probes except Epsilon Scan and
+Soft Epsilon Scan. The bundled badges are refreshed from that audit.
+
 ## BookWalker catalog, Hanabi Manga settings, fresher badges — version 0.62.11 / build 166
 
 The runtime now encodes Kotlin sealed classes (upstream

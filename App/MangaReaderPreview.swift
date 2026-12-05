@@ -71,6 +71,30 @@ enum MangaReaderPreview {
                 genre: "Adventure, Fantasy, Webtoon", status: 2, thumbnailURL: "https://webtoon-preview.invalid/cover/\(index)")
         }
     private static var failedCatalog = false
+    /// An owned filter sheet covering every kind the app shows.
+    static let filterSheet: [MangaSourceFilter] = [
+        .init(kind: .header, name: "Filters apply to Glass House titles"),
+        .init(kind: .select, name: "Status", options: ["Any", "Ongoing", "Completed"]),
+        .init(kind: .sort, name: "Sort", options: ["Popular", "Title"], sort: .init(index: 0, ascending: false)),
+        .init(kind: .separator, name: ""),
+        .init(kind: .text, name: "Author"),
+        .init(kind: .checkbox, name: "Only with chapters"),
+        .init(kind: .group, name: "Genres", filters: ["Adventure", "Fantasy", "Mystery"].map { .init(kind: .tristate, name: $0) })
+    ]
+    static func filters() async throws -> [MangaSourceFilter] {
+        try await Task.sleep(for: .milliseconds(150))
+        return filterSheet
+    }
+    static func browse(query: String, page: Int, filters: [MangaSourceFilter]) async throws -> SourceMangaPage {
+        guard !filters.isEmpty else { return try await browse(query: query, page: page) }
+        // "Completed" keeps the even titles; sorting by title, ascending, reverses them.
+        var result = titles.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }
+        if filters.first(where: { $0.name == "Status" })?.index == 2 { result = result.enumerated().filter { $0.offset % 2 == 0 }.map(\.element) }
+        if let sort = filters.first(where: { $0.kind == .sort })?.sort, sort.index == 1 {
+            result.sort { sort.ascending ? $0.title < $1.title : $0.title > $1.title }
+        }
+        return SourceMangaPage(mangas: page == 1 ? result : [], hasNext: false)
+    }
     static func browse(query: String, page: Int) async throws -> SourceMangaPage {
         let args = ProcessInfo.processInfo.arguments
         if args.contains("--ui-manga-pagination"), query.isEmpty {
