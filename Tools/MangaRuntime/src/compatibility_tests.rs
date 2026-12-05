@@ -1055,3 +1055,99 @@ fn cuutruyen_modern_reader_parses_lazy_images_in_document_order() {
     assert_eq!(result[0]["imageURL"], "https://images.example/second.webp");
     assert_eq!(result[1]["imageURL"], "https://images.example/first.webp");
 }
+
+/// Keiyoushi's `runWebViewBlocking` waits with `withTimeoutOrNull { join() }`
+/// in a loop. A join that does not suspend spins until the execution limit;
+/// a timed block that suspends must resume its caller with null at its own
+/// deadline, and the whole run must still end at the extension's timeout.
+#[test]
+fn infinityscans_webview_check_passes_then_retries_and_an_idle_browser_times_out() {
+    use std::cell::{Cell, RefCell};
+    use std::collections::VecDeque;
+    use std::rc::Rc;
+    let dir = std::env::var("MANGA_TEST_APK_DIR").unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-en.infinityscans-v1.6.18.apk")).unwrap();
+    let catalog = r#"{"titles":[{"id":"1","name":"Owned story","uri":"comic/1/owned-story","cover":"owned.webp","authors":null,"genres":null,"status":null}]}"#;
+    for passes in [true, false] {
+        let requests = Rc::new(Cell::new(0));
+        let calls = requests.clone();
+        let operations = Rc::new(RefCell::new(Vec::<String>::new()));
+        let seen = operations.clone();
+        let events = RefCell::new(VecDeque::<Value>::new());
+        let started = std::time::Instant::now();
+        let result = execute(
+            &apk,
+            serde_json::from_value(json!({"op":"popular","modern":true})).unwrap(),
+            move |request| {
+                if request.method == "AC_BROWSER" {
+                    let body: Value =
+                        serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
+                    let op = body["op"].as_str().unwrap().to_owned();
+                    if op != "next" {
+                        seen.borrow_mut().push(op.clone());
+                    }
+                    let response = match op.as_str() {
+                        "load" => {
+                            assert_eq!(body["url"], "https://infinityscans.org/");
+                            assert_eq!(body["javaScriptEnabled"], true);
+                            if passes {
+                                events.borrow_mut().extend([
+                                    json!({"type":"started","url":body["url"]}),
+                                    json!({"type":"request","requestID":1,"url":"https://infinityscans.org/api/validate","method":"POST","headers":[],"mainFrame":false}),
+                                    json!({"type":"request","requestID":2,"url":"https://infinityscans.org/","method":"GET","headers":[],"mainFrame":true}),
+                                ]);
+                            }
+                            json!({})
+                        }
+                        "next" => events
+                            .borrow_mut()
+                            .pop_front()
+                            .unwrap_or_else(|| json!({"type":"idle"})),
+                        "decision" | "stop" | "close" => json!({}),
+                        other => panic!("Unexpected browser operation {other}"),
+                    };
+                    return HttpResp::ok(response.to_string());
+                }
+                assert_eq!(
+                    request.url,
+                    "https://infinityscans.org/api/comics?page=1&sort=2"
+                );
+                calls.set(calls.get() + 1);
+                let mut response = HttpResp::ok(catalog);
+                if calls.get() == 1 {
+                    response.headers.push((
+                        "Set-Cookie".into(),
+                        "__Secure-infinityscans.data=; Path=/; Secure".into(),
+                    ));
+                }
+                response
+            },
+        );
+        let expected: &[&str] = if passes {
+            &["load", "decision", "decision", "stop", "close"]
+        } else {
+            &["load", "stop", "close"]
+        };
+        assert_eq!(operations.borrow().as_slice(), expected);
+        if passes {
+            let result = result.unwrap();
+            assert_eq!(result["mangas"][0]["title"], "Owned story");
+            assert_eq!(
+                requests.get(),
+                2,
+                "The source retries once its check passes"
+            );
+            assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        } else {
+            let error = result.unwrap_err().to_string();
+            assert!(
+                error.contains("Timed out waiting for WebView after 15s"),
+                "{error}"
+            );
+            assert_eq!(requests.get(), 1);
+            let elapsed = started.elapsed();
+            assert!(elapsed >= std::time::Duration::from_secs(15), "{elapsed:?}");
+            assert!(elapsed < std::time::Duration::from_secs(30), "{elapsed:?}");
+        }
+    }
+}

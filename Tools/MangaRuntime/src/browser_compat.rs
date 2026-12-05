@@ -13,6 +13,7 @@ type R = Result<JValue, NatErr>;
 const ROOT: &str = "Lcom/animecompanion/manga/BrowserState;";
 const WEB: &str = "Landroid/webkit/WebView;";
 const DEFERRED: &str = "Lkotlinx/coroutines/CompletableDeferred;";
+const TIMEOUT_COMPLETION: &str = "Lapp/animecompanion/TimeoutCompletion;";
 
 fn err(vm: &mut Vm, message: &str) -> NatErr {
     NatErr::Throw(vm.throwable_of("Ljava/io/IOException;", message))
@@ -433,10 +434,41 @@ fn with_timeout_or_null(vm: &mut Vm, args: &[JValue]) -> R {
     }
     let state = root(vm)?;
     let outer = field(vm, state, 2).as_long();
-    match with_timeout(vm, args) {
+    match timed_block(vm, args, true) {
         Err(NatErr::Throw(error)) if now() < outer && is_timeout(vm, error)? => Ok(JValue::Null),
         other => other,
     }
+}
+/// The caller's continuation, wrapped for a timed block that suspends: once
+/// the block finishes later, the caller resumes under its own deadline, not
+/// the block's, and `withTimeoutOrNull` turns its own expiry into null there
+/// as it does for a block that finishes at once.
+/// Fields: caller, the caller's deadline, whether expiry becomes null.
+fn timeout_completion_resume(vm: &mut Vm, args: &[JValue]) -> R {
+    let fields = vm.arena.objects[args[0].as_obj() as usize].fields.clone();
+    let (caller, outer, or_null) = (fields[0], fields[1], !fields[2].is_zero());
+    let mut result = args[1];
+    if let Some(Native::ResultFailure(JValue::Obj(error))) = vm.payload_of(result) {
+        if or_null && now() < outer.as_long() && is_timeout(vm, error)? {
+            result = JValue::Null;
+        }
+    }
+    let state = root(vm)?;
+    let previous = field(vm, state, 2);
+    set(vm, state, 2, outer);
+    let resumed = super::continuation_compat::resume_value(vm, caller, result);
+    set(vm, state, 2, previous);
+    resumed
+}
+fn timeout_completion_context(vm: &mut Vm, args: &[JValue]) -> R {
+    let caller = field(vm, args[0], 0);
+    invoke(
+        vm,
+        caller,
+        "getContext",
+        "()Lkotlin/coroutines/CoroutineContext;",
+        vec![],
+    )
 }
 fn is_timeout(vm: &mut Vm, error: u32) -> Result<bool, NatErr> {
     let timeout = vm
@@ -446,6 +478,9 @@ fn is_timeout(vm: &mut Vm, error: u32) -> Result<bool, NatErr> {
     vm.is_assignable(class, timeout).map_err(NatErr::Fatal)
 }
 fn with_timeout(vm: &mut Vm, args: &[JValue]) -> R {
+    timed_block(vm, args, false)
+}
+fn timed_block(vm: &mut Vm, args: &[JValue], or_null: bool) -> R {
     let state = root(vm)?;
     let previous = field(vm, state, 2);
     let raw = args[0].as_long();
@@ -467,12 +502,22 @@ fn with_timeout(vm: &mut Vm, args: &[JValue]) -> R {
                 .min(now().saturating_add(millis.clamp(0, 60_000))),
         ),
     );
+    let completion = if args[2].is_null_ref() {
+        JValue::Null
+    } else {
+        let completion = vm
+            .alloc_native(TIMEOUT_COMPLETION, Native::Opaque)
+            .map_err(NatErr::Fatal)?;
+        vm.arena.objects[completion.as_obj() as usize].fields =
+            vec![args[2], previous, JValue::Int(i32::from(or_null))];
+        completion
+    };
     let result = invoke(
         vm,
         args[1],
         "invoke",
         "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
-        vec![JValue::Null, args[2]],
+        vec![JValue::Null, completion],
     );
     set(vm, state, 2, previous);
     result
@@ -604,6 +649,21 @@ fn deferred_join(vm: &mut Vm, args: &[JValue]) -> R {
     // Launched and async tasks are joined by the coroutine scheduler.
     if super::coroutine_compat::is_app_task(vm, args[0]) {
         return super::coroutine_compat::join(vm, args);
+    }
+    // A driven coroutine suspends until the deferred completes. The join
+    // must hand back the suspension itself, not Unit, or the caller runs on
+    // while its continuation is still queued.
+    if args.get(1).is_some_and(|value| !value.is_null_ref())
+        && field(vm, args[0], 0).is_zero()
+        && super::coroutine_event_compat::driving(vm)?
+    {
+        return super::coroutine_event_compat::schedule(
+            vm,
+            args[1],
+            super::coroutine_event_compat::JOIN,
+            args[0],
+            0,
+        );
     }
     match deferred_await(vm, args) {
         Ok(_) => super::coroutine_compat::unit(vm),
@@ -821,6 +881,8 @@ pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
         n!("Lkotlinx/coroutines/TimeoutKt;","withTimeout","(JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,with_timeout),
         n!("Lkotlinx/coroutines/TimeoutKt;","withTimeoutOrNull-KLykuaI","(JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,with_timeout_or_null),
         n!("Lkotlinx/coroutines/TimeoutKt;","withTimeoutOrNull","(JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,with_timeout_or_null),
+        n!(TIMEOUT_COMPLETION,"resumeWith","(Ljava/lang/Object;)V",true,timeout_completion_resume),
+        n!(TIMEOUT_COMPLETION,"getContext","()Lkotlin/coroutines/CoroutineContext;",true,timeout_completion_context),
     ] { vm.register_native(entry)?; }
     for name in ["v", "d", "i", "w", "e"] {
         vm.register_native(NativeEntry {
@@ -847,6 +909,10 @@ pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
     let continuation = vm.ensure_class_by_desc("Lkotlin/coroutines/Continuation;")?;
     let suspend = vm.ensure_class_by_desc("Lkotlin/coroutines/jvm/internal/SuspendLambda;")?;
     vm.classes[suspend as usize].interfaces.push(continuation);
+    let completion = vm.ensure_class_by_desc(TIMEOUT_COMPLETION)?;
+    vm.classes[completion as usize]
+        .interfaces
+        .push(continuation);
     let timeout = vm.ensure_class_by_desc("Lkotlinx/coroutines/TimeoutCancellationException;")?;
     vm.classes[timeout as usize].superclass =
         Some(vm.ensure_class_by_desc("Ljava/lang/Exception;")?);

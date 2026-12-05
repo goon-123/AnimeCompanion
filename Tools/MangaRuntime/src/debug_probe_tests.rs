@@ -23,18 +23,65 @@ fn debug_source_probe() {
         .ok()
         .map(|p| std::fs::read(p).unwrap())
         .unwrap_or_default();
+    // MANGA_DEBUG_HEADERS='Set-Cookie: a=; Path=/|X-Other: 1' adds response headers.
+    let extra: Vec<(String, String)> = std::env::var("MANGA_DEBUG_HEADERS")
+        .unwrap_or_default()
+        .split('|')
+        .filter_map(|h| h.split_once(": "))
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    // MANGA_DEBUG_BROWSER='[{"type":"started","url":"$URL"}]' scripts the
+    // in-app browser: events queued on each load ($URL is the loaded URL),
+    // then idle. MANGA_DEBUG_HEADERS_ONCE adds the headers to the first
+    // response only.
+    let script = std::env::var("MANGA_DEBUG_BROWSER").unwrap_or_else(|_| "[]".into());
+    let once = std::env::var_os("MANGA_DEBUG_HEADERS_ONCE").is_some();
+    let events = std::cell::RefCell::new(std::collections::VecDeque::<Value>::new());
+    let served = std::cell::Cell::new(0);
     let result = execute(
         &apk,
         serde_json::from_value(command).unwrap(),
         move |r: &HttpData| {
+            if r.method == "AC_BROWSER" {
+                let input: Value = serde_json::from_str(r.body.as_deref().unwrap()).unwrap();
+                let op = input["op"].as_str().unwrap_or_default();
+                if op != "next" {
+                    eprintln!(
+                        "  BROWSER {}",
+                        input.to_string().chars().take(300).collect::<String>()
+                    );
+                }
+                let output = match op {
+                    "load" => {
+                        let url = input["url"].as_str().unwrap_or_default();
+                        let queued: Vec<Value> =
+                            serde_json::from_str(&script.replace("$URL", url)).unwrap();
+                        events.borrow_mut().extend(queued);
+                        json!({})
+                    }
+                    "next" => events
+                        .borrow_mut()
+                        .pop_front()
+                        .inspect(|e| eprintln!("  EVENT {e}"))
+                        .unwrap_or_else(|| json!({"type":"idle"})),
+                    "evaluate" => json!({"value":"null"}),
+                    _ => json!({}),
+                };
+                return HttpResp::ok(output.to_string());
+            }
+            served.set(served.get() + 1);
             eprintln!("  {} {} headers={:?}", r.method, r.url, r.headers);
             if let Some(b) = &r.body_bytes {
                 eprintln!("  body: {}", String::from_utf8_lossy(b));
             }
+            let mut headers = vec![("Content-Type".into(), "text/html; charset=utf-8".into())];
+            if !once || served.get() == 1 {
+                headers.extend(extra.iter().cloned());
+            }
             HttpResp {
                 code: 200,
                 message: "OK".into(),
-                headers: vec![("Content-Type".into(), "text/html; charset=utf-8".into())],
+                headers,
                 body: Some(body.clone()),
             }
         },
@@ -125,6 +172,72 @@ fn debug_directory_probe() {
                     e.to_string().chars().take(400).collect::<String>()
                 ),
                 Err(_) => eprintln!("PROBE {name} {label}: panic"),
+            }
+        }
+    }
+}
+
+/// Prints one method's decoded instructions, with method, field and string
+/// references named (offline, opt-in):
+/// MANGA_DEBUG_APK=/path.apk MANGA_DEBUG_METHOD='Lpkg/Cls;.name' cargo test debug_disassemble -- --ignored --nocapture
+#[test]
+#[ignore]
+fn debug_disassemble() {
+    use std::io::Read as _;
+    let apk = std::fs::read(std::env::var("MANGA_DEBUG_APK").unwrap()).unwrap();
+    let target = std::env::var("MANGA_DEBUG_METHOD").unwrap();
+    let (class, method) = target.split_once('.').unwrap();
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(apk)).unwrap();
+    for index in 0..zip.len() {
+        let mut file = zip.by_index(index).unwrap();
+        if !file.name().ends_with(".dex") {
+            continue;
+        }
+        let mut data = vec![];
+        file.read_to_end(&mut data).unwrap();
+        let dex = dexvm::dex::DexFile::parse(&data).unwrap();
+        let Some(def) = dex.class_by_descriptor(class) else {
+            continue;
+        };
+        let def = &dex.classes[def];
+        let data = def.class_data.as_ref().unwrap();
+        let name = |m: u32| {
+            let id = &dex.methods[m as usize];
+            let proto = &dex.protos[id.proto as usize];
+            format!(
+                "{}.{}({}){}",
+                dex.type_descriptor(id.class),
+                dex.strings[id.name as usize],
+                proto
+                    .params
+                    .iter()
+                    .map(|t| dex.type_descriptor(*t))
+                    .collect::<String>(),
+                dex.type_descriptor(proto.return_type)
+            )
+        };
+        for encoded in data.direct_methods.iter().chain(&data.virtual_methods) {
+            let id = &dex.methods[encoded.method_idx as usize];
+            if dex.strings[id.name as usize].as_ref() != method {
+                continue;
+            }
+            eprintln!("== {}", name(encoded.method_idx));
+            let Some(code) = &encoded.code else { continue };
+            let decoded = dexvm::dex::insn::decode_all(&code.insns).unwrap();
+            for (pc, insn) in decoded.units.iter().zip(decoded.insns.iter()) {
+                let text = format!("{insn:?}");
+                let detail = match insn {
+                    dexvm::dex::insn::Insn::Invoke(_, m, _) => name(*m),
+                    dexvm::dex::insn::Insn::ConstString(_, s)
+                    | dexvm::dex::insn::Insn::ConstStringJumbo(_, s) => {
+                        format!("{:?}", dex.strings[*s as usize])
+                    }
+                    _ => String::new(),
+                };
+                eprintln!("{pc:5}: {text} {detail}");
+            }
+            for item in &code.tries {
+                eprintln!("try {item:?}");
             }
         }
     }

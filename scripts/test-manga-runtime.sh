@@ -21,6 +21,7 @@ expected = {
     'tachiyomi-en.toonily-v1.6.81.apk': 'a953f158f254749db710d95e9827afb359d458c60c91e992669c3ee95c4ce1ed',
     'tachiyomi-all.mangaball-v1.6.8.apk': '469684289efc454669060b5a0f6034b0a43a3de4a8915a6a3a5bb1a00dff021c',
     'tachiyomi-all.mangafire-v1.6.41.apk': '4d98fe5f49f03375c578c107aae4055b3b58f691a4e3de9fa5930f9b8344f808',
+    'tachiyomi-en.infinityscans-v1.6.18.apk': '3229e46b59ffeb45663c94ddf8c27917f85a0df86b2c2c64891427a5aedd6200',
     'tachiyomi-en.mangakatana-v1.6.2.apk': '6e468060bdc3e67fe7408541d3a9b865a281192cbd1a1701042783cc86e1a979',
     'tachiyomi-es.submanhwa-v1.6.5.apk': '38090a9f5ca3f5ac7a1c1d8b371726bf430d7791d37f31f525095517a73b6ee9',
     'tachiyomi-en.mangakakalot-v1.6.32.apk': 'a87bc6775b2d3b009cc4f53a2cbea238484e602bd34d4c7f39400e7cffc99d9f',

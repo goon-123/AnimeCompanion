@@ -1854,6 +1854,23 @@
           ]
         }
       ]
+    },
+    {
+      "name": "tachiyomi-en.infinityscans-v1.6.18.apk",
+      "sha256": "3229e46b59ffeb45663c94ddf8c27917f85a0df86b2c2c64891427a5aedd6200",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/0793b1b/tachiyomi-en.infinityscans-v1.6.18.apk",
+      "package": "eu.kanade.tachiyomi.extension.en.infinityscans",
+      "cases": [
+        {
+          "test": "compatibility_tests::infinityscans_webview_check_passes_then_retries_and_an_idle_browser_times_out",
+          "stages": [
+            "popular"
+          ],
+          "sources": [
+            0
+          ]
+        }
+      ]
     }
   ]
 }
