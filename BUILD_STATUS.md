@@ -1,3 +1,32 @@
+## Sources page, catalog check and failure origins — version 0.62.16 / build 171
+
+**Sources page.** Two tabs instead of three. *Sources* is for reading
+(search every source, Check sources, pinned, jump back in, all sources), with
+a one-line total and an updates shortcut. *Extensions* merges Manage and Add
+into one list — updates, installed, then everything Keiyoushi offers — with
+filter chips (All, Installed, Updates, Available). **Select** turns the
+installed rows into checkboxes; the bar at the bottom updates, turns off or
+removes the selection (removal asks first).
+
+**Check the catalog.** Extensions → *Check the catalog* checks every catalog
+source in a language without installing anything: each package is downloaded
+and verified like an install, kept in memory while its sources are checked
+the way the reader reads, then dropped. The screen stays on while it runs;
+results are kept, so *Continue* picks up after a stop, and *Share results*
+exports them.
+
+**Who can fix it.** Check results now say where a failure comes from:
+*AniNext side* (the runtime lacks something), *Website side* (HTTP error,
+no answer, verification), *Source side* (the extension stopped on what the
+site sent, or found nothing — compare with Mihon), or *Your connection*.
+Shared reports group failures that way. The runtime reports only the
+exception class, the HTTP status, or a short reader-facing sentence from the
+extension, never URLs or tokens.
+
+**Runtime.** QuickJS results now reach extensions as the real library
+returns them (arrays as `Object[]`, boxed numbers, thrown script errors), so
+無限動漫 (ComicABC 1.6.2) lists its chapter pages again.
+
 ## Extension reading and filters — version 0.62.15 / build 170
 
 This test build includes the runtime changes from `ce02e55`. The runtime

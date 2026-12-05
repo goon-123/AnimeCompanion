@@ -5,21 +5,56 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
 
 ## Current state (read first)
 
-- `0.62.15` / build 170 is built (Codex checkpoint below). The user has not
-  tested it on a device yet.
-- The Swift `MangaRuntimeTests` had not run to the end for any of the recent
-  commits. They only ran inside the opt-in simulator UI jobs (`reader`,
-  `layout`), and those hit their 30-minute limit first. The UI suites had not
-  been run since at least 2026-11-29 and now fail on Home and Explore screens
-  (`home-open-news`, `home-open-schedule`, `media-section-anime` not found).
-  Those failures do not involve the manga runtime.
-- New CI job **Swift manga runtime tests** (`manga-runtime-swift` in
-  `ios-build.yml`, scope `runtime` in `scripts/check-simulator.sh`) runs only
-  `-only-testing:MangaRuntimeTests` on every manual dispatch. Use it to check
-  the fixture URL keys after the trailing-slash change and the 57 moved
-  fixtures, then fix what fails.
-- `scripts/move-manga-fixture-pin.py` now also updates `scripts/tests/*.py`
-  (the HentaiNexus audit test was missed before).
+- `0.62.16` / build 171 is the new checkpoint (see `BUILD_STATUS.md`). The
+  user tested 0.62.15 on a phone: Check sources read 7 of 8; 無限動漫 failed
+  "0話 has no pages" (fixed, below); MangaBall's **Popular** tab fails while
+  Latest works.
+- **MangaBall Popular is still open.** The app and runtime send the same
+  request for both tabs except `sort_by=views`, and the extension parses
+  realistic popular data offline (missing names, slugs, covers). The cloud
+  gets a Cloudflare 403 from mangaball.net, so it cannot be reproduced here.
+  Likely website-side (a slow "views" sort hitting the 20 s request limit, or
+  a server error). Ask the user for the on-screen error or a Check sources
+  export: 0.62.16 now reports the HTTP status / timeout instead of the
+  generic "could not run" message.
+- **QuickJS** (`src/quickjs_compat.rs`, overrides the pinned bridge):
+  `evaluate`/`execute` return app.cash.quickjs's Java types (String, boxed
+  Boolean/Integer/Double, arrays as `Object[]`, null otherwise), raise
+  `QuickJsException` for script errors, and stop after 20 s. The old bridge
+  turned every array into null, which broke ComicABC's page list. Test:
+  `collection_extension_tests::comicabc_*` now reads pages.
+- **Failure origins.** `src/diagnostics.rs::guest_failure` sorts uncaught
+  extension exceptions into `runtimeGap` (NoSuchMethodError and similar,
+  runtime crashes, other resolution errors), `httpStatus` (message
+  "HTTP error N"), `network` (timeouts, DNS, TLS) and `sourceError`
+  (everything else: exception class, plus a short reader-facing sentence only
+  when it has no URL, query, token or long code). In Swift,
+  `MangaFailureOrigin.of(_:)` (AnimeCore, `MangaRuntimeIssue.swift`) maps any
+  error to aniNext / website / source / connection / unknown. The host now
+  records website HTTP errors as `MangaRuntimeIssue(kind: "httpStatus")` and
+  prefers them over the parse failure that follows, unless the runtime itself
+  reported a gap. Check records store `origin`; reports group by it.
+- **Sources page** (`MangaInstalledSourcesView`, `MangaSourceManagement.swift`):
+  tabs are `read` and `extensions` (old stored values "manage"/"add" map to
+  extensions). `MangaExtensionsPanel` is one list with filter chips and a
+  Select mode; `MangaExtensionSelectionBar` sits in the page's bottom safe
+  area. Store gained `remove(_ ids:)`, `setEnabled(_ ids:_:)`,
+  `updateAll(includeAdult:only:)` and `bulkProgress`.
+- **Check the catalog** (`App/MangaCatalogCheck.swift`): `store.temporaryPackage`
+  downloads, verifies and inspects a catalog APK without saving it;
+  `MangaTemporarySource` runs the reader's calls on it with default settings.
+  Results live in `Application Support/manga-catalog-check.json`, keyed
+  `package/sourceID`, and a source counts as checked only for the catalog's
+  current version. The screen keeps the device awake while running. It never
+  solves verification; those sources are marked.
+- **Swift MangaRuntimeTests now finish** (133 tests in about 90 s) in the
+  `Swift manga runtime tests` job, thanks to the per-test time limits. Run
+  47539052550 found two stale fixtures (MangaBall still on mangaball.com,
+  ProComic paging by 50 instead of 12), fixed in `f1a98de`.
+  `BrowserExtensionRuntimeTests.testRealBrowserExtensionsReturnCatalogsThroughWebKitAndTheCBridge`
+  is flaky on CI (WebKit process start); it passes on its retry.
+- The UI suites (`reader`, `layout`, Explore) still fail on Home/Explore
+  identifiers unrelated to manga; see the Codex checkpoint below.
 - Jinmantiantang moved to 1.6.66. It is a rewrite on the app API: an
   AES-encrypted server list, `Token`/`Tokenparam` headers, and AES-ECB
   responses keyed by the request timestamp. The runtime fix it needed:
@@ -206,16 +241,18 @@ The Codex checkpoint above records the follow-through on items 1 and 2.
 - The file sandbox only allows the per-source cache folder the app passes as
   `cacheDirectory`. Tests use a temp folder (`filter_tests::run`).
 
-## What the user should test on the phone (after the next build)
+## What the user should test on the phone (0.62.16 / build 171)
 
-- Sources tab → **Check sources**: run all, then "Check the N that did not
-  read", then share the report.
-- **Filters**: open a source's filter sheet. For Toonily, the first open shows
-  "Tap 'Reset' to load filters". Tap Reset: Genres and Tag filters appear.
-- Sources moved to their current versions read a chapter end to end:
-  Hiperdex, Komga (needs a Komga server 1.19 or newer), MangaFox.fun,
-  HentaiNexus (author and artist now separate), WeebCentral (images load),
-  Rawkuma, ComicABC, WebComics (Latest), Toonily (Popular and reading), and the
-  48 moved earlier (for example Cubari and MangaDex).
-- Madara/WordPress sources: Popular and the next pages load (request URLs
-  now keep their trailing slash, as on Android).
+- **Sources page**: two tabs, *Sources* and *Extensions*. In Extensions, try
+  the filter chips, then **Select** a few installed extensions and use
+  Turn off, Turn on and Remove from the bottom bar (Remove asks first).
+- **Check the catalog** (Extensions tab): pick a language, start, stop after
+  a few sources, then Continue. Share the results; failures are grouped by
+  AniNext side / Website side / Source side / Your connection.
+- **Check sources** on the Sources tab: each failure now names who can fix it.
+- **無限動漫 (ComicABC)**: open a chapter; pages load.
+- **MangaBall Popular**: note the exact error shown (or run Check sources on
+  MangaBall and share it). It should now say an HTTP status or a timeout.
+- Jinmantiantang 1.6.66, Mangapill 1.6.1, Akuma 1.6.11 read a chapter.
+- **Filters**: Toonily's first open says "Tap 'Reset' to load filters"; Reset
+  shows Genres and Tags.
