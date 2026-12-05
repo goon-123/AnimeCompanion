@@ -1,3 +1,18 @@
+## Check this source — version 0.62.13 / build 168
+
+A source's settings gain "Check this source". It reads one series the way
+the reader does: the popular list, one series' details and chapters, the
+oldest chapter's pages (the one most often free) and the first page image,
+and shows each step as passed, failed with the source's error, or stopped
+because the website asks for verification. If the first title lists no
+chapters it tries the next two. It sends about five requests, only when run,
+on the device's own network and website session, so it is the quickest way
+to confirm a source reads after an update.
+
+The compatibility audit can follow Keiyoushi's latest catalog:
+`--catalog-ref latest`, or the workflow's catalog_ref input, resolves the
+commit the published catalog is at and pins the run to it.
+
 ## Source search filters, latest Keiyoushi catalog — version 0.62.12 / build 167
 
 Each source's own search filters are in the app. The filter button on a
