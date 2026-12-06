@@ -178,17 +178,31 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
         if Date() >= deadline { throw URLError(.timedOut) }
     }
     private func record(_ error: Error) { lock.lock(); if storedFailure == nil { storedFailure = error }; lock.unlock() }
+    /// Public websites only, over https. Android lets extensions use plain
+    /// http links (some image hosts still do); iOS blocks cleartext loads, so
+    /// those go to the same address over https instead.
     private func validURL(_ text: String) -> URL? {
-        guard let parts = URLComponents(string: text), parts.scheme?.lowercased() == "https",
+        guard var parts = URLComponents(string: text) else { return nil }
+        if parts.scheme?.lowercased() == "http", parts.port == nil || parts.port == 80 {
+            parts.scheme = "https"; parts.port = nil
+        }
+        guard parts.scheme?.lowercased() == "https",
               parts.user == nil, parts.password == nil, parts.fragment == nil,
               parts.port == nil || parts.port == 443, let host = parts.host,
               SeanimeNetworkPolicy.publicHost(host) != nil else { return nil }
         return parts.url
     }
+    /// Why a request was refused: self-hosted sources (Komga, LANraragi,
+    /// Stash) start out pointing at a local or private address.
+    private func refusal(_ text: String) -> MangaExtensionError {
+        guard let host = URLComponents(string: text)?.host, !host.isEmpty else { return .sourceUnavailable }
+        return SeanimeNetworkPolicy.publicHost(host) == nil ? .privateAddress : .sourceUnavailable
+    }
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        guard let url = request.url, validURL(url.absoluteString) != nil else { completionHandler(nil); return }
+        guard let url = request.url, let safe = validURL(url.absoluteString) else { completionHandler(nil); return }
         var redirected = request
+        redirected.url = safe
         saveCookies(response)
         redirected.setValue(nil, forHTTPHeaderField: "Cookie")
         if request.url?.host?.lowercased() != response.url?.host?.lowercased() {
@@ -238,7 +252,8 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
                 let result = try JSONSerialization.data(withJSONObject: ["code": 200, "headers": [], "bodyBase64": data.base64EncodedString()])
                 return String(decoding: result, as: UTF8.self).withCString { strdup($0) }
             }
-            guard let url = validURL(request.url), ["GET", "POST", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"].contains(request.method) else { throw MangaExtensionError.sourceUnavailable }
+            guard ["GET", "POST", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"].contains(request.method) else { throw MangaExtensionError.sourceUnavailable }
+            guard let url = validURL(request.url) else { throw refusal(request.url) }
             lock.lock(); requestCount += 1; let count = requestCount; lock.unlock()
             guard count <= 64 else { throw MangaExtensionError.oversized }
             var outbound = URLRequest(url: url); outbound.httpMethod = request.method

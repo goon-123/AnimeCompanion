@@ -381,7 +381,9 @@ fn compress(vm: &mut Vm, args: &[JValue]) -> R {
         Some(Native::Enum { ordinal, .. }) => ordinal,
         _ => -1,
     };
-    if format != 0 && format != 1 {
+    // JPEG, PNG, then WEBP, WEBP_LOSSY and WEBP_LOSSLESS. WebP is written
+    // losslessly, the only WebP encoding available here; it is still WebP.
+    if !(0..=4).contains(&format) {
         return Ok(JValue::Int(0));
     }
     charge(vm, w as usize * h as usize)?;
@@ -392,7 +394,7 @@ fn compress(vm: &mut Vm, args: &[JValue]) -> R {
     let mut raw = Vec::with_capacity(pixels.len() * if format == 0 { 3 } else { 4 });
     for p in pixels {
         raw.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, *p as u8]);
-        if format == 1 {
+        if format != 0 {
             raw.push((p >> 24) as u8);
         }
     }
@@ -404,8 +406,15 @@ fn compress(vm: &mut Vm, args: &[JValue]) -> R {
             h as u32,
             ExtendedColorType::Rgb8,
         )
-    } else {
+    } else if format == 1 {
         image::codecs::png::PngEncoder::new(&mut output).write_image(
+            &raw,
+            w as u32,
+            h as u32,
+            ExtendedColorType::Rgba8,
+        )
+    } else {
+        image::codecs::webp::WebPEncoder::new_lossless(&mut output).write_image(
             &raw,
             w as u32,
             h as u32,
@@ -555,6 +564,20 @@ fn draw(vm: &mut Vm, args: &[JValue]) -> R {
     Ok(JValue::Null)
 }
 
+/// Decoded and created bitmaps are ARGB_8888, Android's default.
+fn bitmap_config(vm: &mut Vm, args: &[JValue]) -> R {
+    if args[0].is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    let class = "Landroid/graphics/Bitmap$Config;";
+    let field = dexvm::vm::FieldRef {
+        class_desc: vm.intern(class),
+        name: vm.intern("ARGB_8888"),
+        ty: vm.intern(class),
+    };
+    vm.static_field_get(field).map_err(NatErr::Fatal)
+}
+
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     let enum_class = vm.ensure_class_by_desc("Ljava/lang/Enum;")?;
     for (class, names) in [
@@ -644,6 +667,12 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         ),
         ("getWidth", "()I", true, width),
         ("getHeight", "()I", true, height),
+        (
+            "getConfig",
+            "()Landroid/graphics/Bitmap$Config;",
+            true,
+            bitmap_config,
+        ),
         ("getPixel", "(II)I", true, get_pixel),
         ("getPixels", "([IIIIIII)V", true, get_pixels),
         ("setPixels", "([IIIIIII)V", true, set_pixels),

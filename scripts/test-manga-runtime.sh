@@ -18,6 +18,8 @@ import hashlib, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 expected = {
     'tachiyomi-en.onemangaco-v1.6.41.apk': '483f50f8f39f33aacd2c4e4eb081f2a744dfdfaf6de2a618c729e7cdec3db1dc',
+    'tachiyomi-en.schalescans-v1.6.1.apk': '4763c5dba13c71e84915906bf2f65194b0e80cadd5ea1a05bc7015ca1ecc012f',
+    'tachiyomi-all.toonlook-v1.6.2.apk': 'be1435cbf69b5feac654328583472629b07376de91ccbec3afa49ac9a8c86c7b',
     'tachiyomi-en.toonz-v1.6.8.apk': 'ae84ef4709700c93405fe94b780e52f84d8400ffd674ca3f0072d8123010b600',
     'tachiyomi-en.thedrawplay-v1.6.0.apk': '31d313fd1af048c2ee2d35d084ec51c38731ffdb87571be93211b049e8fb563d',
     'tachiyomi-en.omegascans-v1.6.53.apk': '4f1162c84020f7f292ac3d713a7afbaab6f3de876bcda89d9ab14e58dfd1c927',

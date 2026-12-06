@@ -429,6 +429,20 @@ fn duration_div(_vm: &mut Vm, args: &[JValue]) -> R {
     }))
 }
 
+/// `Duration * Int` in the runtime's millisecond ABI; overflow saturates
+/// like Kotlin's infinite durations.
+fn duration_times(_vm: &mut Vm, args: &[JValue]) -> R {
+    let millis = args[0].as_long();
+    let scale = i64::from(args[1].as_int());
+    Ok(JValue::Long(millis.checked_mul(scale).unwrap_or(
+        if (millis < 0) == (scale < 0) {
+            i64::MAX
+        } else {
+            i64::MIN
+        },
+    )))
+}
+
 // ---- okio.BufferedSource.readUtf8Line ----
 
 fn read_utf8_line(vm: &mut Vm, args: &[JValue], strict: bool) -> R {
@@ -671,6 +685,7 @@ fn default_port(vm: &mut Vm, args: &[JValue]) -> R {
 // Generated subclasses read the inherited `receiver` field.
 
 const ADAPTED: &str = "Lkotlin/jvm/internal/AdaptedFunctionReference;";
+const FUNCTION_REFERENCE: &str = "Lkotlin/jvm/internal/FunctionReferenceImpl;";
 const ADAPTED_FIELDS: &[(&str, &str)] = &[
     ("receiver", "Ljava/lang/Object;"),
     ("owner", "Ljava/lang/Class;"),
@@ -1032,6 +1047,14 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         false,
         duration_div,
     )?;
+    register(
+        vm,
+        "Lkotlin/time/Duration;",
+        "times-UwyO8pc",
+        "(JI)J",
+        false,
+        duration_times,
+    )?;
 
     for class in [
         "Lokio/BufferedSource;",
@@ -1126,35 +1149,39 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         "(Ljava/io/InputStream;Ljava/lang/String;Ljava/lang/String;Lorg/jsoup/parser/Parser;)Lorg/jsoup/nodes/Document;", false,
         jsoup_parse_stream_with_parser)?;
 
-    // Adapted function references (`::function` passed where a different
-    // shape is expected): the guest subclass implements invoke itself.
-    register(
-        vm,
-        ADAPTED,
-        "<init>",
-        "(ILjava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V",
-        true,
-        adapted_init_static,
-    )?;
-    register(
-        vm,
-        ADAPTED,
-        "<init>",
-        "(ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V",
-        true,
-        adapted_init_bound,
-    )?;
-    register(vm, ADAPTED, "getArity", "()I", true, adapted_arity)?;
-    let adapted = vm.ensure_class_by_desc(ADAPTED)?;
-    if vm.classes[adapted as usize].instance_fields.is_empty() {
-        for (offset, (name, ty)) in ADAPTED_FIELDS.iter().enumerate() {
-            let (name, ty) = (vm.intern(name), vm.intern(ty));
-            vm.classes[adapted as usize]
-                .instance_fields
-                .push((name, ty, 0x0004));
-            vm.classes[adapted as usize]
-                .field_offsets
-                .insert((name, ty), offset as u32);
+    // Function references (`::function`), adapted or not: the guest subclass
+    // implements invoke itself and reads the bound receiver back from
+    // CallableReference's fields (ToonLook's image decoder), so the
+    // constructors must store them.
+    for class in [ADAPTED, FUNCTION_REFERENCE] {
+        register(
+            vm,
+            class,
+            "<init>",
+            "(ILjava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V",
+            true,
+            adapted_init_static,
+        )?;
+        register(
+            vm,
+            class,
+            "<init>",
+            "(ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V",
+            true,
+            adapted_init_bound,
+        )?;
+        register(vm, class, "getArity", "()I", true, adapted_arity)?;
+        let id = vm.ensure_class_by_desc(class)?;
+        if vm.classes[id as usize].instance_fields.is_empty() {
+            for (offset, (name, ty)) in ADAPTED_FIELDS.iter().enumerate() {
+                let (name, ty) = (vm.intern(name), vm.intern(ty));
+                vm.classes[id as usize]
+                    .instance_fields
+                    .push((name, ty, 0x0004));
+                vm.classes[id as usize]
+                    .field_offsets
+                    .insert((name, ty), offset as u32);
+            }
         }
     }
     register(
@@ -1329,6 +1356,14 @@ mod tests {
         assert_eq!(
             duration_div(&mut vm, &[JValue::Long(5), JValue::Int(0)]).unwrap(),
             JValue::Long(i64::MAX)
+        );
+        assert_eq!(
+            duration_times(&mut vm, &[JValue::Long(3_600_000), JValue::Int(24)]).unwrap(),
+            JValue::Long(86_400_000)
+        );
+        assert_eq!(
+            duration_times(&mut vm, &[JValue::Long(i64::MAX / 2), JValue::Int(-3)]).unwrap(),
+            JValue::Long(i64::MIN)
         );
     }
 }

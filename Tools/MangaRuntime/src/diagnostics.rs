@@ -51,6 +51,24 @@ const PLATFORM: [&str; 9] = [
 /// (class, x, sig)"): code identifiers only, never guest strings.
 fn platform_api(error: &str) -> Option<String> {
     // "no method name (sig) in Lowner;": the owner, not a parameter type.
+    // "no static field NAME TYPE in Lowner;": the owner and field, not the type.
+    if let Some(after) = error.strip_prefix("resolution error: no static field ") {
+        let name = after.split_whitespace().next()?;
+        let owner = platform_api(&format!(
+            "resolution error: x {}",
+            after.rsplit(" in ").next()?
+        ))?;
+        let valid = !name.is_empty()
+            && name.len() <= 80
+            && name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"_$".contains(&c));
+        return Some(if valid {
+            format!("{owner}.{name}")
+        } else {
+            owner
+        });
+    }
     let skip = if error.starts_with("resolution error: no method ") {
         error
             .find("(on L")
@@ -260,6 +278,9 @@ mod tests {
             source_api["api"],
             "eu.kanade.tachiyomi.source.model.UpdateStrategy.values"
         );
+        let field = diagnostic("resolution error: no static field CASE_INSENSITIVE_ORDER Ljava/util/Comparator; in Ljava/lang/String;").unwrap();
+        assert_eq!(field["kind"], "unsupportedAPI");
+        assert_eq!(field["api"], "java.lang.String.CASE_INSENSITIVE_ORDER");
         let class =
             diagnostic("resolution error: class not found: Ljava/math/RoundingMode;").unwrap();
         assert_eq!(class["api"], "java.math.RoundingMode");

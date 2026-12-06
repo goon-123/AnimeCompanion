@@ -70,6 +70,7 @@ mod okio_binary_compat;
 mod okio_compat;
 mod okio_peek_compat;
 mod platform_compat;
+mod platform_gap_compat;
 mod property_reference_compat;
 mod quickjs_compat;
 mod redirect_compat;
@@ -1301,6 +1302,7 @@ where
     quickjs_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     lru_cache_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     vararg_null_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    platform_gap_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     source_settings::seed(
         &mut ext,
         command.settings_source_id.as_deref(),

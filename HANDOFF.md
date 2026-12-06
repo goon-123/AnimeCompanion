@@ -3,6 +3,27 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.24 / build 179 (gaps from the 0.62.23 export)
+
+- New `platform_gap_compat.rs` (installed last): `String.CASE_INSENSITIVE_ORDER`,
+  `InstantConversionsJDK8Kt`, kotlinx `InstantSerializer`, the
+  `CoroutineStackFrame` marker, `KCallable`/`KFunction` markers on function
+  references, `LinkageError` above `NoClassDefFoundError`/`NoSuchMethodError`,
+  and stubs for Mihon's `ca.mpreg.imagedecoder` and Tachiyomi's
+  `tachiyomi.decoder` companions that throw `NoClassDefFoundError`.
+- `catalog_gap_compat.rs`: `FunctionReferenceImpl` gets `CallableReference`'s
+  fields and storing constructors (as `AdaptedFunctionReference` had);
+  `Duration.times-UwyO8pc`.
+- `graphics_compat.rs`: `Bitmap.getConfig`; `compress` writes WebP losslessly.
+- `jsoup_compat.rs`: `before(Node)` / `after(Node)` on Element and Node.
+- `diagnostics.rs`: "no static field" names `owner.FIELD`, not the field type.
+- Swift: `validURL` upgrades public `http://` (port 80) to `https://`, also on
+  redirects; local/private hosts throw `MangaExtensionError.privateAddress`.
+- Pinned Schale Scans 1.6.1 and ToonLook 1.6.2 with regression tests.
+- **Watch for this pattern:** extensions that `catch (LinkageError)` around an
+  optional library expect a missing class to be catchable; AniNext's VM treats
+  class-not-found as fatal, so such libraries need throwing stubs.
+
 ## 0.62.23 / build 178 (MangaTaro)
 
 - `json_serializer_compat.rs`: `JsonTransformingSerializer` gets the

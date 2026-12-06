@@ -302,3 +302,55 @@ fn rebuilt_sources_copy_the_default_update_strategy_and_keep_the_title_url() {
     assert_eq!(book["chapters"].as_array().unwrap().len(), 1);
     assert_eq!(book["chapters"][0]["name"], "Chapter 1");
 }
+
+fn pinned(file: &str) -> Vec<u8> {
+    std::fs::read(std::path::Path::new(&std::env::var("MANGA_TEST_APK_DIR").unwrap()).join(file))
+        .unwrap()
+}
+
+#[test]
+fn rebuilt_sources_decode_kotlin_instants_with_the_instant_serializer() {
+    let apk = pinned("tachiyomi-en.schalescans-v1.6.1.apk");
+    let popular = run(&apk, json!({"op":"popular","page":1}), 0, |_| {
+        HttpResp::ok(
+            r#"[{"id":1,"title":"Owned Story","slug":"owned","cover_url":"https://cdn.example/c.jpg","is_r18":false,"created_at":"2025-01-02T03:04:05.678+00:00","chapters":[{"published_at":"2025-01-03T00:00:00+00:00","created_at":"2025-01-03T00:00:00.123456Z"}]}]"#,
+        )
+    });
+    assert_eq!(popular["mangas"][0]["title"], "Owned Story");
+    assert_eq!(popular["mangas"][0]["url"], "1");
+}
+
+#[test]
+fn scrambled_pages_fall_back_from_missing_native_decoders_and_reencode() {
+    use image::ImageEncoder as _;
+    let apk = pinned("tachiyomi-all.toonlook-v1.6.2.apk");
+    let (width, height) = (16u32, 32u32);
+    let pixels: Vec<u8> = (0..width * height)
+        .flat_map(|i| [(i % 251) as u8, (i / 3 % 251) as u8, 90])
+        .collect();
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 95)
+        .write_image(&pixels, width, height, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    let image = run(
+        &apk,
+        json!({"op":"image","image":{"index":0,"url":"","imageURL":"https://www.toonlook.com/img/1.jpg#scramble=4,4,7"}}),
+        0,
+        move |request| {
+            assert_eq!(request.url, "https://www.toonlook.com/img/1.jpg");
+            HttpResp {
+                code: 200,
+                message: "OK".into(),
+                headers: vec![("Content-Type".into(), "image/jpeg".into())],
+                body: Some(jpeg.clone()),
+            }
+        },
+    );
+    let bytes = base64::Engine::decode(
+        &base64::engine::general_purpose::STANDARD,
+        image["bodyBase64"].as_str().unwrap(),
+    )
+    .unwrap();
+    let decoded = image::load_from_memory(&bytes).unwrap();
+    assert_eq!((decoded.width(), decoded.height()), (width, height));
+}

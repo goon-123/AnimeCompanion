@@ -100,7 +100,7 @@ fn instant_minus(vm: &mut Vm, args: &[JValue]) -> R {
     let nanos = kotlin_instant_nanos(vm, args[0])? - i128::from(args[1].as_long()) * 1_000_000;
     kotlin_instant(vm, nanos)
 }
-fn kotlin_instant(vm: &mut Vm, nanos: i128) -> R {
+pub(super) fn kotlin_instant(vm: &mut Vm, nanos: i128) -> R {
     let nanos = nanos.clamp(
         i128::from(i64::MIN) * 1_000_000,
         i128::from(i64::MAX) * 1_000_000 + 999_999,
@@ -144,7 +144,7 @@ fn instant_distant_past(vm: &mut Vm, _args: &[JValue]) -> R {
     // Kotlin's DISTANT_PAST is -100001-12-31T23:59:59.999999999Z.
     kotlin_instant(vm, -3_217_862_419_201 * 1_000_000_000 + 999_999_999)
 }
-fn kotlin_instant_nanos(vm: &mut Vm, value: JValue) -> Result<i128, NatErr> {
+pub(super) fn kotlin_instant_nanos(vm: &mut Vm, value: JValue) -> Result<i128, NatErr> {
     let Some(Native::EpochMillis(millis)) = vm.payload_of(value) else {
         return Err(NatErr::Throw(vm.err_npe()));
     };

@@ -1,3 +1,43 @@
+## Gaps from the 0.62.23 catalog check — version 0.62.24 / build 179
+
+The 0.62.23 English export read **420 of 715** (up from 231): 187 sources
+moved from "Website side" to Read once links kept their domain. This build
+covers the named AniNext-side gaps from that export:
+
+- **ToonLook** page images: function references now store their bound
+  receiver and are `KFunction`s; Mihon's and Tachiyomi's native image
+  decoders, which AniNext does not have, now fail with a catchable
+  `NoClassDefFoundError` (a `LinkageError`) so the extension falls back to
+  `BitmapFactory`, as on an app without them (Gallery Epic, WebtoonLib,
+  ProComic and hv2tcomics share that code); `Bitmap.getConfig`, and
+  `Bitmap.compress` writes WebP (lossless). Checked offline end to end.
+- **Schale Scans**: kotlinx `InstantSerializer` (ISO 8601). Checked offline.
+- **PandaChaika** pages: `String.CASE_INSENSITIVE_ORDER` (the report said
+  "Comparator", the field's type; reports now name the field).
+- **Atsumaru**: `kotlin.time.jdk8.toJavaInstant` / `toKotlinInstant`.
+- **Rule34Comic**: `Duration.times`.
+- **PornhwaDB Reader**: jsoup `Element.before` / `after` (and on `Node`).
+- **VIZ**: the `CoroutineStackFrame` interface its bundled kotlinx.coroutines
+  tests for.
+- **First page image "source unavailable"** (Lovesjane, Manga 18x, SUPER
+  MEGA, Girl from Random Chatting): the runtime already percent-encodes like
+  OkHttp, so these are most likely plain `http://` links, which iOS blocks.
+  Public `http://` requests now go to the same address over `https://`.
+  Self-hosted sources still on a local address (Bakkin Self-hosted,
+  LANraragi, StashApp) now say to set the server address instead of "source
+  unavailable".
+
+`runtimeSince` is 179, so the catalog check starts fresh.
+
+Still open (need a real page to reproduce, or limits): series-details runtime
+gaps without a method name (Diva, Drake, Elf Toon, Kayn, NovelDex, Valir),
+Infinite-Scan / Tidal Scans / XCOMIC / XOXO / Pepper&Carrot Popular,
+Leslie&Victims and Mangack pages, MadaraDex UnsupportedOperationException, DC
+Universe Infinite IllegalArgumentException, DLsite MS932, size limit (Coomer,
+Pawchive, Top Manhua) and execution limit (Kemono, DouDouDoujin,
+KillSixBillionDemons, Tailspace). About 40 "Source side" NullPointerExceptions
+carry no location, so they cannot yet be told apart from site changes.
+
 ## MangaTaro search body — version 0.62.23 / build 178
 
 MangaTaro's Popular and Search failed with a ClassCastException. Its rebuilt

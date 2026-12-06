@@ -87,6 +87,30 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             insert_children,
         ),
         (
+            "Lorg/jsoup/nodes/Element;",
+            "before",
+            "(Lorg/jsoup/nodes/Node;)Lorg/jsoup/nodes/Element;",
+            insert_sibling_before,
+        ),
+        (
+            "Lorg/jsoup/nodes/Element;",
+            "after",
+            "(Lorg/jsoup/nodes/Node;)Lorg/jsoup/nodes/Element;",
+            insert_sibling_after,
+        ),
+        (
+            "Lorg/jsoup/nodes/Node;",
+            "before",
+            "(Lorg/jsoup/nodes/Node;)Lorg/jsoup/nodes/Node;",
+            insert_sibling_before,
+        ),
+        (
+            "Lorg/jsoup/nodes/Node;",
+            "after",
+            "(Lorg/jsoup/nodes/Node;)Lorg/jsoup/nodes/Node;",
+            insert_sibling_after,
+        ),
+        (
             "Lorg/jsoup/nodes/TextNode;",
             "text",
             "()Ljava/lang/String;",
@@ -405,6 +429,50 @@ fn insert_children(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
         }
     }
     Ok(args[0])
+}
+
+/// `node.before(other)` / `node.after(other)`: moves `other` (a node of the
+/// same document, often one of a child list being unwrapped) next to `node`.
+fn insert_sibling(vm: &mut Vm, args: &[JValue], after: bool) -> Result<JValue, NatErr> {
+    let (doc, id) = node_handle(vm, args[0])?;
+    let child = match vm.payload_of(args[1]) {
+        Some(Native::JsoupElement { doc: owner, id })
+            if std::rc::Rc::ptr_eq(&doc.doc, &owner.doc) =>
+        {
+            id
+        }
+        Some(Native::JsoupElement { .. } | Native::JsoupDoc(_)) => {
+            return Err(NatErr::Fatal(JvmError::Resolution(
+                "unsupported Jsoup insertion from another document".into(),
+            )))
+        }
+        _ => return Err(NatErr::Throw(vm.err_npe())),
+    };
+    let node = NodeRef::new(id, &doc.doc.tree);
+    if node.parent().is_none() {
+        return Err(invalid(vm, "Object must not be null"));
+    }
+    if child == id {
+        return Ok(args[0]);
+    }
+    for ancestor in node.ancestors_it(None) {
+        consume_budget(vm, 1)?;
+        if ancestor.id == child {
+            return Err(invalid(vm, "Invalid sibling insertion"));
+        }
+    }
+    if after {
+        node.insert_after(&child);
+    } else {
+        node.insert_before(&child);
+    }
+    Ok(args[0])
+}
+fn insert_sibling_before(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    insert_sibling(vm, args, false)
+}
+fn insert_sibling_after(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    insert_sibling(vm, args, true)
 }
 
 fn sibling_index(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {

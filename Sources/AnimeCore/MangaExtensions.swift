@@ -6,6 +6,9 @@ public enum MangaExtensionError: LocalizedError, Equatable {
     case invalidRepository, invalidCatalog, oversized, checksumUnavailable, checksumMismatch, packageMismatch, unsupportedAPI, sourceUnavailable, runtimeUnavailable, runtimeFailure
     /// The website answered with a bot check (for example Cloudflare) instead of content.
     case websiteVerification
+    /// The source asked for a local or private network address (a self-hosted
+    /// server still on its default address); AniNext connects to public websites only.
+    case privateAddress
     public var errorDescription: String? {
         switch self {
         case .invalidSourceSettings: return "These source settings could not be saved. Check the values and try again."
@@ -21,6 +24,7 @@ public enum MangaExtensionError: LocalizedError, Equatable {
         case .runtimeUnavailable: return "The on-device manga runtime is missing from this build. Install a build that includes it."
         case .runtimeFailure: return "This source could not run on this device. It may need a runtime update or the website may be unavailable."
         case .websiteVerification: return "This website wants a quick security check. Finish it on the website, then tap Use session to try again."
+        case .privateAddress: return "This source points at a local or private server address, which AniNext does not connect to. If it is your own server, set its public https address in the extension settings."
         }
     }
 }

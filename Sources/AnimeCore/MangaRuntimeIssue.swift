@@ -113,7 +113,7 @@ public enum MangaFailureOrigin: String, Codable, Sendable, CaseIterable {
             switch error {
             case .unsupportedAPI, .runtimeUnavailable, .oversized: return .aniNext
             case .websiteVerification: return .website
-            case .sourceUnavailable: return .source
+            case .sourceUnavailable, .privateAddress: return .source
             default: return .unknown
             }
         }

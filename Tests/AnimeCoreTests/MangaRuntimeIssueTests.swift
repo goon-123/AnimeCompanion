@@ -45,6 +45,8 @@ final class MangaRuntimeIssueTests: XCTestCase {
         XCTAssertEqual(MangaFailureOrigin.of(MangaRuntimeIssue(kind: "sourceResponse")), .source)
         XCTAssertEqual(MangaFailureOrigin.of(MangaExtensionError.websiteVerification), .website)
         XCTAssertEqual(MangaFailureOrigin.of(MangaExtensionError.runtimeFailure), .unknown)
+        XCTAssertEqual(MangaFailureOrigin.of(MangaExtensionError.privateAddress), .source)
+        XCTAssertTrue(MangaExtensionError.privateAddress.localizedDescription.contains("extension settings"))
         XCTAssertEqual(MangaFailureOrigin.of(URLError(.timedOut)), .website)
         XCTAssertEqual(MangaFailureOrigin.of(URLError(.notConnectedToInternet)), .connection)
         XCTAssertEqual(MangaFailureOrigin.of(ServiceError.http(500)), .website)
