@@ -3,6 +3,14 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.23 / build 178 (MangaTaro)
+
+- `json_serializer_compat.rs`: `JsonTransformingSerializer` gets the
+  `KSerializer`, `SerializationStrategy` and `DeserializationStrategy`
+  interfaces and a native `serialize` (encode inner, call
+  `transformSerialize`, write the element). `runtimeSince = 178`.
+- 0.62.22 never produced an IPA; this build includes its URI fix.
+
 ## 0.62.22 / build 177 (URI paths)
 
 - `uri_compat.rs` replaces the pinned `URI.getHost/getPath` with an RFC 2396

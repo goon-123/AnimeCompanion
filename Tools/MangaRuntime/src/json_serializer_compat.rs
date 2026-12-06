@@ -983,6 +983,21 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         ("Lkotlinx/serialization/internal/BooleanSerializer;","getDescriptor","()Lkotlinx/serialization/descriptors/SerialDescriptor;",true,boolean_descriptor),
     ] { vm.register_native(NativeEntry {class,name,sig,instance,f})?; }
     install_singleton(vm, "Lkotlinx/serialization/internal/BooleanSerializer;")?;
+    // Subclasses are cast to SerializationStrategy before encoding.
+    let transforming = vm.ensure_class_by_desc(TRANSFORMING)?;
+    for interface in [
+        "Lkotlinx/serialization/KSerializer;",
+        "Lkotlinx/serialization/SerializationStrategy;",
+        "Lkotlinx/serialization/DeserializationStrategy;",
+    ] {
+        let interface = vm.ensure_class_by_desc(interface)?;
+        if !vm.classes[transforming as usize]
+            .interfaces
+            .contains(&interface)
+        {
+            vm.classes[transforming as usize].interfaces.push(interface);
+        }
+    }
     for (name, sig, f) in [
         (
             "<init>",
@@ -998,6 +1013,11 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             "getDescriptor",
             "()Lkotlinx/serialization/descriptors/SerialDescriptor;",
             transforming_descriptor,
+        ),
+        (
+            "serialize",
+            "(Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V",
+            transforming_serialize,
         ),
         (
             "transformDeserialize",
@@ -1094,6 +1114,33 @@ fn transforming_descriptor(vm: &mut Vm, args: &[JValue]) -> R {
         "()Lkotlinx/serialization/descriptors/SerialDescriptor;",
         vec![],
     )
+}
+
+/// `serialize(encoder, value)`: the wrapped serializer's JSON, through the
+/// subclass's `transformSerialize` (MangaTaro reshapes its search body).
+fn transforming_serialize(vm: &mut Vm, args: &[JValue]) -> R {
+    let inner = transforming_inner(vm, args[0])?;
+    let value = encode(vm, inner, args[2])?;
+    let class = match value {
+        JsonVal::Object(_) => "Lkotlinx/serialization/json/JsonObject;",
+        JsonVal::Array(_) => "Lkotlinx/serialization/json/JsonArray;",
+        JsonVal::Null => "Lkotlinx/serialization/json/JsonNull;",
+        _ => "Lkotlinx/serialization/json/JsonPrimitive;",
+    };
+    let element = vm
+        .alloc_native(class, Native::Json(value))
+        .map_err(NatErr::Fatal)?;
+    let element = super::continuation_compat::invoke(
+        vm,
+        args[0],
+        "transformSerialize",
+        "(Lkotlinx/serialization/json/JsonElement;)Lkotlinx/serialization/json/JsonElement;",
+        vec![element],
+    )?;
+    let Some(Native::Json(value)) = vm.payload_of(element) else {
+        return Err(invalid(vm, "transformSerialize did not return JSON"));
+    };
+    write(vm, args[1], value)
 }
 
 /// The base class leaves the element unchanged.
@@ -1202,6 +1249,30 @@ mod tests {
             },
         )
         .unwrap()
+    }
+    #[test]
+    fn transforming_serializers_are_strategies_and_encode_through_the_wrapped_serializer() {
+        let mut vm = vm();
+        let class = SERIALIZERS
+            .iter()
+            .find(|(_, kind, _)| *kind == "JsonElement")
+            .unwrap()
+            .0;
+        let inner = singleton(&mut vm, class).unwrap();
+        let transforming = vm.ensure_class_by_desc(TRANSFORMING).unwrap();
+        let strategy = vm
+            .ensure_class_by_desc("Lkotlinx/serialization/SerializationStrategy;")
+            .unwrap();
+        assert!(vm.is_assignable(transforming, strategy).unwrap());
+        let this = JValue::Obj(vm.alloc_instance(transforming).unwrap());
+        transforming_init(&mut vm, &[this, inner]).unwrap();
+        let value = JsonVal::Object(vec![("owned".into(), JsonVal::Int(1))]);
+        let node = crate::json_compat::node(&mut vm, value.clone()).unwrap();
+        let encoder = encoder(&mut vm);
+        transforming_serialize(&mut vm, &[this, encoder, node]).unwrap();
+        assert!(
+            matches!(vm.payload_of(encoder),Some(Native::JsonEncoder {value:Some(v),..}) if v == value)
+        );
     }
     #[test]
     fn json_serializers_are_rooted_singletons_and_reject_wrong_element_shapes() {

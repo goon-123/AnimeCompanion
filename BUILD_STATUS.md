@@ -1,3 +1,14 @@
+## MangaTaro search body — version 0.62.23 / build 178
+
+MangaTaro's Popular and Search failed with a ClassCastException. Its rebuilt
+request body is encoded through a `JsonTransformingSerializer` subclass, which
+AniNext only supported for decoding. `JsonTransformingSerializer` now
+implements `KSerializer`/`SerializationStrategy` and encodes through the
+wrapped serializer and the subclass's `transformSerialize`. Offline, MangaTaro
+Popular sends `{"page":1,"search":"","years":"[]",...}`.
+`runtimeSince` is 178. 0.62.22's CI build was cancelled in favour of this one,
+which contains the URI fix below.
+
 ## Links kept their domain — version 0.62.22 / build 177
 
 The 0.62.21 English export (saved with the new Save to Files button) read
