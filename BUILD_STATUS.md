@@ -12,7 +12,7 @@ on iPad. *Check the catalog* and *Check sources* now have three buttons:
 - **Share results:** the UIKit share sheet from 0.62.20.
 
 The runtime is unchanged from 175, so catalog results from 0.62.20 carry over.
-The 0.62.20 IPA is run 47683081402, artifact 16003165851.
+The 0.62.20 IPA is run 47683081402, artifact 16003165851. The 0.62.21 IPA is run 47686449821, artifact 16003962186.
 
 ## Keiyoushi rebuild support — version 0.62.20 / build 175
 
