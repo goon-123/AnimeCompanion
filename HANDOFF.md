@@ -10,6 +10,7 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   interfaces and a native `serialize` (encode inner, call
   `transformSerialize`, write the element). `runtimeSince = 178`.
 - 0.62.22 never produced an IPA; this build includes its URI fix.
+- IPA: run 47697957414, artifact 16009187649.
 
 ## 0.62.22 / build 177 (URI paths)
 

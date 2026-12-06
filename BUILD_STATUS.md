@@ -9,6 +9,8 @@ Popular sends `{"page":1,"search":"","years":"[]",...}`.
 `runtimeSince` is 178. 0.62.22's CI build was cancelled in favour of this one,
 which contains the URI fix below.
 
+IPA: run 47697957414, artifact 16009187649 (https://github.com/goon-123/AnimeCompanion/actions/runs/47697957414/artifacts/16009187649).
+
 ## Links kept their domain — version 0.62.22 / build 177
 
 The 0.62.21 English export (saved with the new Save to Files button) read
