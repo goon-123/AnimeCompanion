@@ -3,6 +3,13 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.21 / build 176 (Save to Files)
+
+- `MangaCheckReportActions` (App/MangaSourceBatchCheck.swift) has Save to
+  Files, Copy results and Share results. Saved reports go to
+  Documents/Check results, which shows in the Files app.
+- Same runtime as 175; `runtimeSince` stays 175.
+
 ## 0.62.20 / build 175 (Keiyoushi rebuild)
 
 - **Cause of 0.62.19's "Read 0":** Keiyoushi re-released the whole catalog on

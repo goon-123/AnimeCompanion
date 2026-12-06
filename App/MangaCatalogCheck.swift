@@ -283,14 +283,12 @@ struct MangaCatalogCheckView: View {
                         }
                     }
                     LabeledContent("Needs verification", value: "\(counts.verification)")
-                    Button {
-                        MangaCheckReportSharing.share(name: "AniNext catalog check", text: check.report(app: appName))
-                    } label: {
-                        Label("Share results", systemImage: "square.and.arrow.up")
-                    }.accessibilityIdentifier("catalog-check-share")
+                    MangaCheckReportActions(name: "AniNext catalog check", identifier: "catalog-check") {
+                        check.report(app: appName)
+                    }
                     Button("Clear results", role: .destructive) { clearing = true }.disabled(check.running)
                 } header: { Text("Results, all languages") } footer: {
-                    Text("Failures are grouped by who can fix them. Sharing sends a text list of source names, versions and errors, nothing from your library.")
+                    Text("Failures are grouped by who can fix them. Save to Files keeps a copy in the Files app under AniNext › Check results. Sharing sends a text list of source names, versions and errors, nothing from your library.")
                 }
                 Section("Failed") {
                     ForEach(failedKeys, id: \.self) { key in

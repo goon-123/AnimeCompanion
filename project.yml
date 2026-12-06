@@ -9,8 +9,8 @@ settings:
     SWIFT_VERSION: '5.0'
     IPHONEOS_DEPLOYMENT_TARGET: '17.0'
     TARGETED_DEVICE_FAMILY: '1,2'
-    MARKETING_VERSION: '0.62.20'
-    CURRENT_PROJECT_VERSION: '175'
+    MARKETING_VERSION: '0.62.21'
+    CURRENT_PROJECT_VERSION: '176'
 packages:
   AnimeCore:
     path: .
@@ -52,6 +52,7 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         CADisableMinimumFrameDurationOnPhone: true
         LSSupportsOpeningDocumentsInPlace: true
+        UIFileSharingEnabled: true
         NSUbiquitousContainers:
           iCloud.com.animecompanion.ios:
             NSUbiquitousContainerIsDocumentScopePublic: true

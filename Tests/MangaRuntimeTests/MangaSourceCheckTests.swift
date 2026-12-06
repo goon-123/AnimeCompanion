@@ -6,6 +6,19 @@ import AnimeCore
 final class MangaSourceCheckTests: XCTestCase {
     private let source = MangaSourceReference(extensionID: "owned", sourceID: "1", name: "Owned", language: "en", homeURL: "https://owned.invalid")
 
+    func testSavedReportsGetDatedNamesAndNeverOverwriteEachOther() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let date = Date(timeIntervalSince1970: 1_765_000_000)
+        let first = try MangaCheckReportSharing.save(name: "AniNext catalog check", text: "one", at: date, in: folder)
+        let second = try MangaCheckReportSharing.save(name: "AniNext catalog check", text: "two", at: date.addingTimeInterval(1), in: folder)
+        XCTAssertEqual(first.pathExtension, "txt")
+        XCTAssertTrue(first.lastPathComponent.hasPrefix("AniNext catalog check 20"))
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(try String(contentsOf: first, encoding: .utf8), "one")
+        XCTAssertEqual(try String(contentsOf: second, encoding: .utf8), "two")
+    }
+
     func testCatalogHistoryResumesOnlyChecksMadeWithTheCurrentAppBuild() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }

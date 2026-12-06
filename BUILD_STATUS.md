@@ -1,3 +1,19 @@
+## Save check results to Files — version 0.62.21 / build 176
+
+Check results no longer depend on the share sheet, which kept opening empty
+on iPad. *Check the catalog* and *Check sources* now have three buttons:
+
+- **Save to Files:** writes `AniNext catalog check <date time>.txt` to
+  Files › On My iPad › AniNext › Check results, then opens the system Save
+  dialog (a full sheet, not a popover) for any other place. The app's
+  Documents folder is now visible in Files (`UIFileSharingEnabled`); nothing
+  else is stored there.
+- **Copy results:** copies the whole report to the clipboard.
+- **Share results:** the UIKit share sheet from 0.62.20.
+
+The runtime is unchanged from 175, so catalog results from 0.62.20 carry over.
+The 0.62.20 IPA is run 47683081402, artifact 16003165851.
+
 ## Keiyoushi rebuild support — version 0.62.20 / build 175
 
 The 0.62.19 export read **0 of 715** sources: 563 failed at *Series details

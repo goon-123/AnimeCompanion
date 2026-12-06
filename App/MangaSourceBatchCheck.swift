@@ -2,24 +2,53 @@ import SwiftUI
 import UIKit
 import AnimeCore
 
-/// Shares a check report as a text file from UIKit. SwiftUI's ShareLink
-/// opened an empty popover on iPad, pinned under the tab overlay, whether it
-/// offered the report as text or as a file. A centred, arrowless popover from
-/// the top-most view controller lists the apps on every device.
+/// Gets a check report off the device. Saving needs no share sheet: the
+/// report is written to AniNext's folder in the Files app, then the system
+/// Save dialog offers any other place. The share sheet stays as a third way;
+/// SwiftUI's ShareLink opened it empty on iPad.
 enum MangaCheckReportSharing {
+    /// `Files › On My iPad › AniNext › Check results` (Documents is shown
+    /// there through `UIFileSharingEnabled`).
+    static var folder: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Check results", isDirectory: true)
+    }
+
+    /// Writes `<name> <date and time>.txt`; repeated saves never overwrite.
+    static func save(name: String, text: String, at date: Date = Date(), in folder: URL = folder) throws -> URL {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("\(name) \(formatter.string(from: date))").appendingPathExtension("txt")
+        try Data(text.utf8).write(to: url, options: .atomic)
+        return url
+    }
+
     @MainActor
-    static func share(name: String, text: String) {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("check-reports", isDirectory: true)
-        let url = folder.appendingPathComponent(name).appendingPathExtension("txt")
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try Data(text.utf8).write(to: url, options: .atomic)
-        } catch { return }
+    private static func topController() -> (UIWindow, UIViewController)? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
         guard let window = scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first,
-              var top = window.rootViewController else { return }
+              var top = window.rootViewController else { return nil }
         while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        return (window, top)
+    }
+
+    /// The system "Save to Files" dialog for a saved report. It is a full
+    /// sheet, not a popover, so it cannot open empty the way the share
+    /// sheet did.
+    @MainActor
+    static func export(_ url: URL) {
+        guard let (_, top) = topController() else { return }
+        let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+        picker.modalPresentationStyle = .formSheet
+        top.present(picker, animated: true)
+    }
+
+    @MainActor
+    static func share(_ url: URL) {
+        guard let (window, top) = topController() else { return }
         let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         if let popover = controller.popoverPresentationController {
             popover.sourceView = window
@@ -27,6 +56,50 @@ enum MangaCheckReportSharing {
             popover.permittedArrowDirections = []
         }
         top.present(controller, animated: true)
+    }
+}
+
+/// Save to Files, Copy and Share for a check report, with a line saying what
+/// happened. `identifier` prefixes the buttons' accessibility identifiers.
+struct MangaCheckReportActions: View {
+    let name: String
+    let identifier: String
+    let report: () -> String
+    @State private var status: String?
+
+    var body: some View {
+        Group {
+            Button {
+                do {
+                    let url = try MangaCheckReportSharing.save(name: name, text: report())
+                    status = "Saved “\(url.lastPathComponent)” in Files › On My \(UIDevice.current.model) › AniNext › Check results."
+                    MangaCheckReportSharing.export(url)
+                } catch {
+                    status = "Could not save the results: \(error.localizedDescription)"
+                }
+            } label: {
+                Label("Save to Files", systemImage: "folder")
+            }.accessibilityIdentifier("\(identifier)-save")
+            Button {
+                UIPasteboard.general.string = report()
+                status = "Results copied. Paste them into a message or note."
+            } label: {
+                Label("Copy results", systemImage: "doc.on.doc")
+            }.accessibilityIdentifier("\(identifier)-copy")
+            Button {
+                do {
+                    MangaCheckReportSharing.share(try MangaCheckReportSharing.save(name: name, text: report()))
+                } catch {
+                    status = "Could not prepare the results: \(error.localizedDescription)"
+                }
+            } label: {
+                Label("Share results", systemImage: "square.and.arrow.up")
+            }.accessibilityIdentifier("\(identifier)-share")
+            if let status {
+                Text(status).font(.footnote).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("\(identifier)-status")
+            }
+        }
     }
 }
 
@@ -263,14 +336,11 @@ struct MangaSourceBatchCheckView: View {
                     }
                     LabeledContent("Needs verification", value: "\(counts.verification)")
                     if counts.unchecked > 0 { LabeledContent("Not checked", value: "\(counts.unchecked)") }
-                    Button {
-                        MangaCheckReportSharing.share(name: "AniNext source check",
-                                                      text: MangaSourceBatchCheck.report(sources, records: batch.records, app: appName))
-                    } label: {
-                        Label("Share results", systemImage: "square.and.arrow.up")
-                    }.accessibilityIdentifier("source-check-all-share")
+                    MangaCheckReportActions(name: "AniNext source check", identifier: "source-check-all") {
+                        MangaSourceBatchCheck.report(sources, records: batch.records, app: appName)
+                    }
                 } header: { Text("Results") } footer: {
-                    Text("Failures are grouped by who can fix them: AniNext, the website, or the extension itself. Results stay on this device. Sharing sends a text list of source names, versions and errors, nothing from your library.")
+                    Text("Failures are grouped by who can fix them: AniNext, the website, or the extension itself. Results stay on this device. Save to Files keeps a copy in the Files app under AniNext › Check results. Sharing sends a text list of source names, versions and errors, nothing from your library.")
                 }
             }
             if counts.verification > 0 {
