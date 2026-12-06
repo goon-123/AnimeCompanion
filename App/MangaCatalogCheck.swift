@@ -274,7 +274,8 @@ struct MangaCatalogCheckView: View {
                         }
                     }
                     LabeledContent("Needs verification", value: "\(counts.verification)")
-                    ShareLink(item: check.report(app: appName)) {
+                    ShareLink(item: MangaCheckReportFile(name: "AniNext catalog check", text: check.report(app: appName)),
+                              preview: SharePreview("AniNext catalog check results")) {
                         Label("Share results", systemImage: "square.and.arrow.up")
                     }.accessibilityIdentifier("catalog-check-share")
                     Button("Clear results", role: .destructive) { clearing = true }.disabled(check.running)

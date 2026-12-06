@@ -1,6 +1,25 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import AnimeCore
+
+/// A check report shared as a text file. Sharing the report as one long
+/// string left the iPad share sheet empty: it tried to preview hundreds of
+/// lines before offering any app.
+struct MangaCheckReportFile: Transferable {
+    let name: String
+    let text: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .plainText) { report in
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("check-reports", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appendingPathComponent(report.name).appendingPathExtension("txt")
+            try Data(report.text.utf8).write(to: url, options: .atomic)
+            return SentTransferredFile(url)
+        }
+    }
+}
 
 /// The last check of one source on this device: whether a series read end to
 /// end, and if not, the step that stopped it and why.
@@ -235,7 +254,8 @@ struct MangaSourceBatchCheckView: View {
                     }
                     LabeledContent("Needs verification", value: "\(counts.verification)")
                     if counts.unchecked > 0 { LabeledContent("Not checked", value: "\(counts.unchecked)") }
-                    ShareLink(item: MangaSourceBatchCheck.report(sources, records: batch.records, app: appName)) {
+                    ShareLink(item: MangaCheckReportFile(name: "AniNext source check", text: MangaSourceBatchCheck.report(sources, records: batch.records, app: appName)),
+                              preview: SharePreview("AniNext source check results")) {
                         Label("Share results", systemImage: "square.and.arrow.up")
                     }.accessibilityIdentifier("source-check-all-share")
                 } header: { Text("Results") } footer: {
