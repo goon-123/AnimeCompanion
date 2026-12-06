@@ -278,3 +278,27 @@ fn draw_play_hover_text_adds_an_escaped_caption_page() {
         .unwrap()
         .ends_with("/Owned%20%26amp%3B%20caption"));
 }
+
+#[test]
+fn rebuilt_sources_copy_the_default_update_strategy_and_keep_the_title_url() {
+    let apk = std::fs::read(
+        std::path::Path::new(&std::env::var("MANGA_TEST_APK_DIR").unwrap())
+            .join("tachiyomi-en.onemangaco-v1.6.41.apk"),
+    )
+    .unwrap();
+    let book = run(
+        &apk,
+        json!({"op":"book","manga":{"url":"/manga/owned","title":"Owned"}}),
+        0,
+        |_| {
+            HttpResp::ok(
+                r#"{"data":{"manga":{"title":"Owned Story","slug":"owned","status":"ongoing","image":null,"author":"Owner","artist":null,"genres":"Owned","description":"Owned text.","alternativeTitle":null,"chapters":[{"number":1,"title":"","date":"2024-01-01T00:00:00.000Z"}]}}}"#,
+            )
+        },
+    );
+    assert_eq!(book["manga"]["title"], "Owned Story");
+    assert_eq!(book["manga"]["url"], "/manga/owned");
+    assert_eq!(book["manga"]["status"], 1);
+    assert_eq!(book["chapters"].as_array().unwrap().len(), 1);
+    assert_eq!(book["chapters"][0]["name"], "Chapter 1");
+}

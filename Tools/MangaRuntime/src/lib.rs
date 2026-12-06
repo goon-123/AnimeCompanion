@@ -830,7 +830,12 @@ fn modern_book(
         )
         .map_err(|e| ext.describe_error(&e))?;
     let data = if details {
-        manga_wire::title(ext, m)?
+        let mut data = manga_wire::title(ext, m)?;
+        // Mihon keeps its own URL for a title; sources may leave it unset.
+        if data["url"].as_str().is_some_and(str::is_empty) {
+            data["url"] = json!(manga.url);
+        }
+        data
     } else {
         Value::Null
     };

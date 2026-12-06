@@ -34,7 +34,8 @@ pub(super) fn diagnostic(error: &str) -> Option<Value> {
     Some(json!({"kind":kind,"api":platform_api(error)}))
 }
 
-const PLATFORM: [&str; 8] = [
+const PLATFORM: [&str; 9] = [
+    "eu/kanade/tachiyomi/source/",
     "java/",
     "kotlin/",
     "kotlinx/",
@@ -253,6 +254,11 @@ mod tests {
         assert_eq!(
             inherited["api"],
             "kotlin.time.Instant$Companion.fromEpochMilliseconds"
+        );
+        let source_api = diagnostic("resolution error: no method values ()[Leu/kanade/tachiyomi/source/model/UpdateStrategy; found (on Leu/kanade/tachiyomi/source/model/UpdateStrategy; starting from Ljava/lang/Object;)").unwrap();
+        assert_eq!(
+            source_api["api"],
+            "eu.kanade.tachiyomi.source.model.UpdateStrategy.values"
         );
         let class =
             diagnostic("resolution error: class not found: Ljava/math/RoundingMode;").unwrap();

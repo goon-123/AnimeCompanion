@@ -163,7 +163,95 @@ fn relativize(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
         None => Ok(args[1]),
     }
 }
+#[derive(Clone, Copy)]
+enum UriPart {
+    Scheme,
+    Query,
+    Fragment,
+}
+
+/// A URI component as `java.net.URI` splits it: `None` when absent, the raw
+/// text when `raw`, otherwise percent-decoded (invalid UTF-8 is replaced).
+fn uri_part(value: &str, part: UriPart, raw: bool) -> Option<String> {
+    let (rest, fragment) = match value.split_once('#') {
+        Some((rest, fragment)) => (rest, Some(fragment)),
+        None => (value, None),
+    };
+    let text = match part {
+        UriPart::Fragment => fragment?,
+        UriPart::Query => rest.split_once('?')?.1,
+        UriPart::Scheme => {
+            let (scheme, _) = rest.split_once(':')?;
+            let valid = scheme.chars().next()?.is_ascii_alphabetic()
+                && scheme
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
+            return valid.then(|| scheme.to_owned());
+        }
+    };
+    if raw {
+        return Some(text.to_owned());
+    }
+    let bytes = text.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let escape = bytes
+            .get(i + 1..i + 3)
+            .and_then(|hex| std::str::from_utf8(hex).ok())
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match (bytes[i], escape) {
+            (b'%', Some(byte)) => {
+                decoded.push(byte);
+                i += 3;
+            }
+            (byte, _) => {
+                decoded.push(byte);
+                i += 1;
+            }
+        }
+    }
+    Some(String::from_utf8_lossy(&decoded).into_owned())
+}
+
+fn uri_component<const PART: u8, const RAW: bool>(
+    vm: &mut Vm,
+    args: &[JValue],
+) -> Result<JValue, NatErr> {
+    let Some(Native::URI(value)) = vm.payload_of(args[0]) else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
+    vm.budget -= value.len() as i64 + 1;
+    if vm.budget <= 0 {
+        return Err(NatErr::Fatal(JvmError::BudgetExceeded));
+    }
+    let part = match PART {
+        0 => UriPart::Scheme,
+        1 => UriPart::Query,
+        _ => UriPart::Fragment,
+    };
+    Ok(match uri_part(&value, part, RAW) {
+        Some(text) => vm.alloc_string(&text),
+        None => JValue::Null,
+    })
+}
+
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    for (name, f) in [
+        ("getScheme", uri_component::<0, true> as dexvm::vm::NativeFn),
+        ("getQuery", uri_component::<1, false>),
+        ("getRawQuery", uri_component::<1, true>),
+        ("getFragment", uri_component::<2, false>),
+        ("getRawFragment", uri_component::<2, true>),
+    ] {
+        vm.register_native(NativeEntry {
+            class: "Ljava/net/URI;",
+            name,
+            sig: "()Ljava/lang/String;",
+            instance: true,
+            f,
+        })?;
+    }
     let entries = [
         (
             "Ljava/net/URLEncoder;",
@@ -252,6 +340,35 @@ mod tests {
             form_encode(&mut vm, &[input, charset]),
             Err(NatErr::Fatal(JvmError::BudgetExceeded))
         ));
+    }
+    #[test]
+    fn uri_query_and_fragment_are_split_and_decoded_like_java() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let uri = vm
+            .alloc_native(
+                "Ljava/net/URI;",
+                Native::URI("https://owned.example/a?q=one%20two&x=%C3%A9#p%2F1".into()),
+            )
+            .unwrap();
+        let bare = vm
+            .alloc_native("Ljava/net/URI;", Native::URI("/owned/path".into()))
+            .unwrap();
+        for (receiver, name, expected) in [
+            (uri, "getScheme", Some("https")),
+            (uri, "getQuery", Some("q=one two&x=é")),
+            (uri, "getRawQuery", Some("q=one%20two&x=%C3%A9")),
+            (uri, "getFragment", Some("p/1")),
+            (uri, "getRawFragment", Some("p%2F1")),
+            (bare, "getScheme", None),
+            (bare, "getQuery", None),
+            (bare, "getFragment", None),
+        ] {
+            let value = vm
+                .invoke_virtual(receiver, name, "()Ljava/lang/String;")
+                .unwrap();
+            assert_eq!(vm.str_of_jvalue(value).as_deref(), expected, "{name}");
+        }
     }
     #[test]
     fn relativize_preserves_boundaries_queries_fragments_and_unchanged_identity() {

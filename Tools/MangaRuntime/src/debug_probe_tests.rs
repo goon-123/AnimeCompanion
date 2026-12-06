@@ -18,7 +18,11 @@ fn debug_source_probe() {
         .unwrap()
         .entry("source")
         .or_insert(json!(0));
-    command["timeZoneID"] = json!("UTC");
+    command
+        .as_object_mut()
+        .unwrap()
+        .entry("timeZoneID")
+        .or_insert(json!("UTC"));
     let body = std::env::var("MANGA_DEBUG_BODY")
         .ok()
         .map(|p| std::fs::read(p).unwrap())
