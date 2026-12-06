@@ -23,6 +23,9 @@ final class MangaSourceCheckTests: XCTestCase {
         XCTAssertTrue(MangaCatalogCheck(history: current).entries.isEmpty)
         current.save(entries)
         XCTAssertEqual(MangaCatalogCheck(history: current).entries, entries)
+        // A later build with the same runtime keeps them; one with a new runtime does not.
+        XCTAssertEqual(MangaCatalogCheck(history: MangaCatalogCheckHistory(url: url, build: "174", runtimeSince: 173)).entries, entries)
+        XCTAssertTrue(MangaCatalogCheck(history: MangaCatalogCheckHistory(url: url, build: "175", runtimeSince: 175)).entries.isEmpty)
     }
 
     func testPassesEveryStepReadingTheOldestChapterAndItsFirstPage() async {

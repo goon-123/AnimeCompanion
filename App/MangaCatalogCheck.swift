@@ -42,6 +42,10 @@ struct MangaCatalogCheckHistory {
     var url: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("manga-catalog-check.json")
     var build: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "development"
+    /// The first build whose runtime and check behave like this one. Results
+    /// from that build onward are kept; raise it whenever the runtime or the
+    /// check changes, so an update with new fixes starts a fresh check.
+    var runtimeSince = 173
 
     private struct Snapshot: Codable {
         let build: String
@@ -51,8 +55,13 @@ struct MangaCatalogCheckHistory {
     func load() -> [String: MangaCatalogCheckEntry] {
         guard let data = try? Data(contentsOf: url) else { return [:] }
         guard let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data),
-              snapshot.build == build else { return [:] }
+              sameRuntime(snapshot.build) else { return [:] }
         return snapshot.entries
+    }
+    private func sameRuntime(_ saved: String) -> Bool {
+        if saved == build { return true }
+        guard let saved = Int(saved), let current = Int(build) else { return false }
+        return (runtimeSince...max(runtimeSince, current)).contains(saved)
     }
     func save(_ entries: [String: MangaCatalogCheckEntry]) {
         guard let data = try? JSONEncoder().encode(Snapshot(build: build, entries: entries)) else { return }

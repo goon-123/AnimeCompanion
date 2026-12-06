@@ -3,6 +3,16 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.19 / build 174 (iPad share fix)
+
+- Check results are shared as a `.txt` file (`MangaCheckReportFile` in
+  `App/MangaSourceBatchCheck.swift`); the long string left the iPad share
+  sheet empty.
+- Same runtime as 173: catalog results from 173 carry over through
+  `MangaCatalogCheckHistory.runtimeSince = 173`. **Raise it with the next
+  runtime change**, or a new build will reuse old results again. An export
+  from 174 may hold results checked on 173; that is intended.
+
 ## Codex checkpoint for Claude — 0.62.18 / build 173
 
 The build 172 export improved from 285/715 to 377/715. Many rows repeat symptoms from build 171. Catalog history previously tracked only extension versions and the export stamped every result with the current app version. Build 173 scopes saved catalog results to the app build. Legacy records have unknown provenance and are excluded. Same-build resume still works. A simulator test writes all three history cases. See [the full grouped analysis, prior-fix status and phone checklist](docs/catalog-check-0.62.17.md).

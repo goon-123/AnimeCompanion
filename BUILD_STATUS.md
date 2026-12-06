@@ -6,6 +6,10 @@ tried to preview hundreds of lines before listing any app. Results now go out
 as a text file (`AniNext catalog check.txt`, `AniNext source check.txt`) with a
 short preview title, written only when an app is picked.
 
+The runtime is the same as build 173, so catalog results from 173 carry over
+(`MangaCatalogCheckHistory.runtimeSince`). Raise that number whenever the
+runtime or the check changes, so an update with new fixes starts afresh.
+
 ## English catalog retest — version 0.62.18 / build 173
 
 The build 172 export counted 377 reads in 715 entries and zero package-download failures. The catalog checker could reuse a result across app updates and label the export with the currently installed build. Catalog history now records the build that ran it. Older results start a fresh check, and closing and reopening the same build preserves progress.
