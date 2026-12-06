@@ -163,35 +163,83 @@ fn relativize(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
         None => Ok(args[1]),
     }
 }
-#[derive(Clone, Copy)]
-enum UriPart {
-    Scheme,
-    Query,
-    Fragment,
+/// A URI split as `java.net.URI` splits it (RFC 2396): `None` where the
+/// component is absent. Opaque URIs such as `mailto:x` have no path.
+#[derive(Default, Debug, PartialEq)]
+struct UriParts<'a> {
+    scheme: Option<&'a str>,
+    authority: Option<&'a str>,
+    path: Option<&'a str>,
+    query: Option<&'a str>,
+    fragment: Option<&'a str>,
 }
 
-/// A URI component as `java.net.URI` splits it: `None` when absent, the raw
-/// text when `raw`, otherwise percent-decoded (invalid UTF-8 is replaced).
-fn uri_part(value: &str, part: UriPart, raw: bool) -> Option<String> {
+fn split_uri(value: &str) -> UriParts<'_> {
+    let mut parts = UriParts::default();
     let (rest, fragment) = match value.split_once('#') {
         Some((rest, fragment)) => (rest, Some(fragment)),
         None => (value, None),
     };
-    let text = match part {
-        UriPart::Fragment => fragment?,
-        UriPart::Query => rest.split_once('?')?.1,
-        UriPart::Scheme => {
-            let (scheme, _) = rest.split_once(':')?;
-            let valid = scheme.chars().next()?.is_ascii_alphabetic()
-                && scheme
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
-            return valid.then(|| scheme.to_owned());
+    parts.fragment = fragment;
+    let mut rest = rest;
+    if let Some((scheme, after)) = rest.split_once(':') {
+        let valid = scheme
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic())
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
+        if valid && !scheme.contains(['/', '?']) {
+            parts.scheme = Some(scheme);
+            rest = after;
+            if !rest.starts_with('/') {
+                // Opaque: everything up to the fragment is the scheme part.
+                return parts;
+            }
         }
-    };
-    if raw {
-        return Some(text.to_owned());
     }
+    let (rest, query) = match rest.split_once('?') {
+        Some((rest, query)) => (rest, Some(query)),
+        None => (rest, None),
+    };
+    parts.query = query;
+    if let Some(after) = rest.strip_prefix("//") {
+        let end = after.find('/').unwrap_or(after.len());
+        parts.authority = Some(&after[..end]);
+        parts.path = Some(&after[end..]);
+    } else {
+        parts.path = Some(rest);
+    }
+    parts
+}
+
+/// The host of an authority: no user information, no port; IPv6 literals
+/// keep their brackets, as in Java.
+fn authority_host(authority: &str) -> Option<&str> {
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    let host = if host.starts_with('[') {
+        &host[..host.find(']').map_or(host.len(), |end| end + 1)]
+    } else {
+        host.split(':').next().unwrap_or("")
+    };
+    (!host.is_empty()).then_some(host)
+}
+
+fn authority_port(authority: &str) -> i32 {
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    let port = match host.rfind(']') {
+        Some(end) => host[end + 1..].strip_prefix(':'),
+        None => host.split_once(':').map(|(_, port)| port),
+    };
+    port.and_then(|port| port.parse().ok()).unwrap_or(-1)
+}
+
+fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -211,43 +259,129 @@ fn uri_part(value: &str, part: UriPart, raw: bool) -> Option<String> {
             }
         }
     }
-    Some(String::from_utf8_lossy(&decoded).into_owned())
+    String::from_utf8_lossy(&decoded).into_owned()
 }
 
-fn uri_component<const PART: u8, const RAW: bool>(
-    vm: &mut Vm,
-    args: &[JValue],
-) -> Result<JValue, NatErr> {
-    let Some(Native::URI(value)) = vm.payload_of(args[0]) else {
+const SCHEME: u8 = 0;
+const QUERY: u8 = 1;
+const FRAGMENT: u8 = 2;
+const PATH: u8 = 3;
+const HOST: u8 = 4;
+const AUTHORITY: u8 = 5;
+
+fn uri_text(value: &str, part: u8, raw: bool) -> Option<String> {
+    let parts = split_uri(value);
+    let text = match part {
+        SCHEME => return parts.scheme.map(str::to_owned),
+        HOST => return parts.authority.and_then(authority_host).map(str::to_owned),
+        QUERY => parts.query?,
+        FRAGMENT => parts.fragment?,
+        PATH => parts.path?,
+        _ => parts.authority?,
+    };
+    Some(if raw {
+        text.to_owned()
+    } else {
+        percent_decode(text)
+    })
+}
+
+fn uri_value(vm: &mut Vm, receiver: JValue) -> Result<String, NatErr> {
+    let Some(Native::URI(value)) = vm.payload_of(receiver) else {
         return Err(NatErr::Throw(vm.err_npe()));
     };
     vm.budget -= value.len() as i64 + 1;
     if vm.budget <= 0 {
         return Err(NatErr::Fatal(JvmError::BudgetExceeded));
     }
-    let part = match PART {
-        0 => UriPart::Scheme,
-        1 => UriPart::Query,
-        _ => UriPart::Fragment,
-    };
-    Ok(match uri_part(&value, part, RAW) {
+    Ok(value)
+}
+
+fn uri_component<const PART: u8, const RAW: bool>(
+    vm: &mut Vm,
+    args: &[JValue],
+) -> Result<JValue, NatErr> {
+    let value = uri_value(vm, args[0])?;
+    Ok(match uri_text(&value, PART, RAW) {
         Some(text) => vm.alloc_string(&text),
         None => JValue::Null,
     })
 }
 
+fn uri_port(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let value = uri_value(vm, args[0])?;
+    Ok(JValue::Int(
+        split_uri(&value).authority.map_or(-1, authority_port),
+    ))
+}
+
+fn uri_absolute(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let value = uri_value(vm, args[0])?;
+    Ok(JValue::Int(i32::from(split_uri(&value).scheme.is_some())))
+}
+
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
-    for (name, f) in [
-        ("getScheme", uri_component::<0, true> as dexvm::vm::NativeFn),
-        ("getQuery", uri_component::<1, false>),
-        ("getRawQuery", uri_component::<1, true>),
-        ("getFragment", uri_component::<2, false>),
-        ("getRawFragment", uri_component::<2, true>),
+    // The pinned getHost/getPath treated everything after "://" as the
+    // path. Rebuilt extensions strip domains with URI.getPath, so a link
+    // kept its host and the next request went to "hosthost/...".
+    for (name, sig, f) in [
+        (
+            "getScheme",
+            "()Ljava/lang/String;",
+            uri_component::<SCHEME, true> as dexvm::vm::NativeFn,
+        ),
+        (
+            "getQuery",
+            "()Ljava/lang/String;",
+            uri_component::<QUERY, false>,
+        ),
+        (
+            "getRawQuery",
+            "()Ljava/lang/String;",
+            uri_component::<QUERY, true>,
+        ),
+        (
+            "getFragment",
+            "()Ljava/lang/String;",
+            uri_component::<FRAGMENT, false>,
+        ),
+        (
+            "getRawFragment",
+            "()Ljava/lang/String;",
+            uri_component::<FRAGMENT, true>,
+        ),
+        (
+            "getPath",
+            "()Ljava/lang/String;",
+            uri_component::<PATH, false>,
+        ),
+        (
+            "getRawPath",
+            "()Ljava/lang/String;",
+            uri_component::<PATH, true>,
+        ),
+        (
+            "getHost",
+            "()Ljava/lang/String;",
+            uri_component::<HOST, true>,
+        ),
+        (
+            "getAuthority",
+            "()Ljava/lang/String;",
+            uri_component::<AUTHORITY, false>,
+        ),
+        (
+            "getRawAuthority",
+            "()Ljava/lang/String;",
+            uri_component::<AUTHORITY, true>,
+        ),
+        ("getPort", "()I", uri_port),
+        ("isAbsolute", "()Z", uri_absolute),
     ] {
         vm.register_native(NativeEntry {
             class: "Ljava/net/URI;",
             name,
-            sig: "()Ljava/lang/String;",
+            sig,
             instance: true,
             f,
         })?;
@@ -360,7 +494,11 @@ mod tests {
             (uri, "getRawQuery", Some("q=one%20two&x=%C3%A9")),
             (uri, "getFragment", Some("p/1")),
             (uri, "getRawFragment", Some("p%2F1")),
+            (uri, "getHost", Some("owned.example")),
+            (uri, "getPath", Some("/a")),
             (bare, "getScheme", None),
+            (bare, "getHost", None),
+            (bare, "getPath", Some("/owned/path")),
             (bare, "getQuery", None),
             (bare, "getFragment", None),
         ] {
@@ -369,6 +507,42 @@ mod tests {
                 .unwrap();
             assert_eq!(vm.str_of_jvalue(value).as_deref(), expected, "{name}");
         }
+    }
+    #[test]
+    fn uri_split_matches_java_for_absolute_relative_and_opaque_uris() {
+        let full = split_uri("https://user@owned.example:8443/a%20b/c?x=1#top");
+        assert_eq!(full.scheme, Some("https"));
+        assert_eq!(full.authority, Some("user@owned.example:8443"));
+        assert_eq!(full.path, Some("/a%20b/c"));
+        assert_eq!(full.query, Some("x=1"));
+        assert_eq!(full.fragment, Some("top"));
+        assert_eq!(
+            authority_host("user@owned.example:8443"),
+            Some("owned.example")
+        );
+        assert_eq!(authority_port("user@owned.example:8443"), 8443);
+        assert_eq!(authority_host("[::1]:80"), Some("[::1]"));
+        assert_eq!(
+            uri_text("https://owned.example", PATH, false).as_deref(),
+            Some("")
+        );
+        assert_eq!(
+            uri_text("https://owned.example/comic/", PATH, false).as_deref(),
+            Some("/comic/")
+        );
+        assert_eq!(
+            uri_text("//owned.example/p", HOST, true).as_deref(),
+            Some("owned.example")
+        );
+        assert_eq!(
+            uri_text("comic/1?x", PATH, false).as_deref(),
+            Some("comic/1")
+        );
+        assert_eq!(uri_text("mailto:owned@example.com", PATH, false), None);
+        assert_eq!(
+            uri_text("mailto:owned@example.com", SCHEME, true).as_deref(),
+            Some("mailto")
+        );
     }
     #[test]
     fn relativize_preserves_boundaries_queries_fragments_and_unchanged_identity() {

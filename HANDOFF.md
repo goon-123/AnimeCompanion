@@ -3,6 +3,15 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.22 / build 177 (URI paths)
+
+- `uri_compat.rs` replaces the pinned `URI.getHost/getPath` with an RFC 2396
+  split. The rebuilt extensions' `setUrlWithoutDomain` uses `URI.getPath`;
+  the old one kept the host, so 217 sources requested `hosthost/...` and
+  got "hostname could not be found". `runtimeSince = 177`.
+- **Watch for this pattern:** "Website side" counts that jump while Popular
+  works on the same site usually mean a URL AniNext built, not the website.
+
 ## 0.62.21 / build 176 (Save to Files)
 
 - `MangaCheckReportActions` (App/MangaSourceBatchCheck.swift) has Save to

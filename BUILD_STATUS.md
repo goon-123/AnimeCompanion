@@ -1,3 +1,30 @@
+## Links kept their domain — version 0.62.22 / build 177
+
+The 0.62.21 English export (saved with the new Save to Files button) read
+**231 of 715**. 217 of its 271 "Website side" failures said "A server with
+the specified hostname could not be found", always after that site's Popular
+list had worked.
+
+**Cause (ours):** the December rebuild bundles Keiyoushi's own
+`setUrlWithoutDomain`, which strips a link's domain with `java.net.URI`
+`getPath()`, `getQuery()` and `getFragment()`. Before the rebuild AniNext
+supplied that function natively. The pinned `URI.getPath` returned everything
+after `://`, so `https://everia.club/manga/x/` became `everia.club/manga/x/`
+and the next request went to `https://everia.cluberia.club/...`.
+
+`java.net.URI` now splits like Java (RFC 2396) for `getPath`, `getRawPath`,
+`getHost`, `getPort`, `getAuthority`, `getQuery`, `getFragment`, `getScheme`
+and `isAbsolute`. Everia.club's chapter links come out as `/manga/x/` offline.
+`runtimeSince` is 177, so the catalog check starts fresh.
+
+Still open from that export (AniNext side, 32): ToonLook `KFunction`, VIZ
+`CoroutineStackFrame`, PornhwaDB `Element.before`, Schale Scans
+`InstantSerializer`, Atsumaru `toJavaInstant`, PandaChaika `Comparator`,
+Pepper&Carrot encoding, DLsite MS932, Coomer/Pawchive/Top Manhua size,
+Kemono/DouDouDoujin/KillSixBillionDemons/Tailspace execution limit, and a
+group of series-details runtime gaps without a method name (Diva, Drake,
+Elf Toon, Kayn, NovelDex, Valir Scans) that need the real page to reproduce.
+
 ## Save check results to Files — version 0.62.21 / build 176
 
 Check results no longer depend on the share sheet, which kept opening empty
