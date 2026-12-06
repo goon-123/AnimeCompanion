@@ -45,7 +45,7 @@ struct MangaCatalogCheckHistory {
     /// The first build whose runtime and check behave like this one. Results
     /// from that build onward are kept; raise it whenever the runtime or the
     /// check changes, so an update with new fixes starts a fresh check.
-    var runtimeSince = 173
+    var runtimeSince = 175
 
     private struct Snapshot: Codable {
         let build: String
@@ -283,8 +283,9 @@ struct MangaCatalogCheckView: View {
                         }
                     }
                     LabeledContent("Needs verification", value: "\(counts.verification)")
-                    ShareLink(item: MangaCheckReportFile(name: "AniNext catalog check", text: check.report(app: appName)),
-                              preview: SharePreview("AniNext catalog check results")) {
+                    Button {
+                        MangaCheckReportSharing.share(name: "AniNext catalog check", text: check.report(app: appName))
+                    } label: {
                         Label("Share results", systemImage: "square.and.arrow.up")
                     }.accessibilityIdentifier("catalog-check-share")
                     Button("Clear results", role: .destructive) { clearing = true }.disabled(check.running)

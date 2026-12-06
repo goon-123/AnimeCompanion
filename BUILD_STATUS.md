@@ -1,3 +1,33 @@
+## Keiyoushi rebuild support — version 0.62.20 / build 175
+
+The 0.62.19 export read **0 of 715** sources: 563 failed at *Series details
+and chapters* with "Missing support: java.lang.Object.values". AniNext had not
+changed. On 2026-12-06 Keiyoushi re-released **every extension** (release
+`2dab490`) without changing version numbers. The regenerated source library
+copies each `SManga` and reads `update_strategy` through
+`UpdateStrategy.values()` and `ordinal()`, then `SManga.initialized`.
+
+- **Runtime:**
+  - `UpdateStrategy.values()` and `valueOf()`, `SManga.getInitialized()`.
+  - `SManga.update_strategy` defaults to `ALWAYS_UPDATE`, as in Mihon.
+    It was null, which caused a NullPointerException.
+  - `java.net.URI` `getQuery`, `getFragment` and `getScheme`, plus the raw
+    variants. The rebuild added these; 11 of the 160 sample sources need them.
+  - A title keeps its URL when the source leaves it unset (1Manga.co).
+  - Diagnostics name Mihon source-API classes, so a gap like this one reads
+    `eu.kanade.tachiyomi.source.model.UpdateStrategy.values`, not
+    `java.lang.Object.values`.
+- **Checked offline:**
+  - Downloaded all 1,727 rebuilt packages and scanned them statically.
+  - Swept 160 of them through every operation, before and after the
+    rebuild: no other new gaps.
+  - The rebuilt 1Manga.co APK is pinned with an owned-response test.
+- **Share sheet:** check results are now shared through
+  `UIActivityViewController`, centred and without an arrow. The SwiftUI
+  `ShareLink` still opened an empty popover on iPad.
+- **Catalog history:** `runtimeSince` is 175. The 0.62.19 results are discarded
+  and the catalog check starts fresh.
+
 ## iPad share sheet for check results — version 0.62.19 / build 174
 
 Sharing *Check the catalog* or *Check sources* results on an iPad opened an

@@ -1,6 +1,6 @@
 # Pinned extension regression inputs
 
-These 64 unmodified APKs were published by the Tachiyomi/Keiyoushi extension contributors and are retained solely for offline regression tests after historical release URLs stopped resolving. They are not included in the Release application.
+These unmodified APKs were published by the Tachiyomi/Keiyoushi extension contributors and are retained solely for offline regression tests after historical release URLs stopped resolving. They are not included in the Release application.
 
 - Original filenames, distribution URLs, SHA-256 digests and test coverage are recorded in `../../support/compatibility-fixtures.json`.
 - Upstream source and contributor notices: https://github.com/keiyoushi/extensions-source

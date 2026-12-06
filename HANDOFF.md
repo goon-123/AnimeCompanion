@@ -3,6 +3,22 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.20 / build 175 (Keiyoushi rebuild)
+
+- **Cause of 0.62.19's "Read 0":** Keiyoushi re-released the whole catalog on
+  2026-12-06 (release `2dab490`, same version numbers). The rebuilt source
+  library calls `UpdateStrategy.values()`, `SManga.getInitialized()` and
+  `URI.getQuery/getFragment`. These are now in `source_framework_compat.rs` and
+  `uri_compat.rs`. `SManga.update_strategy` defaults to `ALWAYS_UPDATE`.
+- **Watch for this pattern:** many sources failing at once with the same
+  missing API, while AniNext's runtime hasn't changed. Compare the release tag
+  in `index.pb` with the APKs you test, and re-download.
+- **Share sheet:** `MangaCheckReportSharing.share` in
+  `App/MangaSourceBatchCheck.swift` presents `UIActivityViewController` from
+  the top-most view controller. `ShareLink` was removed from both check
+  screens.
+- **Catalog history:** `runtimeSince = 175`.
+
 ## 0.62.19 / build 174 (iPad share fix)
 
 - Check results are shared as a `.txt` file (`MangaCheckReportFile` in

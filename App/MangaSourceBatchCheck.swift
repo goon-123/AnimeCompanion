@@ -1,23 +1,32 @@
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 import AnimeCore
 
-/// A check report shared as a text file. Sharing the report as one long
-/// string left the iPad share sheet empty: it tried to preview hundreds of
-/// lines before offering any app.
-struct MangaCheckReportFile: Transferable {
-    let name: String
-    let text: String
-
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .plainText) { report in
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("check-reports", isDirectory: true)
+/// Shares a check report as a text file from UIKit. SwiftUI's ShareLink
+/// opened an empty popover on iPad, pinned under the tab overlay, whether it
+/// offered the report as text or as a file. A centred, arrowless popover from
+/// the top-most view controller lists the apps on every device.
+enum MangaCheckReportSharing {
+    @MainActor
+    static func share(name: String, text: String) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("check-reports", isDirectory: true)
+        let url = folder.appendingPathComponent(name).appendingPathExtension("txt")
+        do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let url = folder.appendingPathComponent(report.name).appendingPathExtension("txt")
-            try Data(report.text.utf8).write(to: url, options: .atomic)
-            return SentTransferredFile(url)
+            try Data(text.utf8).write(to: url, options: .atomic)
+        } catch { return }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        guard let window = scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first,
+              var top = window.rootViewController else { return }
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        if let popover = controller.popoverPresentationController {
+            popover.sourceView = window
+            popover.sourceRect = CGRect(x: window.bounds.midX, y: window.bounds.midY, width: 1, height: 1)
+            popover.permittedArrowDirections = []
         }
+        top.present(controller, animated: true)
     }
 }
 
@@ -254,8 +263,10 @@ struct MangaSourceBatchCheckView: View {
                     }
                     LabeledContent("Needs verification", value: "\(counts.verification)")
                     if counts.unchecked > 0 { LabeledContent("Not checked", value: "\(counts.unchecked)") }
-                    ShareLink(item: MangaCheckReportFile(name: "AniNext source check", text: MangaSourceBatchCheck.report(sources, records: batch.records, app: appName)),
-                              preview: SharePreview("AniNext source check results")) {
+                    Button {
+                        MangaCheckReportSharing.share(name: "AniNext source check",
+                                                      text: MangaSourceBatchCheck.report(sources, records: batch.records, app: appName))
+                    } label: {
                         Label("Share results", systemImage: "square.and.arrow.up")
                     }.accessibilityIdentifier("source-check-all-share")
                 } header: { Text("Results") } footer: {
