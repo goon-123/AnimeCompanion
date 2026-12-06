@@ -29,6 +29,8 @@ covers the named AniNext-side gaps from that export:
 
 `runtimeSince` is 179, so the catalog check starts fresh.
 
+IPA: run 47713637513, artifact 16015972597 (https://github.com/goon-123/AnimeCompanion/actions/runs/47713637513/artifacts/16015972597).
+
 Still open (need a real page to reproduce, or limits): series-details runtime
 gaps without a method name (Diva, Drake, Elf Toon, Kayn, NovelDex, Valir),
 Infinite-Scan / Tidal Scans / XCOMIC / XOXO / Pepper&Carrot Popular,

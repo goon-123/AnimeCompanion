@@ -20,6 +20,7 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
 - Swift: `validURL` upgrades public `http://` (port 80) to `https://`, also on
   redirects; local/private hosts throw `MangaExtensionError.privateAddress`.
 - Pinned Schale Scans 1.6.1 and ToonLook 1.6.2 with regression tests.
+- IPA: run 47713637513, artifact 16015972597.
 - **Watch for this pattern:** extensions that `catch (LinkageError)` around an
   optional library expect a missing class to be catchable; AniNext's VM treats
   class-not-found as fatal, so such libraries need throwing stubs.
