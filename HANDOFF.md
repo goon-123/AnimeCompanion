@@ -29,6 +29,7 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   0/null. `default_audit.py` in the scratchpad listed them; wrap the VM's
   native (store the original in a `OnceLock<NativeFn>`) rather than
   patching it.
+- IPA: run 47909187670, artifact 16102087623.
 - Open: `StaticLayout` text rendering (Broccoli Soup), VIZ details
   (bundled coroutine scheduler), Temple Scan (below). Comix/DeviantArt
   "No value present", Fanon/Madokami `IOException` not reproduced yet.

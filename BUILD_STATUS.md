@@ -53,7 +53,7 @@ Still open on our side:
   Madokami (`IOException`), and the sources that "could not read the
   website's response".
 
-`runtimeSince` is 182.
+`runtimeSince` is 182. IPA: run 47909187670, artifact 16102087623.
 
 ## Keiyoushi's second rebuild — version 0.62.26 / build 181
 
