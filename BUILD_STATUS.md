@@ -21,6 +21,12 @@ the `awaitSuccess` AniNext provides, and stamps failures with
   whose atomic fields go through `sun.misc.Unsafe` (`objectFieldOffset` on a
   reflected field, then compare-and-swap, get and put on that slot). VIZ
   Popular and Latest run again offline.
+- **MangaCloud** (filed as source side): `Json.encodeToString` of a null
+  value through `String.serializer().nullable` now gives `null`, as
+  kotlinx does, instead of a NullPointerException. MangaCloud then runs its
+  own Turnstile page in the app's off-screen browser, as it does in Mihon;
+  AniNext does not solve or skip the captcha, and if Cloudflare asks for
+  interaction the source stops with its own message.
 - Network errors are still reported as website side: the new code wraps
   them in `IOException`, but the app's own record of the failed request
   takes priority.

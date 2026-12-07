@@ -2,8 +2,11 @@
 //! `HttpException.code` (sources that catch Keiyoushi's `awaitSuccess`
 //! failure and branch on the status), jsoup's `Element.className()`, and the
 //! `CRC32` Keiyoushi's ZIP reader checks Unicode entry names with.
+//! Also `Json.encodeToString`/`encodeToJsonElement` of a null value.
+use std::sync::OnceLock;
+
 use dexvm::vm::error::JvmError;
-use dexvm::vm::object::{ArrayData, Native};
+use dexvm::vm::object::{ArrayData, JsonVal, Native};
 use dexvm::vm::{NatErr, NativeEntry, NativeFn, Vm};
 use dexvm::JValue;
 type R = Result<JValue, NatErr>;
@@ -109,7 +112,71 @@ fn crc_update_part(vm: &mut Vm, args: &[JValue]) -> R {
     crc_update_range(vm, args, offset, Some(count))
 }
 
+const JSON: &str = "Lkotlinx/serialization/json/Json;";
+const ENCODE_TO_STRING: &str =
+    "(Lkotlinx/serialization/SerializationStrategy;Ljava/lang/Object;)Ljava/lang/String;";
+const ENCODE_TO_ELEMENT: &str = "(Lkotlinx/serialization/SerializationStrategy;Ljava/lang/Object;)Lkotlinx/serialization/json/JsonElement;";
+static ENCODE_STRING: OnceLock<NativeFn> = OnceLock::new();
+static ENCODE_ELEMENT: OnceLock<NativeFn> = OnceLock::new();
+
+/// kotlinx encodes a null value through `serializer.nullable` as `null`.
+/// The runtime's `getNullable` hands back the serializer itself, so the
+/// encoder cannot see that null is allowed; Kotlin's types only let a null
+/// reach here through a nullable serializer (MangaCloud's captcha page).
+fn encode_to_string(vm: &mut Vm, args: &[JValue]) -> R {
+    if args[2].is_null_ref() {
+        return Ok(vm.alloc_string("null"));
+    }
+    let encode = *ENCODE_STRING
+        .get()
+        .ok_or_else(|| NatErr::Throw(vm.err_npe()))?;
+    encode(vm, args)
+}
+fn encode_to_element(vm: &mut Vm, args: &[JValue]) -> R {
+    if args[2].is_null_ref() {
+        return super::json_compat::node(vm, JsonVal::Null);
+    }
+    let encode = *ENCODE_ELEMENT
+        .get()
+        .ok_or_else(|| NatErr::Throw(vm.err_npe()))?;
+    encode(vm, args)
+}
+fn wrap(
+    vm: &mut Vm,
+    sig: &'static str,
+    slot: &OnceLock<NativeFn>,
+    name: &'static str,
+    f: NativeFn,
+) -> Result<(), JvmError> {
+    let key = (vm.intern(JSON), vm.intern(name), vm.intern(sig));
+    let Some(previous) = vm.natives.get(&key).copied() else {
+        return Ok(());
+    };
+    let _ = slot.set(previous);
+    vm.register_native(NativeEntry {
+        class: JSON,
+        name,
+        sig,
+        instance: true,
+        f,
+    })
+}
+
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    wrap(
+        vm,
+        ENCODE_TO_STRING,
+        &ENCODE_STRING,
+        "encodeToString",
+        encode_to_string,
+    )?;
+    wrap(
+        vm,
+        ENCODE_TO_ELEMENT,
+        &ENCODE_ELEMENT,
+        "encodeToJsonElement",
+        encode_to_element,
+    )?;
     let entries: [(&'static str, &'static str, &'static str, NativeFn); 8] = [
         (HTTP_EXCEPTION, "getCode", "()I", http_exception_code),
         (
@@ -145,6 +212,31 @@ mod tests {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
         install(&mut vm).unwrap();
         vm
+    }
+
+    #[test]
+    fn json_encodes_a_null_value_as_null_and_others_as_before() {
+        use dexvm::vm::object::PrimitiveSerializerKind;
+        let mut vm = vm();
+        super::super::json_compat::install(&mut vm).unwrap();
+        let json = vm.alloc_native(JSON, Native::Opaque).unwrap();
+        let strings = vm
+            .alloc_native(
+                "Lkotlinx/serialization/internal/StringSerializer;",
+                Native::PrimitiveSerializer(PrimitiveSerializerKind::String),
+            )
+            .unwrap();
+        let text = |vm: &mut Vm, value: JValue| match vm.payload_of(value) {
+            Some(Native::Str(text)) => text.to_string(),
+            _ => panic!("not a string"),
+        };
+        let null = encode_to_string(&mut vm, &[json, strings, JValue::Null]).unwrap();
+        assert_eq!(text(&mut vm, null), "null");
+        let key = vm.alloc_string("0x4AAA");
+        let quoted = encode_to_string(&mut vm, &[json, strings, key]).unwrap();
+        assert_eq!(text(&mut vm, quoted), "\"0x4AAA\"");
+        let element = encode_to_element(&mut vm, &[json, strings, JValue::Null]).unwrap();
+        assert!(!element.is_null_ref());
     }
 
     #[test]

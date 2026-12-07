@@ -21,6 +21,11 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   kotlinx.coroutines (VIZ). An offset is the field's slot in
   `ObjectData.fields` (from `field_offsets`); `theUnsafe` is a static
   holding an opaque instance. Number fields still `Null` compare as 0.
+- `scan_gaps_compat.rs` wraps `Json.encodeToString`/`encodeToJsonElement`:
+  a null value encodes as `null`/`JsonNull` (our `getNullable` returns the
+  same serializer, so the core encoder cannot tell). MangaCloud's captcha
+  page needed it. A visible captcha view for extensions that ask for
+  interaction (manual, by the user) is not built.
 
 ## 0.62.25 / build 180 (gaps from the 0.62.24 export)
 
