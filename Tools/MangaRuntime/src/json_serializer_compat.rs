@@ -1496,6 +1496,69 @@ mod tests {
         ));
     }
     #[test]
+    fn map_keys_decode_through_their_key_serializer() {
+        let mut vm = vm();
+        let int = singleton(&mut vm, "Lkotlinx/serialization/internal/IntSerializer;").unwrap();
+        let string =
+            singleton(&mut vm, "Lkotlinx/serialization/internal/StringSerializer;").unwrap();
+        let json = vm
+            .alloc_native("Lkotlinx/serialization/json/Json;", Native::Opaque)
+            .unwrap();
+        let decode = |vm: &mut Vm, serializer: JValue, text: &str| {
+            let text = vm.alloc_string(text);
+            vm.invoke_virtual_args(
+                json,
+                "decodeFromString",
+                "(Lkotlinx/serialization/DeserializationStrategy;Ljava/lang/String;)Ljava/lang/Object;",
+                vec![serializer, text],
+            )
+        };
+        // War For Rayuba: Map<Int, Chapter>, keys cast to Number.
+        let by_number = map_serializer(&mut vm, &[int, string]).unwrap();
+        let map = decode(&mut vm, by_number, r#"{"1":"one","20":"twenty"}"#).unwrap();
+        let Some(Native::Map(entries)) = vm.payload_of(map) else {
+            panic!("expected a map");
+        };
+        assert!(matches!(
+            vm.payload_of(entries[0].0),
+            Some(Native::IntBox(1))
+        ));
+        assert!(matches!(
+            vm.payload_of(entries[1].0),
+            Some(Native::IntBox(20))
+        ));
+        assert_eq!(vm.str_of_jvalue(entries[1].1).as_deref(), Some("twenty"));
+        let by_name = map_serializer(&mut vm, &[string, string]).unwrap();
+        let map = decode(&mut vm, by_name, r#"{"1":"one"}"#).unwrap();
+        let Some(Native::Map(entries)) = vm.payload_of(map) else {
+            panic!("expected a map");
+        };
+        assert_eq!(vm.str_of_jvalue(entries[0].0).as_deref(), Some("1"));
+        assert!(decode(&mut vm, by_number, r#"{"x":"one"}"#).is_err());
+        // DLsite: Map<Int, Int> rating counts, values also cast to Number.
+        let counts = map_serializer(&mut vm, &[int, int]).unwrap();
+        let map = decode(&mut vm, counts, r#"{"5":12,"4":3}"#).unwrap();
+        let Some(Native::Map(entries)) = vm.payload_of(map) else {
+            panic!("expected a map");
+        };
+        assert!(matches!(
+            vm.payload_of(entries[0].1),
+            Some(Native::IntBox(12))
+        ));
+        let list = vm
+            .alloc_native(
+                "Lkotlinx/serialization/internal/ArrayListSerializer;",
+                Native::ArrayListSerializer { child: int },
+            )
+            .unwrap();
+        let items = decode(&mut vm, list, "[7,8]").unwrap();
+        let Some(Native::List(items)) = vm.payload_of(items) else {
+            panic!("expected a list");
+        };
+        assert!(matches!(vm.payload_of(items[1]), Some(Native::IntBox(8))));
+    }
+
+    #[test]
     fn json_and_map_descriptors_expose_real_kinds_and_child_serializers() {
         let mut vm = vm();
         for (class, name, _) in SERIALIZERS {

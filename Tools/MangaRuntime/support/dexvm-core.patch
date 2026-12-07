@@ -903,6 +903,99 @@ index 8da371d..6eaf45d 100644
      });
      if std::env::var("DEXVM_TRACE").is_ok() {
          let preview: String = resp
+diff --git a/src/vm/native/serialization.rs b/src/vm/native/serialization.rs
+index ad3616e..2f4f6be 100644
+--- a/src/vm/native/serialization.rs
++++ b/src/vm/native/serialization.rs
+@@ -710,11 +710,25 @@ fn run_serializer(vm: &mut Vm, serializer: JValue, element: JValue, module: Opti
+     for item in &items {
+         let node = alloc_json_node(vm, item)?;
+         let dec = json_decoder(vm, node, module)?;
+-        out.push(invoke_deserialize(vm, child, dec)?);
++        let value = invoke_deserialize(vm, child, dec)?;
++        out.push(collection_element(vm, value)?);
+     }
+     alloc(vm, "Ljava/util/ArrayList;", Native::List(out))
+ }
+ 
++/// Collections hold objects: a primitive serializer's raw `int`, `long`,
++/// `float` or `double` goes in boxed, as the JVM's would, so element code
++/// that calls `Number.intValue()` on it has an object to call it on.
++fn collection_element(vm: &mut Vm, value: JValue) -> R {
++    match value {
++        JValue::Int(n) => boxed(vm, "Ljava/lang/Integer;", Native::IntBox(n)),
++        JValue::Long(n) => boxed(vm, "Ljava/lang/Long;", Native::LongBox(n)),
++        JValue::Float(n) => boxed(vm, "Ljava/lang/Float;", Native::FloatBox(n)),
++        JValue::Double(n) => boxed(vm, "Ljava/lang/Double;", Native::DoubleBox(n)),
++        other => Ok(other),
++    }
++}
++
+ fn json_encoder(vm: &mut Vm) -> R {
+     alloc(
+         vm,
+@@ -1922,9 +1936,42 @@ fn enum_serializer_deserialize(vm: &mut Vm, args: &[JValue]) -> R {
+     ))))
+ }
+ 
++/// One JSON object key through the map's key serializer, as kotlinx reads
++/// it: `Map<Int, V>` keys are numbers written as strings (War For Rayuba),
++/// enum keys are serial names, and every other key stays a string.
++fn decode_map_key(vm: &mut Vm, key_ser: JValue, key: &str, module: Option<JValue>) -> R {
++    let bad = |vm: &mut Vm| iae(vm, format!("Unexpected map key \"{key}\""));
++    match payload(vm, key_ser) {
++        Some(Native::PrimitiveSerializer(kind)) => match *kind {
++            PrimitiveSerializerKind::String => Ok(new_str(vm, key)),
++            PrimitiveSerializerKind::Int => match key.parse::<i32>() {
++                Ok(n) => boxed(vm, "Ljava/lang/Integer;", Native::IntBox(n)),
++                Err(_) => Err(bad(vm)),
++            },
++            PrimitiveSerializerKind::Long => match key.parse::<i64>() {
++                Ok(n) => boxed(vm, "Ljava/lang/Long;", Native::LongBox(n)),
++                Err(_) => Err(bad(vm)),
++            },
++            PrimitiveSerializerKind::Float => match key.parse::<f32>() {
++                Ok(n) => boxed(vm, "Ljava/lang/Float;", Native::FloatBox(n)),
++                Err(_) => Err(bad(vm)),
++            },
++            PrimitiveSerializerKind::Double => match key.parse::<f64>() {
++                Ok(n) => boxed(vm, "Ljava/lang/Double;", Native::DoubleBox(n)),
++                Err(_) => Err(bad(vm)),
++            },
++        },
++        Some(Native::EnumSerializer { .. }) => {
++            let node = alloc_json_node(vm, &JsonVal::Str(key.to_string()))?;
++            run_serializer(vm, key_ser, node, module)
++        }
++        _ => Ok(new_str(vm, key)),
++    }
++}
++
+ fn decode_map(
+     vm: &mut Vm,
+-    _serializer: JValue,
++    serializer: JValue,
+     element: JValue,
+     module: Option<JValue>,
+     value_ser: JValue,
+@@ -1933,11 +1980,16 @@ fn decode_map(
+         Some(Native::Json(JsonVal::Object(entries))) => entries.clone(),
+         _ => Vec::new(),
+     };
++    let key_ser = match payload(vm, serializer) {
++        Some(Native::LinkedHashMapSerializer { key, .. }) => *key,
++        _ => JValue::Null,
++    };
+     let mut out = Vec::with_capacity(entries.len());
+     for (key, val) in &entries {
+-        let kobj = new_str(vm, key);
++        let kobj = decode_map_key(vm, key_ser, key, module)?;
+         let node = alloc_json_node(vm, val)?;
+         let v = run_serializer(vm, value_ser, node, module)?;
++        let v = collection_element(vm, v)?;
+         if std::env::var("DEXVM_TRACE").is_ok() {
+             let vc = match v {
+                 JValue::Obj(o) => vm
 diff --git a/src/vm/value.rs b/src/vm/value.rs
 index fc98ad4..a02d6f6 100644
 --- a/src/vm/value.rs

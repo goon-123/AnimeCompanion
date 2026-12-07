@@ -21,6 +21,9 @@ PATCHED_DECODER_SHA256 = "e4b078de9a7918e69ecc071eba0283a1e9e80855e36d752d439dcb
 PATCHED_STRING_SHA256 = "b07d4e38fd1d753f593e179aed9637e5657522a1fc6af1138adeabd2d373fca6"
 # 0.62.27: GCM's initial counter for IVs that are not 12 bytes (emaqi).
 PATCHED_CRYPTO_SHA256 = "bfbeab0e078554905c290ba6f46a4035cf28fb8a9d8cb2c35ebd6e73138b3e3c"
+# 0.62.27: map keys decode through their key serializer (Map<Int, V>) and
+# primitive list items and map values go in boxed.
+PATCHED_SERIALIZATION_SHA256 = "bd2c9bde67e68a12dedd10169f9801cbc60db318af52388fbf498218be784de3"
 PATCHED_VM_SHA256 = "55475ecb00b62ce0c2f281e00a5e70bb79e04740fc1959bf80c5cd8a794e37c5"
 # 0.62.26: a virtual call on null aborted the run or panicked the host.
 NULL_FATAL_VM_SHA256 = "2df0ea39660b1b924aac9b8ba3851150fe595fc7a48312df0f242af64a526026"
@@ -52,13 +55,15 @@ def verify(directory):
         raise RuntimeError("Unexpected interpreter revision; leave existing files untouched")
     # Verify the entire tracked checkout, not only the patched function.
     changed = git(directory, "diff", "HEAD", "--name-only").decode().splitlines()
-    if changed != ["src/dex/insn.rs","src/dex/read.rs","src/keiyoushi.rs","src/vm/crypto.rs","src/vm/interpret.rs","src/vm/mod.rs","src/vm/native/java/util/mod.rs","src/vm/native/keiyoushi.rs","src/vm/native/kotlin/collections.rs","src/vm/native/mod.rs","src/vm/native/okhttp/mod.rs","src/vm/value.rs"]:
+    if changed != ["src/dex/insn.rs","src/dex/read.rs","src/keiyoushi.rs","src/vm/crypto.rs","src/vm/interpret.rs","src/vm/mod.rs","src/vm/native/java/util/mod.rs","src/vm/native/keiyoushi.rs","src/vm/native/kotlin/collections.rs","src/vm/native/mod.rs","src/vm/native/okhttp/mod.rs","src/vm/native/serialization.rs","src/vm/value.rs"]:
         raise RuntimeError("Unexpected interpreter changes; leave existing files untouched")
     git(directory, "apply", "--reverse", "--check", str(PATCH))
     if hashlib.sha256((directory / "src/vm/mod.rs").read_bytes()).hexdigest() != PATCHED_VM_SHA256:
         raise RuntimeError("Unexpected VM class-root patch contents")
     if hashlib.sha256((directory / "src/vm/crypto.rs").read_bytes()).hexdigest() != PATCHED_CRYPTO_SHA256:
         raise RuntimeError("Unexpected GCM patch contents")
+    if hashlib.sha256((directory / "src/vm/native/serialization.rs").read_bytes()).hexdigest() != PATCHED_SERIALIZATION_SHA256:
+        raise RuntimeError("Unexpected serialization patch contents")
     digest = hashlib.sha256((directory / "src/vm/interpret.rs").read_bytes()).hexdigest()
     if digest != PATCHED_SOURCE_SHA256:
         raise RuntimeError("Unexpected interpreter patch contents")
@@ -233,7 +238,7 @@ if DESTINATION.exists():
                 }.items())
         and not git(DESTINATION, "ls-files", "--others", "--exclude-standard").strip()
     )
-    # 0.62.27 before the GCM counter fix: every other file already current.
+    # 0.62.27 before the GCM counter and map key fixes: every other file current.
     legacy_before_gcm = (
         git(DESTINATION, "rev-parse", "HEAD").decode().strip() == REVISION
         and git(DESTINATION, "diff", "HEAD", "--name-only").decode().splitlines()
