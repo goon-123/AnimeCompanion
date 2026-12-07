@@ -610,6 +610,12 @@ fn start_task(vm: &mut Vm, args: &[JValue]) -> R {
     Ok(JValue::Int(1))
 }
 pub(super) fn complete_task(vm: &mut Vm, task: JValue, result: JValue) -> Result<(), NatErr> {
+    // A block that returns null may hand back DEX `const 0`.
+    let result = if result.is_null_ref() {
+        JValue::Null
+    } else {
+        result
+    };
     let (mut value, mut error) = match vm.payload_of(result) {
         Some(Native::ResultFailure(error)) => (JValue::Null, error),
         _ => (result, JValue::Null),

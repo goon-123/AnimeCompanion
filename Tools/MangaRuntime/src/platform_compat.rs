@@ -608,7 +608,11 @@ macro_rules! json_guards {
                         return Err(NatErr::Fatal(JvmError::Resolution(format!("no method {}.{}{}", $class, $method, $sig))));
                     };
                     let result = original(vm, args);
-                    json_failure(vm, result)
+                    let value = json_failure(vm, result)?;
+                    // The result is an Object, and collections hold objects:
+                    // `parseAs<Int>()`, `parseAs<Map<String, Int>>()`.
+                    super::super::serialization_elements_compat::box_contents(vm, value, 0)?;
+                    super::super::serialization_elements_compat::wrap(vm, value)
                 }
             }
         )*
@@ -640,6 +644,8 @@ json_guards! {
         "(Lkotlinx/serialization/DeserializationStrategy;[B)Ljava/lang/Object;", true),
     json_decode_stream => ("Lkotlinx/serialization/json/JvmStreamsKt;", "decodeFromStream",
         "(Lkotlinx/serialization/json/Json;Lkotlinx/serialization/DeserializationStrategy;Ljava/io/InputStream;)Ljava/lang/Object;", false),
+    json_decode_element => ("Lkotlinx/serialization/json/Json;", "decodeFromJsonElement",
+        "(Lkotlinx/serialization/DeserializationStrategy;Lkotlinx/serialization/json/JsonElement;)Ljava/lang/Object;", true),
 }
 
 fn leak(text: &str) -> &'static str {

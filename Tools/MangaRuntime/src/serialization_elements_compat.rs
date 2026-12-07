@@ -13,7 +13,7 @@ static ELEMENT: OnceLock<NativeFn> = OnceLock::new();
 static NULLABLE: OnceLock<NativeFn> = OnceLock::new();
 const CLASS: &str = "Lkotlinx/serialization/json/internal/StreamingJsonDecoder;";
 const SIG:&str="(Lkotlinx/serialization/descriptors/SerialDescriptor;ILkotlinx/serialization/DeserializationStrategy;Ljava/lang/Object;)Ljava/lang/Object;";
-fn wrap(vm: &mut Vm, value: JValue) -> R {
+pub(super) fn wrap(vm: &mut Vm, value: JValue) -> R {
     let ty = match value {
         JValue::Int(_) => "I",
         JValue::Long(_) => "J",
@@ -26,7 +26,7 @@ fn wrap(vm: &mut Vm, value: JValue) -> R {
 /// Java collections hold objects only. The pinned decoder stores primitive
 /// map values and list items unboxed (`Map<String, Long>`), which the guest's
 /// `checkcast` cannot read; box them, through nested collections too.
-fn box_contents(vm: &mut Vm, value: JValue, depth: usize) -> Result<(), NatErr> {
+pub(super) fn box_contents(vm: &mut Vm, value: JValue, depth: usize) -> Result<(), NatErr> {
     let JValue::Obj(id) = value else {
         return Ok(());
     };

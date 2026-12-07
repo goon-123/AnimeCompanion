@@ -10,7 +10,7 @@ index 302ec6f..df1bc47 100644
 +    BinopDouble(Binop, u8, u8, u8),
      BinopLit(LitOp, u8, u8, i32),
  }
-
+ 
 @@ -285,7 +287,7 @@ pub fn decode(insns: &[u16], pc: usize) -> Result<(Insn, usize), DexError> {
          0x1d => Ok((Insn::MonitorEnter(a8), pc + 1)),
          0x1e => Ok((Insn::MonitorExit(a8), pc + 1)),
@@ -74,693 +74,21 @@ index 302ec6f..df1bc47 100644
          );
          // add-int/lit16 v0, v1, -1
          assert_eq!(
-diff --git a/src/vm/interpret.rs b/src/vm/interpret.rs
-index 9111360..c58f006 100644
---- a/src/vm/interpret.rs
-+++ b/src/vm/interpret.rs
-@@ -103,7 +103,9 @@ pub fn run(vm: &mut Vm, class: u32, slot: u32, args: Vec<JValue>) -> Result<JVal
-             .natives
-             .get(&key)
-             .ok_or_else(|| JvmError::Fatal(format!("no native for {key:?}")))?;
--        return match f(vm, &args) {
-+        let result = f(vm, &args);
-+        vm.recursion_depth -= 1;
-+        return match result {
-             Ok(v) => Ok(v),
-             Err(NatErr::Throw(ex)) => Err(JvmError::Uncaught(ex)),
-             Err(NatErr::Fatal(e)) => Err(e),
-@@ -348,7 +350,20 @@ impl Vm {
-                                 }
-                                 let mut ri = if kind == InvokeKind::Static { 0 } else { 1 };
-                                 for &arg_desc in &mref.args {
--                                    call_args.push(f.regs[args.reg_at(ri) as usize]);
-+                                    // DEX const/4 0 is both integer zero and a
-+                                    // null reference. Native shims have typed
-+                                    // arguments, so normalize only references.
-+                                    let value = f.regs[args.reg_at(ri) as usize];
-+                                    let desc = self.str_of(arg_desc);
-+                                    call_args.push(
-+                                        if (desc.starts_with('L') || desc.starts_with('['))
-+                                            && value.is_null_ref()
-+                                        {
-+                                            JValue::Null
-+                                        } else {
-+                                            value
-+                                        },
-+                                    );
-                                     ri += 1;
-                                     if is_wide_desc(self.str_of(arg_desc)) {
-                                         ri += 1;
-@@ -781,7 +796,7 @@ impl Vm {
-                 Flow::Next(0)
-             }
-             Insn::ConstHigh16(d, lit) => {
--                f.regs[*d as usize] = JValue::Int(lit.wrapping_shl(16));
-+                f.regs[*d as usize] = JValue::Int(*lit);
-                 Flow::Next(0)
-             }
-             Insn::ConstWide16(d, lit) | Insn::ConstWide32(d, lit) => {
-@@ -793,7 +808,7 @@ impl Vm {
-                 Flow::Next(0)
-             }
-             Insn::ConstWideHigh16(d, lit) => {
--                f.regs[*d as usize] = JValue::Long(i64::from(lit.wrapping_shl(16) as u32) << 32);
-+                f.regs[*d as usize] = JValue::Long(*lit);
-                 Flow::Next(0)
-             }
-             Insn::ConstString(d, str_idx) | Insn::ConstStringJumbo(d, str_idx) => {
-@@ -877,9 +892,7 @@ impl Vm {
-             }
-             Insn::NewInstance(d, type_idx) => {
-                 let class_id = self.ensure_class_by_type(f.dex, *type_idx)?;
--                let fields = self.classes[class_id as usize].field_offsets.len();
--                f.regs[*d as usize] =
--                    JValue::Obj(self.arena.alloc(class_id, vec![JValue::Null; fields], None));
-+                f.regs[*d as usize] = JValue::Obj(self.alloc_instance(class_id)?);
-                 Flow::Next(0)
-             }
-             Insn::NewArray(d, size_reg, type_idx) => {
-@@ -985,6 +998,22 @@ impl Vm {
-             }
-             Insn::Cmp(kind, d, a, b) => {
-                 let (va, vb) = (f.regs[*a as usize], f.regs[*b as usize]);
-+                // DEX constants have raw register bits, not a float tag.
-+                // A comparison against const/4 0 must not become equality
-+                // just because the other operand came from a float getter.
-+                let float = |v| match v {
-+                    JValue::Int(bits) => JValue::Float(f32::from_bits(bits as u32)),
-+                    v => v,
-+                };
-+                let double = |v| match v {
-+                    JValue::Long(bits) => JValue::Double(f64::from_bits(bits as u64)),
-+                    v => v,
-+                };
-+                let (va, vb) = match kind {
-+                    CmpOp::CmpgFloat | CmpOp::CmplFloat => (float(va), float(vb)),
-+                    CmpOp::CmpgDouble | CmpOp::CmplDouble => (double(va), double(vb)),
-+                    CmpOp::CmpLong => (va, vb),
-+                };
-                 let c = match (*kind, va, vb) {
-                     (CmpOp::CmpLong, JValue::Long(x), JValue::Long(y)) => x.cmp(&y) as i32,
-                     (CmpOp::CmpgFloat, JValue::Float(x), JValue::Float(y)) => fcmp(x, y, true),
-@@ -1107,7 +1136,11 @@ impl Vm {
-                 };
-                 let oc = self.arena.objects[o as usize].class;
-                 let fr = self.field_ref(f.dex, *field_idx)?;
--                let off = self.field_offset(oc, fr.name, fr.ty).ok_or_else(|| {
-+                let declared = self.ensure_class_by_desc_id(fr.class_desc)?;
-+                if !self.is_assignable(oc, declared)? {
-+                    return Err(JvmError::Resolution("Wrong instance field receiver".into()));
-+                }
-+                let off = self.field_offset(declared, fr.name, fr.ty).ok_or_else(|| {
-                     JvmError::Resolution(format!(
-                         "no field {} in {}",
-                         self.str_of(fr.name),
-@@ -1143,7 +1176,11 @@ impl Vm {
-                 };
-                 let oc = self.arena.objects[o as usize].class;
-                 let fr = self.field_ref(f.dex, *field_idx)?;
--                let off = self.field_offset(oc, fr.name, fr.ty).ok_or_else(|| {
-+                let declared = self.ensure_class_by_desc_id(fr.class_desc)?;
-+                if !self.is_assignable(oc, declared)? {
-+                    return Err(JvmError::Resolution("Wrong instance field receiver".into()));
-+                }
-+                let off = self.field_offset(declared, fr.name, fr.ty).ok_or_else(|| {
-                     JvmError::Resolution(format!(
-                         "no field {} in {}",
-                         self.str_of(fr.name),
-@@ -1291,7 +1328,21 @@ impl Vm {
-                 Flow::Call(*kind, mref, target, *args, next_pc)
-             }
-             Insn::Unop(op, d, s) => {
--                let v = f.regs[*s as usize];
-+                // DEX constants carry bits, not their eventual float type.
-+                let v = match (*op, f.regs[*s as usize]) {
-+                    (
-+                        Unop::NegFloat | Unop::FloatToInt | Unop::FloatToLong | Unop::FloatToDouble,
-+                        JValue::Int(bits),
-+                    ) => JValue::Float(f32::from_bits(bits as u32)),
-+                    (
-+                        Unop::NegDouble
-+                        | Unop::DoubleToInt
-+                        | Unop::DoubleToLong
-+                        | Unop::DoubleToFloat,
-+                        JValue::Long(bits),
-+                    ) => JValue::Double(f64::from_bits(bits as u64)),
-+                    (_, value) => value,
-+                };
-                 let r = match (*op, v) {
-                     (Unop::NegInt, JValue::Int(x)) => JValue::Int(x.wrapping_neg()),
-                     (Unop::NotInt, JValue::Int(x)) => JValue::Int(!x),
-@@ -1319,8 +1370,19 @@ impl Vm {
-                 f.regs[*d as usize] = r;
-                 Flow::Next(0)
-             }
--            Insn::Binop(op, d, a, b) => {
--                let (va, vb) = (f.regs[*a as usize], f.regs[*b as usize]);
-+            Insn::Binop(op, d, a, b)
-+            | Insn::BinopFloat(op, d, a, b)
-+            | Insn::BinopDouble(op, d, a, b) => {
-+                let typed = |value| match (insn, value) {
-+                    (Insn::BinopFloat(..), JValue::Int(bits)) => {
-+                        JValue::Float(f32::from_bits(bits as u32))
-+                    }
-+                    (Insn::BinopDouble(..), JValue::Long(bits)) => {
-+                        JValue::Double(f64::from_bits(bits as u64))
-+                    }
-+                    (_, value) => value,
-+                };
-+                let (va, vb) = (typed(f.regs[*a as usize]), typed(f.regs[*b as usize]));
-                 match binop(self, *op, va, vb) {
-                     Ok(v) => {
-                         f.regs[*d as usize] = v;
-@@ -1546,13 +1608,13 @@ fn binop(vm: &mut Vm, op: Binop, a: JValue, b: JValue) -> Result<JValue, u32> {
-         (Binop::And, JValue::Long(x), JValue::Long(y)) => Ok(JValue::Long(x & y)),
-         (Binop::Or, JValue::Long(x), JValue::Long(y)) => Ok(JValue::Long(x | y)),
-         (Binop::Xor, JValue::Long(x), JValue::Long(y)) => Ok(JValue::Long(x ^ y)),
--        (Binop::Shl, JValue::Long(x), JValue::Long(y)) => {
-+        (Binop::Shl, JValue::Long(x), JValue::Int(y)) => {
-             Ok(JValue::Long(x.wrapping_shl(y as u32 & 63)))
-         }
--        (Binop::Shr, JValue::Long(x), JValue::Long(y)) => {
-+        (Binop::Shr, JValue::Long(x), JValue::Int(y)) => {
-             Ok(JValue::Long(x.wrapping_shr(y as u32 & 63)))
-         }
--        (Binop::Ushr, JValue::Long(x), JValue::Long(y)) => {
-+        (Binop::Ushr, JValue::Long(x), JValue::Int(y)) => {
-             Ok(JValue::Long((x as u64).wrapping_shr(y as u32 & 63) as i64))
-         }
-         // float
-diff --git a/src/vm/native/java/util/mod.rs b/src/vm/native/java/util/mod.rs
-index 9b71d61..6e22f9a 100644
---- a/src/vm/native/java/util/mod.rs
-+++ b/src/vm/native/java/util/mod.rs
-@@ -48,24 +48,25 @@ pub(crate) fn coll_elems(vm: &mut Vm, v: JValue) -> Result<Vec<JValue>, NatErr>
-             Some(Native::SFilterList(items)) => Ok(items.clone()),
--            Some(Native::IntRange(first, last)) => Ok((*first..=*last).map(JValue::Int).collect()),
--            Some(Native::IntProgression(first, last, step)) => {
--                let (mut first, last, step) = (*first, *last, *step);
--                let mut out = Vec::new();
--                if step > 0 {
--                    while first <= last {
--                        out.push(JValue::Int(first));
--                        first += step;
--                    }
--                } else {
--                    while first >= last {
--                        out.push(JValue::Int(first));
--                        first += step;
--                    }
--                }
--                Ok(out)
--            }
--            Some(Native::CharRange(first, last)) => Ok((*first..=*last)
--                .map(|c| JValue::Int(c as u16 as i32))
--                .collect()),
-+            Some(Native::IntRange(first, last)) => boxed_range(
-+                vm,
-+                i64::from(*first),
-+                i64::from(*last),
-+                1,
-+                "Ljava/lang/Integer;",
-+            ),
-+            Some(Native::IntProgression(first, last, step)) => boxed_range(
-+                vm,
-+                i64::from(*first),
-+                i64::from(*last),
-+                i64::from(*step),
-+                "Ljava/lang/Integer;",
-+            ),
-+            Some(Native::CharRange(first, last)) => boxed_range(
-+                vm,
-+                i64::from(*first),
-+                i64::from(*last),
-+                1,
-+                "Ljava/lang/Character;",
-+            ),
-             Some(Native::LongRange(first, last)) => {
--                Ok((*first..=*last).map(JValue::Long).collect())
-+                boxed_range(vm, *first, *last, 1, "Ljava/lang/Long;")
-             }
-@@ -90,2 +91,17 @@ pub(crate) fn coll_elems(vm: &mut Vm, v: JValue) -> Result<Vec<JValue>, NatErr>
-             _ => {
-+                let class = vm.arena.objects[v.as_obj() as usize].class;
-+                let iterable = vm
-+                    .ensure_class_by_desc("Ljava/lang/Iterable;")
-+                    .map_err(nat_fatal)?;
-+                let mut can_iterate = vm.is_assignable(class, iterable).map_err(nat_fatal)?;
-+                #[cfg(feature = "kotlin")]
-+                {
-+                    let sequence = vm
-+                        .ensure_class_by_desc("Lkotlin/sequences/Sequence;")
-+                        .map_err(nat_fatal)?;
-+                    can_iterate |= vm.is_assignable(class, sequence).map_err(nat_fatal)?;
-+                }
-+                if can_iterate {
-+                    return virtual_collection(vm, v);
-+                }
-                 if std::env::var("DEXVM_TRACE").is_ok() {
-@@ -126,2 +142,74 @@ pub(crate) fn coll_elems(vm: &mut Vm, v: JValue) -> Result<Vec<JValue>, NatErr>
-
-+// Retain the iterator protocol for guest iterables and lazy host sequences.
-+// Existing native consumers must not assume every sequence is a Native::List.
-+fn collection_call(vm: &mut Vm, receiver: JValue, name: &str, sig: &str) -> R {
-+    if receiver.is_null_ref() {
-+        return Err(npe(vm));
-+    }
-+    if vm.budget <= 0 {
-+        return Err(nat_fatal(JvmError::BudgetExceeded));
-+    }
-+    vm.budget -= 1;
-+    if vm.recursion_depth >= vm.depth_limit {
-+        return Err(nat_fatal(JvmError::StackOverflow));
-+    }
-+    vm.recursion_depth += 1;
-+    let result = inv_virt(vm, receiver, name, sig, &[]);
-+    vm.recursion_depth -= 1;
-+    result
-+}
-+fn virtual_collection(vm: &mut Vm, value: JValue) -> Result<Vec<JValue>, NatErr> {
-+    let iterator = collection_call(vm, value, "iterator", "()Ljava/util/Iterator;")?;
-+    let mut values = Vec::new();
-+    while collection_call(vm, iterator, "hasNext", "()Z")?.as_int() != 0 {
-+        if values.len() >= 100_000 {
-+            return Err(nat_fatal(JvmError::BudgetExceeded));
-+        }
-+        values.push(collection_call(
-+            vm,
-+            iterator,
-+            "next",
-+            "()Ljava/lang/Object;",
-+        )?);
-+    }
-+    Ok(values)
-+}
-+
-+/// Generic collections contain boxed values, unlike primitive iterators.
-+/// Bound host-side expansion too: it must not bypass the guest instruction cap.
-+fn boxed_range(
-+    vm: &mut Vm,
-+    first: i64,
-+    last: i64,
-+    step: i64,
-+    class: &str,
-+) -> Result<Vec<JValue>, NatErr> {
-+    if step == 0 {
-+        return Err(iae(vm, "zero progression step"));
-+    }
-+    let distance = i128::from(last) - i128::from(first);
-+    let count = if (step > 0 && distance < 0) || (step < 0 && distance > 0) {
-+        0
-+    } else {
-+        distance / i128::from(step) + 1
-+    };
-+    if count > 100_000 || count as i64 > vm.budget {
-+        return Err(nat_fatal(JvmError::Fatal(
-+            "Range expansion exceeds VM budget".into(),
-+        )));
-+    }
-+    vm.budget -= count as i64;
-+    (0..count)
-+        .map(|index| {
-+            let value = (i128::from(first) + index * i128::from(step)) as i64;
-+            let native = match class {
-+                "Ljava/lang/Character;" => Native::CharBox(value as u16),
-+                "Ljava/lang/Long;" => Native::LongBox(value),
-+                _ => Native::IntBox(value as i32),
-+            };
-+            alloc(vm, class, native)
-+        })
-+        .collect()
-+}
-+
- pub(crate) fn list_alloc(vm: &mut Vm, items: Vec<JValue>) -> Result<JValue, NatErr> {
-diff --git a/src/vm/native/kotlin/collections.rs b/src/vm/native/kotlin/collections.rs
-index d3c0c2d..01bed0d 100644
---- a/src/vm/native/kotlin/collections.rs
-+++ b/src/vm/native/kotlin/collections.rs
-@@ -275,7 +275,7 @@ fn join_to_string_with_items(vm: &mut Vm, items: &[JValue], args: &[JValue]) ->
-                 JValue::Int(i) => i.to_string(),
-                 JValue::Long(l) => l.to_string(),
-                 JValue::Float(f) => f.to_string(),
--                _ => charseq_of(vm, *v)?,
-+                _ => to_string_of(vm, *v)?,
-             }
-         } else {
-             let r = inv_virt(
-@@ -285,7 +285,7 @@ fn join_to_string_with_items(vm: &mut Vm, items: &[JValue], args: &[JValue]) ->
-                 "(Ljava/lang/Object;)Ljava/lang/Object;",
-                 &[*v],
-             )?;
--            charseq_of(vm, r)?
-+            to_string_of(vm, r)?
-         };
-         out.push_str(&s);
-     }
-diff --git a/src/vm/native/keiyoushi.rs b/src/vm/native/keiyoushi.rs
---- a/src/vm/native/keiyoushi.rs
-+++ b/src/vm/native/keiyoushi.rs
-@@ -23,88 +23,103 @@
-     pub url: String,
-     pub method: String,
-     pub headers: Vec<(String, String)>,
--    pub body: Option<String>,
--}
--
--/// The host HTTP callback output; becomes an `okhttp3.Response` object.
--#[derive(Debug, Clone)]
--pub struct HttpResp {
--    pub code: i32,
--    pub message: String,
--    pub headers: Vec<(String, String)>,
--    /// Raw response payload; text bodies arrive as UTF-8 bytes.
--    pub body: Option<Vec<u8>>,
--}
--
--impl HttpResp {
--    pub fn ok(body: impl Into<String>) -> Self {
--        HttpResp {
--            code: 200,
--            message: "OK".into(),
--            headers: Vec::new(),
--            body: Some(body.into().into_bytes()),
--        }
--    }
--    pub fn ok_bytes(bytes: Vec<u8>) -> Self {
--        HttpResp {
--            code: 200,
--            message: "OK".into(),
--            headers: Vec::new(),
--            body: Some(bytes),
--        }
--    }
--    pub fn header(&self, name: &str) -> Option<&str> {
--        self.headers
--            .iter()
--            .rev()
--            .find(|(k, _)| k.eq_ignore_ascii_case(name))
--            .map(|(_, v)| v.as_str())
--    }
--}
--
--// ---------------------------------------------------------------------------
--// lazies for shim class statics
--// ---------------------------------------------------------------------------
--
--pub(crate) fn lazy_smanga_companion(vm: &mut Vm) -> JValue {
--    opaque_inst(vm, "Leu/kanade/tachiyomi/source/model/SManga$Companion;")
--}
--
--pub(crate) fn lazy_schapter_companion(vm: &mut Vm) -> JValue {
--    opaque_inst(vm, "Leu/kanade/tachiyomi/source/model/SChapter$Companion;")
--}
--
--pub(crate) fn lazy_update_strategy_once(vm: &mut Vm) -> JValue {
--    alloc(
--        vm,
--        "Leu/kanade/tachiyomi/source/model/UpdateStrategy;",
--        Native::Enum {
--            name: "ONLY_FETCH_ONCE".into(),
--            ordinal: 0,
--        },
--    )
--    .unwrap_or(JValue::Null)
--}
--
--// ---------------------------------------------------------------------------
--// HTTP bridge
--// ---------------------------------------------------------------------------
--
--pub(crate) fn keiyoushi_execute(vm: &mut Vm, args: &[JValue]) -> R {
--    let (url, method, headers, body) = request_parts(vm, args[0])?;
--    check_network_url(vm, &url)?;
--    if std::env::var("DEXVM_TRACE").is_ok() {
--        eprintln!("DEXVM_TRACE http-req {method} {url}");
--    }
--    let body_str = form_body_to_string(vm, &body);
--    let Some(http) = vm.http.clone() else {
--        return Err(uoe(vm, "no HTTP client registered for this SourceEngine"));
--    };
--    let resp = http(&HttpData {
--        url,
--        method,
--        headers,
--        body: body_str,
-+    /// UTF-8 view for text-only embedders; absent for non-UTF-8 bodies.
-+    pub body: Option<String>,
-+    /// Authoritative raw payload, including an explicitly empty body.
-+    pub body_bytes: Option<Vec<u8>>,
-+}
-+
-+/// The host HTTP callback output; becomes an `okhttp3.Response` object.
-+#[derive(Debug, Clone)]
-+pub struct HttpResp {
-+    pub code: i32,
-+    pub message: String,
-+    pub headers: Vec<(String, String)>,
-+    /// Raw response payload; text bodies arrive as UTF-8 bytes.
-+    pub body: Option<Vec<u8>>,
-+}
-+
-+impl HttpResp {
-+    pub fn ok(body: impl Into<String>) -> Self {
-+        HttpResp {
-+            code: 200,
-+            message: "OK".into(),
-+            headers: Vec::new(),
-+            body: Some(body.into().into_bytes()),
-+        }
-+    }
-+    pub fn ok_bytes(bytes: Vec<u8>) -> Self {
-+        HttpResp {
-+            code: 200,
-+            message: "OK".into(),
-+            headers: Vec::new(),
-+            body: Some(bytes),
-+        }
-+    }
-+    pub fn header(&self, name: &str) -> Option<&str> {
-+        self.headers
-+            .iter()
-+            .rev()
-+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
-+            .map(|(_, v)| v.as_str())
-+    }
-+}
-+
-+// ---------------------------------------------------------------------------
-+// lazies for shim class statics
-+// ---------------------------------------------------------------------------
-+
-+pub(crate) fn lazy_smanga_companion(vm: &mut Vm) -> JValue {
-+    opaque_inst(vm, "Leu/kanade/tachiyomi/source/model/SManga$Companion;")
-+}
-+
-+pub(crate) fn lazy_schapter_companion(vm: &mut Vm) -> JValue {
-+    opaque_inst(vm, "Leu/kanade/tachiyomi/source/model/SChapter$Companion;")
-+}
-+
-+pub(crate) fn lazy_update_strategy_once(vm: &mut Vm) -> JValue {
-+    alloc(
-+        vm,
-+        "Leu/kanade/tachiyomi/source/model/UpdateStrategy;",
-+        Native::Enum {
-+            name: "ONLY_FETCH_ONCE".into(),
-+            ordinal: 0,
-+        },
-+    )
-+    .unwrap_or(JValue::Null)
-+}
-+
-+// ---------------------------------------------------------------------------
-+// HTTP bridge
-+// ---------------------------------------------------------------------------
-+
-+pub(crate) fn keiyoushi_execute(vm: &mut Vm, args: &[JValue]) -> R {
-+    let (url, method, mut headers, body) = request_parts(vm, args[0])?;
-+    check_network_url(vm, &url)?;
-+    if std::env::var("DEXVM_TRACE").is_ok() {
-+        eprintln!("DEXVM_TRACE http-req {method} {url}");
-+    }
-+    let (body_bytes, content_type) = request_body_bytes(vm, &body)?;
-+    if let Some(content_type) = content_type {
-+        if !headers
-+            .iter()
-+            .any(|(key, _)| key.eq_ignore_ascii_case("Content-Type"))
-+        {
-+            headers.push(("Content-Type".to_owned(), content_type));
-+        }
-+    }
-+    let body_str = body_bytes
-+        .as_ref()
-+        .and_then(|bytes| String::from_utf8(bytes.clone()).ok());
-+    let Some(http) = vm.http.clone() else {
-+        return Err(uoe(vm, "no HTTP client registered for this SourceEngine"));
-+    };
-+    let resp = http(&HttpData {
-+        url,
-+        method,
-+        headers,
-+        body: body_str,
-+        body_bytes,
-     });
-     if std::env::var("DEXVM_TRACE").is_ok() {
-         let preview: String = resp
-diff --git a/src/vm/native/mod.rs b/src/vm/native/mod.rs
---- a/src/vm/native/mod.rs
-+++ b/src/vm/native/mod.rs
-@@ -138,25 +138,58 @@
- // ---------------------------------------------------------------------------
-
- #[cfg(any(feature = "okhttp", feature = "tachiyomi"))]
--#[cfg_attr(not(feature = "tachiyomi"), allow(dead_code))]
--pub(crate) fn form_body_to_string(vm: &mut Vm, body: &Option<JValue>) -> Option<String> {
--    let Some(JValue::Obj(id)) = body.as_ref() else {
--        return None;
--    };
--    let o = vm.arena.get(*id)?;
--    match o.native.as_ref()? {
--        Native::FormBody(fields) => Some(
--            fields
--                .iter()
--                .map(|(k, v)| format!("{k}={v}"))
--                .collect::<Vec<_>>()
--                .join("&"),
--        ),
--        Native::Str(s) => Some(s.clone()),
--        Native::RespBody(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
--        Native::RequestBody { data, .. } => Some(String::from_utf8_lossy(data).into_owned()),
--        _ => None,
--    }
-+pub(crate) type RequestPayload = (Option<Vec<u8>>, Option<String>);
-+
-+#[cfg(any(feature = "okhttp", feature = "tachiyomi"))]
-+#[cfg_attr(not(feature = "tachiyomi"), allow(dead_code))]
-+pub(crate) fn request_body_bytes(
-+    vm: &mut Vm,
-+    body: &Option<JValue>,
-+) -> Result<RequestPayload, NatErr> {
-+    let Some(body) = body.filter(|value| !value.is_null()) else {
-+        return Ok((None, None));
-+    };
-+    let (bytes, content_type) = match payload(vm, body) {
-+        Some(Native::FormBody(fields)) => (
-+            fields
-+                .iter()
-+                .map(|(key, value)| format!("{key}={value}"))
-+                .collect::<Vec<_>>()
-+                .join("&")
-+                .into_bytes(),
-+            Some("application/x-www-form-urlencoded".to_owned()),
-+        ),
-+        Some(Native::Str(text)) => (text.as_bytes().to_vec(), None),
-+        Some(Native::RespBody(bytes)) => (bytes.clone(), None),
-+        Some(Native::RequestBody { data, content_type }) => (data.clone(), content_type.clone()),
-+        _ => {
-+            // A guest-defined RequestBody owns its serialization. Do not drop
-+            // an unknown body or treat its data as a lossy UTF-8 string.
-+            let media = inv_virt(vm, body, "contentType", "()Lokhttp3/MediaType;", &[])?;
-+            let content_type = if media.is_null() {
-+                None
-+            } else {
-+                Some(jstr(vm, media)?)
-+            };
-+            let sink = alloc(
-+                vm,
-+                "Lokio/Buffer;",
-+                Native::OkioBuf {
-+                    bytes: Vec::new(),
-+                    pos: 0,
-+                },
-+            )?;
-+            inv_virt(vm, body, "writeTo", "(Lokio/BufferedSink;)V", &[sink])?;
-+            let Some(Native::OkioBuf { bytes, .. }) = payload(vm, sink) else {
-+                return Err(ioe(vm, "Invalid request body buffer"));
-+            };
-+            (bytes.clone(), content_type)
-+        }
-+    };
-+    if bytes.len() > 1_000_000 {
-+        return Err(ioe(vm, "Request body exceeds the host limit"));
-+    }
-+    Ok((Some(bytes), content_type))
- }
-
- #[cfg(any(feature = "okhttp", feature = "tachiyomi"))]
-diff --git a/src/vm/native/okhttp/mod.rs b/src/vm/native/okhttp/mod.rs
---- a/src/vm/native/okhttp/mod.rs
-+++ b/src/vm/native/okhttp/mod.rs
-@@ -2493,34 +2493,32 @@
-         }
-     }
-     debug!("DBG HOST fetch {method} {url} hdrs={}", headers.len());
--    let body_str = form_body_to_string(vm, &body);
--    if let Some(JValue::Obj(id)) = body.as_ref() {
--        if let Some(Native::RequestBody {
--            content_type: Some(mt),
--            ..
--        }) = vm.arena.get(*id).and_then(|o| o.native.as_ref())
--        {
--            if !headers
--                .iter()
--                .any(|(k, _)| k.eq_ignore_ascii_case("Content-Type"))
--            {
--                headers.push(("Content-Type".to_string(), mt.clone()));
--            }
--        }
--    }
--    if std::env::var("DEXVM_TRACE").is_ok() {
--        eprintln!(
--            "DEXVM_TRACE host_execute {method} {url}\n  hdrs={headers:?}\n  body={body_str:?}"
--        );
--    }
--    let Some(http) = vm.http.clone() else {
--        return Err(uoe(vm, "no HTTP client registered for this SourceEngine"));
--    };
--    let resp = http(&crate::vm::native::keiyoushi::HttpData {
--        url,
--        method,
--        headers,
--        body: body_str,
-+    let (body_bytes, content_type) = request_body_bytes(vm, &body)?;
-+    if let Some(content_type) = content_type {
-+        if !headers
-+            .iter()
-+            .any(|(key, _)| key.eq_ignore_ascii_case("Content-Type"))
-+        {
-+            headers.push(("Content-Type".to_owned(), content_type));
-+        }
-+    }
-+    let body_str = body_bytes
-+        .as_ref()
-+        .and_then(|bytes| String::from_utf8(bytes.clone()).ok());
-+    if std::env::var("DEXVM_TRACE").is_ok() {
-+        eprintln!(
-+            "DEXVM_TRACE host_execute {method} {url}\n  hdrs={headers:?}\n  body={body_str:?}"
-+        );
-+    }
-+    let Some(http) = vm.http.clone() else {
-+        return Err(uoe(vm, "no HTTP client registered for this SourceEngine"));
-+    };
-+    let resp = http(&crate::vm::native::keiyoushi::HttpData {
-+        url,
-+        method,
-+        headers,
-+        body: body_str,
-+        body_bytes,
-     });
-     if std::env::var("DEXVM_TRACE").is_ok() {
-         let preview: String = resp
 diff --git a/src/dex/read.rs b/src/dex/read.rs
 index 1f24d97..c42fef0 100644
 --- a/src/dex/read.rs
 +++ b/src/dex/read.rs
-@@ -170,3 +170,3 @@ impl<'a> Cursor<'a> {
+@@ -168,46 +168,67 @@ impl<'a> Cursor<'a> {
+ 
+ /// Decode a MUTF-8 string (DEX variant: NUL is encoded as 0xC0 0x80).
  pub fn decode_mutf8(bytes: &[u8]) -> Result<String, DexError> {
 -    let mut out = Vec::with_capacity(bytes.len());
 +    let mut units = Vec::with_capacity(bytes.len());
      let mut i = 0;
-@@ -177,37 +177,58 @@ pub fn decode_mutf8(bytes: &[u8]) -> Result<String, DexError> {
+     while i < bytes.len() {
+         let b = bytes[i];
+         if b == 0 {
+             break;
          }
 -        if b == 0xc0 && i + 1 < bytes.len() && bytes[i + 1] == 0x80 {
 -            out.push(0);
@@ -849,11 +177,261 @@ index 1f24d97..c42fef0 100644
      }
 -    Ok(String::from_utf8_lossy(&out).into_owned())
  }
+diff --git a/src/keiyoushi.rs b/src/keiyoushi.rs
+index a3d3400..082d0d4 100644
+--- a/src/keiyoushi.rs
++++ b/src/keiyoushi.rs
+@@ -26,6 +26,16 @@ use crate::vm::object::Native;
+ use crate::vm::value::JValue;
+ use crate::vm::Vm;
+ 
++thread_local! {
++    static LAST_THROW_SITE: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
++}
++
++/// Where the exception last described by [`Extension::describe_error`] was
++/// first thrown (`Lowner;.method`, ` via Lnative;.name` for a native), once.
++pub fn take_last_throw_site() -> Option<String> {
++    LAST_THROW_SITE.with(|last| last.borrow_mut().take())
++}
++
+ pub use crate::vm::native::keiyoushi::{HttpData, HttpResp};
+ 
+ /// A live engine: one extension dex plus the host bridge.
+@@ -625,6 +635,8 @@ impl Keiyoushi {
+                         _ => None,
+                     })
+                     .unwrap_or_default();
++                let site = vm.throw_site(*id);
++                LAST_THROW_SITE.with(|last| *last.borrow_mut() = site);
+                 format!("uncaught {class}: {msg}")
+             }
+             other => other.to_string(),
+diff --git a/src/vm/interpret.rs b/src/vm/interpret.rs
+index 9111360..7873219 100644
+--- a/src/vm/interpret.rs
++++ b/src/vm/interpret.rs
+@@ -103,7 +103,9 @@ pub fn run(vm: &mut Vm, class: u32, slot: u32, args: Vec<JValue>) -> Result<JVal
+             .natives
+             .get(&key)
+             .ok_or_else(|| JvmError::Fatal(format!("no native for {key:?}")))?;
+-        return match f(vm, &args) {
++        let result = f(vm, &args);
++        vm.recursion_depth -= 1;
++        return match result {
+             Ok(v) => Ok(v),
+             Err(NatErr::Throw(ex)) => Err(JvmError::Uncaught(ex)),
+             Err(NatErr::Fatal(e)) => Err(e),
+@@ -348,7 +350,20 @@ impl Vm {
+                                 }
+                                 let mut ri = if kind == InvokeKind::Static { 0 } else { 1 };
+                                 for &arg_desc in &mref.args {
+-                                    call_args.push(f.regs[args.reg_at(ri) as usize]);
++                                    // DEX const/4 0 is both integer zero and a
++                                    // null reference. Native shims have typed
++                                    // arguments, so normalize only references.
++                                    let value = f.regs[args.reg_at(ri) as usize];
++                                    let desc = self.str_of(arg_desc);
++                                    call_args.push(
++                                        if (desc.starts_with('L') || desc.starts_with('['))
++                                            && value.is_null_ref()
++                                        {
++                                            JValue::Null
++                                        } else {
++                                            value
++                                        },
++                                    );
+                                     ri += 1;
+                                     if is_wide_desc(self.str_of(arg_desc)) {
+                                         ri += 1;
+@@ -383,6 +398,7 @@ impl Vm {
+                                     }
+                                     Err(NatErr::Throw(ex)) => {
+                                         let (dbg_c, dbg_s) = (f.class, f.slot);
++                                        self.note_throw(ex, f.class, f.slot, Some((key.0, key.1)));
+                                         f.pc = ret_pc;
+                                         f.pending_exc = Some(JValue::Obj(ex));
+                                         self.frames.push(f);
+@@ -481,6 +497,7 @@ impl Vm {
+                 },
+                 StepOutcome::Throw(ex) => {
+                     if let JValue::Obj(o) = ex {
++                        self.note_throw(o, f.class, f.slot, None);
+                         let m = match self.payload_of(JValue::Obj(o)) {
+                             Some(Native::Throwable { message, .. }) => {
+                                 message.clone().unwrap_or_default()
+@@ -781,7 +798,7 @@ impl Vm {
+                 Flow::Next(0)
+             }
+             Insn::ConstHigh16(d, lit) => {
+-                f.regs[*d as usize] = JValue::Int(lit.wrapping_shl(16));
++                f.regs[*d as usize] = JValue::Int(*lit);
+                 Flow::Next(0)
+             }
+             Insn::ConstWide16(d, lit) | Insn::ConstWide32(d, lit) => {
+@@ -793,7 +810,7 @@ impl Vm {
+                 Flow::Next(0)
+             }
+             Insn::ConstWideHigh16(d, lit) => {
+-                f.regs[*d as usize] = JValue::Long(i64::from(lit.wrapping_shl(16) as u32) << 32);
++                f.regs[*d as usize] = JValue::Long(*lit);
+                 Flow::Next(0)
+             }
+             Insn::ConstString(d, str_idx) | Insn::ConstStringJumbo(d, str_idx) => {
+@@ -877,9 +894,7 @@ impl Vm {
+             }
+             Insn::NewInstance(d, type_idx) => {
+                 let class_id = self.ensure_class_by_type(f.dex, *type_idx)?;
+-                let fields = self.classes[class_id as usize].field_offsets.len();
+-                f.regs[*d as usize] =
+-                    JValue::Obj(self.arena.alloc(class_id, vec![JValue::Null; fields], None));
++                f.regs[*d as usize] = JValue::Obj(self.alloc_instance(class_id)?);
+                 Flow::Next(0)
+             }
+             Insn::NewArray(d, size_reg, type_idx) => {
+@@ -985,6 +1000,22 @@ impl Vm {
+             }
+             Insn::Cmp(kind, d, a, b) => {
+                 let (va, vb) = (f.regs[*a as usize], f.regs[*b as usize]);
++                // DEX constants have raw register bits, not a float tag.
++                // A comparison against const/4 0 must not become equality
++                // just because the other operand came from a float getter.
++                let float = |v| match v {
++                    JValue::Int(bits) => JValue::Float(f32::from_bits(bits as u32)),
++                    v => v,
++                };
++                let double = |v| match v {
++                    JValue::Long(bits) => JValue::Double(f64::from_bits(bits as u64)),
++                    v => v,
++                };
++                let (va, vb) = match kind {
++                    CmpOp::CmpgFloat | CmpOp::CmplFloat => (float(va), float(vb)),
++                    CmpOp::CmpgDouble | CmpOp::CmplDouble => (double(va), double(vb)),
++                    CmpOp::CmpLong => (va, vb),
++                };
+                 let c = match (*kind, va, vb) {
+                     (CmpOp::CmpLong, JValue::Long(x), JValue::Long(y)) => x.cmp(&y) as i32,
+                     (CmpOp::CmpgFloat, JValue::Float(x), JValue::Float(y)) => fcmp(x, y, true),
+@@ -1107,7 +1138,11 @@ impl Vm {
+                 };
+                 let oc = self.arena.objects[o as usize].class;
+                 let fr = self.field_ref(f.dex, *field_idx)?;
+-                let off = self.field_offset(oc, fr.name, fr.ty).ok_or_else(|| {
++                let declared = self.ensure_class_by_desc_id(fr.class_desc)?;
++                if !self.is_assignable(oc, declared)? {
++                    return Err(JvmError::Resolution("Wrong instance field receiver".into()));
++                }
++                let off = self.field_offset(declared, fr.name, fr.ty).ok_or_else(|| {
+                     JvmError::Resolution(format!(
+                         "no field {} in {}",
+                         self.str_of(fr.name),
+@@ -1143,7 +1178,11 @@ impl Vm {
+                 };
+                 let oc = self.arena.objects[o as usize].class;
+                 let fr = self.field_ref(f.dex, *field_idx)?;
+-                let off = self.field_offset(oc, fr.name, fr.ty).ok_or_else(|| {
++                let declared = self.ensure_class_by_desc_id(fr.class_desc)?;
++                if !self.is_assignable(oc, declared)? {
++                    return Err(JvmError::Resolution("Wrong instance field receiver".into()));
++                }
++                let off = self.field_offset(declared, fr.name, fr.ty).ok_or_else(|| {
+                     JvmError::Resolution(format!(
+                         "no field {} in {}",
+                         self.str_of(fr.name),
+@@ -1291,7 +1330,21 @@ impl Vm {
+                 Flow::Call(*kind, mref, target, *args, next_pc)
+             }
+             Insn::Unop(op, d, s) => {
+-                let v = f.regs[*s as usize];
++                // DEX constants carry bits, not their eventual float type.
++                let v = match (*op, f.regs[*s as usize]) {
++                    (
++                        Unop::NegFloat | Unop::FloatToInt | Unop::FloatToLong | Unop::FloatToDouble,
++                        JValue::Int(bits),
++                    ) => JValue::Float(f32::from_bits(bits as u32)),
++                    (
++                        Unop::NegDouble
++                        | Unop::DoubleToInt
++                        | Unop::DoubleToLong
++                        | Unop::DoubleToFloat,
++                        JValue::Long(bits),
++                    ) => JValue::Double(f64::from_bits(bits as u64)),
++                    (_, value) => value,
++                };
+                 let r = match (*op, v) {
+                     (Unop::NegInt, JValue::Int(x)) => JValue::Int(x.wrapping_neg()),
+                     (Unop::NotInt, JValue::Int(x)) => JValue::Int(!x),
+@@ -1319,8 +1372,19 @@ impl Vm {
+                 f.regs[*d as usize] = r;
+                 Flow::Next(0)
+             }
+-            Insn::Binop(op, d, a, b) => {
+-                let (va, vb) = (f.regs[*a as usize], f.regs[*b as usize]);
++            Insn::Binop(op, d, a, b)
++            | Insn::BinopFloat(op, d, a, b)
++            | Insn::BinopDouble(op, d, a, b) => {
++                let typed = |value| match (insn, value) {
++                    (Insn::BinopFloat(..), JValue::Int(bits)) => {
++                        JValue::Float(f32::from_bits(bits as u32))
++                    }
++                    (Insn::BinopDouble(..), JValue::Long(bits)) => {
++                        JValue::Double(f64::from_bits(bits as u64))
++                    }
++                    (_, value) => value,
++                };
++                let (va, vb) = (typed(f.regs[*a as usize]), typed(f.regs[*b as usize]));
+                 match binop(self, *op, va, vb) {
+                     Ok(v) => {
+                         f.regs[*d as usize] = v;
+@@ -1546,13 +1610,13 @@ fn binop(vm: &mut Vm, op: Binop, a: JValue, b: JValue) -> Result<JValue, u32> {
+         (Binop::And, JValue::Long(x), JValue::Long(y)) => Ok(JValue::Long(x & y)),
+         (Binop::Or, JValue::Long(x), JValue::Long(y)) => Ok(JValue::Long(x | y)),
+         (Binop::Xor, JValue::Long(x), JValue::Long(y)) => Ok(JValue::Long(x ^ y)),
+-        (Binop::Shl, JValue::Long(x), JValue::Long(y)) => {
++        (Binop::Shl, JValue::Long(x), JValue::Int(y)) => {
+             Ok(JValue::Long(x.wrapping_shl(y as u32 & 63)))
+         }
+-        (Binop::Shr, JValue::Long(x), JValue::Long(y)) => {
++        (Binop::Shr, JValue::Long(x), JValue::Int(y)) => {
+             Ok(JValue::Long(x.wrapping_shr(y as u32 & 63)))
+         }
+-        (Binop::Ushr, JValue::Long(x), JValue::Long(y)) => {
++        (Binop::Ushr, JValue::Long(x), JValue::Int(y)) => {
+             Ok(JValue::Long((x as u64).wrapping_shr(y as u32 & 63) as i64))
+         }
+         // float
 diff --git a/src/vm/mod.rs b/src/vm/mod.rs
-index 8f14cd9..c86ffd0 100644
+index 8f14cd9..df5141f 100644
 --- a/src/vm/mod.rs
 +++ b/src/vm/mod.rs
-@@ -1045,6 +1045,11 @@ impl Vm {
+@@ -136,6 +136,10 @@ pub struct Vm {
+     pub trace_ring: VecDeque<String>,
+     pub hot: Hot,
+     pub frames: Vec<crate::vm::interpret::Frame>,
++    /// Where each throwable was first thrown: the guest method (class, slot)
++    /// and, when a native raised it, that native's (class, name) string ids.
++    /// Cleared by [`Vm::gc`], since object ids are reused afterwards.
++    pub throw_sites: HashMap<u32, (u32, u32, Option<(u32, u32)>)>,
+     /// Host-registered natives (see [`Vm::register_native`]).
+     pub host_natives: Vec<NativeEntry>,
+     /// Sandbox capability grants checked by host natives.
+@@ -196,6 +200,7 @@ impl Vm {
+             recursion_depth: 0,
+             trace_ring: VecDeque::with_capacity(24),
+             frames: Vec::new(),
++            throw_sites: HashMap::new(),
+             hot: Hot {
+                 clinit: 0,
+                 init: 0,
+@@ -1026,6 +1031,7 @@ impl Vm {
+     /// Returns the number of objects reclaimed.
+     pub fn gc(&mut self, extra: &[u32]) -> usize {
+         debug_assert!(self.frames.is_empty(), "gc while executing");
++        self.throw_sites.clear();
+         let n = self.arena.objects.len();
+         if n == 0 {
+             return 0;
+@@ -1045,6 +1051,11 @@ impl Vm {
              seed(s, &mut marks, &mut stack);
          }
          for c in &self.classes {
@@ -865,3 +443,415 @@ index 8f14cd9..c86ffd0 100644
              for v in &c.statics {
                  if let JValue::Obj(o) = v {
                      seed(*o, &mut marks, &mut stack);
+@@ -1277,8 +1288,10 @@ impl Vm {
+     }
+ 
+     /// Owned payload for a non-null object value.
++    #[track_caller]
+     pub fn payload_of(&self, v: JValue) -> Option<object::Native> {
+-        if v.is_null() {
++        // DEX `const 0` is also a null reference.
++        if v.is_null_ref() {
+             return None;
+         }
+         let id = v.as_obj();
+@@ -1729,6 +1742,25 @@ impl Vm {
+         )
+     }
+ 
++    /// Remember where `ex` was first thrown; later rethrows keep the origin.
++    pub fn note_throw(&mut self, ex: u32, class: u32, slot: u32, native: Option<(u32, u32)>) {
++        if self.throw_sites.len() >= 4096 && !self.throw_sites.contains_key(&ex) {
++            self.throw_sites.clear();
++        }
++        self.throw_sites.entry(ex).or_insert((class, slot, native));
++    }
++
++    /// `Lowner;.method`, plus ` via Lnative;.name` when a native raised it.
++    pub fn throw_site(&self, ex: u32) -> Option<String> {
++        let &(class, slot, native) = self.throw_sites.get(&ex)?;
++        let method = self.classes.get(class as usize)?.methods.get(slot as usize)?;
++        let mut site = format!("{}.{}", self.class_desc_str(class), self.str_of(method.name));
++        if let Some((owner, name)) = native {
++            site.push_str(&format!(" via {}.{}", self.str_of(owner), self.str_of(name)));
++        }
++        Some(site)
++    }
++
+     pub fn err_npe(&mut self) -> u32 {
+         if std::env::var("DEXVM_TRACE").is_ok() {
+             eprintln!("NPE@created");
+diff --git a/src/vm/native/java/util/mod.rs b/src/vm/native/java/util/mod.rs
+index 9b71d61..6e22f9a 100644
+--- a/src/vm/native/java/util/mod.rs
++++ b/src/vm/native/java/util/mod.rs
+@@ -46,28 +46,29 @@ pub(crate) fn coll_elems(vm: &mut Vm, v: JValue) -> Result<Vec<JValue>, NatErr>
+             Some(Native::Set(items)) => Ok(items.clone()),
+             Some(Native::ArrayDeque(items)) => Ok(items.clone()),
+             Some(Native::SFilterList(items)) => Ok(items.clone()),
+-            Some(Native::IntRange(first, last)) => Ok((*first..=*last).map(JValue::Int).collect()),
+-            Some(Native::IntProgression(first, last, step)) => {
+-                let (mut first, last, step) = (*first, *last, *step);
+-                let mut out = Vec::new();
+-                if step > 0 {
+-                    while first <= last {
+-                        out.push(JValue::Int(first));
+-                        first += step;
+-                    }
+-                } else {
+-                    while first >= last {
+-                        out.push(JValue::Int(first));
+-                        first += step;
+-                    }
+-                }
+-                Ok(out)
+-            }
+-            Some(Native::CharRange(first, last)) => Ok((*first..=*last)
+-                .map(|c| JValue::Int(c as u16 as i32))
+-                .collect()),
++            Some(Native::IntRange(first, last)) => boxed_range(
++                vm,
++                i64::from(*first),
++                i64::from(*last),
++                1,
++                "Ljava/lang/Integer;",
++            ),
++            Some(Native::IntProgression(first, last, step)) => boxed_range(
++                vm,
++                i64::from(*first),
++                i64::from(*last),
++                i64::from(*step),
++                "Ljava/lang/Integer;",
++            ),
++            Some(Native::CharRange(first, last)) => boxed_range(
++                vm,
++                i64::from(*first),
++                i64::from(*last),
++                1,
++                "Ljava/lang/Character;",
++            ),
+             Some(Native::LongRange(first, last)) => {
+-                Ok((*first..=*last).map(JValue::Long).collect())
++                boxed_range(vm, *first, *last, 1, "Ljava/lang/Long;")
+             }
+             Some(Native::Array(ArrayData::Obj(items))) => Ok(items.clone()),
+             #[cfg(feature = "jsoup")]
+@@ -88,6 +89,21 @@ pub(crate) fn coll_elems(vm: &mut Vm, v: JValue) -> Result<Vec<JValue>, NatErr>
+                     .collect()
+             }
+             _ => {
++                let class = vm.arena.objects[v.as_obj() as usize].class;
++                let iterable = vm
++                    .ensure_class_by_desc("Ljava/lang/Iterable;")
++                    .map_err(nat_fatal)?;
++                let mut can_iterate = vm.is_assignable(class, iterable).map_err(nat_fatal)?;
++                #[cfg(feature = "kotlin")]
++                {
++                    let sequence = vm
++                        .ensure_class_by_desc("Lkotlin/sequences/Sequence;")
++                        .map_err(nat_fatal)?;
++                    can_iterate |= vm.is_assignable(class, sequence).map_err(nat_fatal)?;
++                }
++                if can_iterate {
++                    return virtual_collection(vm, v);
++                }
+                 if std::env::var("DEXVM_TRACE").is_ok() {
+                     let payload_desc = payload(vm, v)
+                         .map(|p| {
+@@ -124,6 +140,78 @@ pub(crate) fn coll_elems(vm: &mut Vm, v: JValue) -> Result<Vec<JValue>, NatErr>
+     }
+ }
+ 
++// Retain the iterator protocol for guest iterables and lazy host sequences.
++// Existing native consumers must not assume every sequence is a Native::List.
++fn collection_call(vm: &mut Vm, receiver: JValue, name: &str, sig: &str) -> R {
++    if receiver.is_null_ref() {
++        return Err(npe(vm));
++    }
++    if vm.budget <= 0 {
++        return Err(nat_fatal(JvmError::BudgetExceeded));
++    }
++    vm.budget -= 1;
++    if vm.recursion_depth >= vm.depth_limit {
++        return Err(nat_fatal(JvmError::StackOverflow));
++    }
++    vm.recursion_depth += 1;
++    let result = inv_virt(vm, receiver, name, sig, &[]);
++    vm.recursion_depth -= 1;
++    result
++}
++fn virtual_collection(vm: &mut Vm, value: JValue) -> Result<Vec<JValue>, NatErr> {
++    let iterator = collection_call(vm, value, "iterator", "()Ljava/util/Iterator;")?;
++    let mut values = Vec::new();
++    while collection_call(vm, iterator, "hasNext", "()Z")?.as_int() != 0 {
++        if values.len() >= 100_000 {
++            return Err(nat_fatal(JvmError::BudgetExceeded));
++        }
++        values.push(collection_call(
++            vm,
++            iterator,
++            "next",
++            "()Ljava/lang/Object;",
++        )?);
++    }
++    Ok(values)
++}
++
++/// Generic collections contain boxed values, unlike primitive iterators.
++/// Bound host-side expansion too: it must not bypass the guest instruction cap.
++fn boxed_range(
++    vm: &mut Vm,
++    first: i64,
++    last: i64,
++    step: i64,
++    class: &str,
++) -> Result<Vec<JValue>, NatErr> {
++    if step == 0 {
++        return Err(iae(vm, "zero progression step"));
++    }
++    let distance = i128::from(last) - i128::from(first);
++    let count = if (step > 0 && distance < 0) || (step < 0 && distance > 0) {
++        0
++    } else {
++        distance / i128::from(step) + 1
++    };
++    if count > 100_000 || count as i64 > vm.budget {
++        return Err(nat_fatal(JvmError::Fatal(
++            "Range expansion exceeds VM budget".into(),
++        )));
++    }
++    vm.budget -= count as i64;
++    (0..count)
++        .map(|index| {
++            let value = (i128::from(first) + index * i128::from(step)) as i64;
++            let native = match class {
++                "Ljava/lang/Character;" => Native::CharBox(value as u16),
++                "Ljava/lang/Long;" => Native::LongBox(value),
++                _ => Native::IntBox(value as i32),
++            };
++            alloc(vm, class, native)
++        })
++        .collect()
++}
++
+ pub(crate) fn list_alloc(vm: &mut Vm, items: Vec<JValue>) -> Result<JValue, NatErr> {
+     if std::env::var("DEXVM_TRACE").is_ok()
+         && items.iter().any(|v| matches!(v, JValue::Int(i) if *i == 0))
+diff --git a/src/vm/native/keiyoushi.rs b/src/vm/native/keiyoushi.rs
+index c0ecda0..b099e9e 100644
+--- a/src/vm/native/keiyoushi.rs
++++ b/src/vm/native/keiyoushi.rs
+@@ -23,7 +23,10 @@ pub struct HttpData {
+     pub url: String,
+     pub method: String,
+     pub headers: Vec<(String, String)>,
++    /// UTF-8 view for text-only embedders; absent for non-UTF-8 bodies.
+     pub body: Option<String>,
++    /// Authoritative raw payload, including an explicitly empty body.
++    pub body_bytes: Option<Vec<u8>>,
+ }
+ 
+ /// The host HTTP callback output; becomes an `okhttp3.Response` object.
+@@ -91,12 +94,23 @@ pub(crate) fn lazy_update_strategy_once(vm: &mut Vm) -> JValue {
+ // ---------------------------------------------------------------------------
+ 
+ pub(crate) fn keiyoushi_execute(vm: &mut Vm, args: &[JValue]) -> R {
+-    let (url, method, headers, body) = request_parts(vm, args[0])?;
++    let (url, method, mut headers, body) = request_parts(vm, args[0])?;
+     check_network_url(vm, &url)?;
+     if std::env::var("DEXVM_TRACE").is_ok() {
+         eprintln!("DEXVM_TRACE http-req {method} {url}");
+     }
+-    let body_str = form_body_to_string(vm, &body);
++    let (body_bytes, content_type) = request_body_bytes(vm, &body)?;
++    if let Some(content_type) = content_type {
++        if !headers
++            .iter()
++            .any(|(key, _)| key.eq_ignore_ascii_case("Content-Type"))
++        {
++            headers.push(("Content-Type".to_owned(), content_type));
++        }
++    }
++    let body_str = body_bytes
++        .as_ref()
++        .and_then(|bytes| String::from_utf8(bytes.clone()).ok());
+     let Some(http) = vm.http.clone() else {
+         return Err(uoe(vm, "no HTTP client registered for this SourceEngine"));
+     };
+@@ -105,6 +119,7 @@ pub(crate) fn keiyoushi_execute(vm: &mut Vm, args: &[JValue]) -> R {
+         method,
+         headers,
+         body: body_str,
++        body_bytes,
+     });
+     if std::env::var("DEXVM_TRACE").is_ok() {
+         let preview: String = resp
+diff --git a/src/vm/native/kotlin/collections.rs b/src/vm/native/kotlin/collections.rs
+index d3c0c2d..01bed0d 100644
+--- a/src/vm/native/kotlin/collections.rs
++++ b/src/vm/native/kotlin/collections.rs
+@@ -275,7 +275,7 @@ fn join_to_string_with_items(vm: &mut Vm, items: &[JValue], args: &[JValue]) ->
+                 JValue::Int(i) => i.to_string(),
+                 JValue::Long(l) => l.to_string(),
+                 JValue::Float(f) => f.to_string(),
+-                _ => charseq_of(vm, *v)?,
++                _ => to_string_of(vm, *v)?,
+             }
+         } else {
+             let r = inv_virt(
+@@ -285,7 +285,7 @@ fn join_to_string_with_items(vm: &mut Vm, items: &[JValue], args: &[JValue]) ->
+                 "(Ljava/lang/Object;)Ljava/lang/Object;",
+                 &[*v],
+             )?;
+-            charseq_of(vm, r)?
++            to_string_of(vm, r)?
+         };
+         out.push_str(&s);
+     }
+diff --git a/src/vm/native/mod.rs b/src/vm/native/mod.rs
+index 8e614e9..83974fb 100644
+--- a/src/vm/native/mod.rs
++++ b/src/vm/native/mod.rs
+@@ -137,26 +137,59 @@ pub(crate) use self::{java::*, kotlin::*};
+ // HTTP bridge helpers (okhttp request objects -> plain data)
+ // ---------------------------------------------------------------------------
+ 
++#[cfg(any(feature = "okhttp", feature = "tachiyomi"))]
++pub(crate) type RequestPayload = (Option<Vec<u8>>, Option<String>);
++
+ #[cfg(any(feature = "okhttp", feature = "tachiyomi"))]
+ #[cfg_attr(not(feature = "tachiyomi"), allow(dead_code))]
+-pub(crate) fn form_body_to_string(vm: &mut Vm, body: &Option<JValue>) -> Option<String> {
+-    let Some(JValue::Obj(id)) = body.as_ref() else {
+-        return None;
++pub(crate) fn request_body_bytes(
++    vm: &mut Vm,
++    body: &Option<JValue>,
++) -> Result<RequestPayload, NatErr> {
++    let Some(body) = body.filter(|value| !value.is_null()) else {
++        return Ok((None, None));
+     };
+-    let o = vm.arena.get(*id)?;
+-    match o.native.as_ref()? {
+-        Native::FormBody(fields) => Some(
++    let (bytes, content_type) = match payload(vm, body) {
++        Some(Native::FormBody(fields)) => (
+             fields
+                 .iter()
+-                .map(|(k, v)| format!("{k}={v}"))
++                .map(|(key, value)| format!("{key}={value}"))
+                 .collect::<Vec<_>>()
+-                .join("&"),
++                .join("&")
++                .into_bytes(),
++            Some("application/x-www-form-urlencoded".to_owned()),
+         ),
+-        Native::Str(s) => Some(s.clone()),
+-        Native::RespBody(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
+-        Native::RequestBody { data, .. } => Some(String::from_utf8_lossy(data).into_owned()),
+-        _ => None,
++        Some(Native::Str(text)) => (text.as_bytes().to_vec(), None),
++        Some(Native::RespBody(bytes)) => (bytes.clone(), None),
++        Some(Native::RequestBody { data, content_type }) => (data.clone(), content_type.clone()),
++        _ => {
++            // A guest-defined RequestBody owns its serialization. Do not drop
++            // an unknown body or treat its data as a lossy UTF-8 string.
++            let media = inv_virt(vm, body, "contentType", "()Lokhttp3/MediaType;", &[])?;
++            let content_type = if media.is_null() {
++                None
++            } else {
++                Some(jstr(vm, media)?)
++            };
++            let sink = alloc(
++                vm,
++                "Lokio/Buffer;",
++                Native::OkioBuf {
++                    bytes: Vec::new(),
++                    pos: 0,
++                },
++            )?;
++            inv_virt(vm, body, "writeTo", "(Lokio/BufferedSink;)V", &[sink])?;
++            let Some(Native::OkioBuf { bytes, .. }) = payload(vm, sink) else {
++                return Err(ioe(vm, "Invalid request body buffer"));
++            };
++            (bytes.clone(), content_type)
++        }
++    };
++    if bytes.len() > 1_000_000 {
++        return Err(ioe(vm, "Request body exceeds the host limit"));
+     }
++    Ok((Some(bytes), content_type))
+ }
+ 
+ #[cfg(any(feature = "okhttp", feature = "tachiyomi"))]
+diff --git a/src/vm/native/okhttp/mod.rs b/src/vm/native/okhttp/mod.rs
+index 8da371d..6eaf45d 100644
+--- a/src/vm/native/okhttp/mod.rs
++++ b/src/vm/native/okhttp/mod.rs
+@@ -2493,21 +2493,18 @@ fn host_execute(vm: &mut Vm, request: JValue) -> R {
+         }
+     }
+     debug!("DBG HOST fetch {method} {url} hdrs={}", headers.len());
+-    let body_str = form_body_to_string(vm, &body);
+-    if let Some(JValue::Obj(id)) = body.as_ref() {
+-        if let Some(Native::RequestBody {
+-            content_type: Some(mt),
+-            ..
+-        }) = vm.arena.get(*id).and_then(|o| o.native.as_ref())
++    let (body_bytes, content_type) = request_body_bytes(vm, &body)?;
++    if let Some(content_type) = content_type {
++        if !headers
++            .iter()
++            .any(|(key, _)| key.eq_ignore_ascii_case("Content-Type"))
+         {
+-            if !headers
+-                .iter()
+-                .any(|(k, _)| k.eq_ignore_ascii_case("Content-Type"))
+-            {
+-                headers.push(("Content-Type".to_string(), mt.clone()));
+-            }
++            headers.push(("Content-Type".to_owned(), content_type));
+         }
+     }
++    let body_str = body_bytes
++        .as_ref()
++        .and_then(|bytes| String::from_utf8(bytes.clone()).ok());
+     if std::env::var("DEXVM_TRACE").is_ok() {
+         eprintln!(
+             "DEXVM_TRACE host_execute {method} {url}\n  hdrs={headers:?}\n  body={body_str:?}"
+@@ -2521,6 +2518,7 @@ fn host_execute(vm: &mut Vm, request: JValue) -> R {
+         method,
+         headers,
+         body: body_str,
++        body_bytes,
+     });
+     if std::env::var("DEXVM_TRACE").is_ok() {
+         let preview: String = resp
+diff --git a/src/vm/value.rs b/src/vm/value.rs
+index fc98ad4..a02d6f6 100644
+--- a/src/vm/value.rs
++++ b/src/vm/value.rs
+@@ -45,6 +45,7 @@ impl JValue {
+         }
+     }
+ 
++    #[track_caller]
+     pub fn as_int(&self) -> i32 {
+         match self {
+             JValue::Int(v) => *v,
+@@ -53,6 +54,7 @@ impl JValue {
+         }
+     }
+ 
++    #[track_caller]
+     pub fn as_long(&self) -> i64 {
+         match self {
+             JValue::Long(v) => *v,
+@@ -60,6 +62,7 @@ impl JValue {
+         }
+     }
+ 
++    #[track_caller]
+     pub fn as_obj(&self) -> u32 {
+         match self {
+             JValue::Obj(o) => *o,

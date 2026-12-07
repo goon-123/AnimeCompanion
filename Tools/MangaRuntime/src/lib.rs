@@ -72,6 +72,7 @@ mod okio_peek_compat;
 mod platform_compat;
 mod platform_gap_compat;
 mod property_reference_compat;
+mod proto_encode_compat;
 mod quickjs_compat;
 mod redirect_compat;
 mod reflection_annotations;
@@ -686,6 +687,8 @@ struct Command {
     modern: bool,
     #[serde(default = "default_time_zone", rename = "timeZoneID")]
     time_zone_id: String,
+    #[serde(default = "default_locale", rename = "localeID")]
+    locale_id: String,
     #[serde(default = "default_http_agent")]
     http_user_agent: String,
     #[serde(default)]
@@ -722,6 +725,9 @@ fn first_page() -> i32 {
 }
 fn default_time_zone() -> String {
     "UTC".into()
+}
+fn default_locale() -> String {
+    "en_US".into()
 }
 fn default_http_agent() -> String {
     "AnimeCompanion/MangaRuntime".into()
@@ -1224,6 +1230,7 @@ where
     java_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     java_math_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     locale_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    locale_compat::set_default(&command.locale_id);
     date_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     date_amount_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     time_unit_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
@@ -1303,6 +1310,7 @@ where
     lru_cache_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     vararg_null_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     platform_gap_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    proto_encode_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     source_settings::seed(
         &mut ext,
         command.settings_source_id.as_deref(),
@@ -1481,6 +1489,9 @@ pub unsafe extern "C" fn ac_manga_execute(
     release_http: Option<ReleaseCallback>,
     context: *mut c_void,
 ) -> *mut c_char {
+    install_panic_location_hook();
+    PANIC_LOCATION.with(|last| last.take());
+    dexvm::keiyoushi::take_last_throw_site();
     let outcome = catch_unwind(AssertUnwindSafe(|| -> Result<Value, String> {
         if apk.is_null() || command_json.is_null() || apk_length == 0 || apk_length > MAX_APK {
             return Err("Invalid extension input.".into());
@@ -1529,16 +1540,46 @@ pub unsafe extern "C" fn ac_manga_execute(
     }));
     let response = match outcome {
         Ok(Ok(value)) => json!({"ok":true,"data":value}),
-        Ok(Err(error)) => {
-            json!({"ok":false,"diagnostic":diagnostics::diagnostic(&error),"error":error})
-        }
+        Ok(Err(error)) => json!({"ok":false,"diagnostic":failure_diagnostic(&error),"error":error}),
         Err(_) => {
-            json!({"ok":false,"diagnostic":{"kind":"runtimeGap","api":null},"error":"This extension could not be executed by the on-device runtime."})
+            let location = PANIC_LOCATION.with(|last| last.take());
+            json!({"ok":false,"diagnostic":{"kind":"runtimeGap","api":null,"location":location},"error":"This extension could not be executed by the on-device runtime."})
         }
     };
     CString::new(response.to_string())
         .unwrap_or_default()
         .into_raw()
+}
+
+thread_local! {
+    static PANIC_LOCATION: std::cell::Cell<Option<String>> = const { std::cell::Cell::new(None) };
+}
+
+/// Remember where a host panic happened, for the next failure diagnostic.
+fn install_panic_location_hook() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let location = info
+                .location()
+                .and_then(|at| diagnostics::panic_location(at.file(), at.line()));
+            PANIC_LOCATION.with(|last| last.set(location));
+            previous(info);
+        }));
+    });
+}
+
+/// The failure's diagnostic, with where an uncaught exception started.
+fn failure_diagnostic(error: &str) -> Option<Value> {
+    let site = dexvm::keiyoushi::take_last_throw_site();
+    let mut diagnostic = diagnostics::diagnostic(error)?;
+    if error.starts_with("uncaught ") {
+        if let Some(location) = site.as_deref().and_then(diagnostics::throw_location) {
+            diagnostic["location"] = json!(location);
+        }
+    }
+    Some(diagnostic)
 }
 
 /// # Safety

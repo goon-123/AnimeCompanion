@@ -34,6 +34,46 @@ pub(super) fn diagnostic(error: &str) -> Option<Value> {
     Some(json!({"kind":kind,"api":platform_api(error)}))
 }
 
+/// A readable place for a throw site from the VM ("Lowner;.method", then
+/// " via Lnative;.name"): code identifiers only, the extension's own package
+/// dropped ("VizManga.chapterListParse via Intrinsics.checkNotNull").
+pub(super) fn throw_location(site: &str) -> Option<String> {
+    fn part(text: &str) -> Option<String> {
+        let (owner, method) = text.rsplit_once(';')?;
+        let owner = owner.strip_prefix('L')?;
+        let method = method.strip_prefix('.')?;
+        let short = owner.rsplit('/').next()?;
+        let name = format!("{short}.{method}");
+        let valid = name.len() <= 90
+            && name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"_$.<>".contains(&c));
+        valid.then_some(name)
+    }
+    let (thrower, native) = match site.split_once(" via ") {
+        Some((thrower, native)) => (thrower, Some(native)),
+        None => (site, None),
+    };
+    let mut text = part(thrower)?;
+    if let Some(native) = native.and_then(part) {
+        text.push_str(" via ");
+        text.push_str(&native);
+    }
+    Some(text)
+}
+
+/// Where a host panic happened ("coroutine_compat.rs:613"): the file's name
+/// and line only, never a build path.
+pub(super) fn panic_location(file: &str, line: u32) -> Option<String> {
+    let name = file.rsplit(['/', '\\']).next()?;
+    let valid = !name.is_empty()
+        && name.len() <= 60
+        && name
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c));
+    valid.then(|| format!("{name}:{line}"))
+}
+
 const PLATFORM: [&str; 9] = [
     "eu/kanade/tachiyomi/source/",
     "java/",
@@ -251,6 +291,27 @@ fn asks_for_website_check(error: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn throw_sites_read_as_short_code_names() {
+        assert_eq!(
+            throw_location(
+                "Leu/kanade/tachiyomi/extension/en/vizmanga/VizManga;.chapterListParse via Lkotlin/jvm/internal/Intrinsics;.checkNotNull"
+            )
+            .as_deref(),
+            Some("VizManga.chapterListParse via Intrinsics.checkNotNull")
+        );
+        assert_eq!(
+            throw_location("Lx/Parser$parse$1;.invokeSuspend").as_deref(),
+            Some("Parser$parse$1.invokeSuspend")
+        );
+        assert_eq!(throw_location("https://a.b/c?token=1"), None);
+        assert_eq!(throw_location("La/B;.has space"), None);
+        assert_eq!(
+            panic_location("/Users/runner/work/src/coroutine_compat.rs", 613).as_deref(),
+            Some("coroutine_compat.rs:613")
+        );
+        assert_eq!(panic_location("", 1), None);
+    }
     #[test]
     fn only_host_api_names_are_disclosed() {
         let value = diagnostic("resolution error: no method parseCaseInsensitive () in Ljava/time/format/DateTimeFormatterBuilder;").unwrap();

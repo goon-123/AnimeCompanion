@@ -46,6 +46,15 @@ fn debug_source_probe() {
         .filter_map(|r| r.split_once('='))
         .map(|(k, f)| (k.to_string(), std::fs::read(f).unwrap()))
         .collect();
+    let routes_status: Vec<(String, i32)> = std::env::var("MANGA_DEBUG_ROUTES")
+        .unwrap_or_default()
+        .split('|')
+        .filter_map(|r| r.split_once('='))
+        .filter_map(|(k, f)| {
+            let code = f.rsplit(".").next()?.parse::<i32>().ok()?;
+            Some((k.to_string(), code))
+        })
+        .collect();
     let script = std::env::var("MANGA_DEBUG_BROWSER").unwrap_or_else(|_| "[]".into());
     let once = std::env::var_os("MANGA_DEBUG_HEADERS_ONCE").is_some();
     let events = std::cell::RefCell::new(std::collections::VecDeque::<Value>::new());
@@ -91,9 +100,18 @@ fn debug_source_probe() {
                 headers.extend(extra.iter().cloned());
             }
             let routed = routes.iter().find(|(key, _)| r.url.contains(key.as_str()));
+            // A route whose file is named *.404 answers that status.
+            let code = routed
+                .and_then(|(key, _)| {
+                    routes_status
+                        .iter()
+                        .find(|(k, _)| k == key)
+                        .map(|(_, c)| *c)
+                })
+                .unwrap_or(200);
             HttpResp {
-                code: 200,
-                message: "OK".into(),
+                code,
+                message: if code == 200 { "OK" } else { "Error" }.into(),
                 headers,
                 body: Some(routed.map_or_else(|| body.clone(), |(_, file)| file.clone())),
             }
@@ -110,7 +128,7 @@ fn debug_source_probe() {
         ),
         Err(e) => eprintln!(
             "ERROR: {e}\nDIAG: {}",
-            diagnostics::diagnostic(&e.to_string()).unwrap_or_default()
+            failure_diagnostic(&e.to_string()).unwrap_or_default()
         ),
     }
 }
