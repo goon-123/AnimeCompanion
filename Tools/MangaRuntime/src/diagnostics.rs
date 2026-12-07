@@ -39,15 +39,17 @@ pub(super) fn diagnostic(error: &str) -> Option<Value> {
     Some(json!({"kind":kind,"api":platform_api(error)}))
 }
 
-/// A readable place for a throw site from the VM ("Lowner;.method", then
-/// " via Lnative;.name"): code identifiers only, the extension's own package
-/// dropped ("VizManga.chapterListParse via Intrinsics.checkNotNull").
+/// A readable place for a throw site from the VM (the thrower as
+/// "pkg.Owner.method", then " via Lnative;.name"; either form for either
+/// part): code identifiers only, packages dropped
+/// ("VizManga.chapterListParse via Intrinsics.checkNotNull").
 pub(super) fn throw_location(site: &str) -> Option<String> {
     fn part(text: &str) -> Option<String> {
-        let (owner, method) = text.rsplit_once(';')?;
-        let owner = owner.strip_prefix('L')?;
-        let method = method.strip_prefix('.')?;
-        let short = owner.rsplit('/').next()?;
+        let (owner, method) = match text.rsplit_once(';') {
+            Some((owner, method)) => (owner.strip_prefix('L')?, method.strip_prefix('.')?),
+            None => text.rsplit_once('.')?,
+        };
+        let short = owner.rsplit(['/', '.']).next()?;
         let name = format!("{short}.{method}");
         let valid = name.len() <= 90
             && name
@@ -309,6 +311,23 @@ mod tests {
             throw_location("Lx/Parser$parse$1;.invokeSuspend").as_deref(),
             Some("Parser$parse$1.invokeSuspend")
         );
+        // The VM names the thrower in dotted form, the native it called raw.
+        assert_eq!(
+            throw_location(
+                "eu.kanade.tachiyomi.extension.en.vizmanga.VizManga.chapterListParse via Lkotlin/jvm/internal/Intrinsics;.checkNotNull"
+            )
+            .as_deref(),
+            Some("VizManga.chapterListParse via Intrinsics.checkNotNull")
+        );
+        assert_eq!(
+            throw_location("p0.a via Lokhttp3/Request$Builder;.url").as_deref(),
+            Some("p0.a via Request$Builder.url")
+        );
+        assert_eq!(
+            throw_location("x.Parser$parse$1.invokeSuspend").as_deref(),
+            Some("Parser$parse$1.invokeSuspend")
+        );
+        assert_eq!(throw_location("noowner"), None);
         assert_eq!(throw_location("https://a.b/c?token=1"), None);
         assert_eq!(throw_location("La/B;.has space"), None);
         assert_eq!(

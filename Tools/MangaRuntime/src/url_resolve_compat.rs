@@ -9,6 +9,7 @@ use dexvm::vm::error::JvmError;
 use dexvm::vm::object::Native;
 use dexvm::vm::{NatErr, NativeEntry, NativeFn, Vm};
 use dexvm::JValue;
+use std::sync::OnceLock;
 
 type R = Result<JValue, NatErr>;
 
@@ -436,7 +437,44 @@ fn remove_path_segment(vm: &mut Vm, args: &[JValue]) -> R {
     Ok(args[0])
 }
 
+static PARSE_URL: OnceLock<NativeFn> = OnceLock::new();
+const COMPANION: &str = "Lokhttp3/HttpUrl$Companion;";
+const STRING_TO_URL: &str = "(Ljava/lang/String;)Lokhttp3/HttpUrl;";
+
+/// OkHttp's `String.toHttpUrl()` (`HttpUrl.get`) rejects what it cannot
+/// parse; only `toHttpUrlOrNull()` (`parse`) answers null. The VM shares one
+/// lenient parser for both, so a bad URL surfaced later as an unrelated
+/// NullPointerException instead of the IllegalArgumentException sources see.
+fn url_get(vm: &mut Vm, args: &[JValue]) -> R {
+    let parse = *PARSE_URL.get().ok_or_else(|| NatErr::Throw(vm.err_npe()))?;
+    let url = parse(vm, args)?;
+    if url != JValue::Null {
+        return Ok(url);
+    }
+    let Some(Native::Str(text)) = vm.payload_of(args[1]) else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
+    let message = if text.contains("://") {
+        "Invalid URL host"
+    } else {
+        "Expected URL scheme 'http' or 'https' but no scheme was found"
+    };
+    Err(NatErr::Throw(vm.throwable_of(
+        "Ljava/lang/IllegalArgumentException;",
+        message,
+    )))
+}
+
 pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    let key = (
+        vm.intern(COMPANION),
+        vm.intern("parse"),
+        vm.intern(STRING_TO_URL),
+    );
+    if let Some(parse) = vm.natives.get(&key).copied() {
+        let _ = PARSE_URL.set(parse);
+        register(vm, COMPANION, "get", STRING_TO_URL, url_get)?;
+    }
     register(
         vm,
         "Lokhttp3/HttpUrl$Builder;",
@@ -505,6 +543,38 @@ mod tests {
             )
             .unwrap();
         assert!(remove_path_segment(&mut vm, &[builder, JValue::Int(1)]).is_err());
+    }
+
+    #[test]
+    fn to_http_url_rejects_what_to_http_url_or_null_answers_null_for() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let companion = vm.alloc_native(COMPANION, Native::Opaque).unwrap();
+        let call = |vm: &mut Vm, name: &str, text: &str| {
+            let text = vm.alloc_string(text);
+            let key = (
+                vm.intern(COMPANION),
+                vm.intern(name),
+                vm.intern(STRING_TO_URL),
+            );
+            let f = vm.natives[&key];
+            f(vm, &[companion, text])
+        };
+        let url = call(&mut vm, "get", "https://site.example/a b").unwrap();
+        assert!(
+            matches!(vm.payload_of(url), Some(Native::HttpUrl(u)) if u == "https://site.example/a%20b")
+        );
+        assert_eq!(call(&mut vm, "parse", "?order=ASC").unwrap(), JValue::Null);
+        for bad in ["?order=ASC", "https://"] {
+            let Err(NatErr::Throw(thrown)) = call(&mut vm, "get", bad) else {
+                panic!("{bad} should throw");
+            };
+            let class = vm.arena.objects[thrown as usize].class;
+            assert_eq!(
+                vm.class_desc_str(class),
+                "java.lang.IllegalArgumentException"
+            );
+        }
     }
 
     #[test]
