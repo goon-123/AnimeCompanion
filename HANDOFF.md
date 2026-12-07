@@ -3,6 +3,35 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.28 / build 183 (gaps from the 0.62.27 export)
+
+- VM patch: `Vm::fatal_site` (cleared when `run_loop` starts) records the
+  frame for any non-exception error, or the caller plus the native for a
+  `NatErr::Fatal`. `Extension::describe_error` hands it to
+  `take_last_throw_site`, and `failure_diagnostic` now attaches a location
+  to `runtimeGap` as well as to uncaught exceptions. Changed files:
+  `src/vm/interpret.rs` (`run_loop` wraps `run_frames`), `src/vm/mod.rs`,
+  `src/keiyoushi.rs`. `prepare-manga-interpreter.py` has the new hashes;
+  the older migrations use `PRE_FATAL_*`, and `legacy_before_fatal_sites`
+  migrates the 0.62.27 checkout.
+- Budget: `kotlin_collection_compat::charge_bytes(vm, len)` charges
+  `len / 1024`. Use it for any work proportional to text or byte length;
+  per-character charges ran large pages out of budget in 0.62.27.
+  `file_compat` and `multipart_compat` keep their own scaled charges.
+- `kotlin_helpers_compat`: `digitToIntOrNull`, `digitToInt(C, I)`.
+  `serialization_compat::install_byte_array_instance`.
+  `graphics_compat`: Typeface constants (lazy statics on the shim class),
+  factories, `setTypeface`, `Layout$Alignment` (created with
+  `kotlin_type_compat::marker` and turned into a final enum class).
+  `response_body_compat`: `Response$Builder.<init>()V`.
+- Swift: `MangaExtensionError.requestLimit` (256 per step) with its own
+  message. The transfer cap is 64 MB.
+- `lib.rs` has a test-only `TEST_VM_HOOK` to replace a native after every
+  compat module is installed (see `a_fatal_native_error_names_where_it_stopped_the_run`).
+- Open: text drawing (StaticLayout/Canvas text are stubs, so pages come out
+  blank), VIZ's bundled coroutine scheduler, Coomer/Pawchive response size,
+  Temple Scan.
+
 ## 0.62.27 / build 182 (gaps from the 0.62.26 export)
 
 - VM patch (`support/dexvm-core.patch`) now also changes `src/vm/crypto.rs`

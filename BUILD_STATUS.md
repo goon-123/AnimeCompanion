@@ -1,3 +1,50 @@
+## Gaps from the 0.62.27 catalog check — version 0.62.28 / build 183
+
+The 0.62.27 English export read **457 of 715** (up from 437). Its 34
+AniNext-side failures, reproduced offline from the extension packages:
+
+- **Execution limit** (23 sources: 8Muses, Baetoon, DesireScans, Diva
+  Scans, DouDouDoujin, Drake Scans, Elf Toon, GoComics, Kayn Scans, Kemono,
+  KillSixBillionDemons, Komix, MangaMachina, NexComic, NovelDex, PornhwaDB
+  Reader, ReadComicsOnline.lol, SilentQuill, Tailspace, Toon Hub, Valir
+  Scans, Webnex, WebtoonClub): 0.62.27 charged text search, string building
+  and array copies one budget unit per character, so a large page used up
+  the run's 30 million units. Text and primitive-array work now costs one
+  unit per kilobyte (`charge_bytes`). A 1.1 MB page now goes through
+  GoComics, Kayn Scans and KillSixBillionDemons without hitting the limit.
+- **Mangago**: `CharsKt.digitToIntOrNull` (with and without a radix) and
+  `digitToInt(Char, Int)`, including full-width digits.
+- **J-Novel**: `ByteArraySerializer.INSTANCE` is the built-in serializer.
+- **Top Manhua, XCOMIC** ("size limit"): the per-step request cap was
+  reported as a size limit. The cap is now 256 requests with its own message
+  ("sent more website requests in one step than AniNext allows"), and the
+  total transfer per step is 64 MB.
+- **The Far Side, Broccoli Soup**: `Typeface.DEFAULT/DEFAULT_BOLD/SANS_SERIF/
+  SERIF/MONOSPACE`, `Typeface.create`/`defaultFromStyle`, the
+  `Layout.Alignment` enum, a `Paint.setTypeface` that no longer reads past
+  its arguments (it panicked the host), and `Response.Builder()` with state
+  (keiyoushi's text-to-image interceptor builds its own response). Both now
+  return images, but **text is not drawn yet**: The Far Side's caption area
+  and Broccoli Soup's text page are blank.
+- **Infinite-Scan** ("could not run part of this extension", no detail):
+  works offline with a page of the site's shape. A fatal or resolution error
+  now records where it stopped the run (the method, and the native when one
+  raised it), so the next export says where it happens on the phone.
+
+Still open on our side:
+
+- **Text drawing** (31 catalog extensions draw text pages or captions:
+  xkcd, SMBC, Webtoons notes, Questionable Content, Broccoli Soup, The Far
+  Side and others). Their text pages come out blank.
+- **VIZ series details**: VIZ bundles its own renamed kotlinx.coroutines.
+  Its scheduler implements `Executor` and runs worker threads that park
+  with `LockSupport`. Thread.start runs synchronously here, so this needs
+  inline dispatch or a virtual clock, not just the missing interface.
+- **Coomer, Pawchive**: popular-list responses over the 16 MB response cap.
+- **Temple Scan**: AndroidX WebKit features, unchanged.
+
+`runtimeSince` is 183.
+
 ## Gaps from the 0.62.26 catalog check — version 0.62.27 / build 182
 
 The 0.62.26 English export read **437 of 715**. Reproduced offline from the
