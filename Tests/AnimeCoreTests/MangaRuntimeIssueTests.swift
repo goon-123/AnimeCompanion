@@ -57,6 +57,11 @@ final class MangaRuntimeIssueTests: XCTestCase {
         XCTAssertEqual(MangaFailureOrigin.of(MangaExtensionError.runtimeFailure), .unknown)
         XCTAssertEqual(MangaFailureOrigin.of(MangaExtensionError.privateAddress), .source)
         XCTAssertTrue(MangaExtensionError.privateAddress.localizedDescription.contains("extension settings"))
+        XCTAssertEqual(MangaFailureOrigin.of(MangaExtensionError.requestLimit), .aniNext)
+        XCTAssertTrue(MangaExtensionError.requestLimit.localizedDescription.contains("(\(MangaExtensionError.maxRequestsPerStep))"))
+        // A fatal runtime error now carries where it stopped the run.
+        let stopped = MangaRuntimeIssue(kind: "runtimeGap", location: "y.i via Element.selectFirst")
+        XCTAssertTrue(stopped.localizedDescription.contains("(at y.i via Element.selectFirst)"))
         XCTAssertEqual(MangaFailureOrigin.of(URLError(.timedOut)), .website)
         XCTAssertEqual(MangaFailureOrigin.of(URLError(.notConnectedToInternet)), .connection)
         XCTAssertEqual(MangaFailureOrigin.of(ServiceError.http(500)), .website)
