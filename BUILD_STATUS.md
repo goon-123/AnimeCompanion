@@ -1,3 +1,44 @@
+## Gaps from the 0.62.24 catalog check — version 0.62.25 / build 180
+
+The 0.62.24 English export read **436 of 715** (21 AniNext side, 50 website
+side, 150 source side, 58 need verification). Reproduced offline from the
+extension packages and fixed:
+
+- **Infinite-Scan** Popular: async blocks returning null and numbers inside
+  top-level JSON maps (`parseAs<Map<String, Map<String, Int>>>`). Pinned test.
+- **Pepper&Carrot** Popular: protobuf encoding and root-list decoding, and
+  `Locale.getDefault()` was empty. The app now sends the device locale.
+  Pinned test, also checked with fr_FR.
+- **Leslie&Victims** pages: `parseAs<Int>()` returned an unboxed int.
+  Pinned test.
+- **XCOMIC / XOXO Comics** details: `ZonedDateTime`/`LocalDateTime` field
+  reads (`getYear`, `getMonthValue`, …), `MonthDay`, `Instant.plus/minus`,
+  `LocalDate.minusMonths/minusYears/plusWeeks/minusWeeks`.
+- **DLsite** Popular: the `MS932`/`windows-31j` charset (Shift_JIS), plus
+  other legacy charsets for strings and URL encoding.
+- **DC Universe Infinite** pages: a response now keeps one body and the body
+  one source, so reading a size header, then the encrypted image, continues
+  where it left off. Pinned test with an AES fixture.
+- **Commit Strip / MadaraDex** first page: these sources set every image in
+  their page list and refuse to resolve one later. A page with no image is
+  now reported as the source's failure, not AniNext's.
+- `Headers.values(name)`; `HttpUrl.get` now throws `IllegalArgumentException`
+  for a bad URL, as OkHttp does, instead of a later unrelated
+  NullPointerException; `HttpException.code` (18 sources catch it);
+  `Element.className()`; `CRC32` for Keiyoushi's ZIP reader.
+- **Locations in reports:** failures now say where they started, such as
+  "(at p0.a via Request$Builder.url)" for an extension exception or
+  "(at coroutine_compat.rs:613)" for a runtime crash. Only code names are
+  shown. The about 40 unexplained "Source side" NullPointerExceptions should
+  now be told apart from site changes.
+
+`runtimeSince` is 180, so the catalog check starts fresh.
+
+Still open: execution limit (Ahri Gallery, Comico.moe, DouDouDoujin, Kemono,
+KillSixBillionDemons, Tailspace) and size limit (Coomer, Pawchive, Top
+Manhua, XCOMIC all) depend on the size of the real pages; Tidal Scans
+Popular works offline and needs the new location from the next export.
+
 ## Gaps from the 0.62.23 catalog check — version 0.62.24 / build 179
 
 The 0.62.23 English export read **420 of 715** (up from 231): 187 sources

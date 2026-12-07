@@ -3,6 +3,30 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.25 / build 180 (gaps from the 0.62.24 export)
+
+- Diagnostics: the VM records each exception's first throw site
+  (`support/dexvm-core.patch`, kept across collections while the exception
+  is reachable); `diagnostics::throw_location` reads the thrower in dotted
+  form and the native in descriptor form. Host panics record file:line via
+  a panic hook and `#[track_caller]` accessors. Swift `MangaRuntimeIssue`
+  shows `location` only when it is a safe code name.
+- `prepare-manga-interpreter.py` migrates the 0.62.24 generated checkout
+  (`legacy_sites_cleared`).
+- New modules: `proto_encode_compat.rs`, `date_parts_compat.rs`,
+  `charset_compat.rs` (encoding_rs with the `alloc` feature),
+  `response_body_compat.rs`, `scan_gaps_compat.rs`. `url_resolve_compat.rs`
+  makes `HttpUrl.get` throw; `headers_compat.rs` adds `Headers.values`.
+- `diagnostics::NO_PAGE_IMAGE`: an image-less page that the source refuses
+  to resolve (UnsupportedOperationException or no `imageUrlParse`) is the
+  source's failure.
+- `App/MangaRuntime.swift` sends `localeID`; `Locale.getDefault()` uses it.
+- Pinned Infinite-Scan, Pepper&Carrot, Leslie&Victims and DC Universe
+  Infinite 1.6.2 with tests in `requested_source_tests.rs`.
+- **Watch for this pattern:** a synthetic fixture that the source filters
+  differently from the real site (KSBD's "Select" option) gives a misleading
+  failure; read the source in the Keiyoushi clone before blaming the runtime.
+
 ## 0.62.24 / build 179 (gaps from the 0.62.23 export)
 
 - New `platform_gap_compat.rs` (installed last): `String.CASE_INSENSITIVE_ORDER`,
