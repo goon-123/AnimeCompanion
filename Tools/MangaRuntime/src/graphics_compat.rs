@@ -726,12 +726,97 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         })?;
     }
     vm.register_native(NativeEntry{class:"Landroid/graphics/Canvas;",name:"drawBitmap",sig:"(Landroid/graphics/Bitmap;Landroid/graphics/Rect;Landroid/graphics/Rect;Landroid/graphics/Paint;)V",instance:true,f:draw})?;
+    for class in ["Landroid/graphics/Paint;", "Landroid/text/TextPaint;"] {
+        for (sig, f) in [
+            ("()V", paint_new as dexvm::vm::NativeFn),
+            ("(I)V", paint_new),
+            ("(Landroid/graphics/Paint;)V", paint_copy),
+        ] {
+            vm.register_native(NativeEntry {
+                class,
+                name: "<init>",
+                sig,
+                instance: true,
+                f,
+            })?;
+        }
+    }
     Ok(())
+}
+
+/// `Paint()` and `TextPaint()`: the interpreter's constructor expected a
+/// paint payload that nothing created, so every `Paint()` threw
+/// NullPointerException (Broccoli Soup, and the descramblers that pass a
+/// Paint to drawBitmap). Android's defaults: opaque black, 12px text, fill.
+fn paint_new(vm: &mut Vm, args: &[JValue]) -> R {
+    if args[0].is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    vm.arena.objects[args[0].as_obj() as usize].native = Some(Native::Paint {
+        color: 0xff00_0000_u32 as i32,
+        text_size: 12.0,
+        stroke_width: 0.0,
+        style: 0,
+    });
+    Ok(JValue::Null)
+}
+/// `Paint(Paint)`: the same settings, and the same color filter, which
+/// image_filter_compat keeps in the fields.
+fn paint_copy(vm: &mut Vm, args: &[JValue]) -> R {
+    if args[0].is_null_ref() || args[1].is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    let source = &vm.arena.objects[args[1].as_obj() as usize];
+    let native = match &source.native {
+        Some(Native::Paint { .. }) => source.native.clone(),
+        _ => None,
+    };
+    let fields = source.fields.clone();
+    if native.is_none() {
+        paint_new(vm, &args[..1])?;
+    } else {
+        vm.arena.objects[args[0].as_obj() as usize].native = native;
+    }
+    vm.arena.objects[args[0].as_obj() as usize].fields = fields;
+    Ok(JValue::Null)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paints_start_with_androids_defaults_and_copy_their_settings() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let paint = vm
+            .alloc_native("Landroid/text/TextPaint;", Native::Opaque)
+            .unwrap();
+        vm.arena.objects[paint.as_obj() as usize].native = None;
+        paint_new(&mut vm, &[paint]).unwrap();
+        assert!(matches!(
+            vm.payload_of(paint),
+            Some(Native::Paint { color, text_size, .. }) if color == 0xff00_0000_u32 as i32 && text_size == 12.0
+        ));
+        if let Some(Native::Paint { color, .. }) =
+            vm.arena.objects[paint.as_obj() as usize].native.as_mut()
+        {
+            *color = 0x0012_3456;
+        }
+        vm.arena.objects[paint.as_obj() as usize].fields = vec![JValue::Float(1.0)];
+        let copy = vm
+            .alloc_native("Landroid/graphics/Paint;", Native::Opaque)
+            .unwrap();
+        paint_copy(&mut vm, &[copy, paint]).unwrap();
+        assert!(matches!(
+            vm.payload_of(copy),
+            Some(Native::Paint {
+                color: 0x0012_3456,
+                ..
+            })
+        ));
+        assert_eq!(vm.arena.objects[copy.as_obj() as usize].fields.len(), 1);
+    }
     #[test]
     fn rectangle_copies_clip_and_pixel_arrays_support_negative_stride() {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();

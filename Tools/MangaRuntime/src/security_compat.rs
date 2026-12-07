@@ -3354,6 +3354,43 @@ mod tests {
     }
 
     #[test]
+    fn aes_gcm_opens_a_sixteen_byte_iv_like_emaqis_pages() {
+        let mut vm = vm();
+        let key = new_object(&mut vm, SECRET_KEY_SPEC);
+        let secret: Vec<u8> = (0..32).collect();
+        let key_bytes = array(&mut vm, &secret);
+        let aes = string(&mut vm, "AES");
+        let init = existing(
+            &mut vm,
+            SECRET_KEY_SPEC,
+            "<init>",
+            "([BLjava/lang/String;)V",
+        )
+        .unwrap();
+        init(&mut vm, &[key, key_bytes, aes]).unwrap();
+        let spec = new_object(&mut vm, "Ljavax/crypto/spec/GCMParameterSpec;");
+        let nonce: Vec<u8> = (0..16).collect();
+        let nonce = array(&mut vm, &nonce);
+        let spec_init = existing(
+            &mut vm,
+            "Ljavax/crypto/spec/GCMParameterSpec;",
+            "<init>",
+            "(I[B)V",
+        )
+        .unwrap();
+        spec_init(&mut vm, &[spec, JValue::Int(128), nonce]).unwrap();
+        // Python cryptography's AESGCM with the same key and nonce.
+        let sealed = unhex(
+            "0f09cc1a56c43d47ef93bf0575d044da279302d247ecf337214d39f4e2abc1bbbda9ca7162e184c2542ad62a",
+        );
+        let decrypt = cipher(&mut vm, "AES/GCM/NoPadding", DECRYPT_MODE, key, spec);
+        assert_eq!(
+            run(&mut vm, decrypt, &sealed).unwrap(),
+            b"hello world, this is a test!"
+        );
+    }
+
+    #[test]
     fn aes_ctr_matches_nist_vector() {
         // NIST SP 800-38A F.5.1, CTR-AES128.Encrypt, first block.
         let mut vm = vm();

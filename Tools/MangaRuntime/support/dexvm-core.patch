@@ -207,6 +207,39 @@ index a3d3400..082d0d4 100644
                  format!("uncaught {class}: {msg}")
              }
              other => other.to_string(),
+diff --git a/src/vm/crypto.rs b/src/vm/crypto.rs
+index 72b5816..135a605 100644
+--- a/src/vm/crypto.rs
++++ b/src/vm/crypto.rs
+@@ -76,6 +76,9 @@ impl Gcm {
+             let mut buf = Vec::with_capacity(iv.len() + pad + 8);
+             buf.extend_from_slice(iv);
+             buf.extend_from_slice(&[0u8; 16][..pad]);
++            // GHASH(IV || 0^(s+64) || [len(IV)]_64): 64 zero bits before
++            // the length (16-byte IVs, emaqi).
++            buf.extend_from_slice(&[0u8; 8]);
+             buf.extend_from_slice(&len_bits(iv.len()));
+             ghash(self.h, &buf)
+         }
+@@ -206,6 +209,18 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn sixteen_byte_iv_matches_the_reference() {
++        let secret: [u8; 32] = std::array::from_fn(|i| i as u8);
++        let iv: [u8; 16] = std::array::from_fn(|i| i as u8);
++        let sealed = Gcm::new(&secret).seal(&iv, b"", b"hello world, this is a test!");
++        let hex: String = sealed.iter().map(|b| format!("{b:02x}")).collect();
++        assert_eq!(
++            hex,
++            "0f09cc1a56c43d47ef93bf0575d044da279302d247ecf337214d39f4e2abc1bbbda9ca7162e184c2542ad62a"
++        );
++    }
++
+     #[test]
+     fn tag_mismatch_fails() {
+         let g = Gcm::new(&[1u8; 32]);
 diff --git a/src/vm/interpret.rs b/src/vm/interpret.rs
 index 9111360..7873219 100644
 --- a/src/vm/interpret.rs

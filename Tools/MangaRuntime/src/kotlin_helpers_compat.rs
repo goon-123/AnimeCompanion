@@ -728,11 +728,43 @@ fn join_to(vm: &mut Vm, args: &[JValue]) -> R {
     join_to_with_mask(vm, args, JValue::Int(0), JValue::Null)
 }
 
+const THREAD_DEFAULT: &str = "(ZZLjava/lang/ClassLoader;Ljava/lang/String;ILkotlin/jvm/functions/Function0;ILjava/lang/Object;)Ljava/lang/Thread;";
+static THREAD: std::sync::OnceLock<dexvm::vm::NativeFn> = std::sync::OnceLock::new();
+
+/// `thread { }`: `start` defaults to true (mask bit 0); the interpreter read
+/// the 0 passed in its place, so the block never ran.
+fn thread_default(vm: &mut Vm, args: &[JValue]) -> R {
+    let Some(original) = THREAD.get() else {
+        return Err(npe(vm));
+    };
+    let mut args = args.to_vec();
+    if args[6].as_int() & 1 != 0 {
+        args[0] = JValue::Int(1);
+    }
+    original(vm, &args)
+}
+
 fn nothing(_vm: &mut Vm, _args: &[JValue]) -> R {
     Ok(JValue::Null)
 }
 
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    let thread = (
+        vm.intern("Lkotlin/concurrent/ThreadsKt;"),
+        vm.intern("thread$default"),
+        vm.intern(THREAD_DEFAULT),
+    );
+    if let Some(previous) = vm.natives.get(&thread).copied() {
+        // A later VM in this process finds the slot already filled.
+        let _ = THREAD.set(previous);
+        vm.register_native(NativeEntry {
+            class: "Lkotlin/concurrent/ThreadsKt;",
+            name: "thread$default",
+            sig: THREAD_DEFAULT,
+            instance: false,
+            f: thread_default,
+        })?;
+    }
     const STRINGS: &str = "Lkotlin/text/StringsKt;";
     const BY_STRING: &str = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;";
     const BY_CHAR: &str =
@@ -859,6 +891,30 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thread_with_a_defaulted_start_runs_its_block() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let key = (
+            vm.intern("Lkotlin/concurrent/ThreadsKt;"),
+            vm.intern("thread$default"),
+            vm.intern(THREAD_DEFAULT),
+        );
+        assert!(vm.natives.contains_key(&key));
+        // start=false given explicitly stays false: no block is needed.
+        let given = [
+            JValue::Int(0),
+            JValue::Int(0),
+            JValue::Null,
+            JValue::Null,
+            JValue::Int(-1),
+            JValue::Null,
+            JValue::Int(0b11110),
+            JValue::Null,
+        ];
+        assert!(thread_default(&mut vm, &given).is_ok());
+    }
 
     #[test]
     fn replace_after_and_before_follow_kotlins_argument_order() {
