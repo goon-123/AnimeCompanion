@@ -23,6 +23,7 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
 - `App/MangaRuntime.swift` sends `localeID`; `Locale.getDefault()` uses it.
 - Pinned Infinite-Scan, Pepper&Carrot, Leslie&Victims and DC Universe
   Infinite 1.6.2 with tests in `requested_source_tests.rs`.
+- IPA: run 47760680872, artifact 16035143169.
 - **Watch for this pattern:** a synthetic fixture that the source filters
   differently from the real site (KSBD's "Select" option) gives a misleading
   failure; read the source in the Keiyoushi clone before blaming the runtime.

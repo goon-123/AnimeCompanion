@@ -34,6 +34,8 @@ extension packages and fixed:
 
 `runtimeSince` is 180, so the catalog check starts fresh.
 
+IPA: run 47760680872, artifact 16035143169 (https://github.com/goon-123/AnimeCompanion/actions/runs/47760680872/artifacts/16035143169).
+
 Still open: execution limit (Ahri Gallery, Comico.moe, DouDouDoujin, Kemono,
 KillSixBillionDemons, Tailspace) and size limit (Coomer, Pawchive, Top
 Manhua, XCOMIC all) depend on the size of the real pages; Tidal Scans
