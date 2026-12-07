@@ -141,7 +141,8 @@ jobs:
   manga-runtime:
     name: Build on-device manga runtime
     runs-on: macos-15-intel
-    timeout-minutes: 30
+    # A cold or slow runner has taken 22 minutes to build and 7 to test.
+    timeout-minutes: 45
     env:
       RUSTUP_TOOLCHAIN: '1.99.1'
     steps:
