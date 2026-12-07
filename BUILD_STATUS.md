@@ -27,9 +27,9 @@ extension packages and fixed:
   NullPointerException; `HttpException.code` (18 sources catch it);
   `Element.className()`; `CRC32` for Keiyoushi's ZIP reader.
 - **Locations in reports:** failures now say where they started, such as
-  "(at p0.a via Request$Builder.url)" for an extension exception or
-  "(at coroutine_compat.rs:613)" for a runtime crash. Only code names are
-  shown. The about 40 unexplained "Source side" NullPointerExceptions should
+  "(NullPointerException in p0.a via Request$Builder.url)" for an extension
+  exception or "(… at coroutine_compat.rs:613)" for a runtime crash. Only
+  code names are shown. The about 40 unexplained "Source side" NullPointerExceptions should
   now be told apart from site changes.
 
 `runtimeSince` is 180, so the catalog check starts fresh.
