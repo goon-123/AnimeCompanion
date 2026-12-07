@@ -31,6 +31,17 @@ the `awaitSuccess` AniNext provides, and stamps failures with
   them in `IOException`, but the app's own record of the failed request
   takes priority.
 
+Still open on our side: **Temple Scan** stops with "Update Android System
+WebView". Its shared web view code (Keiyoushi's `KeiyoushiWebView`, in 31
+packages) asks AndroidX WebKit for the `MULTI_PROFILE` and
+`CUSTOM_REQUEST_HEADERS` features, only to blank the `X-Requested-With`
+header that Android's WebView adds. The runtime offers no AndroidX features,
+and the other 30 packages skip that step. WebKit never sends that header,
+so supporting it means reporting the two features and accepting the blank
+header (`SupportLibReflectionUtil`, `Proxy.newProxyInstance` for the
+boundary interfaces, `ProfileBoundaryInterface` header calls). It failed
+the same way on the previous build.
+
 `runtimeSince` is 181.
 
 ## Gaps from the 0.62.24 catalog check — version 0.62.25 / build 180

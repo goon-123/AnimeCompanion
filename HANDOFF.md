@@ -26,6 +26,16 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   same serializer, so the core encoder cannot tell). MangaCloud's captcha
   page needed it. A visible captcha view for extensions that ask for
   interaction (manual, by the user) is not built.
+- Open: Temple Scan (and probably Temple Scan ESP) needs AndroidX WebKit's
+  `MULTI_PROFILE` + `CUSTOM_REQUEST_HEADERS` (see BUILD_STATUS). The glue is
+  inside the extension (`WebViewGlueBridge`): `WebView.getWebViewClassLoader`
+  → `Class.forName("org.chromium.support_lib_glue.SupportLibReflectionUtil")`
+  → `createWebViewProviderFactory()` (an `InvocationHandler`) →
+  `Proxy.newProxyInstance(WebViewProviderFactoryBoundaryInterface)` →
+  `getSupportedFeatures`, `createWebView(webView).getProfile()` →
+  `clearOriginMatchedHeader` / `addOriginMatchedHeader("X-Requested-With",
+  "", origins)`. Only blank that header; throw for anything else (the
+  extension catches and logs it).
 
 ## 0.62.25 / build 180 (gaps from the 0.62.24 export)
 
