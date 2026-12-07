@@ -1,3 +1,60 @@
+## Gaps from the 0.62.26 catalog check — version 0.62.27 / build 182
+
+The 0.62.26 English export read **437 of 715**. Reproduced offline from the
+extension packages; most of these were filed as the source's or the
+website's, but the cause was in the runtime:
+
+- **Tidal Scans, Infinite-Scan** ("could not run part of this extension",
+  once at `mod.rs:927`): a VM helper unwrapped a null receiver and
+  panicked, and the public invoke helpers aborted the run on null. Both now
+  throw `NullPointerException`, as Java does. Kotlin's `compareValues` puts
+  null first instead of calling `compareTo` on it; their shared header code
+  sorts with it.
+- **Assorted Scans, Lua Scans, Omega Scans, Schale Scans**: `joinTo$default`
+  was mapped to `joinToString$default`, whose parameters start one place
+  earlier, so the buffer was read as the separator.
+- **Cyanide & Happiness**: `replaceAfterLast` (and the other seven
+  `replaceAfter/Before` forms) read the replacement and the missing-value
+  text the other way round and checked the wrong default bit.
+- **J-Novel, Mangahere**: Kotlin `indexOf`/`lastIndexOf` returned UTF-8
+  byte offsets, so text with a non-ASCII character cut at the wrong place
+  (Mangahere's packed script then failed with "SyntaxError: expecting
+  ';'"). Indexes now count UTF-16 units, as Java does.
+- **Mangago**: `Cipher` "AES/CBC/ZeroBytePadding" and "AES/ECB/ZeroBytePadding".
+- **The Far Side**: `java.time` patterns with weekday names ("EEEE, MMMM d,
+  yyyy"); a weekday that does not match the date is rejected, as in Java.
+- **emaqi** ("GCM operation failed"): AES-GCM with a 16-byte IV built the
+  wrong initial counter (the 64 zero bits before the IV length were left
+  out), so every page's tag failed. Fixed in the VM patch with a reference
+  vector.
+- **War For Rayuba, DLsite** (`ClassCastException`): every JSON object key
+  was decoded as a String, so `Map<Int, V>` code that casts keys to
+  `Number` failed. Keys now go through the map's key serializer, and
+  primitive list items and map values go in boxed, as on the JVM.
+- **Manga Drama**: `Node.nextElementSibling`/`previousElementSibling`, and
+  `Element.textNodes` returns the nodes in the tree.
+- **VIZ**: `TypeIntrinsics.beforeCheckcastToFunctionOfArity`, the
+  `CoroutineContext` default bridges and `AbstractCoroutineContextElement`.
+- From an audit of Kotlin default-argument masks: `thread$default` with a
+  defaulted `start` now starts the thread. `Paint`/`TextPaint` start with
+  Android's defaults (opaque black, 12 px text) and copy another paint.
+
+Still open on our side:
+
+- **Text rendering** (Broccoli Soup and others that draw text on a bitmap):
+  `StaticLayout` is registered under the wrong descriptor and does not lay
+  out or draw text. Broccoli Soup gets past `Paint` now and stops there.
+- **VIZ series details**: its bundled kotlinx.coroutines scheduler needs real
+  threads (`java.util.concurrent.Executor` next). Popular and Latest work.
+- **Temple Scan**: AndroidX WebKit features, unchanged (see 0.62.26).
+- Not yet reproduced: Comix and DeviantArt ("No value present" is the
+  runtime's message for any `NoSuchElementException`, such as `first()` on
+  an empty list, so the cause may be the site's response), Fanon and
+  Madokami (`IOException`), and the sources that "could not read the
+  website's response".
+
+`runtimeSince` is 182.
+
 ## Keiyoushi's second rebuild — version 0.62.26 / build 181
 
 The 0.62.25 English export read **0 of 715**: 701 failed on

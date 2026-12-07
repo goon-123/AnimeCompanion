@@ -3,6 +3,36 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.27 / build 182 (gaps from the 0.62.26 export)
+
+- VM patch (`support/dexvm-core.patch`) now also changes `src/vm/crypto.rs`
+  (GCM `J0` for IVs that are not 12 bytes: `IV || pad || 0^64 || len64`)
+  and `src/vm/native/serialization.rs` (`decode_map_key` runs JSON object
+  keys through the key serializer; `collection_element` boxes primitive
+  list items and map values). `prepare-manga-interpreter.py` checks both
+  hashes and migrates the 0.62.26 and early 0.62.27 checkouts
+  (`legacy_null_fatal`, `legacy_before_gcm`).
+- Null receivers: `inv_virt` and `Vm::invoke_virtual(_args)` throw NPE
+  instead of panicking or aborting; `platform_compat` registers
+  `ComparisonsKt.compareValues` (null first).
+- `kotlin_helpers_compat.rs`: `joinTo`/`joinTo$default`, the eight
+  `replaceAfter/Before(Last)` forms, and a wrapper for `thread$default`.
+  `text_index_compat.rs`: UTF-16 `indexOf`/`lastIndexOf` (J-Novel,
+  Mangahere).
+- `security_compat.rs`: ZeroBytePadding. `date_compat.rs`: `E` weekday
+  patterns. `graphics_compat.rs`: `Paint`/`TextPaint` constructors.
+  `jsoup_compat.rs`: element siblings on any node, in-tree `textNodes`.
+  `coroutine_compat.rs`: VIZ's coroutine bridges.
+- **Kotlin `$default` masks:** bits count value parameters, not the
+  extension receiver. Several VM natives read the mask from the wrong
+  argument or test the wrong bit; it only matters when the default is not
+  0/null. `default_audit.py` in the scratchpad listed them; wrap the VM's
+  native (store the original in a `OnceLock<NativeFn>`) rather than
+  patching it.
+- Open: `StaticLayout` text rendering (Broccoli Soup), VIZ details
+  (bundled coroutine scheduler), Temple Scan (below). Comix/DeviantArt
+  "No value present", Fanon/Madokami `IOException` not reproduced yet.
+
 ## 0.62.26 / build 181 (Keiyoushi's 7 December rebuild)
 
 - Keiyoushi republished every extension at the same versions (index tag
