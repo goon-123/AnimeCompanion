@@ -5,7 +5,7 @@
 //! "begin 37219, end 37221, length 37220"). Its `lastIndexOf$default` read the
 //! mask from the wrong argument (a defaulted start searched nothing) and cut
 //! the text at the start index, losing a match that runs past it.
-use super::kotlin_collection_compat::{charge, invoke};
+use super::kotlin_collection_compat::{charge_bytes, invoke};
 use dexvm::vm::{error::JvmError, NatErr, NativeEntry, NativeFn, Vm};
 use dexvm::JValue;
 
@@ -28,7 +28,7 @@ fn units(vm: &mut Vm, value: JValue) -> Result<Vec<u16>, NatErr> {
             vm.str_of_jvalue(text).ok_or_else(|| npe(vm))?
         }
     };
-    charge(vm, text.len())?;
+    charge_bytes(vm, text.len())?;
     Ok(text.encode_utf16().collect())
 }
 
@@ -193,6 +193,31 @@ mod tests {
 
     fn run(vm: &mut Vm, f: NativeFn, args: &[JValue]) -> i32 {
         f(vm, args).unwrap().as_int()
+    }
+
+    #[test]
+    fn large_pages_search_within_the_budget() {
+        // 0.62.27 charged a unit per byte and refused anything over 100 KB,
+        // so every search of a big page was an execution limit.
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        vm.budget = 30_000_000;
+        let mut page = "<div>".repeat(100_000);
+        page.push_str("<script>chapters");
+        let text = vm.alloc_string(&page);
+        let needle = vm.alloc_string("chapters");
+        let (zero, null) = (JValue::Int(0), JValue::Null);
+        for _ in 0..200 {
+            assert_eq!(
+                run(
+                    &mut vm,
+                    index_of_default,
+                    &[text, needle, zero, zero, JValue::Int(6), null]
+                ),
+                500_008
+            );
+        }
+        assert!(vm.budget > 29_000_000);
     }
 
     #[test]

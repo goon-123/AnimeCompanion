@@ -17,6 +17,12 @@ pub(super) fn charge(vm: &mut Vm, count: usize) -> Result<(), NatErr> {
     vm.budget -= count as i64 + 1;
     Ok(())
 }
+/// Work over text or bytes: one unit per KiB. `charge` caps a count at
+/// 100,000, which suits elements but not characters: indexOf on a 100 KB
+/// page stopped at once as an execution limit (0.62.27, about 20 sources).
+pub(super) fn charge_bytes(vm: &mut Vm, len: usize) -> Result<(), NatErr> {
+    charge(vm, len / 1024)
+}
 pub(super) fn invoke(vm: &mut Vm, value: JValue, name: &str, sig: &str, args: Vec<JValue>) -> R {
     charge(vm, 1)?;
     if value.is_null_ref() {

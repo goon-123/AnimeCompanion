@@ -640,6 +640,29 @@ pub(super) fn byte_array_serializer(vm: &mut Vm, _args: &[JValue]) -> Result<JVa
     vm.classes[class as usize].statics_lazy.push(None);
     Ok(value)
 }
+/// `ByteArraySerializer.INSTANCE`, the same object `ByteArraySerializer()`
+/// returns: a protobuf reader bundled in the extension (J-Novel) compares
+/// serializers with it by identity.
+pub(super) fn install_byte_array_instance(vm: &mut Vm) -> Result<(), String> {
+    const CLASS: &str = "Lkotlinx/serialization/internal/ByteArraySerializer;";
+    // Without the class (a trimmed test VM) there is nothing to expose.
+    if byte_array_serializer(vm, &[]).is_err() {
+        return Ok(());
+    }
+    let id = vm.ensure_class_by_desc(CLASS).map_err(|e| e.to_string())?;
+    let key = (vm.intern("INSTANCE"), vm.intern(CLASS));
+    vm.classes[id as usize]
+        .static_fields
+        .entry(key)
+        .or_insert((id, 0));
+    let serializer = vm
+        .ensure_class_by_desc("Lkotlinx/serialization/KSerializer;")
+        .map_err(|e| e.to_string())?;
+    if !vm.classes[id as usize].interfaces.contains(&serializer) {
+        vm.classes[id as usize].interfaces.push(serializer);
+    }
+    Ok(())
+}
 pub(super) fn primitive_descriptor(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     use dexvm::vm::object::{Native, PrimitiveSerializerKind};
     let name = match vm.payload_of(args[0]) {
@@ -812,6 +835,29 @@ pub(super) fn list_deserialize(vm: &mut Vm, args: &[JValue]) -> Result<JValue, N
 mod tests {
     use super::*;
     use dexvm::vm::object::Native;
+
+    #[test]
+    fn byte_array_serializer_instance_is_the_builtin_singleton() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        const CLASS: &str = "Lkotlinx/serialization/internal/ByteArraySerializer;";
+        vm.register_native(dexvm::vm::NativeEntry {
+            class: CLASS,
+            name: "deserialize",
+            sig: "(Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;",
+            instance: true,
+            f: unsupported_serialization,
+        })
+        .unwrap();
+        install_byte_array_instance(&mut vm).unwrap();
+        let field = dexvm::vm::FieldRef {
+            class_desc: vm.intern(CLASS),
+            name: vm.intern("INSTANCE"),
+            ty: vm.intern(CLASS),
+        };
+        let instance = vm.static_field_get(field).unwrap();
+        assert!(!instance.is_null_ref());
+        assert_eq!(byte_array_serializer(&mut vm, &[]).unwrap(), instance);
+    }
 
     #[test]
     fn missing_field_errors_name_the_absent_members() {

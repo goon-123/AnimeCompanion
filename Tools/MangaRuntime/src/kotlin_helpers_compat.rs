@@ -3,7 +3,7 @@
 //! formatting, JSON `doubleOrNull`, `IndexedValue` construction and
 //! `GZIPOutputStream`. Each follows the Kotlin or Java contract, callbacks run
 //! as guest code, and every loop is charged to the VM budget.
-use super::kotlin_collection_compat::{charge, equals, invoke};
+use super::kotlin_collection_compat::{charge, charge_bytes, equals, invoke};
 use dexvm::vm::object::{ArrayData, JsonVal, Native};
 use dexvm::vm::{error::JvmError, NatErr, NativeEntry, Vm};
 use dexvm::JValue;
@@ -264,7 +264,7 @@ fn reversed_bytes(vm: &mut Vm, args: &[JValue]) -> R {
     let Some(Native::Array(ArrayData::Byte(mut bytes))) = vm.payload_of(args[0]) else {
         return Err(NatErr::Throw(vm.err_iae("Expected a byte array")));
     };
-    charge(vm, bytes.len())?;
+    charge_bytes(vm, bytes.len())?;
     bytes.reverse();
     vm.alloc_native("[B", Native::Array(ArrayData::Byte(bytes)))
         .map_err(NatErr::Fatal)
@@ -309,7 +309,7 @@ fn remove_surrounding(vm: &mut Vm, args: &[JValue]) -> R {
     let text = vm.str_of_jvalue(args[0]).ok_or_else(|| npe(vm))?;
     let prefix = char_sequence(vm, args[1])?;
     let suffix = char_sequence(vm, args[2])?;
-    charge(vm, text.len())?;
+    charge_bytes(vm, text.len())?;
     let units = text.encode_utf16().count();
     if units >= prefix.encode_utf16().count() + suffix.encode_utf16().count()
         && text.starts_with(&prefix)
@@ -333,7 +333,7 @@ fn replace_part(vm: &mut Vm, args: &[JValue], before: bool, last: bool, defaulte
         other => vm.str_of_jvalue(other).ok_or_else(|| npe(vm))?,
     };
     let replacement = vm.str_of_jvalue(args[2]).ok_or_else(|| npe(vm))?;
-    charge(vm, text.len())?;
+    charge_bytes(vm, text.len())?;
     let found = if last {
         text.rfind(&delimiter)
     } else {
@@ -748,7 +748,80 @@ fn nothing(_vm: &mut Vm, _args: &[JValue]) -> R {
     Ok(JValue::Null)
 }
 
+/// Kotlin's `Char.digitToIntOrNull(radix)`: ASCII and full-width digits and
+/// Latin letters, as `Character.digit` reads them (Mangago's page key).
+fn digit_value(unit: i32, radix: i32) -> Option<i32> {
+    let unit = u32::try_from(unit).ok()?;
+    let ascii = match unit {
+        0xFF10..=0xFF19 => unit - 0xFF10 + u32::from(b'0'),
+        0xFF21..=0xFF3A => unit - 0xFF21 + u32::from(b'A'),
+        0xFF41..=0xFF5A => unit - 0xFF41 + u32::from(b'a'),
+        other => other,
+    };
+    char::from_u32(ascii)?
+        .to_digit(u32::try_from(radix).ok().filter(|r| (2..=36).contains(r))?)
+        .map(|d| d as i32)
+}
+fn check_radix(vm: &mut Vm, radix: i32) -> Result<(), NatErr> {
+    if (2..=36).contains(&radix) {
+        Ok(())
+    } else {
+        Err(NatErr::Throw(vm.err_iae(format!(
+            "radix {radix} was not in valid range 2..36"
+        ))))
+    }
+}
+fn digit_or_null(vm: &mut Vm, unit: i32, radix: i32) -> R {
+    check_radix(vm, radix)?;
+    match digit_value(unit, radix) {
+        Some(d) => vm
+            .alloc_native("Ljava/lang/Integer;", Native::IntBox(d))
+            .map_err(NatErr::Fatal),
+        None => Ok(JValue::Null),
+    }
+}
+fn digit_to_int_or_null(vm: &mut Vm, args: &[JValue]) -> R {
+    digit_or_null(vm, args[0].as_int(), 10)
+}
+fn digit_to_int_or_null_radix(vm: &mut Vm, args: &[JValue]) -> R {
+    digit_or_null(vm, args[0].as_int(), args[1].as_int())
+}
+fn digit_to_int_radix(vm: &mut Vm, args: &[JValue]) -> R {
+    let (unit, radix) = (args[0].as_int(), args[1].as_int());
+    check_radix(vm, radix)?;
+    match digit_value(unit, radix) {
+        Some(d) => Ok(JValue::Int(d)),
+        None => {
+            let shown = char::from_u32(unit as u32).unwrap_or('\u{fffd}');
+            Err(NatErr::Throw(vm.err_iae(format!(
+                "Char {shown} is not a digit in the given radix={radix}"
+            ))))
+        }
+    }
+}
+
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    for (name, sig, f) in [
+        (
+            "digitToIntOrNull",
+            "(C)Ljava/lang/Integer;",
+            digit_to_int_or_null as dexvm::vm::NativeFn,
+        ),
+        (
+            "digitToIntOrNull",
+            "(CI)Ljava/lang/Integer;",
+            digit_to_int_or_null_radix,
+        ),
+        ("digitToInt", "(CI)I", digit_to_int_radix),
+    ] {
+        vm.register_native(NativeEntry {
+            class: "Lkotlin/text/CharsKt;",
+            name,
+            sig,
+            instance: false,
+            f,
+        })?;
+    }
     let thread = (
         vm.intern("Lkotlin/concurrent/ThreadsKt;"),
         vm.intern("thread$default"),
@@ -891,6 +964,32 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn digits_read_like_kotlin_with_a_radix() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let boxed = |vm: &mut Vm, v: JValue| match vm.payload_of(v) {
+            Some(Native::IntBox(n)) => Some(n),
+            _ => None,
+        };
+        let seven = digit_to_int_or_null(&mut vm, &[JValue::Int('7' as i32)]).unwrap();
+        assert_eq!(boxed(&mut vm, seven), Some(7));
+        let wide = digit_to_int_or_null(&mut vm, &[JValue::Int(0xFF13)]).unwrap();
+        assert_eq!(boxed(&mut vm, wide), Some(3));
+        assert!(digit_to_int_or_null(&mut vm, &[JValue::Int('x' as i32)])
+            .unwrap()
+            .is_null_ref());
+        let hex = [JValue::Int('F' as i32), JValue::Int(16)];
+        let f = digit_to_int_or_null_radix(&mut vm, &hex).unwrap();
+        assert_eq!(boxed(&mut vm, f), Some(15));
+        assert_eq!(digit_to_int_radix(&mut vm, &hex).unwrap(), JValue::Int(15));
+        assert!(digit_to_int_radix(&mut vm, &[JValue::Int('g' as i32), JValue::Int(16)]).is_err());
+        assert!(
+            digit_to_int_or_null_radix(&mut vm, &[JValue::Int('1' as i32), JValue::Int(40)])
+                .is_err()
+        );
+    }
 
     #[test]
     fn thread_with_a_defaulted_start_runs_its_block() {

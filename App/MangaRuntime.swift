@@ -231,7 +231,7 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
         lock.lock()
         let request = requests[dataTask.taskIdentifier]
         transferred += data.count
-        let oversized = (request?.data.count ?? 0) + data.count > 16_000_000 || transferred > 32_000_000
+        let oversized = (request?.data.count ?? 0) + data.count > 16_000_000 || transferred > 64_000_000
         if oversized { request?.error = MangaExtensionError.oversized }
         else { request?.data.append(data) }
         lock.unlock()
@@ -257,7 +257,7 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
             guard ["GET", "POST", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"].contains(request.method) else { throw MangaExtensionError.sourceUnavailable }
             guard let url = validURL(request.url) else { throw refusal(request.url) }
             lock.lock(); requestCount += 1; let count = requestCount; lock.unlock()
-            guard count <= 64 else { throw MangaExtensionError.oversized }
+            guard count <= MangaExtensionError.requestLimit else { throw MangaExtensionError.requestLimit }
             var outbound = URLRequest(url: url); outbound.httpMethod = request.method
             outbound.httpBody = body
             outbound.timeoutInterval = max(1, min(20, deadline.timeIntervalSinceNow))

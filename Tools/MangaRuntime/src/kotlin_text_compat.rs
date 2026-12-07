@@ -1,5 +1,5 @@
 //! UTF-16 characters, character ranges, and bounded virtual CharSequence access.
-use super::kotlin_collection_compat::{charge, invoke};
+use super::kotlin_collection_compat::{charge, charge_bytes, invoke};
 use dexvm::vm::object::Native;
 use dexvm::vm::{error::JvmError, NatErr, NativeEntry, Vm};
 use dexvm::JValue;
@@ -131,7 +131,7 @@ fn append_all(vm: &mut Vm, args: &[JValue]) -> R {
                 vm.str_of_jvalue(shown).unwrap_or_else(|| "null".into())
             }
         };
-        charge(vm, value.len())?;
+        charge_bytes(vm, value.len())?;
         text.push_str(&value);
     }
     let Some(Native::StringBuilder(target)) =

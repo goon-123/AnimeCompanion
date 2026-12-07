@@ -9,6 +9,9 @@ public enum MangaExtensionError: LocalizedError, Equatable {
     /// The source asked for a local or private network address (a self-hosted
     /// server still on its default address); AniNext connects to public websites only.
     case privateAddress
+    /// One step (a list, a series, a chapter) sent more website requests than
+    /// AniNext allows, so a runaway loop cannot keep the phone busy.
+    case requestLimit
     public var errorDescription: String? {
         switch self {
         case .invalidSourceSettings: return "These source settings could not be saved. Check the values and try again."
@@ -24,12 +27,16 @@ public enum MangaExtensionError: LocalizedError, Equatable {
         case .runtimeUnavailable: return "The on-device manga runtime is missing from this build. Install a build that includes it."
         case .runtimeFailure: return "This source could not run on this device. It may need a runtime update or the website may be unavailable."
         case .websiteVerification: return "This website wants a quick security check. Finish it on the website, then tap Use session to try again."
+        case .requestLimit: return "This extension sent more website requests in one step than AniNext allows (\(Self.requestLimit)). Try again, or open a smaller part of the series."
         case .privateAddress: return "This source points at a local or private server address, which AniNext does not connect to. If it is your own server, set its public https address in the extension settings."
         }
     }
 }
 
 public extension MangaExtensionError {
+    /// Website requests one runtime step may send. 64 stopped sources that
+    /// page through long chapter lists (0.62.27 reported it as a size limit).
+    static let requestLimit = 256
     /// True when a source failed because its website wants a captcha or bot
     /// check, reported either by the HTTP host or by the extension itself.
     static func needsWebsiteVerification(_ error: Error) -> Bool {

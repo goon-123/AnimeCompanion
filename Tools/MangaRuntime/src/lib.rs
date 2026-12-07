@@ -1310,6 +1310,7 @@ where
             .map_err(|e| e.to_string())?;
     }
     serialization_compat::install_absent_required(ext.ctx().vm())?;
+    serialization_compat::install_byte_array_instance(ext.ctx().vm())?;
     jsoup_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     okio_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     okio_peek_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
