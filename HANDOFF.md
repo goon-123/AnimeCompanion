@@ -3,6 +3,23 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.26 / build 181 (Keiyoushi's 7 December rebuild)
+
+- Keiyoushi republished every extension at the same versions (index tag
+  `c838d42`); core `keiyoushi.network.call` now awaits with
+  `suspendCancellableCoroutine` + `Call.enqueue`. `cancellable_compat.rs`
+  implements `CancellableContinuationImpl` with `continuation_compat`'s
+  `safe_*` functions; `Throwable.setStackTrace` is a no-op.
+- `continuation_compat::get_context` falls back to
+  `coroutine_compat::current` for the host's uninitialised continuation.
+- Pinned Weeb Central 1.6.27 replaced with the 7 December build.
+- **Watch for this pattern:** a catalog check where nearly every source
+  fails on the same API right after a check that worked usually means
+  Keiyoushi rebuilt its shared code; compare `index.pb` and diff the
+  scan of all packages against the previous download.
+- Open: VIZ needs `sun.misc.Unsafe` (objectFieldOffset via reflection,
+  compareAndSwap*/get*/put*Volatile on field slots).
+
 ## 0.62.25 / build 180 (gaps from the 0.62.24 export)
 
 - Diagnostics: the VM records each exception's first throw site

@@ -1,3 +1,32 @@
+## Keiyoushi's second rebuild — version 0.62.26 / build 181
+
+The 0.62.25 English export read **0 of 715**: 701 failed on
+`kotlinx.coroutines.CancellableContinuationImpl.init`. Keiyoushi rebuilt
+every extension again on 7 December 2026 (index tag `c838d42`, same version
+numbers). Its shared network code now sends each request through its own
+`Call.await` (`suspendCancellableCoroutine { enqueue(callback) }`) instead of
+the `awaitSuccess` AniNext provides, and stamps failures with
+`Throwable.setStackTrace`.
+
+- New `cancellable_compat.rs`: `CancellableContinuationImpl` on the same
+  state machine as `SafeContinuation` (OkHttp's `enqueue` answers at once, so
+  `getResult` returns the response), and `Throwable.setStackTrace`.
+- The host's top-level continuation now reports the runtime's coroutine
+  context instead of null.
+- The pinned Weeb Central 1.6.27 is now the 7 December build, so its
+  end-to-end tests go through the new request path.
+- Offline, all 674 English and multi-language packages of the new build
+  behave as the previous build did, except VIZ (below).
+- Network errors are still reported as website side: the new code wraps
+  them in `IOException`, but the app's own record of the failed request
+  takes priority.
+
+Still open: **VIZ** bundles its own kotlinx.coroutines, which uses
+`sun.misc.Unsafe` for atomic fields; until that exists, VIZ stops on its
+first request (it worked in 0.62.24).
+
+`runtimeSince` is 181.
+
 ## Gaps from the 0.62.24 catalog check — version 0.62.25 / build 180
 
 The 0.62.24 English export read **436 of 715** (21 AniNext side, 50 website

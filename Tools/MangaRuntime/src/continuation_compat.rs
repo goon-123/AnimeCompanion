@@ -72,8 +72,14 @@ fn lambda_init(vm: &mut Vm, args: &[JValue]) -> R {
 fn get_completion(vm: &mut Vm, args: &[JValue]) -> R {
     field(vm, args[0], "completion")
 }
+/// Every continuation has a context. The host's top-level continuation is
+/// made without one, so it reports the runtime's current context; extensions
+/// that bundle kotlinx.coroutines (VIZ) look up their Job in it.
 fn get_context(vm: &mut Vm, args: &[JValue]) -> R {
-    field(vm, args[0], "_context")
+    match field(vm, args[0], "_context")? {
+        JValue::Null => super::coroutine_compat::current(vm),
+        context => Ok(context),
+    }
 }
 fn identity(_vm: &mut Vm, args: &[JValue]) -> R {
     Ok(args[0])
@@ -244,7 +250,7 @@ pub(super) fn run_block(vm: &mut Vm, block: JValue, scope: JValue, context: JVal
     }
     result
 }
-fn safe_init(vm: &mut Vm, args: &[JValue]) -> R {
+pub(super) fn safe_init(vm: &mut Vm, args: &[JValue]) -> R {
     let (state, result) = if args.len() == 3 && args[2] == suspended(vm, &[])? {
         (1, JValue::Null)
     } else {
@@ -253,7 +259,7 @@ fn safe_init(vm: &mut Vm, args: &[JValue]) -> R {
     vm.arena.objects[args[0].as_obj() as usize].fields = vec![args[1], JValue::Int(state), result];
     Ok(JValue::Null)
 }
-fn safe_context(vm: &mut Vm, args: &[JValue]) -> R {
+pub(super) fn safe_context(vm: &mut Vm, args: &[JValue]) -> R {
     let delegate = vm.arena.objects[args[0].as_obj() as usize].fields[0];
     invoke(
         vm,
@@ -263,7 +269,7 @@ fn safe_context(vm: &mut Vm, args: &[JValue]) -> R {
         vec![],
     )
 }
-fn safe_resume(vm: &mut Vm, args: &[JValue]) -> R {
+pub(super) fn safe_resume(vm: &mut Vm, args: &[JValue]) -> R {
     let fields = &mut vm.arena.objects[args[0].as_obj() as usize].fields;
     let previous = fields[1].as_int();
     if previous >= 2 {
@@ -286,7 +292,7 @@ fn safe_resume(vm: &mut Vm, args: &[JValue]) -> R {
     }
     Ok(JValue::Null)
 }
-fn safe_result(vm: &mut Vm, args: &[JValue]) -> R {
+pub(super) fn safe_result(vm: &mut Vm, args: &[JValue]) -> R {
     let fields = &mut vm.arena.objects[args[0].as_obj() as usize].fields;
     if fields[1].is_zero() {
         fields[1] = JValue::Int(1);

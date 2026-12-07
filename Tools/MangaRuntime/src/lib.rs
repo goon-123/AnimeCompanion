@@ -17,6 +17,7 @@ mod android_data_compat;
 mod array_compat;
 mod authenticator_compat;
 mod browser_compat;
+mod cancellable_compat;
 mod catalog_gap_compat;
 mod chapter_wire;
 mod charset_compat;
@@ -1338,6 +1339,7 @@ where
     charset_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     response_body_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     scan_gaps_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    cancellable_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     source_settings::seed(
         &mut ext,
         command.settings_source_id.as_deref(),
