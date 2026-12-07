@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "38d3438d7e36b5c2c17414029fd36b2d717eefcb"
 PATCH = ROOT / "Tools/MangaRuntime/support/dexvm-core.patch"
-PATCHED_SOURCE_SHA256 = "99b1f6c374d9faddf2717314540a015c34b8c77fdfd24ce5da8268ca8675bca7"
+PATCHED_SOURCE_SHA256 = "164c68da9626a958e4b5ff67ac963f7d979a1e6300d611a2bd102ab9219c7255"
 CLASS_ROOTS_SOURCE_SHA256 = "1dbf5fbcca0c37512a084fab5abc540ae7ad59207f689a7608720a4807eabc2f"
 PATCHED_COLLECTIONS_SHA256 = "6edb8d39fb82b09993b0b12da4315af2228e0cdd44f84b105a85265f5bffd040"
 LEGACY_COLLECTIONS_SHA256 = "377a6ac4a1af671c067ebbcbfa25b7d7536d3e59a76792904544c9a7a33797e4"
@@ -24,7 +24,7 @@ PATCHED_CRYPTO_SHA256 = "bfbeab0e078554905c290ba6f46a4035cf28fb8a9d8cb2c35ebd6e7
 # 0.62.27: map keys decode through their key serializer (Map<Int, V>) and
 # primitive list items and map values go in boxed.
 PATCHED_SERIALIZATION_SHA256 = "bd2c9bde67e68a12dedd10169f9801cbc60db318af52388fbf498218be784de3"
-PATCHED_VM_SHA256 = "55475ecb00b62ce0c2f281e00a5e70bb79e04740fc1959bf80c5cd8a794e37c5"
+PATCHED_VM_SHA256 = "802f23b8e97489625ff001953bf56c3f808e2b03e8a196706590e4cd2889ccac"
 # 0.62.26: a virtual call on null aborted the run or panicked the host.
 NULL_FATAL_VM_SHA256 = "2df0ea39660b1b924aac9b8ba3851150fe595fc7a48312df0f242af64a526026"
 NULL_FATAL_NATIVE_SHA256 = "eb671ffd6b30433d06b8892180cf767c90d634f63cf6058fdc6927970188dad7"
@@ -33,8 +33,16 @@ SITES_CLEARED_VM_SHA256 = "8e79d7a9929cde27ff3b32a05c9b3fcabf5117f1c46f3a68ea1dc
 CLASS_ROOTS_VM_SHA256 = "23437a0b6bd187c265664baf66b8a6ec698b9b88e8f21a4ec9d919fdc9f8618d"
 # Throw sites for diagnostics: where an uncaught exception started.
 PATCHED_SITES_SHA256 = {
-    "src/keiyoushi.rs": "7bac6f339ef8e40a3b0610e9c8a7e3ac512db89b49342ee8f84c00515f2878e2",
+    "src/keiyoushi.rs": "8265b15fec34a3279ad24eb443dad956ae53eb40788635d4325b16247d1559f2",
     "src/vm/value.rs": "c90a40d0ab9bcdd0479e532bff62ca7f8b48c3bb049efb7c1831db946cfed4ac",
+}
+# Before 0.62.28 a fatal error (not an exception) did not record where it
+# stopped the run.
+PRE_FATAL_SOURCE_SHA256 = "99b1f6c374d9faddf2717314540a015c34b8c77fdfd24ce5da8268ca8675bca7"
+PRE_FATAL_VM_SHA256 = "55475ecb00b62ce0c2f281e00a5e70bb79e04740fc1959bf80c5cd8a794e37c5"
+PRE_FATAL_SITES_SHA256 = {
+    **PATCHED_SITES_SHA256,
+    "src/keiyoushi.rs": "7bac6f339ef8e40a3b0610e9c8a7e3ac512db89b49342ee8f84c00515f2878e2",
 }
 PATCHED_HTTP_SHA256 = {
     "src/vm/native/mod.rs": "919540f7559723048d0bf78ac638efaf97436803b1687716d4722c2f09c6218f",
@@ -212,12 +220,12 @@ if DESTINATION.exists():
                 for path, digest in {
                     "src/dex/insn.rs": PATCHED_DECODER_SHA256,
                     "src/dex/read.rs": PATCHED_STRING_SHA256,
-                    "src/vm/interpret.rs": PATCHED_SOURCE_SHA256,
+                    "src/vm/interpret.rs": PRE_FATAL_SOURCE_SHA256,
                     "src/vm/mod.rs": SITES_CLEARED_VM_SHA256,
                     "src/vm/native/java/util/mod.rs": PATCHED_COLLECTIONS_SHA256,
                     "src/vm/native/kotlin/collections.rs": PATCHED_JOIN_SHA256,
                     **LEGACY_HTTP_SHA256,
-                    **PATCHED_SITES_SHA256,
+                    **PRE_FATAL_SITES_SHA256,
                 }.items())
         and not git(DESTINATION, "ls-files", "--others", "--exclude-standard").strip()
     )
@@ -229,12 +237,12 @@ if DESTINATION.exists():
                 for path, digest in {
                     "src/dex/insn.rs": PATCHED_DECODER_SHA256,
                     "src/dex/read.rs": PATCHED_STRING_SHA256,
-                    "src/vm/interpret.rs": PATCHED_SOURCE_SHA256,
+                    "src/vm/interpret.rs": PRE_FATAL_SOURCE_SHA256,
                     "src/vm/mod.rs": NULL_FATAL_VM_SHA256,
                     "src/vm/native/java/util/mod.rs": PATCHED_COLLECTIONS_SHA256,
                     "src/vm/native/kotlin/collections.rs": PATCHED_JOIN_SHA256,
                     **LEGACY_HTTP_SHA256,
-                    **PATCHED_SITES_SHA256,
+                    **PRE_FATAL_SITES_SHA256,
                 }.items())
         and not git(DESTINATION, "ls-files", "--others", "--exclude-standard").strip()
     )
@@ -247,16 +255,36 @@ if DESTINATION.exists():
                 for path, digest in {
                     "src/dex/insn.rs": PATCHED_DECODER_SHA256,
                     "src/dex/read.rs": PATCHED_STRING_SHA256,
-                    "src/vm/interpret.rs": PATCHED_SOURCE_SHA256,
-                    "src/vm/mod.rs": PATCHED_VM_SHA256,
+                    "src/vm/interpret.rs": PRE_FATAL_SOURCE_SHA256,
+                    "src/vm/mod.rs": PRE_FATAL_VM_SHA256,
                     "src/vm/native/java/util/mod.rs": PATCHED_COLLECTIONS_SHA256,
                     "src/vm/native/kotlin/collections.rs": PATCHED_JOIN_SHA256,
                     **PATCHED_HTTP_SHA256,
-                    **PATCHED_SITES_SHA256,
+                    **PRE_FATAL_SITES_SHA256,
                 }.items())
         and not git(DESTINATION, "ls-files", "--others", "--exclude-standard").strip()
     )
-    if legacy_before_gcm or legacy or legacy_full or legacy_current or legacy_high_constants or legacy_strings or legacy_fields or legacy_class_roots or legacy_before_sites or legacy_sites_cleared or legacy_null_fatal:
+    # 0.62.27's checkout: every file current except the fatal-site recording.
+    legacy_before_fatal_sites = (
+        git(DESTINATION, "rev-parse", "HEAD").decode().strip() == REVISION
+        and git(DESTINATION, "diff", "HEAD", "--name-only").decode().splitlines()
+            == ["src/dex/insn.rs", "src/dex/read.rs", "src/keiyoushi.rs", "src/vm/crypto.rs", "src/vm/interpret.rs", "src/vm/mod.rs", "src/vm/native/java/util/mod.rs", "src/vm/native/keiyoushi.rs", "src/vm/native/kotlin/collections.rs", "src/vm/native/mod.rs", "src/vm/native/okhttp/mod.rs", "src/vm/native/serialization.rs", "src/vm/value.rs"]
+        and all(hashlib.sha256((DESTINATION / path).read_bytes()).hexdigest() == digest
+                for path, digest in {
+                    "src/dex/insn.rs": PATCHED_DECODER_SHA256,
+                    "src/dex/read.rs": PATCHED_STRING_SHA256,
+                    "src/vm/crypto.rs": PATCHED_CRYPTO_SHA256,
+                    "src/vm/interpret.rs": PRE_FATAL_SOURCE_SHA256,
+                    "src/vm/mod.rs": PRE_FATAL_VM_SHA256,
+                    "src/vm/native/java/util/mod.rs": PATCHED_COLLECTIONS_SHA256,
+                    "src/vm/native/kotlin/collections.rs": PATCHED_JOIN_SHA256,
+                    "src/vm/native/serialization.rs": PATCHED_SERIALIZATION_SHA256,
+                    **PATCHED_HTTP_SHA256,
+                    **PRE_FATAL_SITES_SHA256,
+                }.items())
+        and not git(DESTINATION, "ls-files", "--others", "--exclude-standard").strip()
+    )
+    if legacy_before_fatal_sites or legacy_before_gcm or legacy or legacy_full or legacy_current or legacy_high_constants or legacy_strings or legacy_fields or legacy_class_roots or legacy_before_sites or legacy_sites_cleared or legacy_null_fatal:
         backup = Path(tempfile.mkdtemp(prefix="manga-legacy-interpreter-", dir=DESTINATION.parent)) / "source"
         DESTINATION.rename(backup)
         print(f"Preserved the known previous generated interpreter at {backup}")

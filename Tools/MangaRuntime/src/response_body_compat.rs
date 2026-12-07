@@ -62,7 +62,33 @@ fn body_source(vm: &mut Vm, args: &[JValue]) -> R {
     keep_first(vm, args, BODY, SOURCE, &BODY_SOURCE)
 }
 
+/// `Response.Builder()`: interceptors that answer without the network
+/// (keiyoushi's text-to-image pages in Broccoli Soup) build a response from
+/// scratch, and the interpreter gave the new builder no state, so its first
+/// setter threw NullPointerException.
+fn response_builder_new(vm: &mut Vm, args: &[JValue]) -> R {
+    if args[0].is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    vm.arena.objects[args[0].as_obj() as usize].native =
+        Some(dexvm::vm::object::Native::ResponseBuilder {
+            code: -1,
+            message: String::new(),
+            headers: Vec::new(),
+            body: None,
+            request: None,
+            prior: None,
+        });
+    Ok(JValue::Null)
+}
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    vm.register_native(NativeEntry {
+        class: "Lokhttp3/Response$Builder;",
+        name: "<init>",
+        sig: "()V",
+        instance: true,
+        f: response_builder_new,
+    })?;
     for (class, name, sig, slot, f) in [
         (
             RESPONSE,
@@ -101,6 +127,33 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
 mod tests {
     use super::*;
     use dexvm::vm::object::Native;
+    #[test]
+    fn a_new_response_builder_takes_settings_and_builds() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        install(&mut vm).unwrap();
+        let builder = vm
+            .alloc_native("Lokhttp3/Response$Builder;", Native::Opaque)
+            .unwrap();
+        vm.arena.objects[builder.as_obj() as usize].native = None;
+        response_builder_new(&mut vm, &[builder]).unwrap();
+        let built = vm
+            .invoke_virtual_args(
+                builder,
+                "code",
+                "(I)Lokhttp3/Response$Builder;",
+                vec![JValue::Int(200)],
+            )
+            .unwrap();
+        assert_eq!(built, builder);
+        let response = vm
+            .invoke_virtual_args(builder, "build", "()Lokhttp3/Response;", vec![])
+            .unwrap();
+        assert!(matches!(
+            vm.payload_of(response),
+            Some(Native::Response { code: 200, .. })
+        ));
+    }
     #[test]
     fn a_response_keeps_one_body_and_the_body_one_source() {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();

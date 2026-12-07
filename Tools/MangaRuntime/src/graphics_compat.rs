@@ -580,6 +580,15 @@ fn bitmap_config(vm: &mut Vm, args: &[JValue]) -> R {
 
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     let enum_class = vm.ensure_class_by_desc("Ljava/lang/Enum;")?;
+    // The Far Side and Broccoli Soup align their captions with
+    // Layout.Alignment, which the interpreter has no class for.
+    let alignment = super::kotlin_type_compat::marker(vm, ALIGNMENT);
+    let class = &mut vm.classes[alignment as usize];
+    class.is_interface = false;
+    class.is_abstract = false;
+    class.access_flags &= !(0x0200 | 0x0400);
+    class.access_flags |= 0x0010 | 0x4000;
+    class.clinit_state = 2;
     for (class, names) in [
         (
             "Landroid/graphics/Bitmap$Config;",
@@ -596,6 +605,16 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         (
             "Landroid/graphics/Bitmap$CompressFormat;",
             &["JPEG", "PNG", "WEBP", "WEBP_LOSSY", "WEBP_LOSSLESS"][..],
+        ),
+        (
+            ALIGNMENT,
+            &[
+                "ALIGN_NORMAL",
+                "ALIGN_OPPOSITE",
+                "ALIGN_CENTER",
+                "ALIGN_LEFT",
+                "ALIGN_RIGHT",
+            ][..],
         ),
     ] {
         let id = vm.ensure_class_by_desc(class)?;
@@ -726,6 +745,7 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         })?;
     }
     vm.register_native(NativeEntry{class:"Landroid/graphics/Canvas;",name:"drawBitmap",sig:"(Landroid/graphics/Bitmap;Landroid/graphics/Rect;Landroid/graphics/Rect;Landroid/graphics/Paint;)V",instance:true,f:draw})?;
+    install_typefaces(vm)?;
     for class in ["Landroid/graphics/Paint;", "Landroid/text/TextPaint;"] {
         for (sig, f) in [
             ("()V", paint_new as dexvm::vm::NativeFn),
@@ -742,6 +762,84 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         }
     }
     Ok(())
+}
+
+const TYPEFACE: &str = "Landroid/graphics/Typeface;";
+const ALIGNMENT: &str = "Landroid/text/Layout$Alignment;";
+
+fn new_typeface(vm: &mut Vm) -> JValue {
+    vm.alloc_native(TYPEFACE, Native::Opaque)
+        .unwrap_or(JValue::Null)
+}
+
+fn typeface_create(vm: &mut Vm, _args: &[JValue]) -> R {
+    vm.alloc_native(TYPEFACE, Native::Opaque)
+        .map_err(NatErr::Fatal)
+}
+
+/// `Typeface.DEFAULT_BOLD`, `SERIF` and the other system faces, and the
+/// `create`/`defaultFromStyle` factories. Text is not drawn yet, so a face
+/// only has to exist: Broccoli Soup and The Far Side picked one before
+/// laying out their captions and stopped when the field was missing.
+fn install_typefaces(vm: &mut Vm) -> Result<(), JvmError> {
+    let id = vm.ensure_class_by_desc(TYPEFACE)?;
+    let ty = vm.intern(TYPEFACE);
+    for name in [
+        "DEFAULT",
+        "DEFAULT_BOLD",
+        "SANS_SERIF",
+        "SERIF",
+        "MONOSPACE",
+    ] {
+        let key = (vm.intern(name), ty);
+        let class = &mut vm.classes[id as usize];
+        if class.static_fields.contains_key(&key) {
+            continue;
+        }
+        let slot = class.statics.len() as u32;
+        class.statics.push(JValue::Null);
+        class.statics_lazy.push(Some(new_typeface));
+        class.static_fields.insert(key, (id, slot));
+    }
+    for (name, sig) in [
+        (
+            "create",
+            "(Landroid/graphics/Typeface;I)Landroid/graphics/Typeface;",
+        ),
+        ("create", "(Ljava/lang/String;I)Landroid/graphics/Typeface;"),
+        (
+            "create",
+            "(Landroid/graphics/Typeface;IZ)Landroid/graphics/Typeface;",
+        ),
+        ("defaultFromStyle", "(I)Landroid/graphics/Typeface;"),
+    ] {
+        vm.register_native(NativeEntry {
+            class: TYPEFACE,
+            name,
+            sig,
+            instance: false,
+            f: typeface_create,
+        })?;
+    }
+    // The interpreter's setTypeface read a third argument and panicked.
+    for class in ["Landroid/graphics/Paint;", "Landroid/text/TextPaint;"] {
+        vm.register_native(NativeEntry {
+            class,
+            name: "setTypeface",
+            sig: "(Landroid/graphics/Typeface;)Landroid/graphics/Typeface;",
+            instance: true,
+            f: paint_set_typeface,
+        })?;
+    }
+    Ok(())
+}
+
+/// `Paint.setTypeface(face)` returns the face it was given.
+fn paint_set_typeface(vm: &mut Vm, args: &[JValue]) -> R {
+    if args[0].is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    Ok(args[1])
 }
 
 /// `Paint()` and `TextPaint()`: the interpreter's constructor expected a
@@ -784,6 +882,57 @@ fn paint_copy(vm: &mut Vm, args: &[JValue]) -> R {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn static_get(vm: &mut Vm, class: &str, name: &str, ty: &str) -> JValue {
+        let field = dexvm::vm::FieldRef {
+            name: vm.intern(name),
+            ty: vm.intern(ty),
+            class_desc: vm.intern(class),
+        };
+        vm.static_field_get(field).unwrap()
+    }
+
+    #[test]
+    fn system_typefaces_and_alignments_exist_for_caption_layouts() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        for name in [
+            "DEFAULT",
+            "DEFAULT_BOLD",
+            "SANS_SERIF",
+            "SERIF",
+            "MONOSPACE",
+        ] {
+            let face = static_get(&mut vm, TYPEFACE, name, TYPEFACE);
+            let class = vm.object_class(face).unwrap();
+            assert_eq!(
+                vm.class_desc_str(class),
+                "android.graphics.Typeface",
+                "{name}"
+            );
+            // The same face every time, like Android's constants.
+            assert_eq!(static_get(&mut vm, TYPEFACE, name, TYPEFACE), face);
+        }
+        let paint = vm
+            .alloc_native("Landroid/text/TextPaint;", Native::Opaque)
+            .unwrap();
+        let bold = static_get(&mut vm, TYPEFACE, "DEFAULT_BOLD", TYPEFACE);
+        assert_eq!(paint_set_typeface(&mut vm, &[paint, bold]).unwrap(), bold);
+        let created = typeface_create(&mut vm, &[bold, JValue::Int(1)]).unwrap();
+        assert!(!created.is_null_ref());
+        for (ordinal, name) in ["ALIGN_NORMAL", "ALIGN_OPPOSITE", "ALIGN_CENTER"]
+            .iter()
+            .enumerate()
+        {
+            let value = static_get(&mut vm, ALIGNMENT, name, ALIGNMENT);
+            assert!(matches!(
+                vm.payload_of(value),
+                Some(Native::Enum { name: found, ordinal: o }) if found == *name && o == ordinal as i32
+            ));
+        }
+        let alignment = vm.ensure_class_by_desc(ALIGNMENT).unwrap();
+        assert!(!vm.classes[alignment as usize].is_interface);
+    }
 
     #[test]
     fn paints_start_with_androids_defaults_and_copy_their_settings() {

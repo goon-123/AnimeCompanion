@@ -1164,6 +1164,12 @@ fn network_url(url: &str) -> String {
         format!("{scheme}://{}/{}", &rest[..end], &rest[end..])
     }
 }
+#[cfg(test)]
+thread_local! {
+    /// Lets a test replace a native after every compat module is installed.
+    static TEST_VM_HOOK: std::cell::Cell<Option<fn(&mut dexvm::vm::Vm)>> =
+        const { std::cell::Cell::new(None) };
+}
 fn execute<F>(apk: &[u8], command: Command, http: F) -> Result<Value, String>
 where
     F: Fn(&HttpData) -> HttpResp + 'static,
@@ -1345,6 +1351,10 @@ where
     cancellable_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     unsafe_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     text_index_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    #[cfg(test)]
+    if let Some(hook) = TEST_VM_HOOK.with(std::cell::Cell::get) {
+        hook(ext.ctx().vm());
+    }
     source_settings::seed(
         &mut ext,
         command.settings_source_id.as_deref(),
@@ -1608,7 +1618,9 @@ fn install_panic_location_hook() {
 fn failure_diagnostic(error: &str) -> Option<Value> {
     let site = dexvm::keiyoushi::take_last_throw_site();
     let mut diagnostic = diagnostics::diagnostic(error)?;
-    if error.starts_with("uncaught ") {
+    // An exception's first throw site, or where a fatal runtime error
+    // stopped the run: either names the code that needs AniNext's support.
+    if error.starts_with("uncaught ") || diagnostic["kind"] == "runtimeGap" {
         if let Some(location) = site.as_deref().and_then(diagnostics::throw_location) {
             diagnostic["location"] = json!(location);
         }
@@ -1707,6 +1719,42 @@ mod tests {
         });
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         assert!(result.is_err());
+    }
+    #[test]
+    fn a_fatal_native_error_names_where_it_stopped_the_run() {
+        fn fail(_: &mut dexvm::vm::Vm, _: &[JValue]) -> Result<JValue, dexvm::vm::NatErr> {
+            Err(dexvm::vm::NatErr::Fatal(dexvm::vm::error::JvmError::Fatal(
+                "unsupported test native".into(),
+            )))
+        }
+        fn hook(vm: &mut dexvm::vm::Vm) {
+            vm.register_native(dexvm::vm::NativeEntry {
+                class: "Lorg/jsoup/nodes/Element;",
+                name: "selectFirst",
+                sig: "(Ljava/lang/String;)Lorg/jsoup/nodes/Element;",
+                instance: true,
+                f: fail,
+            })
+            .unwrap();
+        }
+        let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
+        let apk = std::fs::read(format!("{dir}/tachiyomi-all.commitstrip-v1.6.1.apk")).unwrap();
+        let command = serde_json::from_value(json!({"op":"pages","modern":true,
+            "chapter":{"url":"https://www.commitstrip.com/en/2026/01/01/owned/","name":"Owned"}}))
+        .unwrap();
+        TEST_VM_HOOK.with(|slot| slot.set(Some(hook)));
+        let error = execute(&apk, command, |_| HttpResp::ok("<html></html>")).unwrap_err();
+        TEST_VM_HOOK.with(|slot| slot.set(None));
+        assert_eq!(error, "fatal: unsupported test native");
+        let diagnostic = failure_diagnostic(&error).unwrap();
+        assert_eq!(diagnostic["kind"], "runtimeGap");
+        let location = diagnostic["location"].as_str().unwrap();
+        assert!(location.ends_with(" via Element.selectFirst"), "{location}");
+        // The site is reported once: a later failure does not reuse it.
+        assert!(failure_diagnostic(&error)
+            .unwrap()
+            .get("location")
+            .is_none());
     }
     #[test]
     fn pages_without_an_image_are_reported_as_the_sources_failure() {

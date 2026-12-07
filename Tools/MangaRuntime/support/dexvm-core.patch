@@ -178,10 +178,10 @@ index 1f24d97..c42fef0 100644
 -    Ok(String::from_utf8_lossy(&out).into_owned())
  }
 diff --git a/src/keiyoushi.rs b/src/keiyoushi.rs
-index a3d3400..082d0d4 100644
+index a3d3400..a9b3445 100644
 --- a/src/keiyoushi.rs
 +++ b/src/keiyoushi.rs
-@@ -26,6 +26,16 @@ use crate::vm::object::Native;
+@@ -26,6 +26,17 @@ use crate::vm::object::Native;
  use crate::vm::value::JValue;
  use crate::vm::Vm;
  
@@ -190,7 +190,8 @@ index a3d3400..082d0d4 100644
 +}
 +
 +/// Where the exception last described by [`Extension::describe_error`] was
-+/// first thrown (`Lowner;.method`, ` via Lnative;.name` for a native), once.
++/// first thrown (`Lowner;.method`, ` via Lnative;.name` for a native), or
++/// where a fatal error stopped the run, once.
 +pub fn take_last_throw_site() -> Option<String> {
 +    LAST_THROW_SITE.with(|last| last.borrow_mut().take())
 +}
@@ -198,15 +199,24 @@ index a3d3400..082d0d4 100644
  pub use crate::vm::native::keiyoushi::{HttpData, HttpResp};
  
  /// A live engine: one extension dex plus the host bridge.
-@@ -625,6 +635,8 @@ impl Keiyoushi {
+@@ -625,9 +636,16 @@ impl Keiyoushi {
                          _ => None,
                      })
                      .unwrap_or_default();
 +                let site = vm.throw_site(*id);
++                vm.fatal_site = None;
 +                LAST_THROW_SITE.with(|last| *last.borrow_mut() = site);
                  format!("uncaught {class}: {msg}")
              }
-             other => other.to_string(),
+-            other => other.to_string(),
++            other => {
++                let site = self.ctx.vm().take_fatal_site();
++                LAST_THROW_SITE.with(|last| *last.borrow_mut() = site);
++                other.to_string()
++            }
+         }
+     }
+ 
 diff --git a/src/vm/crypto.rs b/src/vm/crypto.rs
 index 72b5816..135a605 100644
 --- a/src/vm/crypto.rs
@@ -241,7 +251,7 @@ index 72b5816..135a605 100644
      fn tag_mismatch_fails() {
          let g = Gcm::new(&[1u8; 32]);
 diff --git a/src/vm/interpret.rs b/src/vm/interpret.rs
-index 9111360..7873219 100644
+index 9111360..dac9fa8 100644
 --- a/src/vm/interpret.rs
 +++ b/src/vm/interpret.rs
 @@ -103,7 +103,9 @@ pub fn run(vm: &mut Vm, class: u32, slot: u32, args: Vec<JValue>) -> Result<JVal
@@ -255,7 +265,35 @@ index 9111360..7873219 100644
              Ok(v) => Ok(v),
              Err(NatErr::Throw(ex)) => Err(JvmError::Uncaught(ex)),
              Err(NatErr::Fatal(e)) => Err(e),
-@@ -348,7 +350,20 @@ impl Vm {
+@@ -227,6 +229,19 @@ impl Vm {
+     }
+ 
+     pub fn run_loop(&mut self) -> Result<JValue, JvmError> {
++        self.fatal_site = None;
++        let mut at = (u32::MAX, 0);
++        let result = self.run_frames(&mut at);
++        if let Err(e) = &result {
++            if !matches!(e, JvmError::Uncaught(_)) && self.fatal_site.is_none() && at.0 != u32::MAX
++            {
++                self.fatal_site = Some((at.0, at.1, None));
++            }
++        }
++        result
++    }
++
++    fn run_frames(&mut self, at: &mut (u32, u32)) -> Result<JValue, JvmError> {
+         let mut f = match self.frames.pop() {
+             Some(f) => f,
+             None => return Err(JvmError::Fatal("run_loop with no frames".into())),
+@@ -238,6 +253,7 @@ impl Vm {
+                 ));
+             }
+             self.budget -= 1;
++            *at = (f.class, f.slot);
+             let step = match self.step(&mut f) {
+                 Ok(s) => s,
+                 Err(e) => {
+@@ -348,7 +364,20 @@ impl Vm {
                                  }
                                  let mut ri = if kind == InvokeKind::Static { 0 } else { 1 };
                                  for &arg_desc in &mref.args {
@@ -277,7 +315,7 @@ index 9111360..7873219 100644
                                      ri += 1;
                                      if is_wide_desc(self.str_of(arg_desc)) {
                                          ri += 1;
-@@ -383,6 +398,7 @@ impl Vm {
+@@ -383,6 +412,7 @@ impl Vm {
                                      }
                                      Err(NatErr::Throw(ex)) => {
                                          let (dbg_c, dbg_s) = (f.class, f.slot);
@@ -285,7 +323,23 @@ index 9111360..7873219 100644
                                          f.pc = ret_pc;
                                          f.pending_exc = Some(JValue::Obj(ex));
                                          self.frames.push(f);
-@@ -481,6 +497,7 @@ impl Vm {
+@@ -421,7 +451,14 @@ impl Vm {
+                                             }
+                                         }
+                                     }
+-                                    Err(NatErr::Fatal(e)) => return Err(e),
++                                    Err(NatErr::Fatal(e)) => {
++                                        self.fatal_site.get_or_insert((
++                                            f.class,
++                                            f.slot,
++                                            Some((key.0, key.1)),
++                                        ));
++                                        return Err(e);
++                                    }
+                                 }
+                             }
+                             Target::Bytecode {
+@@ -481,6 +518,7 @@ impl Vm {
                  },
                  StepOutcome::Throw(ex) => {
                      if let JValue::Obj(o) = ex {
@@ -293,7 +347,7 @@ index 9111360..7873219 100644
                          let m = match self.payload_of(JValue::Obj(o)) {
                              Some(Native::Throwable { message, .. }) => {
                                  message.clone().unwrap_or_default()
-@@ -781,7 +798,7 @@ impl Vm {
+@@ -781,7 +819,7 @@ impl Vm {
                  Flow::Next(0)
              }
              Insn::ConstHigh16(d, lit) => {
@@ -302,7 +356,7 @@ index 9111360..7873219 100644
                  Flow::Next(0)
              }
              Insn::ConstWide16(d, lit) | Insn::ConstWide32(d, lit) => {
-@@ -793,7 +810,7 @@ impl Vm {
+@@ -793,7 +831,7 @@ impl Vm {
                  Flow::Next(0)
              }
              Insn::ConstWideHigh16(d, lit) => {
@@ -311,7 +365,7 @@ index 9111360..7873219 100644
                  Flow::Next(0)
              }
              Insn::ConstString(d, str_idx) | Insn::ConstStringJumbo(d, str_idx) => {
-@@ -877,9 +894,7 @@ impl Vm {
+@@ -877,9 +915,7 @@ impl Vm {
              }
              Insn::NewInstance(d, type_idx) => {
                  let class_id = self.ensure_class_by_type(f.dex, *type_idx)?;
@@ -322,7 +376,7 @@ index 9111360..7873219 100644
                  Flow::Next(0)
              }
              Insn::NewArray(d, size_reg, type_idx) => {
-@@ -985,6 +1000,22 @@ impl Vm {
+@@ -985,6 +1021,22 @@ impl Vm {
              }
              Insn::Cmp(kind, d, a, b) => {
                  let (va, vb) = (f.regs[*a as usize], f.regs[*b as usize]);
@@ -345,7 +399,7 @@ index 9111360..7873219 100644
                  let c = match (*kind, va, vb) {
                      (CmpOp::CmpLong, JValue::Long(x), JValue::Long(y)) => x.cmp(&y) as i32,
                      (CmpOp::CmpgFloat, JValue::Float(x), JValue::Float(y)) => fcmp(x, y, true),
-@@ -1107,7 +1138,11 @@ impl Vm {
+@@ -1107,7 +1159,11 @@ impl Vm {
                  };
                  let oc = self.arena.objects[o as usize].class;
                  let fr = self.field_ref(f.dex, *field_idx)?;
@@ -358,7 +412,7 @@ index 9111360..7873219 100644
                      JvmError::Resolution(format!(
                          "no field {} in {}",
                          self.str_of(fr.name),
-@@ -1143,7 +1178,11 @@ impl Vm {
+@@ -1143,7 +1199,11 @@ impl Vm {
                  };
                  let oc = self.arena.objects[o as usize].class;
                  let fr = self.field_ref(f.dex, *field_idx)?;
@@ -371,7 +425,7 @@ index 9111360..7873219 100644
                      JvmError::Resolution(format!(
                          "no field {} in {}",
                          self.str_of(fr.name),
-@@ -1291,7 +1330,21 @@ impl Vm {
+@@ -1291,7 +1351,21 @@ impl Vm {
                  Flow::Call(*kind, mref, target, *args, next_pc)
              }
              Insn::Unop(op, d, s) => {
@@ -394,7 +448,7 @@ index 9111360..7873219 100644
                  let r = match (*op, v) {
                      (Unop::NegInt, JValue::Int(x)) => JValue::Int(x.wrapping_neg()),
                      (Unop::NotInt, JValue::Int(x)) => JValue::Int(!x),
-@@ -1319,8 +1372,19 @@ impl Vm {
+@@ -1319,8 +1393,19 @@ impl Vm {
                  f.regs[*d as usize] = r;
                  Flow::Next(0)
              }
@@ -416,7 +470,7 @@ index 9111360..7873219 100644
                  match binop(self, *op, va, vb) {
                      Ok(v) => {
                          f.regs[*d as usize] = v;
-@@ -1546,13 +1610,13 @@ fn binop(vm: &mut Vm, op: Binop, a: JValue, b: JValue) -> Result<JValue, u32> {
+@@ -1546,13 +1631,13 @@ fn binop(vm: &mut Vm, op: Binop, a: JValue, b: JValue) -> Result<JValue, u32> {
          (Binop::And, JValue::Long(x), JValue::Long(y)) => Ok(JValue::Long(x & y)),
          (Binop::Or, JValue::Long(x), JValue::Long(y)) => Ok(JValue::Long(x | y)),
          (Binop::Xor, JValue::Long(x), JValue::Long(y)) => Ok(JValue::Long(x ^ y)),
@@ -434,10 +488,10 @@ index 9111360..7873219 100644
          }
          // float
 diff --git a/src/vm/mod.rs b/src/vm/mod.rs
-index 8f14cd9..f72df0c 100644
+index 8f14cd9..fe5db61 100644
 --- a/src/vm/mod.rs
 +++ b/src/vm/mod.rs
-@@ -136,6 +136,10 @@ pub struct Vm {
+@@ -136,6 +136,14 @@ pub struct Vm {
      pub trace_ring: VecDeque<String>,
      pub hot: Hot,
      pub frames: Vec<crate::vm::interpret::Frame>,
@@ -445,18 +499,23 @@ index 8f14cd9..f72df0c 100644
 +    /// and, when a native raised it, that native's (class, name) string ids.
 +    /// Cleared by [`Vm::gc`], since object ids are reused afterwards.
 +    pub throw_sites: HashMap<u32, (u32, u32, Option<(u32, u32)>)>,
++    /// Where the last run stopped with an error that is not an exception
++    /// (a fatal native or resolution error), in the same form as
++    /// [`Vm::throw_sites`]. Cleared when a run starts.
++    pub fatal_site: Option<(u32, u32, Option<(u32, u32)>)>,
      /// Host-registered natives (see [`Vm::register_native`]).
      pub host_natives: Vec<NativeEntry>,
      /// Sandbox capability grants checked by host natives.
-@@ -196,6 +200,7 @@ impl Vm {
+@@ -196,6 +204,8 @@ impl Vm {
              recursion_depth: 0,
              trace_ring: VecDeque::with_capacity(24),
              frames: Vec::new(),
 +            throw_sites: HashMap::new(),
++            fatal_site: None,
              hot: Hot {
                  clinit: 0,
                  init: 0,
-@@ -1045,6 +1050,11 @@ impl Vm {
+@@ -1045,6 +1055,11 @@ impl Vm {
              seed(s, &mut marks, &mut stack);
          }
          for c in &self.classes {
@@ -468,7 +527,7 @@ index 8f14cd9..f72df0c 100644
              for v in &c.statics {
                  if let JValue::Obj(o) = v {
                      seed(*o, &mut marks, &mut stack);
-@@ -1076,6 +1086,10 @@ impl Vm {
+@@ -1076,6 +1091,10 @@ impl Vm {
              }
          }
          self.monitors.retain(|id, _| marks[*id as usize]);
@@ -479,7 +538,7 @@ index 8f14cd9..f72df0c 100644
          freed
      }
  
-@@ -1095,7 +1109,8 @@ impl Vm {
+@@ -1095,7 +1114,8 @@ impl Vm {
              class_desc: 0,
          };
          if receiver.is_null() {
@@ -489,7 +548,7 @@ index 8f14cd9..f72df0c 100644
          }
          let recv = receiver.as_obj();
          let target = self.resolve_target(InvokeKind::Virtual, &mref, Some(recv), 0)?;
-@@ -1119,7 +1134,8 @@ impl Vm {
+@@ -1119,7 +1139,8 @@ impl Vm {
              class_desc: 0,
          };
          if receiver.is_null() {
@@ -499,7 +558,7 @@ index 8f14cd9..f72df0c 100644
          }
          let recv = receiver.as_obj();
          let target = self.resolve_target(InvokeKind::Virtual, &mref, Some(recv), 0)?;
-@@ -1277,8 +1293,10 @@ impl Vm {
+@@ -1277,8 +1298,10 @@ impl Vm {
      }
  
      /// Owned payload for a non-null object value.
@@ -511,7 +570,7 @@ index 8f14cd9..f72df0c 100644
              return None;
          }
          let id = v.as_obj();
-@@ -1729,6 +1747,25 @@ impl Vm {
+@@ -1729,6 +1752,47 @@ impl Vm {
          )
      }
  
@@ -526,10 +585,32 @@ index 8f14cd9..f72df0c 100644
 +    /// `Lowner;.method`, plus ` via Lnative;.name` when a native raised it.
 +    pub fn throw_site(&self, ex: u32) -> Option<String> {
 +        let &(class, slot, native) = self.throw_sites.get(&ex)?;
-+        let method = self.classes.get(class as usize)?.methods.get(slot as usize)?;
-+        let mut site = format!("{}.{}", self.class_desc_str(class), self.str_of(method.name));
++        self.site_text(class, slot, native)
++    }
++
++    /// Where the last run stopped with a non-exception error, once.
++    pub fn take_fatal_site(&mut self) -> Option<String> {
++        let (class, slot, native) = self.fatal_site.take()?;
++        self.site_text(class, slot, native)
++    }
++
++    fn site_text(&self, class: u32, slot: u32, native: Option<(u32, u32)>) -> Option<String> {
++        let method = self
++            .classes
++            .get(class as usize)?
++            .methods
++            .get(slot as usize)?;
++        let mut site = format!(
++            "{}.{}",
++            self.class_desc_str(class),
++            self.str_of(method.name)
++        );
 +        if let Some((owner, name)) = native {
-+            site.push_str(&format!(" via {}.{}", self.str_of(owner), self.str_of(name)));
++            site.push_str(&format!(
++                " via {}.{}",
++                self.str_of(owner),
++                self.str_of(name)
++            ));
 +        }
 +        Some(site)
 +    }
