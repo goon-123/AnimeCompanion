@@ -42,7 +42,8 @@ header (`SupportLibReflectionUtil`, `Proxy.newProxyInstance` for the
 boundary interfaces, `ProfileBoundaryInterface` header calls). It failed
 the same way on the previous build.
 
-`runtimeSince` is 181.
+`runtimeSince` is 181. IPA: run 47853918375, artifact 16079390858. CI gives
+the runtime build 45 minutes: a slow runner took 29 and was cut off at 30.
 
 ## Gaps from the 0.62.24 catalog check — version 0.62.25 / build 180
 

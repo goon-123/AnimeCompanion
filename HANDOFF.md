@@ -26,6 +26,8 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   same serializer, so the core encoder cannot tell). MangaCloud's captcha
   page needed it. A visible captcha view for extensions that ask for
   interaction (manual, by the user) is not built.
+- IPA: run 47853918375, artifact 16079390858. The runtime CI job's limit
+  is now 45 minutes (a slow runner hit 30 after passing every step).
 - Open: Temple Scan (and probably Temple Scan ESP) needs AndroidX WebKit's
   `MULTI_PROFILE` + `CUSTOM_REQUEST_HEADERS` (see BUILD_STATUS). The glue is
   inside the extension (`WebViewGlueBridge`): `WebView.getWebViewClassLoader`
