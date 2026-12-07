@@ -499,3 +499,30 @@ fn leslie_victims_builds_pages_from_counted_and_listed_chapter_roots() {
         "https://cdn.example.org/owned/3/b.webp"
     );
 }
+
+#[test]
+fn dc_universe_pages_decrypt_after_the_size_header_on_one_body_stream() {
+    // 8-byte size, 16-byte IV, then AES/CBC/NoPadding keyed by SHA-256 of the
+    // URL fragment ("book1page1job1fmt"); the plain page is 32 owned bytes.
+    let page = (0..56)
+        .map(|i| u8::from_str_radix(&"000000000000002000112233445566778899aabbccddeeff69ed3319590d5680ea8dccadbf708b08eb42585d97c0632a5210617b96bf3fef"[i * 2..i * 2 + 2], 16).unwrap())
+        .collect::<Vec<u8>>();
+    let apk = pinned("tachiyomi-en.dcuniverseinfinite-v1.6.2.apk");
+    let image = run(
+        &apk,
+        json!({"op":"image","image":{"index":0,"url":"","imageURL":"https://cdn.example.org/p1.jpg?sig=1#book1page1job1fmt"}}),
+        0,
+        move |request| {
+            assert!(!request.url.contains('#'));
+            HttpResp {
+                code: 200,
+                message: "OK".into(),
+                headers: vec![],
+                body: Some(page.clone()),
+            }
+        },
+    );
+    let mut plain = vec![b'A'; 32];
+    plain[..4].copy_from_slice(&[0xff, 0xd8, 0xff, 0xe0]);
+    assert_eq!(image["bodyBase64"], STANDARD.encode(plain));
+}

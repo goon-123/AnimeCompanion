@@ -93,6 +93,7 @@ expected = {
     'tachiyomi-all.peppercarrot-v1.6.1.apk': 'dbb6250988414e079a74482925bbd9855cc9ca62f6d1c6f0ee921b083e276368',
     'tachiyomi-en.infinitescan-v1.6.1.apk': 'b83d7efa4bed2a4538ff518ba3e3d2bbad27810ae92d4da956d6ada6fb594e5d',
     'tachiyomi-en.leslievictims-v1.6.1.apk': '65d789e06e218bdcb64e9685fa95493abadfa848e1e2688bbe8ce08c2aea1adf',
+    'tachiyomi-en.dcuniverseinfinite-v1.6.2.apk': 'a153e7a30ffd79b2359bf8d9f0138ac3c7ca5fefda390f407921ed580cffb10a',
 }
 for name, digest in expected.items():
     assert hashlib.sha256((root / name).read_bytes()).hexdigest() == digest, name

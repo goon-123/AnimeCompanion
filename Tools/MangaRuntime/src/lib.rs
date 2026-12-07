@@ -19,6 +19,7 @@ mod authenticator_compat;
 mod browser_compat;
 mod catalog_gap_compat;
 mod chapter_wire;
+mod charset_compat;
 mod collection_compat;
 #[cfg(test)]
 mod collection_extension_tests;
@@ -82,6 +83,7 @@ mod regex_compat;
 mod request_body_compat;
 #[cfg(test)]
 mod requested_source_tests;
+mod response_body_compat;
 #[cfg(test)]
 mod search_regression_tests;
 mod security_compat;
@@ -874,6 +876,20 @@ fn modern_book(
 
 /// Keep the source Page, imageRequest, headers and OkHttp interceptors together.
 /// URL resolution is lazy; source image bytes can be decrypted by its own client.
+/// Sources that set every image in their page list refuse to resolve one
+/// later (`imageUrlParse` throws "Not used", or there is none and Mihon's
+/// default throws): that page had no image.
+fn unresolved_image(error: String) -> String {
+    if error.starts_with("uncaught java.lang.UnsupportedOperationException")
+        || error.starts_with("resolution error: no method getImageUrl ")
+        || error.starts_with("resolution error: no method imageUrlParse ")
+    {
+        dexvm::keiyoushi::take_last_throw_site();
+        diagnostics::NO_PAGE_IMAGE.into()
+    } else {
+        error
+    }
+}
 fn source_image(
     ext: &mut Keiyoushi,
     src: &Source,
@@ -881,6 +897,11 @@ fn source_image(
     modern: bool,
 ) -> Result<Vec<u8>, String> {
     use dexvm::vm::object::Native;
+    // A page with no image and no page address carries nothing to resolve:
+    // the extension found no image in what the site sent.
+    if input.image_url.is_empty() && input.url.trim().is_empty() {
+        return Err(diagnostics::NO_PAGE_IMAGE.into());
+    }
     let page = ext
         .ctx()
         .vm()
@@ -909,7 +930,7 @@ fn source_image(
             );
             ext.ctx().invoke_on(src.inst(), "getImageUrl",
                 "(Leu/kanade/tachiyomi/source/model/Page;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", &[page, continuation])
-                .map_err(|e| ext.describe_error(&e))?
+                .map_err(|e| unresolved_image(ext.describe_error(&e)))?
         } else {
             let observable = ext
                 .ctx()
@@ -919,7 +940,7 @@ fn source_image(
                     "(Leu/kanade/tachiyomi/source/model/Page;)Lrx/Observable;",
                     &[page],
                 )
-                .map_err(|e| ext.describe_error(&e))?;
+                .map_err(|e| unresolved_image(ext.describe_error(&e)))?;
             let blocking = ext
                 .ctx()
                 .invoke_on(
@@ -931,13 +952,13 @@ fn source_image(
                 .map_err(|e| ext.describe_error(&e))?;
             ext.ctx()
                 .invoke_on(blocking.as_obj(), "first", "()Ljava/lang/Object;", &[])
-                .map_err(|e| ext.describe_error(&e))?
+                .map_err(|e| unresolved_image(ext.describe_error(&e)))?
         };
         let url = ext
             .ctx()
             .string_of(resolved.as_obj())
             .filter(|s| !s.is_empty())
-            .ok_or("The source did not resolve an image.")?;
+            .ok_or(diagnostics::NO_PAGE_IMAGE)?;
         if let Some(Native::SPPage { image_url, .. }) = ext.ctx().vm().arena.objects
             [page.as_obj() as usize]
             .native
@@ -1313,6 +1334,8 @@ where
     vararg_null_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     platform_gap_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     proto_encode_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    charset_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    response_body_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     source_settings::seed(
         &mut ext,
         command.settings_source_id.as_deref(),
@@ -1675,6 +1698,29 @@ mod tests {
         });
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         assert!(result.is_err());
+    }
+    #[test]
+    fn pages_without_an_image_are_reported_as_the_sources_failure() {
+        let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
+        let apk = std::fs::read(format!("{dir}/tachiyomi-all.commitstrip-v1.6.1.apk")).unwrap();
+        let command = serde_json::from_value(json!({"op":"pages","modern":true,
+            "chapter":{"url":"https://www.commitstrip.com/en/2026/01/01/owned/","name":"Owned"}}))
+        .unwrap();
+        let pages = execute(&apk, command, |_| {
+            HttpResp::ok(r#"<html><body><div class="entry-content"><figure><img data-src="/lazy.png"></figure></div></body></html>"#)
+        })
+        .unwrap();
+        assert_eq!(pages[0]["imageURL"], "");
+        for (modern, url) in [(true, ""), (false, "https://www.commitstrip.com/en/owned/")] {
+            let command = serde_json::from_value(json!({"op":"image","modern":modern,
+                "image":{"index":0,"url":url,"imageURL":""}}))
+            .unwrap();
+            let error = execute(&apk, command, |_| HttpResp::ok("<html></html>")).unwrap_err();
+            assert_eq!(error, diagnostics::NO_PAGE_IMAGE);
+            let diagnostic = failure_diagnostic(&error).unwrap();
+            assert_eq!(diagnostic["kind"], "sourceError");
+            assert!(diagnostic.get("location").is_none());
+        }
     }
     #[test]
     fn modern_book_and_pages_execute_real_extension_parsers() {

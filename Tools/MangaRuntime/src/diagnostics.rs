@@ -4,7 +4,12 @@
 //! ("Log in to read this chapter"), which carries no address or token.
 use serde_json::{json, Value};
 
+/// A page the extension listed without any image to load.
+pub(super) const NO_PAGE_IMAGE: &str = "page has no image: the extension found none on the site";
 pub(super) fn diagnostic(error: &str) -> Option<Value> {
+    if error == NO_PAGE_IMAGE {
+        return Some(json!({"kind":"sourceError","api":null}));
+    }
     let kind = if error.starts_with("resolution error: class not found:")
         || error.starts_with("resolution error: no method ")
         || error.starts_with("resolution error: no static field ")
