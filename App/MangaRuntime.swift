@@ -257,7 +257,7 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
             guard ["GET", "POST", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"].contains(request.method) else { throw MangaExtensionError.sourceUnavailable }
             guard let url = validURL(request.url) else { throw refusal(request.url) }
             lock.lock(); requestCount += 1; let count = requestCount; lock.unlock()
-            guard count <= MangaExtensionError.requestLimit else { throw MangaExtensionError.requestLimit }
+            guard count <= MangaExtensionError.maxRequestsPerStep else { throw MangaExtensionError.requestLimit }
             var outbound = URLRequest(url: url); outbound.httpMethod = request.method
             outbound.httpBody = body
             outbound.timeoutInterval = max(1, min(20, deadline.timeIntervalSinceNow))
