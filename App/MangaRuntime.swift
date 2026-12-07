@@ -83,6 +83,8 @@ enum MangaRuntime {
                                          sourceID: String? = nil, settings: MangaSourceSettings = .init()) async throws -> T {
         var command = inputCommand
         command["timeZoneID"] = TimeZone.current.identifier
+        // Locale.getDefault() in extensions: the device's language and region.
+        command["localeID"] = Locale.current.identifier
         command["httpUserAgent"] = MangaSourceCookieJar.browserUserAgent
         if let sourceID {
             let encoded = try settings.encoded()

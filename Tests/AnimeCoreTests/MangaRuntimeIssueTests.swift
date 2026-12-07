@@ -10,6 +10,16 @@ final class MangaRuntimeIssueTests: XCTestCase {
             XCTAssertFalse(MangaRuntimeIssue(kind: "unsupportedAPI", api: api).localizedDescription.contains(api))
         }
     }
+    func testFailuresNameWhereTheyHappenedWithCodeIdentifiersOnly() throws {
+        let npe = try JSONDecoder().decode(MangaRuntimeIssue.self, from: Data(#"{"kind":"sourceError","api":"java.lang.NullPointerException","location":"VizManga.chapterListParse via Intrinsics.checkNotNull"}"#.utf8))
+        XCTAssertTrue(npe.localizedDescription.contains("(NullPointerException in VizManga.chapterListParse via Intrinsics.checkNotNull)"))
+        let crash = MangaRuntimeIssue(kind: "runtimeGap", location: "coroutine_compat.rs:613")
+        XCTAssertTrue(crash.localizedDescription.contains("(at coroutine_compat.rs:613)"))
+        XCTAssertEqual(MangaFailureOrigin.of(crash), .aniNext)
+        for location in ["https://a.example/x?token=1", "a b c", "/Users/me/src/x.rs:1", String(repeating: "A.b", count: 100)] {
+            XCTAssertFalse(MangaRuntimeIssue(kind: "runtimeGap", location: location).localizedDescription.contains(location))
+        }
+    }
     func testExecutionLimitAndUnknownKindsHaveBoundedMessages() {
         XCTAssertTrue(MangaRuntimeIssue(kind: "executionLimit").localizedDescription.contains("execution limit"))
         XCTAssertTrue(MangaRuntimeIssue(kind: "sourceResponse").localizedDescription.contains("Open the source website"))

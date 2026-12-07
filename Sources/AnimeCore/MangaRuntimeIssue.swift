@@ -9,8 +9,12 @@ public struct MangaRuntimeIssue: Decodable, LocalizedError, Equatable, Sendable 
     /// A short sentence the extension wrote for its readers ("Log in to read
     /// this chapter"); the runtime passes only text with no address or token.
     public let message: String?
-    public init(kind: String, api: String? = nil, status: Int? = nil, message: String? = nil) {
-        self.kind = kind; self.api = api; self.status = status; self.message = message
+    /// Where it failed: the extension method an exception started in
+    /// ("VizManga.chapterListParse via Intrinsics.checkNotNull"), or the
+    /// runtime file and line of a host crash ("coroutine_compat.rs:613").
+    public let location: String?
+    public init(kind: String, api: String? = nil, status: Int? = nil, message: String? = nil, location: String? = nil) {
+        self.kind = kind; self.api = api; self.status = status; self.message = message; self.location = location
     }
     public var errorDescription: String? {
         switch kind {
@@ -20,7 +24,13 @@ public struct MangaRuntimeIssue: Decodable, LocalizedError, Equatable, Sendable 
         case "runtimeGap":
             // A platform method names exactly what AniNext lacks; anything else
             // shows only the exception's short name.
-            let detail = (safeAPI ?? exceptionName).map { " (\($0))" } ?? ""
+            let detail: String
+            switch (safeAPI ?? exceptionName, safeLocation) {
+            case let (name?, place?): detail = " (\(name) at \(place))"
+            case let (name?, nil): detail = " (\(name))"
+            case let (nil, place?): detail = " (at \(place))"
+            case (nil, nil): detail = ""
+            }
             return "AniNext's source runtime could not run part of this extension\(detail). This is on AniNext's side; update AniNext to try the latest compatibility fixes."
         case "executionLimit":
             return "This extension exceeded the device’s execution limit. Try again or use another source."
@@ -35,7 +45,12 @@ public struct MangaRuntimeIssue: Decodable, LocalizedError, Equatable, Sendable 
             return "The website did not answer in time or could not be reached. Try again later."
         case "sourceError":
             if let message = safeMessage { return "The source says: “\(message)”" }
-            let detail = exceptionName.map { " (\($0))" } ?? ""
+            let detail: String
+            switch (exceptionName, safeLocation) {
+            case let (name?, place?): detail = " (\(name) in \(place))"
+            case let (name?, nil): detail = " (\(name))"
+            default: detail = ""
+            }
             return "The extension stopped while reading the website\(detail). The website may have changed; check whether the source works in Mihon."
         default: return MangaExtensionError.runtimeFailure.errorDescription
         }
@@ -52,6 +67,15 @@ public struct MangaRuntimeIssue: Decodable, LocalizedError, Equatable, Sendable 
               api.range(of: "^[A-Za-z0-9_$]+(?:\\.[A-Za-z0-9_$]+)*$", options: .regularExpression) != nil,
               let last = api.split(separator: ".").last else { return nil }
         return String(last)
+    }
+    /// Code identifiers only: `Class.method[ via Class.method]` or `file.rs:line`.
+    private var safeLocation: String? {
+        guard let location, location.utf8.count <= 200 else { return nil }
+        let throwSite = "^[A-Za-z0-9_$.<>]+(?: via [A-Za-z0-9_$.<>]+)?$"
+        let hostLine = "^[A-Za-z0-9_.-]+\\.rs:[0-9]+$"
+        guard location.range(of: throwSite, options: .regularExpression) != nil
+                || location.range(of: hostLine, options: .regularExpression) != nil else { return nil }
+        return location
     }
     private var safeStatus: Int? { status.flatMap { (100..<600).contains($0) ? $0 : nil } }
     private var safeMessage: String? {
