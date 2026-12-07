@@ -126,6 +126,7 @@ mod kotlin_helpers_compat;
 #[cfg(test)]
 mod network_extension_tests;
 mod scan_gaps_compat;
+mod unsafe_compat;
 
 // The extension supplies these functional-interface implementations itself.
 // Register the host type so DEX lambdas can resolve their Java 8 interfaces;
@@ -1340,6 +1341,7 @@ where
     response_body_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     scan_gaps_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     cancellable_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    unsafe_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     source_settings::seed(
         &mut ext,
         command.settings_source_id.as_deref(),

@@ -16,14 +16,14 @@ the `awaitSuccess` AniNext provides, and stamps failures with
 - The pinned Weeb Central 1.6.27 is now the 7 December build, so its
   end-to-end tests go through the new request path.
 - Offline, all 674 English and multi-language packages of the new build
-  behave as the previous build did, except VIZ (below).
+  behave as the previous build did.
+- New `unsafe_compat.rs`: **VIZ** now bundles its own kotlinx.coroutines,
+  whose atomic fields go through `sun.misc.Unsafe` (`objectFieldOffset` on a
+  reflected field, then compare-and-swap, get and put on that slot). VIZ
+  Popular and Latest run again offline.
 - Network errors are still reported as website side: the new code wraps
   them in `IOException`, but the app's own record of the failed request
   takes priority.
-
-Still open: **VIZ** bundles its own kotlinx.coroutines, which uses
-`sun.misc.Unsafe` for atomic fields; until that exists, VIZ stops on its
-first request (it worked in 0.62.24).
 
 `runtimeSince` is 181.
 

@@ -17,8 +17,10 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   fails on the same API right after a check that worked usually means
   Keiyoushi rebuilt its shared code; compare `index.pb` and diff the
   scan of all packages against the previous download.
-- Open: VIZ needs `sun.misc.Unsafe` (objectFieldOffset via reflection,
-  compareAndSwap*/get*/put*Volatile on field slots).
+- `unsafe_compat.rs`: `sun.misc.Unsafe` for extensions that bundle
+  kotlinx.coroutines (VIZ). An offset is the field's slot in
+  `ObjectData.fields` (from `field_offsets`); `theUnsafe` is a static
+  holding an opaque instance. Number fields still `Null` compare as 0.
 
 ## 0.62.25 / build 180 (gaps from the 0.62.24 export)
 
