@@ -354,3 +354,148 @@ fn scrambled_pages_fall_back_from_missing_native_decoders_and_reencode() {
     let decoded = image::load_from_memory(&bytes).unwrap();
     assert_eq!((decoded.width(), decoded.height()), (width, height));
 }
+
+/// Serves the first body whose key ends the URL; any other request is a 404.
+fn routed(routes: &'static [(&'static str, &'static str)]) -> impl Fn(&HttpData) -> HttpResp {
+    move |request| match routes.iter().find(|(key, _)| request.url.ends_with(key)) {
+        Some((_, body)) => HttpResp::ok(*body),
+        None => HttpResp {
+            code: 404,
+            message: "Not Found".into(),
+            headers: vec![],
+            body: Some(b"not found".to_vec()),
+        },
+    }
+}
+
+const INFINITE_SCAN: &[(&str, &str)] = &[
+    (
+        "/assets/index-abc.js",
+        r#"const a=["/gallery/owned-story.webp","/gallery/owned-story-thumb-small.webp","/gallery/second-tale.webp","/gallery/logo.webp"];const h="https://pub-0123abcd.r2.dev";"#,
+    ),
+    (
+        "/json/owned-story.json",
+        r#"{"owned-story":{"chapter_001":3,"chapter_002":4}}"#,
+    ),
+    (
+        "/json/second-tale.json",
+        r#"{"second-tale":{"chapter_001":2}}"#,
+    ),
+    (
+        "infinite-scan.com/",
+        r#"<html><head><script type="module" crossorigin src="/assets/index-abc.js"></script></head><body><div id="app"></div></body></html>"#,
+    ),
+];
+
+#[test]
+fn infinite_scan_reads_titles_from_the_site_script_and_skips_missing_books() {
+    let apk = pinned("tachiyomi-en.infinitescan-v1.6.1.apk");
+    let popular = run(
+        &apk,
+        json!({"op":"popular","page":1}),
+        0,
+        routed(INFINITE_SCAN),
+    );
+    let titles: Vec<_> = popular["mangas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["title"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(titles, ["Owned Story", "Second Tale"]);
+    let book = run(
+        &apk,
+        json!({"op":"book","manga":{"url":"/owned-story","title":"Owned Story"}}),
+        0,
+        routed(INFINITE_SCAN),
+    );
+    assert_eq!(book["chapters"].as_array().unwrap().len(), 2);
+    assert_eq!(book["chapters"][0]["url"], "/owned-story/2");
+    let pages = run(
+        &apk,
+        json!({"op":"pages","chapter":{"url":"/owned-story/1","name":"Chapter 1"}}),
+        0,
+        routed(INFINITE_SCAN),
+    );
+    assert_eq!(pages.as_array().unwrap().len(), 3);
+    assert_eq!(
+        pages[2]["imageURL"],
+        "https://pub-0123abcd.r2.dev/book/owned-story/Chapter_001/03.webp"
+    );
+}
+
+const PEPPER_CARROT: &[(&str, &str)] = &[
+    ("last_updated.txt", "1733000000\n"),
+    (
+        "episodes.json",
+        r#"[{"translated_languages":["en","fr"]},{"translated_languages":["en"]}]"#,
+    ),
+    (
+        "langs.json",
+        r#"{"en":{"translators":["Ann"],"local_name":"English","iso_code":"en"},"fr":{"translators":["Bo","Cy"],"local_name":"Français","iso_code":"fr"},"de":{"translators":[],"local_name":"Deutsch","iso_code":""}}"#,
+    ),
+    ("search=core/mod-header.php:4", "{}"),
+];
+
+#[test]
+fn pepper_carrot_lists_the_comic_in_the_device_language() {
+    let apk = pinned("tachiyomi-all.peppercarrot-v1.6.1.apk");
+    let english = run(
+        &apk,
+        json!({"op":"popular","page":1}),
+        0,
+        routed(PEPPER_CARROT),
+    );
+    assert_eq!(english["mangas"][0]["url"], "en");
+    assert_eq!(english["mangas"][0]["title"], "Pepper&Carrot");
+    assert_eq!(
+        english["mangas"][0]["description"],
+        "Language: English\nTranslators: Ann"
+    );
+    let french = run(
+        &apk,
+        json!({"op":"popular","page":1,"localeID":"fr_FR"}),
+        0,
+        routed(PEPPER_CARROT),
+    );
+    assert_eq!(french["mangas"][0]["url"], "fr");
+    assert_eq!(french["mangas"][0]["title"], "Pepper&Carrot (FR)");
+}
+
+const LESLIE_VICTIMS: &[(&str, &str)] = &[(
+    "/manga.json",
+    r#"[{"id":"owned","title":"Owned Story","cover":"covers/owned.webp","chapters":["1","2","3 Extra"],"chapter_roots":{"2":{"url":"https://cdn.example.org/owned/2","mode":"count","data":3},"3 Extra":{"url":"https://cdn.example.org/owned/3","mode":"list","data":["a.webp","b.webp"]}}}]"#,
+)];
+
+#[test]
+fn leslie_victims_builds_pages_from_counted_and_listed_chapter_roots() {
+    let apk = pinned("tachiyomi-en.leslievictims-v1.6.1.apk");
+    let book = run(
+        &apk,
+        json!({"op":"book","manga":{"url":"/?series=owned","title":"Owned Story"}}),
+        0,
+        routed(LESLIE_VICTIMS),
+    );
+    assert_eq!(book["chapters"][0]["url"], "/?series=owned&ch=3%20Extra");
+    let counted = run(
+        &apk,
+        json!({"op":"pages","chapter":{"url":"/?series=owned&ch=2","name":"Chapter 2"}}),
+        0,
+        routed(LESLIE_VICTIMS),
+    );
+    assert_eq!(counted.as_array().unwrap().len(), 3);
+    assert_eq!(
+        counted[0]["imageURL"],
+        "https://cdn.example.org/owned/2/01.webp"
+    );
+    let listed = run(
+        &apk,
+        json!({"op":"pages","chapter":{"url":"/?series=owned&ch=3%20Extra","name":"Chapter 3 Extra"}}),
+        0,
+        routed(LESLIE_VICTIMS),
+    );
+    assert_eq!(
+        listed[1]["imageURL"],
+        "https://cdn.example.org/owned/3/b.webp"
+    );
+}

@@ -28,6 +28,7 @@ mod coroutine_event_compat;
 mod date_amount_compat;
 mod date_compat;
 mod date_fields_compat;
+mod date_parts_compat;
 mod date_zone_compat;
 #[cfg(test)]
 mod debug_probe_tests;
@@ -1237,6 +1238,7 @@ where
     date_zone_compat::install(ext.ctx().vm(), &command.time_zone_id).map_err(|e| e.to_string())?;
     local_date_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     date_fields_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    date_parts_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     reflection_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     method_reflection_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     executable_reflection_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;

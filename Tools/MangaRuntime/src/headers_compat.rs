@@ -109,6 +109,21 @@ fn builder_get(vm: &mut Vm, args: &[JValue]) -> R {
         None => Ok(JValue::Null),
     }
 }
+/// `Headers.values(name)`: every value for a name, case-insensitively, in order.
+fn header_values(vm: &mut Vm, args: &[JValue]) -> R {
+    let name = string(vm, args[1])?;
+    let matching: Vec<String> = match vm.payload_of(args[0]) {
+        Some(Native::Headers(pairs)) => pairs
+            .into_iter()
+            .filter(|(key, _)| key.eq_ignore_ascii_case(&name))
+            .map(|(_, value)| value)
+            .collect(),
+        _ => return Err(NatErr::Throw(vm.err_npe())),
+    };
+    let values = matching.iter().map(|v| vm.alloc_string(v)).collect();
+    vm.alloc_native("Ljava/util/ArrayList;", Native::List(values))
+        .map_err(NatErr::Fatal)
+}
 /// Client timeouts and pings are owned by the host's URLSession; builders keep chaining.
 fn builder_self(_vm: &mut Vm, args: &[JValue]) -> R {
     Ok(args[0])
@@ -170,6 +185,13 @@ pub(super) fn install(vm: &mut Vm, user_agent: &str) -> Result<(), JvmError> {
         sig: "()Ljava/util/Iterator;",
         instance: true,
         f: pairs_iterator,
+    })?;
+    vm.register_native(NativeEntry {
+        class: "Lokhttp3/Headers;",
+        name: "values",
+        sig: "(Ljava/lang/String;)Ljava/util/List;",
+        instance: true,
+        f: header_values,
     })?;
     vm.register_native(NativeEntry {
         class: "Lokhttp3/Headers$Builder;",
@@ -306,6 +328,32 @@ pub(super) fn install(vm: &mut Vm, user_agent: &str) -> Result<(), JvmError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn header_values_collect_every_match_in_order() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        install(&mut vm, "Owned runtime").unwrap();
+        let headers = vm
+            .alloc_native(
+                "Lokhttp3/Headers;",
+                Native::Headers(vec![
+                    ("Set-Cookie".into(), "a=1".into()),
+                    ("X-Owned".into(), "1".into()),
+                    ("set-cookie".into(), "b=2".into()),
+                ]),
+            )
+            .unwrap();
+        let name = vm.alloc_string("SET-COOKIE");
+        let list = header_values(&mut vm, &[headers, name]).unwrap();
+        let Some(Native::List(items)) = vm.payload_of(list) else {
+            panic!("Expected a list")
+        };
+        let items: Vec<_> = items
+            .iter()
+            .map(|v| vm.str_of_jvalue(*v).unwrap())
+            .collect();
+        assert_eq!(items, ["a=1", "b=2"]);
+    }
     #[test]
     fn headers_iterate_as_name_value_pairs() {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();

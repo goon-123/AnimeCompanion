@@ -212,7 +212,7 @@ fn local_epoch_seconds(vm: &mut Vm, args: &[JValue]) -> ResultValue {
     let offset = offset_seconds(vm, &args[1..])?.as_int();
     Ok(JValue::Long(millis.div_euclid(1000) - i64::from(offset)))
 }
-fn local_instant(vm: &mut Vm, args: &[JValue]) -> ResultValue {
+pub(super) fn local_instant(vm: &mut Vm, args: &[JValue]) -> ResultValue {
     let Some(Native::EpochMillis(millis)) = vm.payload_of(args[0]) else {
         return Err(exception(
             vm,

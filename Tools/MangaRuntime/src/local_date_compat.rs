@@ -116,6 +116,30 @@ fn plus_months(vm: &mut Vm, args: &[JValue]) -> R {
 fn plus_years(vm: &mut Vm, args: &[JValue]) -> R {
     months(vm, args, true)
 }
+fn negated(vm: &mut Vm, args: &[JValue], scale: i64) -> Result<[JValue; 2], NatErr> {
+    let amount = args[1]
+        .as_long()
+        .checked_mul(scale)
+        .and_then(i64::checked_neg)
+        .ok_or_else(|| error(vm))?;
+    Ok([args[0], JValue::Long(amount)])
+}
+fn minus_months(vm: &mut Vm, args: &[JValue]) -> R {
+    let args = negated(vm, args, 1)?;
+    months(vm, &args, false)
+}
+fn minus_years(vm: &mut Vm, args: &[JValue]) -> R {
+    let args = negated(vm, args, 1)?;
+    months(vm, &args, true)
+}
+fn plus_weeks(vm: &mut Vm, args: &[JValue]) -> R {
+    let amount = args[1].as_long().checked_mul(7).ok_or_else(|| error(vm))?;
+    plus_days(vm, &[args[0], JValue::Long(amount)])
+}
+fn minus_weeks(vm: &mut Vm, args: &[JValue]) -> R {
+    let args = negated(vm, args, 7)?;
+    plus_days(vm, &args)
+}
 fn year(vm: &mut Vm, args: &[JValue]) -> R {
     Ok(JValue::Int(calendar(vm, args[0])?.year()))
 }
@@ -524,6 +548,15 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         ("minusDays", "(J)Ljava/time/LocalDate;", true, minus_days),
         ("plusMonths", "(J)Ljava/time/LocalDate;", true, plus_months),
         ("plusYears", "(J)Ljava/time/LocalDate;", true, plus_years),
+        (
+            "minusMonths",
+            "(J)Ljava/time/LocalDate;",
+            true,
+            minus_months,
+        ),
+        ("minusYears", "(J)Ljava/time/LocalDate;", true, minus_years),
+        ("plusWeeks", "(J)Ljava/time/LocalDate;", true, plus_weeks),
+        ("minusWeeks", "(J)Ljava/time/LocalDate;", true, minus_weeks),
         ("getYear", "()I", true, year),
         ("getMonthValue", "()I", true, month),
         ("getDayOfMonth", "()I", true, day_month),
@@ -543,6 +576,29 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn subtracting_months_years_and_weeks_mirrors_adding() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let shown = |vm: &mut Vm, value: JValue| {
+            let rendered = text(vm, &[value]).unwrap();
+            vm.str_of_jvalue(rendered).unwrap()
+        };
+        let date = of(
+            &mut vm,
+            &[JValue::Int(2024), JValue::Int(3), JValue::Int(31)],
+        )
+        .unwrap();
+        let february = minus_months(&mut vm, &[date, JValue::Long(1)]).unwrap();
+        assert_eq!(shown(&mut vm, february), "2024-02-29");
+        let earlier = minus_years(&mut vm, &[february, JValue::Long(1)]).unwrap();
+        assert_eq!(shown(&mut vm, earlier), "2023-02-28");
+        let week = minus_weeks(&mut vm, &[date, JValue::Long(2)]).unwrap();
+        assert_eq!(shown(&mut vm, week), "2024-03-17");
+        let back = plus_weeks(&mut vm, &[week, JValue::Long(2)]).unwrap();
+        assert_eq!(day(&mut vm, back).unwrap(), day(&mut vm, date).unwrap());
+        assert!(minus_years(&mut vm, &[date, JValue::Long(i64::MIN)]).is_err());
+    }
     #[test]
     fn signed_dates_cross_epoch_and_month_year_math_clamps_leap_days() {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
