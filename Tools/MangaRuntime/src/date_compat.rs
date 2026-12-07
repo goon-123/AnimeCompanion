@@ -17,6 +17,19 @@ fn month_names(locale: chrono::Locale, short: bool) -> Vec<String> {
         .collect()
 }
 
+/// Weekday names from Monday, as Java's DayOfWeek numbers them.
+fn weekday_names(locale: chrono::Locale, short: bool) -> Vec<String> {
+    // 3 January 2000 was a Monday.
+    (3..=9)
+        .map(|day| {
+            chrono::NaiveDate::from_ymd_opt(2000, 1, day)
+                .unwrap()
+                .format_localized(if short { "%a" } else { "%A" }, locale)
+                .to_string()
+        })
+        .collect()
+}
+
 fn of_pattern(vm: &mut Vm, args: &[JValue]) -> R {
     let pattern = vm
         .str_of_jvalue(args[0])
@@ -595,6 +608,12 @@ fn parse_builder(
             ('M' | 'L' | 'd' | 'H' | 'h' | 'm' | 's', 2) => "[0-9]{2}".to_owned(),
             ('a', 1) => "AM|PM".to_owned(),
             ('S', 1..=9) => format!("[0-9]{{{count}}}"),
+            // "EEEE, MMMM d, yyyy" (The Far Side).
+            ('E', 1..=4) => weekday_names(locale?, count < 4)
+                .iter()
+                .map(|s| fancy_regex::escape(s))
+                .collect::<Vec<_>>()
+                .join("|"),
             _ => return None,
         };
         regex.push('(');
@@ -700,6 +719,16 @@ fn parse_builder(
             's' => (6, value.parse().ok()?),
             'S' => (0, format!("{value}000000000")[..9].parse().ok()?),
             'a' => (14, i64::from(value.eq_ignore_ascii_case("pm"))),
+            'E' => {
+                let day = weekday_names(locale?, count < 4).iter().position(|d| {
+                    if insensitive {
+                        d.to_lowercase() == value.to_lowercase()
+                    } else {
+                        d == value
+                    }
+                })? as i64;
+                (15, day + 1)
+            }
             _ => return None,
         };
         if values[field].is_some_and(|old| old != value) {
@@ -731,7 +760,7 @@ fn parse_builder(
         return None;
     }
     for (field, value) in values.iter().enumerate() {
-        if value.is_some() && ![0, 6, 8, 11, 12, 14, 18, 23, 25, 26].contains(&field) {
+        if value.is_some() && ![0, 6, 8, 11, 12, 14, 15, 18, 23, 25, 26].contains(&field) {
             return None;
         }
     }
@@ -741,6 +770,10 @@ fn parse_builder(
         day,
     )
     .ok()?;
+    // Java rejects a weekday that is not the date's.
+    if values[15].is_some_and(|weekday| weekday != i64::from(date.weekday().number_from_monday())) {
+        return None;
+    }
     let moment = date
         .with_hms_nano(
             u8::try_from(hour).ok()?,
@@ -1805,5 +1838,22 @@ mod tests {
             assert!(parse(text, pattern, false).is_none());
         }
         assert!(parse("2024-02-29", "yyyy-MM-dd", false).is_some());
+    }
+}
+#[cfg(test)]
+mod weekday_tests {
+    #[test]
+    fn full_and_short_weekday_names_parse_and_must_match_the_date() {
+        let en = Some(chrono::Locale::en_US);
+        let day = |text: &str, pattern: &str| {
+            super::parse_localized(text, pattern, false, &[], en).map(|(_, day)| day)
+        };
+        assert_eq!(
+            day("Friday, January 5, 2024", "EEEE, MMMM d, yyyy"),
+            Some(19727)
+        );
+        assert_eq!(day("Fri, 5 Jan 2024", "EEE, d MMM yyyy"), Some(19727));
+        assert_eq!(day("Monday, January 5, 2024", "EEEE, MMMM d, yyyy"), None);
+        assert_eq!(day("/2024/01/05", "'/'yyyy'/'MM'/'dd"), Some(19727));
     }
 }

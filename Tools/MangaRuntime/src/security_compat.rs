@@ -1425,6 +1425,8 @@ fn cipher_instance(vm: &mut Vm, args: &[JValue]) -> R {
     let upper = name.trim().to_ascii_uppercase().replace("/NONE/", "/ECB/");
     let transformation = if upper == CTR {
         Some(CTR.to_string())
+    } else if zero_padded(&upper) {
+        Some(upper)
     } else if upper.starts_with("RSA") {
         match rsa_transformation(&upper) {
             Some((canonical, _)) => Some(canonical),
@@ -1615,10 +1617,60 @@ fn cipher_final_range(vm: &mut Vm, args: &[JValue]) -> R {
         };
         return byte_array(vm, &output);
     }
+    if zero_padded(&transformation) {
+        return zero_padded_final(vm, args, &transformation, mode);
+    }
     match CIPHER_FINAL_RANGE.get() {
         Some(original) => original(vm, args),
         None => Err(npe(vm)),
     }
+}
+
+/// BouncyCastle's ZeroBytePadding, which Android offers for AES
+/// ("AES/CBC/ZeroBytePadding", Mangago).
+fn zero_padded(transformation: &str) -> bool {
+    matches!(
+        transformation,
+        "AES/CBC/ZEROBYTEPADDING" | "AES/ECB/ZEROBYTEPADDING"
+    )
+}
+
+/// Runs the unpadded mode: encrypting pads with zero bytes to the next
+/// block (a whole block when the input is aligned, as BouncyCastle does);
+/// decrypting drops the zero bytes that end the last block.
+fn zero_padded_final(vm: &mut Vm, args: &[JValue], transformation: &str, mode: u8) -> R {
+    let Some(original) = CIPHER_FINAL_RANGE.get() else {
+        return Err(npe(vm));
+    };
+    let mut input = byte_range(vm, args[1], args[2], args[3])?;
+    if mode == 1 {
+        let padding = 16 - input.len() % 16;
+        input.resize(input.len() + padding, 0);
+    }
+    let unpadded = transformation.replace("ZEROBYTEPADDING", "NOPADDING");
+    let receiver = args[0].as_obj() as usize;
+    let swap = |vm: &mut Vm, to: &str| {
+        if let Some(Native::CipherState { transformation, .. }) =
+            vm.arena.objects[receiver].native.as_mut()
+        {
+            *transformation = to.to_string();
+        }
+    };
+    let length = input.len() as i32;
+    let array = byte_array(vm, &input)?;
+    swap(vm, &unpadded);
+    let result = original(vm, &[args[0], array, JValue::Int(0), JValue::Int(length)]);
+    swap(vm, transformation);
+    let output = result?;
+    if mode != 2 {
+        return Ok(output);
+    }
+    let mut plain = bytes(vm, output)?;
+    let keep = plain.len().saturating_sub(16);
+    while plain.len() > keep && plain.last() == Some(&0) {
+        plain.pop();
+    }
+    byte_array(vm, &plain)
 }
 
 fn cipher_final(vm: &mut Vm, args: &[JValue]) -> R {
@@ -3259,6 +3311,46 @@ mod tests {
         signature_init_sign(&mut vm, &[signer, private]).unwrap();
         let signature = signature_sign(&mut vm, &[signer]).unwrap();
         assert_eq!(read(&mut vm, signature)[0], 0x30);
+    }
+
+    #[test]
+    fn aes_zero_byte_padding_pads_and_strips_zero_bytes() {
+        let mut vm = vm();
+        let key = new_object(&mut vm, SECRET_KEY_SPEC);
+        let key_bytes = array(&mut vm, &unhex("2b7e151628aed2a6abf7158809cf4f3c"));
+        let aes = string(&mut vm, "AES");
+        let init = existing(
+            &mut vm,
+            SECRET_KEY_SPEC,
+            "<init>",
+            "([BLjava/lang/String;)V",
+        )
+        .unwrap();
+        init(&mut vm, &[key, key_bytes, aes]).unwrap();
+        let iv = new_object(&mut vm, "Ljavax/crypto/spec/IvParameterSpec;");
+        let iv_bytes = array(&mut vm, &unhex("000102030405060708090a0b0c0d0e0f"));
+        let iv_init = existing(
+            &mut vm,
+            "Ljavax/crypto/spec/IvParameterSpec;",
+            "<init>",
+            "([B)V",
+        )
+        .unwrap();
+        iv_init(&mut vm, &[iv, iv_bytes]).unwrap();
+        let encrypt = cipher(&mut vm, "AES/CBC/ZeroBytePadding", ENCRYPT_MODE, key, iv);
+        let sealed = run(&mut vm, encrypt, b"var imgsrcs = 1;!").unwrap();
+        assert_eq!(sealed.len(), 32, "17 bytes pad to two blocks");
+        let raw = cipher(&mut vm, "AES/CBC/NoPadding", ENCRYPT_MODE, key, iv);
+        let mut padded = b"var imgsrcs = 1;!".to_vec();
+        padded.resize(32, 0);
+        assert_eq!(run(&mut vm, raw, &padded).unwrap(), sealed);
+        let decrypt = cipher(&mut vm, "AES/CBC/ZeroBytePadding", DECRYPT_MODE, key, iv);
+        assert_eq!(
+            run(&mut vm, decrypt, &sealed).unwrap(),
+            b"var imgsrcs = 1;!"
+        );
+        let aligned = cipher(&mut vm, "AES/CBC/ZeroBytePadding", ENCRYPT_MODE, key, iv);
+        assert_eq!(run(&mut vm, aligned, &[7; 16]).unwrap().len(), 32);
     }
 
     #[test]

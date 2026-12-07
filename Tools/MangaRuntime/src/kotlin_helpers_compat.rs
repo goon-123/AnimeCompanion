@@ -321,6 +321,67 @@ fn remove_surrounding(vm: &mut Vm, args: &[JValue]) -> R {
     Ok(args[0])
 }
 
+/// Kotlin's `replaceAfter`, `replaceAfterLast`, `replaceBefore` and
+/// `replaceBeforeLast` with a String or Char delimiter. The arguments are
+/// (receiver, delimiter, replacement, missingDelimiterValue = receiver); the
+/// interpreter read the last two the other way round, so a defaulted
+/// missing value crashed (Cyanide & Happiness).
+fn replace_part(vm: &mut Vm, args: &[JValue], before: bool, last: bool, defaulted: bool) -> R {
+    let text = vm.str_of_jvalue(args[0]).ok_or_else(|| npe(vm))?;
+    let delimiter = match args[1] {
+        JValue::Int(unit) => String::from_utf16_lossy(&[unit as u16]),
+        other => vm.str_of_jvalue(other).ok_or_else(|| npe(vm))?,
+    };
+    let replacement = vm.str_of_jvalue(args[2]).ok_or_else(|| npe(vm))?;
+    charge(vm, text.len())?;
+    let found = if last {
+        text.rfind(&delimiter)
+    } else {
+        text.find(&delimiter)
+    };
+    let Some(index) = found else {
+        // Bit 2 of the mask is missingDelimiterValue: the receiver.
+        if defaulted && args[4].as_int() & 4 != 0 {
+            return Ok(args[0]);
+        }
+        let missing = args[3];
+        if missing.is_null_ref() {
+            return Err(npe(vm));
+        }
+        return Ok(missing);
+    };
+    let out = if before {
+        format!("{replacement}{}", &text[index..])
+    } else {
+        format!("{}{replacement}", &text[..index + delimiter.len()])
+    };
+    Ok(vm.alloc_string(&out))
+}
+fn replace_after(vm: &mut Vm, args: &[JValue]) -> R {
+    replace_part(vm, args, false, false, false)
+}
+fn replace_after_default(vm: &mut Vm, args: &[JValue]) -> R {
+    replace_part(vm, args, false, false, true)
+}
+fn replace_after_last(vm: &mut Vm, args: &[JValue]) -> R {
+    replace_part(vm, args, false, true, false)
+}
+fn replace_after_last_default(vm: &mut Vm, args: &[JValue]) -> R {
+    replace_part(vm, args, false, true, true)
+}
+fn replace_before(vm: &mut Vm, args: &[JValue]) -> R {
+    replace_part(vm, args, true, false, false)
+}
+fn replace_before_default(vm: &mut Vm, args: &[JValue]) -> R {
+    replace_part(vm, args, true, false, true)
+}
+fn replace_before_last(vm: &mut Vm, args: &[JValue]) -> R {
+    replace_part(vm, args, true, true, false)
+}
+fn replace_before_last_default(vm: &mut Vm, args: &[JValue]) -> R {
+    replace_part(vm, args, true, true, true)
+}
+
 // java.lang.Long / Integer bit operations
 
 fn long_reverse(_vm: &mut Vm, args: &[JValue]) -> R {
@@ -608,11 +669,119 @@ fn each_count(vm: &mut Vm, args: &[JValue]) -> R {
         .map_err(NatErr::Fatal)
 }
 
+const JOIN_TO_STRING_DEFAULT: &str = "(Ljava/lang/Iterable;Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/CharSequence;ILjava/lang/CharSequence;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ljava/lang/String;";
+
+/// `iterable.joinTo(appendable, ...)`: joinToString's text appended to the
+/// buffer, which is returned. The interpreter mapped joinTo$default to
+/// joinToString$default, whose parameters start one place earlier, so the
+/// buffer was read as the separator (Assorted, Lua, Omega, Schale Scans).
+fn join_to_with_mask(vm: &mut Vm, args: &[JValue], mask: JValue, marker: JValue) -> R {
+    let buffer = args[1];
+    if buffer.is_null_ref() {
+        return Err(npe(vm));
+    }
+    let mut shifted = vec![args[0]];
+    shifted.extend_from_slice(&args[2..8]);
+    shifted.extend([mask, marker]);
+    let text = vm
+        .invoke_static(
+            "Lkotlin/collections/CollectionsKt;",
+            "joinToString$default",
+            JOIN_TO_STRING_DEFAULT,
+            shifted,
+        )
+        .map_err(|e| match e {
+            JvmError::Uncaught(id) => NatErr::Throw(id),
+            e => NatErr::Fatal(e),
+        })?;
+    let builder = matches!(
+        vm.arena.objects[buffer.as_obj() as usize].native,
+        Some(Native::StringBuilder(_))
+    );
+    if builder {
+        let Some(Native::Str(joined)) = vm.payload_of(text) else {
+            return Err(npe(vm));
+        };
+        if let Some(Native::StringBuilder(content)) =
+            vm.arena.objects[buffer.as_obj() as usize].native.as_mut()
+        {
+            content.push_str(&joined);
+        }
+        return Ok(buffer);
+    }
+    invoke(
+        vm,
+        buffer,
+        "append",
+        "(Ljava/lang/CharSequence;)Ljava/lang/Appendable;",
+        vec![text],
+    )?;
+    Ok(buffer)
+}
+/// The mask's bit 0 is the buffer, which has no default; joinToString's
+/// bits start at the separator.
+fn join_to_default(vm: &mut Vm, args: &[JValue]) -> R {
+    let mask = JValue::Int(args[8].as_int() >> 1);
+    join_to_with_mask(vm, args, mask, args[9])
+}
+fn join_to(vm: &mut Vm, args: &[JValue]) -> R {
+    join_to_with_mask(vm, args, JValue::Int(0), JValue::Null)
+}
+
 fn nothing(_vm: &mut Vm, _args: &[JValue]) -> R {
     Ok(JValue::Null)
 }
 
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    const STRINGS: &str = "Lkotlin/text/StringsKt;";
+    const BY_STRING: &str = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;";
+    const BY_CHAR: &str =
+        "(Ljava/lang/String;CLjava/lang/String;Ljava/lang/String;)Ljava/lang/String;";
+    const BY_STRING_DEFAULT: &str = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;";
+    const BY_CHAR_DEFAULT: &str = "(Ljava/lang/String;CLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;";
+    for (name, default_name, plain, defaulted) in [
+        (
+            "replaceAfter",
+            "replaceAfter$default",
+            replace_after as dexvm::vm::NativeFn,
+            replace_after_default as dexvm::vm::NativeFn,
+        ),
+        (
+            "replaceAfterLast",
+            "replaceAfterLast$default",
+            replace_after_last,
+            replace_after_last_default,
+        ),
+        (
+            "replaceBefore",
+            "replaceBefore$default",
+            replace_before,
+            replace_before_default,
+        ),
+        (
+            "replaceBeforeLast",
+            "replaceBeforeLast$default",
+            replace_before_last,
+            replace_before_last_default,
+        ),
+    ] {
+        for (sig, default_sig) in [(BY_STRING, BY_STRING_DEFAULT), (BY_CHAR, BY_CHAR_DEFAULT)] {
+            vm.register_native(NativeEntry {
+                class: STRINGS,
+                name,
+                sig,
+                instance: false,
+                f: plain,
+            })?;
+            vm.register_native(NativeEntry {
+                class: STRINGS,
+                name: default_name,
+                sig: default_sig,
+                instance: false,
+                f: defaulted,
+            })?;
+        }
+    }
     const COLLECTIONS: &str = "Lkotlin/collections/CollectionsKt;";
     const ARRAYS: &str = "Lkotlin/collections/ArraysKt;";
     for (class, name, sig, instance, f) in [
@@ -628,6 +797,8 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         (COLLECTIONS, "minWithOrNull", "(Ljava/lang/Iterable;Ljava/util/Comparator;)Ljava/lang/Object;", false, min_with_or_null),
         (COLLECTIONS, "addAll", "(Ljava/util/Collection;[Ljava/lang/Object;)Z", false, add_all_array),
         (COLLECTIONS, "sortedWith", "(Ljava/lang/Iterable;Ljava/util/Comparator;)Ljava/util/List;", false, sorted_with),
+        (COLLECTIONS, "joinTo$default", "(Ljava/lang/Iterable;Ljava/lang/Appendable;Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/CharSequence;ILjava/lang/CharSequence;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ljava/lang/Appendable;", false, join_to_default),
+        (COLLECTIONS, "joinTo", "(Ljava/lang/Iterable;Ljava/lang/Appendable;Ljava/lang/CharSequence;Ljava/lang/CharSequence;Ljava/lang/CharSequence;ILjava/lang/CharSequence;Lkotlin/jvm/functions/Function1;)Ljava/lang/Appendable;", false, join_to),
         (COLLECTIONS, "sortWith", "(Ljava/util/List;Ljava/util/Comparator;)V", false, sort_list_with),
         ("Ljava/util/Collections;", "sort", "(Ljava/util/List;Ljava/util/Comparator;)V", false, sort_list_with),
         ("Ljava/util/ArrayList;", "sort", "(Ljava/util/Comparator;)V", true, sort_list_with),
@@ -688,6 +859,98 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn replace_after_and_before_follow_kotlins_argument_order() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let text = vm.alloc_string("a/b/c");
+        let slash = vm.alloc_string("/");
+        let new = vm.alloc_string("X");
+        let none = vm.alloc_string("?");
+        let mut run = |f: dexvm::vm::NativeFn, delimiter: JValue, missing: JValue, mask: i32| {
+            let out = f(
+                &mut vm,
+                &[
+                    text,
+                    delimiter,
+                    new,
+                    missing,
+                    JValue::Int(mask),
+                    JValue::Null,
+                ],
+            )
+            .unwrap();
+            vm.str_of_jvalue(out).unwrap()
+        };
+        // Cyanide & Happiness: missingDelimiterValue defaulted (bit 2).
+        assert_eq!(
+            run(replace_after_last_default, slash, JValue::Null, 4),
+            "a/b/X"
+        );
+        assert_eq!(run(replace_after_default, slash, JValue::Null, 4), "a/X");
+        assert_eq!(
+            run(
+                replace_before_default,
+                JValue::Int('/' as i32),
+                JValue::Null,
+                4
+            ),
+            "X/b/c"
+        );
+        assert_eq!(
+            run(replace_before_last_default, slash, JValue::Null, 4),
+            "X/c"
+        );
+        let dash = JValue::Int('-' as i32);
+        assert_eq!(
+            run(replace_after_last_default, dash, JValue::Null, 4),
+            "a/b/c"
+        );
+        assert_eq!(run(replace_after_last, dash, none, 0), "?");
+    }
+
+    #[test]
+    fn join_to_appends_to_the_buffer_with_the_mask_shifted() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let a = vm.alloc_string("a");
+        let b = vm.alloc_string("b");
+        let items = list(&mut vm, vec![a, b]).unwrap();
+        let buffer = vm
+            .alloc_native(
+                "Ljava/lang/StringBuilder;",
+                Native::StringBuilder("x:".into()),
+            )
+            .unwrap();
+        let separator = vm.alloc_string("-");
+        // Lua Scans' call: a separator, everything else defaulted.
+        let args = [
+            items,
+            buffer,
+            separator,
+            JValue::Null,
+            JValue::Null,
+            JValue::Int(0),
+            JValue::Null,
+            JValue::Null,
+            JValue::Int(0b111100 | 0b1000000),
+            JValue::Null,
+        ];
+        assert_eq!(join_to_default(&mut vm, &args).unwrap(), buffer);
+        assert!(matches!(
+            vm.payload_of(buffer),
+            Some(Native::StringBuilder(text)) if text == "x:a-b"
+        ));
+        // Every default: ", ".
+        let mut defaults = args;
+        defaults[8] = JValue::Int(0b1111110);
+        join_to_default(&mut vm, &defaults).unwrap();
+        assert!(matches!(
+            vm.payload_of(buffer),
+            Some(Native::StringBuilder(text)) if text == "x:a-ba, b"
+        ));
+    }
 
     #[test]
     fn unsigned_radix_and_bit_operations_match_kotlin_and_java() {
