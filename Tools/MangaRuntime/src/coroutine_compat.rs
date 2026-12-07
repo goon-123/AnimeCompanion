@@ -191,6 +191,38 @@ fn fold(vm: &mut Vm, args: &[JValue]) -> R {
     }
     Ok(result)
 }
+const ABSTRACT_ELEMENT: &str = "Lkotlin/coroutines/AbstractCoroutineContextElement;";
+/// The `key` slot of `AbstractCoroutineContextElement`, which subclasses
+/// inherit at the same offset.
+fn element_key_slot(vm: &mut Vm, receiver: JValue) -> Result<(u32, usize), NatErr> {
+    if receiver.is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    let class = vm
+        .ensure_class_by_desc(ABSTRACT_ELEMENT)
+        .map_err(NatErr::Fatal)?;
+    let key = (vm.intern("key"), vm.intern(KEY));
+    let slot = vm.classes[class as usize].field_offsets.get(&key).copied();
+    let id = receiver.as_obj();
+    match slot {
+        Some(slot) if (slot as usize) < vm.arena.objects[id as usize].fields.len() => {
+            Ok((id, slot as usize))
+        }
+        _ => Err(NatErr::Throw(vm.err_npe())),
+    }
+}
+/// `AbstractCoroutineContextElement(key)`: a context element with a fixed
+/// key, the base of the elements kotlinx.coroutines defines (VIZ bundles it).
+fn abstract_element_init(vm: &mut Vm, args: &[JValue]) -> R {
+    let (id, slot) = element_key_slot(vm, args[0])?;
+    vm.arena.objects[id as usize].fields[slot] = args[1];
+    Ok(JValue::Null)
+}
+fn abstract_element_key(vm: &mut Vm, args: &[JValue]) -> R {
+    let (id, slot) = element_key_slot(vm, args[0])?;
+    Ok(vm.arena.objects[id as usize].fields[slot])
+}
+
 pub(super) fn scope(vm: &mut Vm, context: JValue) -> R {
     let value = vm
         .alloc_native(SCOPE, Native::Opaque)
@@ -1002,6 +1034,41 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             ("minusKey","(Lkotlin/coroutines/CoroutineContext$Key;)Lkotlin/coroutines/CoroutineContext;",minus),
             ("fold","(Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;",fold),
         ] {vm.register_native(NativeEntry {class,name,sig,instance:true,f})?;}
+    }
+    for (name, sig, f) in [
+        ("<init>", "(Lkotlin/coroutines/CoroutineContext$Key;)V", abstract_element_init as dexvm::vm::NativeFn),
+        ("getKey", "()Lkotlin/coroutines/CoroutineContext$Key;", abstract_element_key),
+        ("plus", "(Lkotlin/coroutines/CoroutineContext;)Lkotlin/coroutines/CoroutineContext;", plus),
+        ("get", "(Lkotlin/coroutines/CoroutineContext$Key;)Lkotlin/coroutines/CoroutineContext$Element;", get),
+        ("minusKey", "(Lkotlin/coroutines/CoroutineContext$Key;)Lkotlin/coroutines/CoroutineContext;", minus),
+        ("fold", "(Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;", fold),
+    ] {
+        vm.register_native(NativeEntry { class: ABSTRACT_ELEMENT, name, sig, instance: true, f })?;
+    }
+    let abstract_element = vm.ensure_class_by_desc(ABSTRACT_ELEMENT)?;
+    let element_type = vm.ensure_class_by_desc(ELEMENT)?;
+    {
+        let name = vm.intern("key");
+        let ty = vm.intern(KEY);
+        let class = &mut vm.classes[abstract_element as usize];
+        class.interfaces.push(element_type);
+        if !class.field_offsets.contains_key(&(name, ty)) {
+            let offset = class.instance_fields.len() as u32;
+            class.instance_fields.push((name, ty, 1));
+            class.field_offsets.insert((name, ty), offset);
+        }
+    }
+    // Kotlin compiles an interface's default methods into static
+    // `DefaultImpls` helpers that take the receiver first; extensions that
+    // bundle kotlinx.coroutines (VIZ) implement Element through them.
+    for (class, name, sig, f) in [
+        ("Lkotlin/coroutines/CoroutineContext$Element$DefaultImpls;", "get", "(Lkotlin/coroutines/CoroutineContext$Element;Lkotlin/coroutines/CoroutineContext$Key;)Lkotlin/coroutines/CoroutineContext$Element;", get as dexvm::vm::NativeFn),
+        ("Lkotlin/coroutines/CoroutineContext$Element$DefaultImpls;", "minusKey", "(Lkotlin/coroutines/CoroutineContext$Element;Lkotlin/coroutines/CoroutineContext$Key;)Lkotlin/coroutines/CoroutineContext;", minus),
+        ("Lkotlin/coroutines/CoroutineContext$Element$DefaultImpls;", "fold", "(Lkotlin/coroutines/CoroutineContext$Element;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;", fold),
+        ("Lkotlin/coroutines/CoroutineContext$Element$DefaultImpls;", "plus", "(Lkotlin/coroutines/CoroutineContext$Element;Lkotlin/coroutines/CoroutineContext;)Lkotlin/coroutines/CoroutineContext;", plus),
+        ("Lkotlin/coroutines/CoroutineContext$DefaultImpls;", "plus", "(Lkotlin/coroutines/CoroutineContext;Lkotlin/coroutines/CoroutineContext;)Lkotlin/coroutines/CoroutineContext;", plus),
+    ] {
+        vm.register_native(NativeEntry { class, name, sig, instance: false, f })?;
     }
     for class in [DISPATCHER, JOB] {
         vm.register_native(NativeEntry {

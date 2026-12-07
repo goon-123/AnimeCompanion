@@ -218,6 +218,11 @@ fn as_mutable(vm: &mut Vm, args: &[JValue]) -> R {
     Ok(args[0])
 }
 
+fn compare_values_native(vm: &mut Vm, args: &[JValue]) -> R {
+    charge(vm, 1)?;
+    Ok(JValue::Int(compare_values(vm, args[0], args[1])?))
+}
+
 /// Kotlin's `minOf(a, b)`: the first when equal.
 fn min_of(vm: &mut Vm, args: &[JValue]) -> R {
     charge(vm, 1)?;
@@ -527,6 +532,13 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         ("castToSet", "(Ljava/lang/Object;)Ljava/util/Set;"),
         ("castToMap", "(Ljava/lang/Object;)Ljava/util/Map;"),
         ("castToIterable", "(Ljava/lang/Object;)Ljava/lang/Iterable;"),
+        // Kotlin's `as (A) -> B` check before a cast to a function type
+        // (VIZ details). Lambdas here are real functions; a wrong type still
+        // fails at the cast that follows.
+        (
+            "beforeCheckcastToFunctionOfArity",
+            "(Ljava/lang/Object;I)Ljava/lang/Object;",
+        ),
     ] {
         register(
             vm,
@@ -537,6 +549,17 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             as_mutable,
         )?;
     }
+    // Kotlin's compareValues puts null first; the interpreter's version
+    // called compareTo on it (Tidal Scans and Infinite-Scan sort header
+    // pairs with it).
+    register(
+        vm,
+        "Lkotlin/comparisons/ComparisonsKt;",
+        "compareValues",
+        "(Ljava/lang/Comparable;Ljava/lang/Comparable;)I",
+        false,
+        compare_values_native,
+    )?;
     // maxOf is native in the interpreter; Cubari 1.6.3 also calls minOf.
     register(
         vm,
@@ -685,6 +708,38 @@ mod tests {
             JValue::Int(1)
         );
         assert!(matches!(vm.payload_of(map), Some(Native::Map(entries)) if entries.is_empty()));
+    }
+
+    #[test]
+    fn compare_values_puts_null_first_and_a_null_receiver_throws() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let key = (
+            vm.intern("Lkotlin/comparisons/ComparisonsKt;"),
+            vm.intern("compareValues"),
+            vm.intern("(Ljava/lang/Comparable;Ljava/lang/Comparable;)I"),
+        );
+        let compare = *vm.natives.get(&key).unwrap();
+        let a = vm.alloc_string("a");
+        let b = vm.alloc_string("b");
+        for (left, right, sign) in [
+            (JValue::Null, JValue::Null, 0),
+            (JValue::Null, a, -1),
+            (a, JValue::Null, 1),
+            (a, b, -1),
+            (b, a, 1),
+        ] {
+            let JValue::Int(order) = compare(&mut vm, &[left, right]).unwrap() else {
+                panic!("compareValues returned a non-int");
+            };
+            assert_eq!(order.signum(), sign);
+        }
+        // A virtual call on null is a Java NullPointerException, not a
+        // host panic or an aborted run.
+        assert!(matches!(
+            vm.invoke_virtual(JValue::Null, "toString", "()Ljava/lang/String;"),
+            Err(JvmError::Uncaught(_))
+        ));
     }
 
     #[test]

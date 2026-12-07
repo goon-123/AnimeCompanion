@@ -142,6 +142,25 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         vm.classes[id as usize].superclass = Some(node);
     }
     vm.register_native(NativeEntry {
+        class: "Lorg/jsoup/nodes/Element;",
+        name: "textNodes",
+        sig: "()Ljava/util/List;",
+        instance: true,
+        f: text_nodes,
+    })?;
+    for (name, f) in [
+        ("nextElementSibling", node_next_element_sibling as NativeFn),
+        ("previousElementSibling", node_previous_element_sibling),
+    ] {
+        vm.register_native(NativeEntry {
+            class: "Lorg/jsoup/nodes/Node;",
+            name,
+            sig: "()Lorg/jsoup/nodes/Element;",
+            instance: true,
+            f,
+        })?;
+    }
+    vm.register_native(NativeEntry {
         class: "Lorg/jsoup/nodes/Node;",
         name: "siblingIndex",
         sig: "()I",
@@ -473,6 +492,62 @@ fn insert_sibling_before(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr>
 }
 fn insert_sibling_after(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     insert_sibling(vm, args, true)
+}
+
+/// `Element.textNodes()` as handles on the document's own text nodes, like
+/// `childNodes()`, so a text node can find the elements beside it.
+fn text_nodes(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let (doc, id) = node_handle(vm, args[0])?;
+    let mut texts = Vec::new();
+    for child in NodeRef::new(id, &doc.doc.tree).children_it(false) {
+        consume_budget(vm, 1)?;
+        if child.is_text() {
+            let id = child.id;
+            let doc = doc.clone();
+            texts.push(
+                vm.alloc_native(
+                    "Lorg/jsoup/nodes/TextNode;",
+                    Native::JsoupElement { doc, id },
+                )
+                .map_err(NatErr::Fatal)?,
+            );
+        }
+    }
+    vm.alloc_native("Ljava/util/ArrayList;", Native::List(texts))
+        .map_err(NatErr::Fatal)
+}
+
+/// jsoup 1.19+ `Node.nextElementSibling`/`previousElementSibling`: the
+/// nearest element beside any node, text nodes included (Manga Drama).
+fn element_beside(vm: &mut Vm, receiver: JValue, forward: bool) -> Result<JValue, NatErr> {
+    let (doc, id) = node_handle(vm, receiver)?;
+    let mut node = NodeRef::new(id, &doc.doc.tree);
+    loop {
+        consume_budget(vm, 1)?;
+        let Some(next) = (if forward {
+            node.next_sibling()
+        } else {
+            node.prev_sibling()
+        }) else {
+            return Ok(JValue::Null);
+        };
+        if next.is_element() {
+            let id = next.id;
+            return vm
+                .alloc_native(
+                    "Lorg/jsoup/nodes/Element;",
+                    Native::JsoupElement { doc, id },
+                )
+                .map_err(NatErr::Fatal);
+        }
+        node = next;
+    }
+}
+fn node_next_element_sibling(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    element_beside(vm, args[0], true)
+}
+fn node_previous_element_sibling(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    element_beside(vm, args[0], false)
 }
 
 fn sibling_index(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
@@ -888,6 +963,41 @@ mod tests {
                     .to_string()
             })
             .collect()
+    }
+
+    #[test]
+    fn text_nodes_find_the_elements_beside_them() {
+        let (mut vm, _, _) = fixture();
+        let doc = JsoupDocRef::new(Document::from(
+            "<div>Author: <a id='a'>X</a> tail <!--c--><i id='i'></i></div>",
+        ));
+        let root = vm
+            .alloc_native("Lorg/jsoup/nodes/Document;", Native::JsoupDoc(doc))
+            .unwrap();
+        let div = query(&mut vm, root, "div", true);
+        let texts = vm
+            .invoke_virtual(div, "textNodes", "()Ljava/util/List;")
+            .unwrap();
+        let Some(Native::List(texts)) = vm.payload_of(texts) else {
+            panic!("Expected text nodes");
+        };
+        let sig = "()Lorg/jsoup/nodes/Element;";
+        let next = vm
+            .invoke_virtual(texts[0], "nextElementSibling", sig)
+            .unwrap();
+        assert_eq!(ids(&vm, next), ["a"]);
+        let after_comment = vm
+            .invoke_virtual(texts[1], "nextElementSibling", sig)
+            .unwrap();
+        assert_eq!(ids(&vm, after_comment), ["i"]);
+        let before = vm
+            .invoke_virtual(texts[1], "previousElementSibling", sig)
+            .unwrap();
+        assert_eq!(ids(&vm, before), ["a"]);
+        let none = vm
+            .invoke_virtual(texts[0], "previousElementSibling", sig)
+            .unwrap();
+        assert!(none.is_null_ref());
     }
 
     #[test]

@@ -401,7 +401,7 @@ index 9111360..7873219 100644
          }
          // float
 diff --git a/src/vm/mod.rs b/src/vm/mod.rs
-index 8f14cd9..5e01a33 100644
+index 8f14cd9..f72df0c 100644
 --- a/src/vm/mod.rs
 +++ b/src/vm/mod.rs
 @@ -136,6 +136,10 @@ pub struct Vm {
@@ -446,7 +446,27 @@ index 8f14cd9..5e01a33 100644
          freed
      }
  
-@@ -1277,8 +1291,10 @@ impl Vm {
+@@ -1095,7 +1109,8 @@ impl Vm {
+             class_desc: 0,
+         };
+         if receiver.is_null() {
+-            return Err(JvmError::Fatal("invoke_virtual on null".into()));
++            // Calling a method on null throws NullPointerException in Java.
++            return Err(JvmError::Uncaught(self.err_npe()));
+         }
+         let recv = receiver.as_obj();
+         let target = self.resolve_target(InvokeKind::Virtual, &mref, Some(recv), 0)?;
+@@ -1119,7 +1134,8 @@ impl Vm {
+             class_desc: 0,
+         };
+         if receiver.is_null() {
+-            return Err(JvmError::Fatal("invoke_virtual on null".into()));
++            // Calling a method on null throws NullPointerException in Java.
++            return Err(JvmError::Uncaught(self.err_npe()));
+         }
+         let recv = receiver.as_obj();
+         let target = self.resolve_target(InvokeKind::Virtual, &mref, Some(recv), 0)?;
+@@ -1277,8 +1293,10 @@ impl Vm {
      }
  
      /// Owned payload for a non-null object value.
@@ -458,7 +478,7 @@ index 8f14cd9..5e01a33 100644
              return None;
          }
          let id = v.as_obj();
-@@ -1729,6 +1745,25 @@ impl Vm {
+@@ -1729,6 +1747,25 @@ impl Vm {
          )
      }
  
@@ -712,7 +732,7 @@ index d3c0c2d..01bed0d 100644
          out.push_str(&s);
      }
 diff --git a/src/vm/native/mod.rs b/src/vm/native/mod.rs
-index 8e614e9..83974fb 100644
+index 8e614e9..d9d4a50 100644
 --- a/src/vm/native/mod.rs
 +++ b/src/vm/native/mod.rs
 @@ -137,26 +137,59 @@ pub(crate) use self::{java::*, kotlin::*};
@@ -787,6 +807,26 @@ index 8e614e9..83974fb 100644
  }
  
  #[cfg(any(feature = "okhttp", feature = "tachiyomi"))]
+@@ -890,8 +923,18 @@ pub(crate) fn inv_virt(
+         args: Vec::new(),
+         class_desc: 0,
+     };
++    // A null receiver is Java's NullPointerException, never a host panic.
++    let JValue::Obj(obj) = recv else {
++        return Err(match recv {
++            JValue::Null => npe(vm),
++            other => nat_fatal(JvmError::Fatal(format!(
++                "virtual call {name} on a {} value",
++                other.ty_tag()
++            ))),
++        });
++    };
+     let target = vm
+-        .resolve_target(InvokeKind::Virtual, &mref, Some(recv.as_obj()), 0)
++        .resolve_target(InvokeKind::Virtual, &mref, Some(obj), 0)
+         .map_err(nat_fatal)?;
+     let mut args = Vec::with_capacity(1 + extra.len());
+     args.push(recv);
 diff --git a/src/vm/native/okhttp/mod.rs b/src/vm/native/okhttp/mod.rs
 index 8da371d..6eaf45d 100644
 --- a/src/vm/native/okhttp/mod.rs
