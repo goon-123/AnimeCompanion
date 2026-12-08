@@ -510,6 +510,50 @@ mod tests {
     }
 
     #[test]
+    fn path_segments_keep_empty_segments_like_okhttp() {
+        // Comix's rate limit filter calls `url.pathSegments.first()` on its
+        // home page, which okhttp answers with [""].
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        install(&mut vm).unwrap();
+        for (url, method, expected) in [
+            ("https://comix.to", "pathSegments", vec![""]),
+            ("https://comix.to/?page=1", "pathSegments", vec![""]),
+            ("https://a.example/b/", "pathSegments", vec!["b", ""]),
+            ("https://a.example/b//c", "pathSegments", vec!["b", "", "c"]),
+            (
+                "https://a.example/a%20b/c",
+                "pathSegments",
+                vec!["a b", "c"],
+            ),
+            (
+                "https://a.example/a%20b/c",
+                "encodedPathSegments",
+                vec!["a%20b", "c"],
+            ),
+        ] {
+            let value = vm
+                .alloc_native("Lokhttp3/HttpUrl;", Native::HttpUrl(url.into()))
+                .unwrap();
+            let list = vm
+                .invoke_virtual_args(value, method, "()Ljava/util/List;", vec![])
+                .unwrap();
+            let Some(Native::List(items)) = vm.payload_of(list) else {
+                panic!("{url}: not a list");
+            };
+            let segments: Vec<String> = items
+                .into_iter()
+                .map(|item| vm.str_of_jvalue(item).unwrap_or_default())
+                .collect();
+            assert_eq!(segments, expected, "{url} {method}");
+            let size = vm
+                .invoke_virtual_args(value, "pathSize", "()I", vec![])
+                .unwrap();
+            assert_eq!(size, JValue::Int(expected.len() as i32), "{url}");
+        }
+    }
+
+    #[test]
     fn remove_path_segment_keeps_the_trailing_slash_like_okhttp() {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
         install(&mut vm).unwrap();

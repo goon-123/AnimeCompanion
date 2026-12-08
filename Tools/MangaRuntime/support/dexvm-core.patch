@@ -942,10 +942,96 @@ index 8e614e9..d9d4a50 100644
      let mut args = Vec::with_capacity(1 + extra.len());
      args.push(recv);
 diff --git a/src/vm/native/okhttp/mod.rs b/src/vm/native/okhttp/mod.rs
-index 8da371d..6eaf45d 100644
+index 8da371d..c701fd9 100644
 --- a/src/vm/native/okhttp/mod.rs
 +++ b/src/vm/native/okhttp/mod.rs
-@@ -2493,21 +2493,18 @@ fn host_execute(vm: &mut Vm, request: JValue) -> R {
+@@ -533,27 +533,54 @@ pub(crate) fn http_url_query_parameter(vm: &mut Vm, args: &[JValue]) -> R {
+     Ok(out.map(|s| vm.alloc_string(&s)).unwrap_or(JValue::Null))
+ }
+ 
+-pub(crate) fn http_url_path_segments(vm: &mut Vm, args: &[JValue]) -> R {
++/// okhttp's path segments: the path after its leading '/', split on '/',
++/// keeping empty ones, so "/" is [""] and "/a/" is ["a", ""]. `pathSegments`
++/// decodes percent escapes; `encodedPathSegments` does not.
++fn http_url_segments(url: &str) -> Vec<&str> {
++    http_url_encoded_path_value(url)
++        .strip_prefix('/')
++        .unwrap_or_default()
++        .split('/')
++        .collect()
++}
++
++fn http_url_percent_decode(segment: &str) -> String {
++    let bytes = segment.as_bytes();
++    let hex = |b: u8| (b as char).to_digit(16).map(|d| d as u8);
++    let mut out = Vec::with_capacity(bytes.len());
++    let mut i = 0;
++    while i < bytes.len() {
++        if bytes[i] == b'%' && i + 2 < bytes.len() {
++            if let (Some(hi), Some(lo)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
++                out.push(hi * 16 + lo);
++                i += 3;
++                continue;
++            }
++        }
++        out.push(bytes[i]);
++        i += 1;
++    }
++    String::from_utf8_lossy(&out).into_owned()
++}
++
++fn http_url_segment_list(vm: &mut Vm, args: &[JValue], decode: bool) -> R {
+     let Some(Native::HttpUrl(url)) = payload(vm, args[0]) else {
+         return Err(npe(vm));
+     };
+-    let path = url
+-        .split("://")
+-        .nth(1)
+-        .and_then(|s| s.split(['?', '#']).next())
+-        .unwrap_or("");
+-    let path_owned = path.to_string();
+-    // The authority (host[:port]) precedes the first '/'; path segments
+-    // start after it.
+-    let segments = match path_owned.split_once('/') {
+-        Some((_, rest)) => rest
+-            .split('/')
+-            .filter(|s| !s.is_empty())
+-            .map(|s| vm.alloc_string(s))
+-            .collect::<Vec<_>>(),
+-        None => Vec::new(),
+-    };
+-    list_alloc(vm, segments)
++    let segments: Vec<String> = http_url_segments(url)
++        .into_iter()
++        .map(|s| if decode { http_url_percent_decode(s) } else { s.to_string() })
++        .collect();
++    let values = segments.iter().map(|s| vm.alloc_string(s)).collect();
++    list_alloc(vm, values)
++}
++
++pub(crate) fn http_url_path_segments(vm: &mut Vm, args: &[JValue]) -> R {
++    http_url_segment_list(vm, args, true)
++}
++
++pub(crate) fn http_url_encoded_path_segments(vm: &mut Vm, args: &[JValue]) -> R {
++    http_url_segment_list(vm, args, false)
+ }
+ 
+ pub(crate) fn http_url_to_string(vm: &mut Vm, args: &[JValue]) -> R {
+@@ -1645,11 +1672,7 @@ pub(crate) fn http_url_path_size(vm: &mut Vm, args: &[JValue]) -> R {
+     let Some(Native::HttpUrl(url)) = payload(vm, args[0]) else {
+         return Err(npe(vm));
+     };
+-    let count = http_url_encoded_path_value(url)
+-        .trim_start_matches('/')
+-        .split('/')
+-        .filter(|s| !s.is_empty())
+-        .count();
++    let count = http_url_segments(url).len();
+     Ok(JValue::Int(count as i32))
+ }
+ 
+@@ -2493,21 +2516,18 @@ fn host_execute(vm: &mut Vm, request: JValue) -> R {
          }
      }
      debug!("DBG HOST fetch {method} {url} hdrs={}", headers.len());
@@ -976,7 +1062,7 @@ index 8da371d..6eaf45d 100644
      if std::env::var("DEXVM_TRACE").is_ok() {
          eprintln!(
              "DEXVM_TRACE host_execute {method} {url}\n  hdrs={headers:?}\n  body={body_str:?}"
-@@ -2521,6 +2518,7 @@ fn host_execute(vm: &mut Vm, request: JValue) -> R {
+@@ -2521,6 +2541,7 @@ fn host_execute(vm: &mut Vm, request: JValue) -> R {
          method,
          headers,
          body: body_str,
@@ -984,6 +1070,15 @@ index 8da371d..6eaf45d 100644
      });
      if std::env::var("DEXVM_TRACE").is_ok() {
          let preview: String = resp
+@@ -2915,7 +2936,7 @@ pub(crate) const OKHTTP_TABLE: &[NativeEntry] = &[
+     ne!("Lokhttp3/HttpUrl;", "resolve", "(Ljava/lang/String;)Lokhttp3/HttpUrl;", true, http_url_resolve),
+     ne!("Lokhttp3/HttpUrl;", "pathSize", "()I", true, http_url_path_size),
+     ne!("Lokhttp3/HttpUrl;", "encodedQuery", "()Ljava/lang/String;", true, http_url_encoded_query),
+-    ne!("Lokhttp3/HttpUrl;", "encodedPathSegments", "()Ljava/util/List;", true, http_url_path_segments),
++    ne!("Lokhttp3/HttpUrl;", "encodedPathSegments", "()Ljava/util/List;", true, http_url_encoded_path_segments),
+     ne!("Lokhttp3/HttpUrl;", "query", "()Ljava/lang/String;", true, http_url_query),
+     ne!("Lokhttp3/HttpUrl;", "topPrivateDomain", "()Ljava/lang/String;", true, http_url_top_private_domain),
+     ne!("Lokhttp3/HttpUrl;", "url", "()Ljava/net/URL;", true, http_url_url),
 diff --git a/src/vm/native/serialization.rs b/src/vm/native/serialization.rs
 index ad3616e..2f4f6be 100644
 --- a/src/vm/native/serialization.rs

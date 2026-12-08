@@ -47,10 +47,16 @@ PRE_FATAL_SITES_SHA256 = {
 PATCHED_HTTP_SHA256 = {
     "src/vm/native/mod.rs": "919540f7559723048d0bf78ac638efaf97436803b1687716d4722c2f09c6218f",
     "src/vm/native/keiyoushi.rs": "4996954d99fda5e2f4e189fddf27f6268d27d3469bf2f6e87fbb935137d92f58",
-    "src/vm/native/okhttp/mod.rs": "d23d2d301d05d7744296b9708767cf3a633c4a72a46049e5520c59f3aff9dab2"
+    # 0.62.29: HttpUrl path segments keep empty ones, as okhttp does.
+    "src/vm/native/okhttp/mod.rs": "9cb784942bf01fdecac29a17a764ce94c3f1262dca21d125304d9706f1225620"
+}
+# Before 0.62.29 a root URL had no path segments (Comix).
+PRE_SEGMENTS_HTTP_SHA256 = {
+    **PATCHED_HTTP_SHA256,
+    "src/vm/native/okhttp/mod.rs": "d23d2d301d05d7744296b9708767cf3a633c4a72a46049e5520c59f3aff9dab2",
 }
 # Every generated checkout before 0.62.27 had the earlier native helpers.
-LEGACY_HTTP_SHA256 = {**PATCHED_HTTP_SHA256, "src/vm/native/mod.rs": NULL_FATAL_NATIVE_SHA256}
+LEGACY_HTTP_SHA256 = {**PRE_SEGMENTS_HTTP_SHA256, "src/vm/native/mod.rs": NULL_FATAL_NATIVE_SHA256}
 DESTINATION = ROOT / "Tools/MangaRuntime/target/patched-dexvm"
 
 
@@ -259,7 +265,7 @@ if DESTINATION.exists():
                     "src/vm/mod.rs": PRE_FATAL_VM_SHA256,
                     "src/vm/native/java/util/mod.rs": PATCHED_COLLECTIONS_SHA256,
                     "src/vm/native/kotlin/collections.rs": PATCHED_JOIN_SHA256,
-                    **PATCHED_HTTP_SHA256,
+                    **PRE_SEGMENTS_HTTP_SHA256,
                     **PRE_FATAL_SITES_SHA256,
                 }.items())
         and not git(DESTINATION, "ls-files", "--others", "--exclude-standard").strip()
@@ -279,12 +285,32 @@ if DESTINATION.exists():
                     "src/vm/native/java/util/mod.rs": PATCHED_COLLECTIONS_SHA256,
                     "src/vm/native/kotlin/collections.rs": PATCHED_JOIN_SHA256,
                     "src/vm/native/serialization.rs": PATCHED_SERIALIZATION_SHA256,
-                    **PATCHED_HTTP_SHA256,
+                    **PRE_SEGMENTS_HTTP_SHA256,
                     **PRE_FATAL_SITES_SHA256,
                 }.items())
         and not git(DESTINATION, "ls-files", "--others", "--exclude-standard").strip()
     )
-    if legacy_before_fatal_sites or legacy_before_gcm or legacy or legacy_full or legacy_current or legacy_high_constants or legacy_strings or legacy_fields or legacy_class_roots or legacy_before_sites or legacy_sites_cleared or legacy_null_fatal:
+    # 0.62.28's checkout: every file current except the path segments.
+    legacy_before_path_segments = (
+        git(DESTINATION, "rev-parse", "HEAD").decode().strip() == REVISION
+        and git(DESTINATION, "diff", "HEAD", "--name-only").decode().splitlines()
+            == ["src/dex/insn.rs", "src/dex/read.rs", "src/keiyoushi.rs", "src/vm/crypto.rs", "src/vm/interpret.rs", "src/vm/mod.rs", "src/vm/native/java/util/mod.rs", "src/vm/native/keiyoushi.rs", "src/vm/native/kotlin/collections.rs", "src/vm/native/mod.rs", "src/vm/native/okhttp/mod.rs", "src/vm/native/serialization.rs", "src/vm/value.rs"]
+        and all(hashlib.sha256((DESTINATION / path).read_bytes()).hexdigest() == digest
+                for path, digest in {
+                    "src/dex/insn.rs": PATCHED_DECODER_SHA256,
+                    "src/dex/read.rs": PATCHED_STRING_SHA256,
+                    "src/vm/crypto.rs": PATCHED_CRYPTO_SHA256,
+                    "src/vm/interpret.rs": PATCHED_SOURCE_SHA256,
+                    "src/vm/mod.rs": PATCHED_VM_SHA256,
+                    "src/vm/native/java/util/mod.rs": PATCHED_COLLECTIONS_SHA256,
+                    "src/vm/native/kotlin/collections.rs": PATCHED_JOIN_SHA256,
+                    "src/vm/native/serialization.rs": PATCHED_SERIALIZATION_SHA256,
+                    **PRE_SEGMENTS_HTTP_SHA256,
+                    **PATCHED_SITES_SHA256,
+                }.items())
+        and not git(DESTINATION, "ls-files", "--others", "--exclude-standard").strip()
+    )
+    if legacy_before_path_segments or legacy_before_fatal_sites or legacy_before_gcm or legacy or legacy_full or legacy_current or legacy_high_constants or legacy_strings or legacy_fields or legacy_class_roots or legacy_before_sites or legacy_sites_cleared or legacy_null_fatal:
         backup = Path(tempfile.mkdtemp(prefix="manga-legacy-interpreter-", dir=DESTINATION.parent)) / "source"
         DESTINATION.rename(backup)
         print(f"Preserved the known previous generated interpreter at {backup}")

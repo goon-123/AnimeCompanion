@@ -1,3 +1,32 @@
+## Comix and cellular downloads — version 0.62.29 / build 184
+
+- **Comix** ("The source says: No value present"): this was AniNext, not
+  the site. Before every request Comix loads its home page
+  (`https://comix.to`), and its rate-limit filter calls
+  `url.pathSegments.first()`. okhttp gives `[""]` for a root URL; the
+  runtime gave `[]`, so `first()` threw `NoSuchElementException` ("No value
+  present") before anything was sent. `HttpUrl.pathSegments`,
+  `encodedPathSegments` and `pathSize` now keep empty segments as okhttp
+  does ("/" is `[""]`, "/a/" is `["a", ""]`), and `pathSegments` decodes
+  percent escapes. Offline, Comix 1.6.69 now loads the home page, its
+  `main-…` script and its `secure-…` script, then runs that script in a
+  hidden browser.
+- **Comix, next gap**: that browser step injects its scripts with AndroidX
+  WebKit's `JS_INJECTION_IN_FRAME_AND_WORLD` (an isolated JavaScript world,
+  Chromium 146+), through `org.chromium.support_lib_boundary`. The runtime
+  reports no AndroidX WebKit features, so nothing is injected and the step
+  waits until it gives up. This joins Temple Scan's AndroidX WebKit gap
+  (WebKit's `WKContentWorld` is the matching iOS feature).
+- **Video downloads over cellular**: downloads were Wi-Fi only (the
+  background session, the compatibility session and every request refused
+  cellular). Downloads has a new **Allow cellular downloads** switch. Each
+  download records the rule its request was made with
+  (`OfflineDownload.allowsCellular`; `nil` for older records, Wi-Fi only),
+  because a running or resumed request keeps it. One started with the
+  switch off says so and offers Restart to use mobile data.
+
+`runtimeSince` is 184.
+
 ## Gaps from the 0.62.27 catalog check — version 0.62.28 / build 183
 
 The 0.62.27 English export read **457 of 715** (up from 437). Its 34

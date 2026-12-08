@@ -3,6 +3,29 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.29 / build 184 (Comix, cellular downloads)
+
+- VM patch: `src/vm/native/okhttp/mod.rs` has `http_url_segments` (keeps
+  empty segments), `http_url_percent_decode`, and separate natives for
+  `pathSegments` (decoded) and `encodedPathSegments` (raw); `pathSize`
+  counts the same segments. `prepare-manga-interpreter.py` has the new
+  okhttp hash; older migrations use `PRE_SEGMENTS_HTTP_SHA256`, and
+  `legacy_before_path_segments` migrates the 0.62.28 checkout. The test is
+  `url_resolve_compat::path_segments_keep_empty_segments_like_okhttp`
+  (the VM's own tests file is not in the patch's file list).
+- Debugging tip: `DEXVM_TRACE=1` on the probe prints every call and the
+  native that threw (`uncaught native-throw at … from native …`). It found
+  this one in a few seconds; a request that never reaches the probe's
+  printer failed in an interceptor.
+- Comix's next step needs AndroidX WebKit `JS_INJECTION_IN_FRAME_AND_WORLD`
+  (`WebViewProviderBoundaryInterface.getJavaScriptWorld` and
+  `addJavaScriptOnEvent`, reached by reflection from
+  `WebView.getWebViewClassLoader()`). Same family as Temple Scan.
+- Swift: `OfflineDownloadConnection.cellularAllowed`, `current(...)`,
+  `forTransfer(allowsCellular:)` and `OfflineDownload.allowsCellular`. The
+  store's sessions allow cellular; each fresh request carries the setting.
+  Tests: `testCellularDownloadsFollowTheSettingAndEachRequestKeepsItsRule`.
+
 ## 0.62.28 / build 183 (gaps from the 0.62.27 export)
 
 - VM patch: `Vm::fatal_site` (cleared when `run_loop` starts) records the
