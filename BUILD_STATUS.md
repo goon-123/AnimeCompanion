@@ -38,7 +38,7 @@ fixes on AniNext's side:
 Offline repro (Comix 1.6.69 with captcha replies on the API and on the home
 page): both paths now end with website verification and no Mutex error.
 
-`runtimeSince` is 187.
+`runtimeSince` is 187. IPA: run 47986798175, artifact 16136079586.
 
 ## Comix request signing — version 0.62.31 / build 186
 

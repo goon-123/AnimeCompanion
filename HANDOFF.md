@@ -35,6 +35,7 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   evaluate value), `MANGA_DEBUG_REDIRECT` (a key ending in `$` matches the
   URL's end), routes to `*.json` answer as JSON, any numeric dot part of a
   route file is its status (`captcha.403.json`).
+- IPA: run 47986798175, artifact 16136079586.
 
 ## 0.62.31 / build 186 (Comix request signing)
 
