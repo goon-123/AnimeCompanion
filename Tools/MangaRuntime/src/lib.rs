@@ -37,6 +37,7 @@ mod debug_probe_tests;
 mod diagnostics;
 mod encoder_compat;
 mod executable_reflection_compat;
+mod extension_gap_compat;
 mod file_compat;
 #[cfg(test)]
 mod filter_tests;
@@ -87,6 +88,7 @@ mod request_tag_compat;
 #[cfg(test)]
 mod requested_source_tests;
 mod response_body_compat;
+mod response_budget_compat;
 #[cfg(test)]
 mod search_regression_tests;
 mod security_compat;
@@ -1397,6 +1399,9 @@ fn prepare(apk: &[u8], command: &Command) -> Result<Keiyoushi, String> {
     unsafe_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     text_index_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     lock_wait_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    extension_gap_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    // Last: wraps whatever HTTP natives the modules above settled on.
+    response_budget_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     #[cfg(test)]
     if let Some(hook) = TEST_VM_HOOK.with(std::cell::Cell::get) {
         hook(ext.ctx().vm());
@@ -1414,19 +1419,24 @@ fn connect<F>(ext: &mut Keiyoushi, http: F)
 where
     F: Fn(&HttpData) -> HttpResp + 'static,
 {
+    response_budget_compat::begin();
     ext.set_http(move |request| {
         // A source may retain an image-decryption key in the URL fragment.
         // HTTP never transmits fragments; keep it in the VM for interceptors,
         // while the Swift transport receives only the network URL, in
         // OkHttp's form (a bare host gets its "/" path).
         let url = network_url(&request.url);
-        if url != request.url {
+        let response = if url != request.url {
             let mut transport = request.clone();
             transport.url = url;
             http(&transport)
         } else {
             http(request)
+        };
+        if request.method != "AC_BROWSER" {
+            response_budget_compat::received(response.body.as_ref().map_or(0, Vec::len));
         }
+        response
     });
 }
 

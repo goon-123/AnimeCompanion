@@ -3,11 +3,10 @@ use super::{abstract_function, JValue, NatErr, Vm};
 
 pub(super) fn json_decode_sequentially(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     use dexvm::vm::object::{JsonVal, Native};
-    let sequential = match vm.payload_of(args[0]) {
-        Some(Native::JsonDecoder { element, .. }) => matches!(
-            vm.payload_of(element),
-            Some(Native::Json(JsonVal::Array(_)))
-        ),
+    let sequential = match native(vm, args[0]) {
+        Some(Native::JsonDecoder { element, .. }) => {
+            matches!(native(vm, *element), Some(Native::Json(JsonVal::Array(_))))
+        }
         _ => false,
     };
     Ok(JValue::Int(i32::from(sequential)))
@@ -21,12 +20,12 @@ pub(super) fn json_decode_boolean(vm: &mut Vm, args: &[JValue]) -> Result<JValue
         return Err(NatErr::Fatal(JvmError::BudgetExceeded));
     }
     vm.budget -= 1;
-    let element = match vm.payload_of(args[0]) {
-        Some(Native::JsonDecoder { element, .. }) => element,
+    let element = match native(vm, args[0]) {
+        Some(Native::JsonDecoder { element, .. }) => *element,
         _ => return Err(abstract_json_error(vm)),
     };
-    match vm.payload_of(element) {
-        Some(Native::Json(JsonVal::Bool(value))) => Ok(JValue::Int(i32::from(value))),
+    match native(vm, element) {
+        Some(Native::Json(JsonVal::Bool(value))) => Ok(JValue::Int(i32::from(*value))),
         _ => Err(NatErr::Throw(vm.throwable_of(
             "Lkotlinx/serialization/SerializationException;",
             "Expected a JSON boolean",
@@ -36,36 +35,59 @@ pub(super) fn json_decode_boolean(vm: &mut Vm, args: &[JValue]) -> Result<JValue
 pub(super) fn json_element_index(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     super::serialization_elements_compat::normalize_aliases(vm, args)?;
     use dexvm::vm::object::{JsonVal, Native};
-    let (element, index) = match vm.payload_of(args[0]) {
-        Some(Native::JsonDecoder { element, index, .. }) => (element, index),
+    // Read in place: copying the decoder, the descriptor and the object for
+    // every field made each object cost the square of its size, and an
+    // object holding a long list copied the whole list per field.
+    let (element, index) = match native(vm, args[0]) {
+        Some(Native::JsonDecoder { element, index, .. }) => (*element, *index),
         _ => return Err(abstract_json_error(vm)),
     };
-    let names = match vm.payload_of(args[1]) {
-        Some(Native::SerialDescriptor { elements, .. }) => elements,
-        _ => return Err(abstract_json_error(vm)),
+    let (
+        Some(Native::SerialDescriptor {
+            elements: names, ..
+        }),
+        Some(Native::Json(JsonVal::Object(members))),
+    ) = (native(vm, args[1]), native(vm, element))
+    else {
+        return Err(abstract_json_error(vm));
     };
-    let members = match vm.payload_of(element) {
-        Some(Native::Json(JsonVal::Object(members))) => members,
-        _ => return Err(abstract_json_error(vm)),
-    };
-    let decoder = args[0].as_obj();
     let start = index.max(0) as usize;
-    for (offset, (name, _)) in members.iter().enumerate().skip(start) {
-        set_decoder_index(vm, decoder, offset + 1);
-        if let Some(index) = names.iter().position(|n| n == name) {
-            return Ok(JValue::Int(index as i32));
-        }
-    }
+    let count = members.len();
+    let found = members
+        .iter()
+        .enumerate()
+        .skip(start)
+        .find_map(|(offset, (name, _))| {
+            names
+                .iter()
+                .position(|n| n == name)
+                .map(|position| (offset, position))
+        });
     // Mihon injects `Json { explicitNulls = false }`, which Keiyoushi's
     // `parseAs` uses: a required (non-default) member that is absent decodes
     // as null. Report each absent required member once after the present
     // ones; a non-nullable read of it still fails as a missing field.
+    let absent: Vec<bool> = if found.is_none() {
+        names
+            .iter()
+            .map(|wanted| !members.iter().any(|(name, _)| name == wanted))
+            .collect()
+    } else {
+        vec![]
+    };
+    let decoder = args[0].as_obj();
+    if let Some((offset, position)) = found {
+        set_decoder_index(vm, decoder, offset + 1);
+        return Ok(JValue::Int(position as i32));
+    }
+    if start < count {
+        set_decoder_index(vm, decoder, count);
+    }
     let optional = element_optional_flags(vm, args[1]);
-    let mut position = start.max(members.len()) - members.len();
-    while position < names.len() {
-        set_decoder_index(vm, decoder, members.len() + position + 1);
-        let absent = !members.iter().any(|(name, _)| name == &names[position]);
-        if absent
+    let mut position = start.max(count) - count;
+    while position < absent.len() {
+        set_decoder_index(vm, decoder, count + position + 1);
+        if absent[position]
             && optional
                 .as_ref()
                 .is_some_and(|flags| flags.get(position) == Some(&false))
@@ -77,6 +99,14 @@ pub(super) fn json_element_index(vm: &mut Vm, args: &[JValue]) -> Result<JValue,
     }
     ABSENT_REQUIRED.with(|set| set.borrow_mut().retain(|(owner, _)| *owner != decoder));
     Ok(JValue::Int(-1))
+}
+
+/// An object's native payload, borrowed.
+fn native(vm: &Vm, value: JValue) -> Option<&dexvm::vm::object::Native> {
+    match value {
+        JValue::Obj(id) => vm.arena.objects.get(id as usize)?.native.as_ref(),
+        _ => None,
+    }
 }
 
 thread_local! {

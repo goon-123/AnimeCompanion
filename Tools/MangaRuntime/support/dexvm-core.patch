@@ -178,7 +178,7 @@ index 1f24d97..c42fef0 100644
 -    Ok(String::from_utf8_lossy(&out).into_owned())
  }
 diff --git a/src/keiyoushi.rs b/src/keiyoushi.rs
-index a3d3400..a9b3445 100644
+index a3d3400..cf315a7 100644
 --- a/src/keiyoushi.rs
 +++ b/src/keiyoushi.rs
 @@ -26,6 +26,17 @@ use crate::vm::object::Native;
@@ -217,6 +217,33 @@ index a3d3400..a9b3445 100644
          }
      }
  
+@@ -659,7 +677,7 @@ impl Keiyoushi {
+             } else {
+                 format!("{m:?}")
+             };
+-            if std::env::var("DEXVM_TRACE").is_ok() {
++            if crate::vm::trace_enabled() {
+                 eprintln!("DEXTRACE manga[{i}] = {m:?} class={desc}");
+             }
+             #[allow(clippy::manual_let_else)]
+@@ -733,7 +751,7 @@ impl Keiyoushi {
+         let items = match self.ctx.vm().payload_of(list) {
+             Some(Native::List(items)) => items,
+             _ => {
+-                if std::env::var("DEXVM_TRACE").is_ok() {
++                if crate::vm::trace_enabled() {
+                     eprintln!(
+                         "DEXVM_TRACE read_page_list: not a List (value={list:?}, native={})",
+                         self.ctx
+@@ -756,7 +774,7 @@ impl Keiyoushi {
+                 return Err(JvmError::Resolution("not a List".into()));
+             }
+         };
+-        if std::env::var("DEXVM_TRACE").is_ok() {
++        if crate::vm::trace_enabled() {
+             eprintln!("DEXVM_TRACE read_page_list: items={}", items.len());
+             if let Some(first) = items.first() {
+                 eprintln!(
 diff --git a/src/vm/crypto.rs b/src/vm/crypto.rs
 index 72b5816..135a605 100644
 --- a/src/vm/crypto.rs
@@ -251,9 +278,18 @@ index 72b5816..135a605 100644
      fn tag_mismatch_fails() {
          let g = Gcm::new(&[1u8; 32]);
 diff --git a/src/vm/interpret.rs b/src/vm/interpret.rs
-index 9111360..dac9fa8 100644
+index 9111360..c30bf83 100644
 --- a/src/vm/interpret.rs
 +++ b/src/vm/interpret.rs
+@@ -82,7 +82,7 @@ pub fn run(vm: &mut Vm, class: u32, slot: u32, args: Vec<JValue>) -> Result<JVal
+         vm.str_of(m.name),
+         vm.str_of(m.sig)
+     ));
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         eprintln!(
+             "DEXVM_TRACE enter {}.{}{}",
+             vm.class_desc_str(class),
 @@ -103,7 +103,9 @@ pub fn run(vm: &mut Vm, class: u32, slot: u32, args: Vec<JValue>) -> Result<JVal
              .natives
              .get(&key)
@@ -265,6 +301,24 @@ index 9111360..dac9fa8 100644
              Ok(v) => Ok(v),
              Err(NatErr::Throw(ex)) => Err(JvmError::Uncaught(ex)),
              Err(NatErr::Fatal(e)) => Err(e),
+@@ -142,7 +144,7 @@ fn push_frame(vm: &mut Vm, class: u32, slot: u32, args: Vec<JValue>) -> Result<(
+             dump.join("\n")
+         )));
+     }
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         let m = &vm.classes[class as usize].methods[slot as usize];
+         eprintln!(
+             "DEXVM_TRACE push {}.{} argscount={} args={:?}",
+@@ -166,7 +168,7 @@ fn push_frame(vm: &mut Vm, class: u32, slot: u32, args: Vec<JValue>) -> Result<(
+     }
+     let (dex, ins_size, registers, decoded, tries) = {
+         let m = &vm.classes[class as usize].methods[slot as usize];
+-        if std::env::var("DEXVM_TRACE").is_ok() {
++        if crate::vm::trace_enabled() {
+             if let Some(code) = &m.code {
+                 eprintln!(
+                     "DEXVM_TRACE codeitem {}.{} ins={} regs={}",
 @@ -227,6 +229,19 @@ impl Vm {
      }
  
@@ -293,6 +347,24 @@ index 9111360..dac9fa8 100644
              let step = match self.step(&mut f) {
                  Ok(s) => s,
                  Err(e) => {
+@@ -270,7 +286,7 @@ impl Vm {
+                         } else {
+                             Some(f.regs[args.reg_at(0) as usize])
+                         };
+-                        if std::env::var("DEXVM_TRACE").is_ok() {
++                        if crate::vm::trace_enabled() {
+                             let recv = receiver
+                                 .and_then(|v| match v {
+                                     JValue::Obj(o) => self
+@@ -294,7 +310,7 @@ impl Vm {
+                                     )
+                                 }
+                             };
+-                            if std::env::var("DEXVM_TRACE").is_ok() {
++                            if crate::vm::trace_enabled() {
+                                 if let Target::Bytecode {
+                                     class,
+                                     slot,
 @@ -348,7 +364,20 @@ impl Vm {
                                  }
                                  let mut ri = if kind == InvokeKind::Static { 0 } else { 1 };
@@ -323,6 +395,15 @@ index 9111360..dac9fa8 100644
                                          f.pc = ret_pc;
                                          f.pending_exc = Some(JValue::Obj(ex));
                                          self.frames.push(f);
+@@ -401,7 +431,7 @@ impl Vm {
+                                                     .get(ex as usize)
+                                                     .map(|o| self.class_desc_str(o.class))
+                                                     .unwrap_or_default();
+-                                                if std::env::var("DEXVM_TRACE").is_ok() {
++                                                if crate::vm::trace_enabled() {
+                                                     eprintln!(
+                                                         "DEXVM_TRACE uncaught native-throw at {}::{} from native {} exc-class={}",
+                                                         self.class_desc_str(dbg_c),
 @@ -421,7 +451,14 @@ impl Vm {
                                              }
                                          }
@@ -339,7 +420,7 @@ index 9111360..dac9fa8 100644
                                  }
                              }
                              Target::Bytecode {
-@@ -481,6 +518,7 @@ impl Vm {
+@@ -481,13 +518,14 @@ impl Vm {
                  },
                  StepOutcome::Throw(ex) => {
                      if let JValue::Obj(o) = ex {
@@ -347,7 +428,44 @@ index 9111360..dac9fa8 100644
                          let m = match self.payload_of(JValue::Obj(o)) {
                              Some(Native::Throwable { message, .. }) => {
                                  message.clone().unwrap_or_default()
-@@ -781,7 +819,7 @@ impl Vm {
+                             }
+                             _ => String::new(),
+                         };
+-                        if std::env::var("DEXVM_TRACE").is_ok() {
++                        if crate::vm::trace_enabled() {
+                             eprintln!(
+                                 "DEXVM_TRACE throw pc={:04x} cls={} m={} msg={:?}",
+                                 f.pc,
+@@ -735,28 +773,6 @@ impl Vm {
+             .unwrap_or_else(|i| i.saturating_sub(1));
+         let next_pc = pc + decoded.sizes[idx] as usize;
+         let insn = &insns[idx];
+-        if matches!(
+-            self.class_desc_str(f.class).as_str(),
+-            "e1" | "a0" | "f1" | "m"
+-        ) {
+-            let mut rs = String::new();
+-            if self.class_desc_str(f.class) == "m" && pc == 0 {
+-                for (_i, r) in f.regs.iter().enumerate().take(6) {
+-                    if let JValue::Obj(o) = r {
+-                        if let Some(obj) = self.arena.objects.get(*o as usize) {
+-                            rs.push_str(&format!("\nDBG   o{o} fields={:?}", obj.fields));
+-                        }
+-                    }
+-                }
+-            }
+-            debug!(
+-                "DBG step {} @ {:04x} {:?}{}",
+-                self.class_desc_str(f.class),
+-                pc,
+-                insns[idx],
+-                rs
+-            );
+-        }
+         let out = match insn {
+             Insn::Nop => Flow::Next(0),
+             Insn::Move(d, s) => {
+@@ -781,7 +797,7 @@ impl Vm {
                  Flow::Next(0)
              }
              Insn::ConstHigh16(d, lit) => {
@@ -356,7 +474,7 @@ index 9111360..dac9fa8 100644
                  Flow::Next(0)
              }
              Insn::ConstWide16(d, lit) | Insn::ConstWide32(d, lit) => {
-@@ -793,7 +831,7 @@ impl Vm {
+@@ -793,7 +809,7 @@ impl Vm {
                  Flow::Next(0)
              }
              Insn::ConstWideHigh16(d, lit) => {
@@ -365,7 +483,7 @@ index 9111360..dac9fa8 100644
                  Flow::Next(0)
              }
              Insn::ConstString(d, str_idx) | Insn::ConstStringJumbo(d, str_idx) => {
-@@ -877,9 +915,7 @@ impl Vm {
+@@ -877,9 +893,7 @@ impl Vm {
              }
              Insn::NewInstance(d, type_idx) => {
                  let class_id = self.ensure_class_by_type(f.dex, *type_idx)?;
@@ -376,7 +494,16 @@ index 9111360..dac9fa8 100644
                  Flow::Next(0)
              }
              Insn::NewArray(d, size_reg, type_idx) => {
-@@ -985,6 +1021,22 @@ impl Vm {
+@@ -917,7 +931,7 @@ impl Vm {
+                 let count = args.count as usize;
+                 let mut data = ArrayData::new(&elem_desc, count);
+                 let mut ri = 0u8;
+-                if std::env::var("DEXVM_TRACE").is_ok()
++                if crate::vm::trace_enabled()
+                     && self
+                         .str_of(self.classes[f.class as usize].descriptor)
+                         .contains("MangaDex")
+@@ -985,6 +999,22 @@ impl Vm {
              }
              Insn::Cmp(kind, d, a, b) => {
                  let (va, vb) = (f.regs[*a as usize], f.regs[*b as usize]);
@@ -399,7 +526,7 @@ index 9111360..dac9fa8 100644
                  let c = match (*kind, va, vb) {
                      (CmpOp::CmpLong, JValue::Long(x), JValue::Long(y)) => x.cmp(&y) as i32,
                      (CmpOp::CmpgFloat, JValue::Float(x), JValue::Float(y)) => fcmp(x, y, true),
-@@ -1107,7 +1159,11 @@ impl Vm {
+@@ -1107,7 +1137,11 @@ impl Vm {
                  };
                  let oc = self.arena.objects[o as usize].class;
                  let fr = self.field_ref(f.dex, *field_idx)?;
@@ -412,7 +539,7 @@ index 9111360..dac9fa8 100644
                      JvmError::Resolution(format!(
                          "no field {} in {}",
                          self.str_of(fr.name),
-@@ -1143,7 +1199,11 @@ impl Vm {
+@@ -1143,7 +1177,11 @@ impl Vm {
                  };
                  let oc = self.arena.objects[o as usize].class;
                  let fr = self.field_ref(f.dex, *field_idx)?;
@@ -425,7 +552,62 @@ index 9111360..dac9fa8 100644
                      JvmError::Resolution(format!(
                          "no field {} in {}",
                          self.str_of(fr.name),
-@@ -1291,7 +1351,21 @@ impl Vm {
+@@ -1227,7 +1265,7 @@ impl Vm {
+                     None
+                 } else {
+                     let r = f.regs[args.reg_at(0) as usize];
+-                    if std::env::var("DEXVM_TRACE").is_ok()
++                    if crate::vm::trace_enabled()
+                         && !matches!(r, JValue::Obj(_) | JValue::Null)
+                     {
+                         eprintln!(
+@@ -1239,7 +1277,7 @@ impl Vm {
+                         );
+                     }
+                     if r.is_null_ref() {
+-                        if std::env::var("DEXVM_TRACE").is_ok() {
++                        if crate::vm::trace_enabled() {
+                             eprintln!(
+                                 "DEXVM_TRACE nullrecv {}.{} on {} reg0={:?}",
+                                 self.class_desc_str(f.class),
+@@ -1253,36 +1291,6 @@ impl Vm {
+                     Some(r.as_obj())
+                 };
+                 let target = self.resolve_target(*kind, &mref, receiver, f.class)?;
+-                let tcls = match &target {
+-                    Target::Bytecode { class, .. } => Some(self.class_desc_str(*class)),
+-                    _ => None,
+-                };
+-                if matches!(tcls.as_deref(), Some("m" | "a0" | "c" | "b" | "y2")) {
+-                    debug!("DBG inv {tcls:?} {}", self.str_of(mref.name));
+-                }
+-                if *kind == InvokeKind::Direct && self.str_of(mref.name) == "<init>" {
+-                    let a0 = f.regs[args.reg_at(0) as usize];
+-                    if let JValue::Obj(a0) = a0 {
+-                        let cdesc =
+-                            self.class_desc_str(self.object_class(JValue::Obj(a0)).unwrap_or(0));
+-                        debug!("DBG CTOR {cdesc} argc={}", args.count);
+-                        if cdesc == "c1" || cdesc == "g1" || cdesc == "f1" {
+-                            for ai in 1..7 {
+-                                if ai >= args.count as usize {
+-                                    break;
+-                                }
+-                                let av = f.regs[args.reg_at(ai as u8) as usize];
+-                                let s = match av {
+-                                    JValue::Obj(o) => self.class_desc_str(
+-                                        self.object_class(JValue::Obj(o)).unwrap_or(0),
+-                                    ),
+-                                    _ => format!("{av:?}"),
+-                                };
+-                                debug!("DBG   {cdesc} arg{ai}: {s}");
+-                            }
+-                        }
+-                    }
+-                }
+                 if *kind == InvokeKind::Static {
+                     if let Target::Bytecode { class, .. } = &target {
+                         self.ensure_class_initialized(*class)?;
+@@ -1291,7 +1299,21 @@ impl Vm {
                  Flow::Call(*kind, mref, target, *args, next_pc)
              }
              Insn::Unop(op, d, s) => {
@@ -448,7 +630,7 @@ index 9111360..dac9fa8 100644
                  let r = match (*op, v) {
                      (Unop::NegInt, JValue::Int(x)) => JValue::Int(x.wrapping_neg()),
                      (Unop::NotInt, JValue::Int(x)) => JValue::Int(!x),
-@@ -1319,8 +1393,19 @@ impl Vm {
+@@ -1319,8 +1341,19 @@ impl Vm {
                  f.regs[*d as usize] = r;
                  Flow::Next(0)
              }
@@ -470,7 +652,7 @@ index 9111360..dac9fa8 100644
                  match binop(self, *op, va, vb) {
                      Ok(v) => {
                          f.regs[*d as usize] = v;
-@@ -1546,13 +1631,13 @@ fn binop(vm: &mut Vm, op: Binop, a: JValue, b: JValue) -> Result<JValue, u32> {
+@@ -1546,13 +1579,13 @@ fn binop(vm: &mut Vm, op: Binop, a: JValue, b: JValue) -> Result<JValue, u32> {
          (Binop::And, JValue::Long(x), JValue::Long(y)) => Ok(JValue::Long(x & y)),
          (Binop::Or, JValue::Long(x), JValue::Long(y)) => Ok(JValue::Long(x | y)),
          (Binop::Xor, JValue::Long(x), JValue::Long(y)) => Ok(JValue::Long(x ^ y)),
@@ -488,10 +670,25 @@ index 9111360..dac9fa8 100644
          }
          // float
 diff --git a/src/vm/mod.rs b/src/vm/mod.rs
-index 8f14cd9..fe5db61 100644
+index 8f14cd9..bdb8a84 100644
 --- a/src/vm/mod.rs
 +++ b/src/vm/mod.rs
-@@ -136,6 +136,14 @@ pub struct Vm {
+@@ -104,6 +104,14 @@ pub struct FieldRef {
+ /// value. Receives the preference key and its new value.
+ pub type SettingsUpdateCallback = std::rc::Rc<dyn Fn(&str, &PreferenceValue)>;
+ 
++/// Whether `DEXVM_TRACE` is set, read once: tracing checks run on every
++/// call and every native, and reading the environment each time cost more
++/// than some of the work they guard.
++pub(crate) fn trace_enabled() -> bool {
++    static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *TRACE.get_or_init(|| std::env::var("DEXVM_TRACE").is_ok())
++}
++
+ pub struct Vm {
+     /// All dex files of the loaded program. Ids in dex tables (strings,
+     /// types, methods, fields) are relative to the file that defines the
+@@ -136,6 +144,14 @@ pub struct Vm {
      pub trace_ring: VecDeque<String>,
      pub hot: Hot,
      pub frames: Vec<crate::vm::interpret::Frame>,
@@ -506,7 +703,7 @@ index 8f14cd9..fe5db61 100644
      /// Host-registered natives (see [`Vm::register_native`]).
      pub host_natives: Vec<NativeEntry>,
      /// Sandbox capability grants checked by host natives.
-@@ -196,6 +204,8 @@ impl Vm {
+@@ -196,6 +212,8 @@ impl Vm {
              recursion_depth: 0,
              trace_ring: VecDeque::with_capacity(24),
              frames: Vec::new(),
@@ -515,7 +712,7 @@ index 8f14cd9..fe5db61 100644
              hot: Hot {
                  clinit: 0,
                  init: 0,
-@@ -1045,6 +1055,11 @@ impl Vm {
+@@ -1045,6 +1063,11 @@ impl Vm {
              seed(s, &mut marks, &mut stack);
          }
          for c in &self.classes {
@@ -527,7 +724,7 @@ index 8f14cd9..fe5db61 100644
              for v in &c.statics {
                  if let JValue::Obj(o) = v {
                      seed(*o, &mut marks, &mut stack);
-@@ -1076,6 +1091,10 @@ impl Vm {
+@@ -1076,6 +1099,10 @@ impl Vm {
              }
          }
          self.monitors.retain(|id, _| marks[*id as usize]);
@@ -538,7 +735,7 @@ index 8f14cd9..fe5db61 100644
          freed
      }
  
-@@ -1095,7 +1114,8 @@ impl Vm {
+@@ -1095,7 +1122,8 @@ impl Vm {
              class_desc: 0,
          };
          if receiver.is_null() {
@@ -548,7 +745,7 @@ index 8f14cd9..fe5db61 100644
          }
          let recv = receiver.as_obj();
          let target = self.resolve_target(InvokeKind::Virtual, &mref, Some(recv), 0)?;
-@@ -1119,7 +1139,8 @@ impl Vm {
+@@ -1119,7 +1147,8 @@ impl Vm {
              class_desc: 0,
          };
          if receiver.is_null() {
@@ -558,7 +755,7 @@ index 8f14cd9..fe5db61 100644
          }
          let recv = receiver.as_obj();
          let target = self.resolve_target(InvokeKind::Virtual, &mref, Some(recv), 0)?;
-@@ -1277,8 +1298,10 @@ impl Vm {
+@@ -1277,8 +1306,10 @@ impl Vm {
      }
  
      /// Owned payload for a non-null object value.
@@ -570,7 +767,25 @@ index 8f14cd9..fe5db61 100644
              return None;
          }
          let id = v.as_obj();
-@@ -1729,6 +1752,47 @@ impl Vm {
+@@ -1298,7 +1329,7 @@ impl Vm {
+     pub fn call_target(&mut self, target: Target, args: Vec<JValue>) -> Result<JValue, JvmError> {
+         match target {
+             Target::Native(key) => {
+-                if std::env::var("DEXVM_TRACE").is_ok() {
++                if crate::vm::trace_enabled() {
+                     eprintln!(
+                         "DEXVM_TRACE native {}.{}{}",
+                         crate::vm::value::dotted_name(self.str_of(key.0)),
+@@ -1317,7 +1348,7 @@ impl Vm {
+                 }
+             }
+             Target::Bytecode { class, slot, .. } => {
+-                if std::env::var("DEXVM_TRACE").is_ok() {
++                if crate::vm::trace_enabled() {
+                     let name = self
+                         .classes
+                         .get(class as usize)
+@@ -1729,8 +1760,49 @@ impl Vm {
          )
      }
  
@@ -616,10 +831,13 @@ index 8f14cd9..fe5db61 100644
 +    }
 +
      pub fn err_npe(&mut self) -> u32 {
-         if std::env::var("DEXVM_TRACE").is_ok() {
+-        if std::env::var("DEXVM_TRACE").is_ok() {
++        if crate::vm::trace_enabled() {
              eprintln!("NPE@created");
+         }
+         self.throwable_of("Ljava/lang/NullPointerException;", "")
 diff --git a/src/vm/native/java/util/mod.rs b/src/vm/native/java/util/mod.rs
-index 9b71d61..6e22f9a 100644
+index 9b71d61..ef530ec 100644
 --- a/src/vm/native/java/util/mod.rs
 +++ b/src/vm/native/java/util/mod.rs
 @@ -46,28 +46,29 @@ pub(crate) fn coll_elems(vm: &mut Vm, v: JValue) -> Result<Vec<JValue>, NatErr>
@@ -673,10 +891,11 @@ index 9b71d61..6e22f9a 100644
              }
              Some(Native::Array(ArrayData::Obj(items))) => Ok(items.clone()),
              #[cfg(feature = "jsoup")]
-@@ -88,6 +89,21 @@ pub(crate) fn coll_elems(vm: &mut Vm, v: JValue) -> Result<Vec<JValue>, NatErr>
+@@ -88,7 +89,22 @@ pub(crate) fn coll_elems(vm: &mut Vm, v: JValue) -> Result<Vec<JValue>, NatErr>
                      .collect()
              }
              _ => {
+-                if std::env::var("DEXVM_TRACE").is_ok() {
 +                let class = vm.arena.objects[v.as_obj() as usize].class;
 +                let iterable = vm
 +                    .ensure_class_by_desc("Ljava/lang/Iterable;")
@@ -692,10 +911,11 @@ index 9b71d61..6e22f9a 100644
 +                if can_iterate {
 +                    return virtual_collection(vm, v);
 +                }
-                 if std::env::var("DEXVM_TRACE").is_ok() {
++                if crate::vm::trace_enabled() {
                      let payload_desc = payload(vm, v)
                          .map(|p| {
-@@ -124,6 +140,78 @@ pub(crate) fn coll_elems(vm: &mut Vm, v: JValue) -> Result<Vec<JValue>, NatErr>
+                             let name = match p {
+@@ -124,8 +140,80 @@ pub(crate) fn coll_elems(vm: &mut Vm, v: JValue) -> Result<Vec<JValue>, NatErr>
      }
  }
  
@@ -772,10 +992,13 @@ index 9b71d61..6e22f9a 100644
 +}
 +
  pub(crate) fn list_alloc(vm: &mut Vm, items: Vec<JValue>) -> Result<JValue, NatErr> {
-     if std::env::var("DEXVM_TRACE").is_ok()
+-    if std::env::var("DEXVM_TRACE").is_ok()
++    if crate::vm::trace_enabled()
          && items.iter().any(|v| matches!(v, JValue::Int(i) if *i == 0))
+     {
+         eprintln!("DEXTRACE list_alloc WITH INT(0): {items:?}");
 diff --git a/src/vm/native/keiyoushi.rs b/src/vm/native/keiyoushi.rs
-index c0ecda0..b099e9e 100644
+index c0ecda0..99b3a20 100644
 --- a/src/vm/native/keiyoushi.rs
 +++ b/src/vm/native/keiyoushi.rs
 @@ -23,7 +23,10 @@ pub struct HttpData {
@@ -796,7 +1019,8 @@ index c0ecda0..b099e9e 100644
 -    let (url, method, headers, body) = request_parts(vm, args[0])?;
 +    let (url, method, mut headers, body) = request_parts(vm, args[0])?;
      check_network_url(vm, &url)?;
-     if std::env::var("DEXVM_TRACE").is_ok() {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
          eprintln!("DEXVM_TRACE http-req {method} {url}");
      }
 -    let body_str = form_body_to_string(vm, &body);
@@ -815,18 +1039,66 @@ index c0ecda0..b099e9e 100644
      let Some(http) = vm.http.clone() else {
          return Err(uoe(vm, "no HTTP client registered for this SourceEngine"));
      };
-@@ -105,6 +119,7 @@ pub(crate) fn keiyoushi_execute(vm: &mut Vm, args: &[JValue]) -> R {
+@@ -105,8 +119,9 @@ pub(crate) fn keiyoushi_execute(vm: &mut Vm, args: &[JValue]) -> R {
          method,
          headers,
          body: body_str,
 +        body_bytes,
      });
-     if std::env::var("DEXVM_TRACE").is_ok() {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
          let preview: String = resp
+             .body
+             .as_deref()
+@@ -897,7 +912,7 @@ pub(crate) fn schapter_set_memo(vm: &mut Vm, args: &[JValue]) -> R {
+ // ---- Page ----
+ 
+ pub(crate) fn page_init(vm: &mut Vm, args: &[JValue]) -> R {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         let pt = |v: &JValue| match v {
+             JValue::Obj(o) => {
+                 let n = vm.arena.objects[*o as usize].native.clone();
+@@ -986,7 +1001,7 @@ pub(crate) fn page_set_image_url(vm: &mut Vm, args: &[JValue]) -> R {
+ // ---- MangasPage / FilterList ----
+ 
+ pub(crate) fn mangas_page_init(vm: &mut Vm, args: &[JValue]) -> R {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         eprintln!(
+             "DEXVM_TRACE mangas_page_init: self={:?} mangas={:?} mangas_class={}",
+             args[0],
 diff --git a/src/vm/native/kotlin/collections.rs b/src/vm/native/kotlin/collections.rs
-index d3c0c2d..01bed0d 100644
+index d3c0c2d..bcef90a 100644
 --- a/src/vm/native/kotlin/collections.rs
 +++ b/src/vm/native/kotlin/collections.rs
+@@ -87,7 +87,7 @@ pub(super) fn collections_drop(vm: &mut Vm, args: &[JValue]) -> R {
+ pub(super) fn collections_plus_iterable(vm: &mut Vm, args: &[JValue]) -> R {
+     let mut items = coll_elems(vm, args[0])?;
+     items.extend(coll_elems(vm, args[1])?);
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         let classes = items
+             .iter()
+             .map(|v| match v {
+@@ -178,7 +178,7 @@ pub(super) fn collections_add_all(vm: &mut Vm, args: &[JValue]) -> R {
+     if additions.is_empty() {
+         return Ok(JValue::Int(0));
+     }
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         let classes = additions
+             .iter()
+             .map(|v| match v {
+@@ -252,7 +252,7 @@ fn join_to_string_with_items(vm: &mut Vm, items: &[JValue], args: &[JValue]) ->
+         "...".to_string()
+     };
+     let transform = if has(5) { args[6] } else { JValue::Null };
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         eprintln!(
+             "DEXTRACE join_to_string: n={} mask={} sep_null={} first={:?}",
+             items.len(),
 @@ -275,7 +275,7 @@ fn join_to_string_with_items(vm: &mut Vm, items: &[JValue], args: &[JValue]) ->
                  JValue::Int(i) => i.to_string(),
                  JValue::Long(l) => l.to_string(),
@@ -845,8 +1117,17 @@ index d3c0c2d..01bed0d 100644
          };
          out.push_str(&s);
      }
+@@ -423,7 +423,7 @@ pub(super) fn collections_list_of_not_null(vm: &mut Vm, args: &[JValue]) -> R {
+     } else {
+         vec![args[0]]
+     };
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         let classes = values
+             .iter()
+             .map(|v| match v {
 diff --git a/src/vm/native/mod.rs b/src/vm/native/mod.rs
-index 8e614e9..d9d4a50 100644
+index 8e614e9..7754219 100644
 --- a/src/vm/native/mod.rs
 +++ b/src/vm/native/mod.rs
 @@ -137,26 +137,59 @@ pub(crate) use self::{java::*, kotlin::*};
@@ -921,6 +1202,15 @@ index 8e614e9..d9d4a50 100644
  }
  
  #[cfg(any(feature = "okhttp", feature = "tachiyomi"))]
+@@ -310,7 +343,7 @@ pub(crate) fn check_native_permission(
+ }
+ 
+ pub(crate) fn npe(vm: &mut Vm) -> NatErr {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         eprintln!("NPE@native");
+     }
+     NatErr::Throw(vm.err_npe())
 @@ -890,8 +923,18 @@ pub(crate) fn inv_virt(
          args: Vec::new(),
          class_desc: 0,
@@ -942,9 +1232,18 @@ index 8e614e9..d9d4a50 100644
      let mut args = Vec::with_capacity(1 + extra.len());
      args.push(recv);
 diff --git a/src/vm/native/okhttp/mod.rs b/src/vm/native/okhttp/mod.rs
-index 8da371d..c701fd9 100644
+index 8da371d..1b293d5 100644
 --- a/src/vm/native/okhttp/mod.rs
 +++ b/src/vm/native/okhttp/mod.rs
+@@ -220,7 +220,7 @@ pub(crate) fn headers_builder_init(vm: &mut Vm, _args: &[JValue]) -> R {
+ }
+ 
+ pub(crate) fn headers_builder_add(vm: &mut Vm, args: &[JValue]) -> R {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         eprintln!(
+             "DEXVM_TRACE headers_builder_add args={:?}",
+             args.iter()
 @@ -533,27 +533,54 @@ pub(crate) fn http_url_query_parameter(vm: &mut Vm, args: &[JValue]) -> R {
      Ok(out.map(|s| vm.alloc_string(&s)).unwrap_or(JValue::Null))
  }
@@ -1031,7 +1330,16 @@ index 8da371d..c701fd9 100644
      Ok(JValue::Int(count as i32))
  }
  
-@@ -2493,21 +2516,18 @@ fn host_execute(vm: &mut Vm, request: JValue) -> R {
+@@ -2468,7 +2491,7 @@ fn host_execute(vm: &mut Vm, request: JValue) -> R {
+     let host = url_host_and_path(&url).0;
+     if let Some(resolve) = &vm.host_headers {
+         let (ua, cookie) = resolve(&host);
+-        if std::env::var("DEXVM_TRACE").is_ok() {
++        if crate::vm::trace_enabled() {
+             eprintln!(
+                 "DEXVM_TRACE host_headers host={host} ua={:?} cookie={:?}",
+                 ua.is_some(),
+@@ -2493,22 +2516,19 @@ fn host_execute(vm: &mut Vm, request: JValue) -> R {
          }
      }
      debug!("DBG HOST fetch {method} {url} hdrs={}", headers.len());
@@ -1056,20 +1364,25 @@ index 8da371d..c701fd9 100644
 +            headers.push(("Content-Type".to_owned(), content_type));
          }
      }
+-    if std::env::var("DEXVM_TRACE").is_ok() {
 +    let body_str = body_bytes
 +        .as_ref()
 +        .and_then(|bytes| String::from_utf8(bytes.clone()).ok());
-     if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
          eprintln!(
              "DEXVM_TRACE host_execute {method} {url}\n  hdrs={headers:?}\n  body={body_str:?}"
-@@ -2521,6 +2541,7 @@ fn host_execute(vm: &mut Vm, request: JValue) -> R {
+         );
+@@ -2521,8 +2541,9 @@ fn host_execute(vm: &mut Vm, request: JValue) -> R {
          method,
          headers,
          body: body_str,
 +        body_bytes,
      });
-     if std::env::var("DEXVM_TRACE").is_ok() {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
          let preview: String = resp
+             .body
+             .as_deref()
 @@ -2915,7 +2936,7 @@ pub(crate) const OKHTTP_TABLE: &[NativeEntry] = &[
      ne!("Lokhttp3/HttpUrl;", "resolve", "(Ljava/lang/String;)Lokhttp3/HttpUrl;", true, http_url_resolve),
      ne!("Lokhttp3/HttpUrl;", "pathSize", "()I", true, http_url_path_size),
@@ -1080,9 +1393,27 @@ index 8da371d..c701fd9 100644
      ne!("Lokhttp3/HttpUrl;", "topPrivateDomain", "()Ljava/lang/String;", true, http_url_top_private_domain),
      ne!("Lokhttp3/HttpUrl;", "url", "()Ljava/net/URL;", true, http_url_url),
 diff --git a/src/vm/native/serialization.rs b/src/vm/native/serialization.rs
-index ad3616e..2f4f6be 100644
+index ad3616e..eb81f30 100644
 --- a/src/vm/native/serialization.rs
 +++ b/src/vm/native/serialization.rs
+@@ -568,7 +568,7 @@ fn member_by_index(vm: &Vm, element: JValue, descriptor: JValue, index: i32) ->
+ /// Invokes `deserializer.deserialize(decoder)` (interface dispatch into real
+ /// dex bytecode where the serializer is a dex class).
+ pub(crate) fn invoke_deserialize(vm: &mut Vm, serializer: JValue, decoder: JValue) -> R {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         eprintln!("DEXVM_TRACE native invoke_deserialize");
+     }
+     let JValue::Obj(o) = serializer else {
+@@ -694,7 +694,7 @@ fn run_serializer(vm: &mut Vm, serializer: JValue, element: JValue, module: Opti
+         Some(Native::Json(JsonVal::Array(items))) => items.clone(),
+         _ => Vec::new(),
+     };
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         let cls: &str = match payload(vm, element) {
+             Some(Native::Json(JsonVal::Array(_))) => "array",
+             Some(Native::Json(JsonVal::Object(_))) => "object",
 @@ -710,11 +710,25 @@ fn run_serializer(vm: &mut Vm, serializer: JValue, element: JValue, module: Opti
      for item in &items {
          let node = alloc_json_node(vm, item)?;
@@ -1110,6 +1441,105 @@ index ad3616e..2f4f6be 100644
  fn json_encoder(vm: &mut Vm) -> R {
      alloc(
          vm,
+@@ -785,7 +799,7 @@ pub(crate) fn json_decode_from_json_element(vm: &mut Vm, args: &[JValue]) -> R {
+ 
+ /// `Json.decodeFromString(strategy, text)`.
+ pub(crate) fn json_decode_from_string(vm: &mut Vm, args: &[JValue]) -> R {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         eprintln!("DEXVM_TRACE native json_decode_from_string");
+     }
+     let text = jstr(vm, args[2])?;
+@@ -892,7 +906,7 @@ pub(crate) fn image_decoder_recycle(_vm: &mut Vm, _args: &[JValue]) -> R {
+ /// `Decoder.beginStructure(descriptor)` — the host decoder is reused across
+ /// nesting levels, like kotlinx's StreamingJsonDecoder.
+ pub(crate) fn dec_begin_structure(vm: &mut Vm, args: &[JValue]) -> R {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         eprintln!("DEXVM_TRACE native dec_begin_structure");
+     }
+     let _ = vm;
+@@ -902,7 +916,7 @@ pub(crate) fn dec_begin_structure(vm: &mut Vm, args: &[JValue]) -> R {
+ /// `CompositeDecoder.decodeSequentially()` — always sequential; the
+ /// generated serializers then walk elements by descriptor index.
+ pub(crate) fn dec_decode_sequentially(_vm: &mut Vm, _args: &[JValue]) -> R {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         eprintln!("DEXVM_TRACE native dec_decode_sequentially");
+     }
+     Ok(JValue::Int(1))
+@@ -912,7 +926,7 @@ pub(crate) fn dec_decode_sequentially(_vm: &mut Vm, _args: &[JValue]) -> R {
+ /// members in order, returning descriptor indexes of matching keys, or -1
+ /// when exhausted (non-sequential fallback; unused in the sequential path).
+ pub(crate) fn dec_decode_element_index(vm: &mut Vm, args: &[JValue]) -> R {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         eprintln!("DEXVM_TRACE native dec_decode_element_index");
+     }
+     let element = match payload(vm, args[0]) {
+@@ -944,7 +958,7 @@ pub(crate) fn dec_decode_element_index(vm: &mut Vm, args: &[JValue]) -> R {
+ 
+ /// `CompositeDecoder.decodeStringElement(descriptor, index)`.
+ pub(crate) fn dec_decode_string_element(vm: &mut Vm, args: &[JValue]) -> R {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         eprintln!("DEXVM_TRACE native dec_decode_string_element");
+     }
+     let element = match payload(vm, args[0]) {
+@@ -969,7 +983,7 @@ fn member_primitive(vm: &Vm, args: &[JValue]) -> Option<JsonVal> {
+ 
+ /// `CompositeDecoder.decodeIntElement(descriptor, index)`.
+ pub(crate) fn dec_decode_int_element(vm: &mut Vm, args: &[JValue]) -> R {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         eprintln!("DEXVM_TRACE native dec_decode_int_element");
+     }
+     let v = member_primitive(vm, args).unwrap_or(JsonVal::Int(0));
+@@ -1046,7 +1060,7 @@ pub(crate) fn dec_decode_collection_size(vm: &mut Vm, args: &[JValue]) -> R {
+ /// `CompositeDecoder.decodeSerializableElement(descriptor, index, serializer,
+ /// previous)`.
+ pub(crate) fn dec_decode_serializable_element(vm: &mut Vm, args: &[JValue]) -> R {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         eprintln!("DEXVM_TRACE native dec_decode_serializable_element");
+     }
+     let (element, module) = match payload(vm, args[0]) {
+@@ -1059,7 +1073,7 @@ pub(crate) fn dec_decode_serializable_element(vm: &mut Vm, args: &[JValue]) -> R
+     let Some(child) = member_by_index(vm, element, args[1], index) else {
+         return Ok(JValue::Null);
+     };
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         eprintln!(
+             "DEXVM_TRACE decodeSerializableElement idx={index} child={:?}",
+             summary_of(&child)
+@@ -1072,7 +1086,7 @@ pub(crate) fn dec_decode_serializable_element(vm: &mut Vm, args: &[JValue]) -> R
+ /// `CompositeDecoder.decodeNullableSerializableElement(...)` — null members
+ /// decode to null, otherwise forwards to the non-null path.
+ pub(crate) fn dec_decode_nullable_serializable_element(vm: &mut Vm, args: &[JValue]) -> R {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         eprintln!("DEXVM_TRACE native dec_decode_nullable_serializable_element");
+     }
+     let (element, module) = match payload(vm, args[0]) {
+@@ -1094,7 +1108,7 @@ pub(crate) fn dec_decode_nullable_serializable_element(vm: &mut Vm, args: &[JVal
+ 
+ /// `CompositeDecoder.endStructure(descriptor)`.
+ pub(crate) fn dec_end_structure(_vm: &mut Vm, _args: &[JValue]) -> R {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         eprintln!("DEXVM_TRACE native dec_end_structure");
+     }
+     Ok(JValue::Null)
+@@ -1103,7 +1117,7 @@ pub(crate) fn dec_end_structure(_vm: &mut Vm, _args: &[JValue]) -> R {
+ /// `CompositeDecoder.decodeJsonElement()` (Decoder extension) — returns the
+ /// element currently being decoded.
+ pub(crate) fn dec_decode_json_element(vm: &mut Vm, args: &[JValue]) -> R {
+-    if std::env::var("DEXVM_TRACE").is_ok() {
++    if crate::vm::trace_enabled() {
+         eprintln!("DEXVM_TRACE native dec_decode_json_element");
+     }
+     let element = match payload(vm, args[0]) {
 @@ -1922,9 +1936,42 @@ fn enum_serializer_deserialize(vm: &mut Vm, args: &[JValue]) -> R {
      ))))
  }
@@ -1154,7 +1584,7 @@ index ad3616e..2f4f6be 100644
      element: JValue,
      module: Option<JValue>,
      value_ser: JValue,
-@@ -1933,11 +1980,16 @@ fn decode_map(
+@@ -1933,12 +1980,17 @@ fn decode_map(
          Some(Native::Json(JsonVal::Object(entries))) => entries.clone(),
          _ => Vec::new(),
      };
@@ -1168,10 +1598,12 @@ index ad3616e..2f4f6be 100644
 +        let kobj = decode_map_key(vm, key_ser, key, module)?;
          let node = alloc_json_node(vm, val)?;
          let v = run_serializer(vm, value_ser, node, module)?;
+-        if std::env::var("DEXVM_TRACE").is_ok() {
 +        let v = collection_element(vm, v)?;
-         if std::env::var("DEXVM_TRACE").is_ok() {
++        if crate::vm::trace_enabled() {
              let vc = match v {
                  JValue::Obj(o) => vm
+                     .class_desc_str(vm.arena.objects[o as usize].class)
 diff --git a/src/vm/value.rs b/src/vm/value.rs
 index fc98ad4..a02d6f6 100644
 --- a/src/vm/value.rs
