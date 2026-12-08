@@ -26,7 +26,7 @@ from its own captcha page, which the runtime refuses to run hidden, so it
 needs that page shown to the person (the "Captchas inside an extension"
 gap).
 
-`runtimeSince` is 188.
+`runtimeSince` is 188. IPA: run 47995006151, artifact 16139329161.
 
 ## Comix series details — version 0.62.32 / build 187
 

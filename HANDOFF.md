@@ -22,6 +22,7 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   the probe browser answers `idle` instantly; Popular works on the phone.
 - MangaCloud: refused hidden Turnstile (0.62.32) means verification never
   helps it; next AniNext-side step is showing an extension's captcha page.
+- IPA: run 47995006151, artifact 16139329161.
 
 ## 0.62.32 / build 187 (Comix series details)
 
