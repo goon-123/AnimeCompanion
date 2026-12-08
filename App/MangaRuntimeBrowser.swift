@@ -94,7 +94,7 @@ final class MangaRuntimeBrowser: @unchecked Sendable {
             } catch { result.set(.failure(error)) }
         }
         guard result.semaphore.wait(timeout: .now() + max(0.1, min(5, remaining))) == .success else {
-            finish(); throw URLError(.timedOut)
+            finish(); throw remaining <= 5 ? MangaExtensionError.timeLimit : URLError(.timedOut)
         }
         guard !cancelled else { throw CancellationError() }
         return try JSONSerialization.data(withJSONObject: result.get())

@@ -178,7 +178,7 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
     private var deadline: Date {
         lock.lock(); defer { lock.unlock() }
         let open = checkSince.map { Date().timeIntervalSince($0) } ?? 0
-        return started.addingTimeInterval(60 + min(180, checkTime + open))
+        return started.addingTimeInterval(MangaExtensionError.stepSeconds + min(180, checkTime + open))
     }
     private var stopped = false
     private var storedFailure: Error?
@@ -212,7 +212,9 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
         let config = URLSessionConfiguration.ephemeral
         config.urlCredentialStorage = nil; config.urlCache = nil
         config.httpShouldSetCookies = false; config.httpCookieStorage = nil
-        config.timeoutIntervalForRequest = 20; config.timeoutIntervalForResource = 25
+        // As Mihon's client: 30 s without data, two minutes for one request
+        // (a 32 MB creator list needs more than 25 s on a slow connection).
+        config.timeoutIntervalForRequest = 30; config.timeoutIntervalForResource = 120
         config.httpMaximumConnectionsPerHost = 2
         let value = URLSession(configuration: config, delegate: self, delegateQueue: nil)
         AppNetworkSessions.shared.register(value)
@@ -224,7 +226,7 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
         try lifetime.check()
         lock.lock(); let cancelled = stopped; lock.unlock()
         if cancelled { throw CancellationError() }
-        if Date() >= deadline { throw URLError(.timedOut) }
+        if Date() >= deadline { throw MangaExtensionError.timeLimit }
     }
     private func record(_ error: Error) { lock.lock(); if storedFailure == nil { storedFailure = error }; lock.unlock() }
     /// Public websites only, over https. Android lets extensions use plain
@@ -307,7 +309,7 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
             guard count <= MangaExtensionError.maxRequestsPerStep else { throw MangaExtensionError.requestLimit }
             var outbound = URLRequest(url: url); outbound.httpMethod = request.method
             outbound.httpBody = body
-            outbound.timeoutInterval = max(1, min(20, deadline.timeIntervalSinceNow))
+            outbound.timeoutInterval = max(1, min(30, deadline.timeIntervalSinceNow))
             outbound.setValue(MangaSourceCookieJar.browserUserAgent, forHTTPHeaderField: "User-Agent")
             for pair in request.headers where pair.count == 2 {
                 guard !["host", "content-length", "connection", "accept-encoding"].contains(pair[0].lowercased()) else { continue }
@@ -318,8 +320,10 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
             let task = session.dataTask(with: outbound)
             lock.lock(); requests[task.taskIdentifier] = pending; lock.unlock()
             task.resume()
-            guard pending.semaphore.wait(timeout: .now() + max(1, min(22, deadline.timeIntervalSinceNow))) == .success else {
-                task.cancel(); throw URLError(.timedOut)
+            let wait = deadline.timeIntervalSinceNow
+            guard pending.semaphore.wait(timeout: .now() + max(1, min(122, wait))) == .success else {
+                // Waiting stopped at the step's limit, not the website's.
+                task.cancel(); throw wait <= 122 ? MangaExtensionError.timeLimit : URLError(.timedOut)
             }
             try checkCancellation()
             let (data, response) = try pending.result.get()

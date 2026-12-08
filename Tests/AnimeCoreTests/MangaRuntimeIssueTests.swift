@@ -59,6 +59,9 @@ final class MangaRuntimeIssueTests: XCTestCase {
         XCTAssertTrue(MangaExtensionError.privateAddress.localizedDescription.contains("extension settings"))
         XCTAssertEqual(MangaFailureOrigin.of(MangaExtensionError.requestLimit), .aniNext)
         XCTAssertTrue(MangaExtensionError.requestLimit.localizedDescription.contains("(\(MangaExtensionError.maxRequestsPerStep))"))
+        // AniNext's step limit is ours; a website that stops answering is not.
+        XCTAssertEqual(MangaFailureOrigin.of(MangaExtensionError.timeLimit), .aniNext)
+        XCTAssertTrue(MangaExtensionError.timeLimit.localizedDescription.contains("(120 seconds)"))
         // A fatal runtime error now carries where it stopped the run.
         let stopped = MangaRuntimeIssue(kind: "runtimeGap", location: "y.i via Element.selectFirst")
         XCTAssertTrue(stopped.localizedDescription.contains("(at y.i via Element.selectFirst)"))

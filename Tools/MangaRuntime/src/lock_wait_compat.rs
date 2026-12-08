@@ -15,7 +15,8 @@ use std::time::{Duration, Instant};
 
 type R = Result<JValue, NatErr>;
 
-/// The longest single wait; an operation's own deadline is shorter.
+/// The longest single wait; the app's limit for the whole operation (two
+/// minutes on a screen) still ends it sooner when that comes first.
 const LONGEST: Duration = Duration::from_secs(60);
 /// How often a wait checks the operation's deadline.
 const SLICE: Duration = Duration::from_millis(20);

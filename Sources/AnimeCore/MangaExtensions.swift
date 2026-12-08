@@ -12,6 +12,10 @@ public enum MangaExtensionError: LocalizedError, Equatable {
     /// One step (a list, a series, a chapter) sent more website requests than
     /// AniNext allows, so a runaway loop cannot keep the phone busy.
     case requestLimit
+    /// One step ran past AniNext's time limit for it. The step's requests
+    /// were still answering, so this is AniNext's limit, not a website
+    /// that stopped answering (that stays `URLError.timedOut`).
+    case timeLimit
     public var errorDescription: String? {
         switch self {
         case .invalidSourceSettings: return "These source settings could not be saved. Check the values and try again."
@@ -28,6 +32,7 @@ public enum MangaExtensionError: LocalizedError, Equatable {
         case .runtimeFailure: return "This source could not run on this device. It may need a runtime update or the website may be unavailable."
         case .websiteVerification: return "This website wants a quick security check. Finish it on the website, then tap Use session to try again."
         case .requestLimit: return "This extension sent more website requests in one step than AniNext allows (\(Self.maxRequestsPerStep)). Try again, or open a smaller part of the series."
+        case .timeLimit: return "This extension took longer than AniNext allows for one step (\(Int(Self.stepSeconds)) seconds). Try again; slow or rate-limited websites can need several tries."
         case .privateAddress: return "This source points at a local or private server address, which AniNext does not connect to. If it is your own server, set its public https address in the extension settings."
         }
     }
@@ -37,6 +42,11 @@ public extension MangaExtensionError {
     /// Website requests one runtime step may send. 64 stopped sources that
     /// page through long chapter lists (0.62.27 reported it as a size limit).
     static let maxRequestsPerStep = 256
+    /// Time one runtime step may take, not counting a site check the person
+    /// is completing. 60 seconds ended sources that page slowly through
+    /// rate-limited websites; Mihon's client gives one request up to two
+    /// minutes and a step no limit at all.
+    static let stepSeconds: TimeInterval = 120
     /// True when a source failed because its website wants a captcha or bot
     /// check, reported either by the HTTP host or by the extension itself.
     static func needsWebsiteVerification(_ error: Error) -> Bool {

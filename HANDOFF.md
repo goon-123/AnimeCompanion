@@ -34,6 +34,14 @@ IPA: pending.
   added to ranges and groups, `next_match`.
 - App: `MangaRuntimeHTTP.responseLimit` 32 MB (was 16 MB) for one response;
   64 MB per operation unchanged.
+- App: `MangaExtensionError.timeLimit` (AniNext side) replaces
+  `URLError(.timedOut)` where AniNext's own step deadline ends a step:
+  `checkCancellation`, the request semaphore when its wait was cut to the
+  deadline, and the browser bridge's 5 s wait when less remained.
+  `MangaExtensionError.stepSeconds` = 120 (was 60). Session timeouts 30 s
+  idle / 120 s resource (were 20 / 25), per request `min(30, remaining)`,
+  semaphore `min(122, remaining)`. A `URLError.timedOut` from URLSession
+  itself is still website side.
 - Note: `alloc_string` interns every runtime string for the VM's life
   (`runtime_strings` is a GC root), a remaining source of memory in long
   operations.

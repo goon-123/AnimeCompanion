@@ -34,6 +34,15 @@ catalog check are addressed where they could be reproduced offline.
 - **Rate limiters.** KillSixBillionDemons and Tailspace use the lock-and-
   clock limiter that 0.62.36's timed waits fixed; DouDouDoujin's Remix data
   is covered by the per-byte budget. Not reproduced offline.
+- **Time limits (App).** 17 sources in the check failed with "NSURLErrorDomain
+  error -1001" and were filed as website side, but AniNext's own 60-second
+  limit for one step threw that same error, so the two could not be told
+  apart. The step limit now has its own message ("took longer than AniNext
+  allows for one step") and counts as AniNext side, and a website that stops
+  answering is still a timeout. Limits now follow Mihon's client: 30 s
+  without data and two minutes per request (was 20 s and 25 s, which also
+  cut off a 32 MB list on a slow connection); a step may take two minutes
+  (was 60 s), plus time on a site check as before.
 
 Not fixed: VIZ (bundled coroutine scheduler, task 40), Webtoons' translated-
 text interceptor (draws text, task 39), Ahri Gallery details (needs the real
@@ -44,6 +53,7 @@ Tests: `kotlin_helpers_compat::tests::young_collection_keeps_what_older_objects_
 `sorting_reclaims_what_the_comparator_leaves_behind`,
 `collections_of_a_creator_list_size_are_charged_not_refused`,
 `regex_compat::tests::find_all_matches_keep_their_span_offsets_and_order`,
+`MangaRuntimeIssueTests.testNewKindsExplainWhoCanFixAFailureWithoutPrivateText` (step limit),
 `serialization_compat::tests::byte_array_descriptor_is_one_list_named_like_kotlinx`,
 `extension_gap_compat` (four), `response_budget_compat` (one). Full suite:
 388 passed.
