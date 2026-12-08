@@ -74,87 +74,106 @@ fn debug_source_probe() {
     let once = std::env::var_os("MANGA_DEBUG_HEADERS_ONCE").is_some();
     let events = std::cell::RefCell::new(std::collections::VecDeque::<Value>::new());
     let served = std::cell::Cell::new(0);
-    let result = execute(
-        &apk,
-        serde_json::from_value(command).unwrap(),
-        move |r: &HttpData| {
-            if r.method == "AC_BROWSER" {
-                let input: Value = serde_json::from_str(r.body.as_deref().unwrap()).unwrap();
-                let op = input["op"].as_str().unwrap_or_default();
-                if op != "next" {
-                    eprintln!(
-                        "  BROWSER {}",
-                        input.to_string().chars().take(300).collect::<String>()
-                    );
+    let host = std::rc::Rc::new(move |r: &HttpData| {
+        if r.method == "AC_BROWSER" {
+            let input: Value = serde_json::from_str(r.body.as_deref().unwrap()).unwrap();
+            let op = input["op"].as_str().unwrap_or_default();
+            if op != "next" {
+                eprintln!(
+                    "  BROWSER {}",
+                    input.to_string().chars().take(300).collect::<String>()
+                );
+            }
+            let output = match op {
+                "load" => {
+                    let url = input["url"].as_str().unwrap_or_default();
+                    let queued: Vec<Value> =
+                        serde_json::from_str(&script.replace("$URL", url)).unwrap();
+                    events.borrow_mut().extend(queued);
+                    json!({})
                 }
-                let output = match op {
-                    "load" => {
-                        let url = input["url"].as_str().unwrap_or_default();
-                        let queued: Vec<Value> =
-                            serde_json::from_str(&script.replace("$URL", url)).unwrap();
-                        events.borrow_mut().extend(queued);
-                        json!({})
-                    }
-                    "next" => events
-                        .borrow_mut()
-                        .pop_front()
-                        .inspect(|e| eprintln!("  EVENT {e}"))
-                        .unwrap_or_else(|| json!({"type":"idle"})),
-                    "evaluate" => json!({"value":evaluated}),
-                    _ => json!({}),
-                };
-                return HttpResp::ok(output.to_string());
-            }
-            served.set(served.get() + 1);
-            eprintln!("  {} {} headers={:?}", r.method, r.url, r.headers);
-            if let Some(b) = &r.body_bytes {
-                eprintln!("  body: {}", String::from_utf8_lossy(b));
-            }
-            let mut headers = vec![("Content-Type".into(), "text/html; charset=utf-8".into())];
-            if !once || served.get() == 1 {
-                headers.extend(extra.iter().cloned());
-            }
-            if let Some((_, landed)) =
-                redirects
-                    .iter()
-                    .find(|(key, _)| match key.strip_suffix('$') {
-                        Some(end) => r.url.ends_with(end),
-                        None => r.url.contains(key.as_str()),
-                    })
-            {
-                headers.push((redirect_compat::FINAL_URL_HEADER.into(), landed.clone()));
-            }
-            let routed = routes.iter().find(|(key, _)| r.url.contains(key.as_str()));
-            // A route whose file is named *.json answers as JSON.
-            let json_route = routed.is_some_and(|(key, _)| {
-                std::env::var("MANGA_DEBUG_ROUTES")
-                    .unwrap_or_default()
-                    .split('|')
-                    .any(|r| {
-                        r.split_once('=')
-                            .is_some_and(|(k, f)| k == key && f.ends_with(".json"))
-                    })
-            });
-            if json_route {
-                headers[0].1 = "application/json".into();
-            }
-            // A route whose file is named *.404 answers that status.
-            let code = routed
-                .and_then(|(key, _)| {
-                    routes_status
-                        .iter()
-                        .find(|(k, _)| k == key)
-                        .map(|(_, c)| *c)
+                "next" => events
+                    .borrow_mut()
+                    .pop_front()
+                    .inspect(|e| eprintln!("  EVENT {e}"))
+                    .unwrap_or_else(|| json!({"type":"idle"})),
+                "evaluate" => json!({"value":evaluated}),
+                _ => json!({}),
+            };
+            return HttpResp::ok(output.to_string());
+        }
+        served.set(served.get() + 1);
+        eprintln!("  {} {} headers={:?}", r.method, r.url, r.headers);
+        if let Some(b) = &r.body_bytes {
+            eprintln!("  body: {}", String::from_utf8_lossy(b));
+        }
+        let mut headers = vec![("Content-Type".into(), "text/html; charset=utf-8".into())];
+        if !once || served.get() == 1 {
+            headers.extend(extra.iter().cloned());
+        }
+        if let Some((_, landed)) = redirects
+            .iter()
+            .find(|(key, _)| match key.strip_suffix('$') {
+                Some(end) => r.url.ends_with(end),
+                None => r.url.contains(key.as_str()),
+            })
+        {
+            headers.push((redirect_compat::FINAL_URL_HEADER.into(), landed.clone()));
+        }
+        let routed = routes.iter().find(|(key, _)| r.url.contains(key.as_str()));
+        // A route whose file is named *.json answers as JSON.
+        let json_route = routed.is_some_and(|(key, _)| {
+            std::env::var("MANGA_DEBUG_ROUTES")
+                .unwrap_or_default()
+                .split('|')
+                .any(|r| {
+                    r.split_once('=')
+                        .is_some_and(|(k, f)| k == key && f.ends_with(".json"))
                 })
-                .unwrap_or(200);
-            HttpResp {
-                code,
-                message: if code == 200 { "OK" } else { "Error" }.into(),
-                headers,
-                body: Some(routed.map_or_else(|| body.clone(), |(_, file)| file.clone())),
-            }
-        },
-    );
+        });
+        if json_route {
+            headers[0].1 = "application/json".into();
+        }
+        // A route whose file is named *.404 answers that status.
+        let code = routed
+            .and_then(|(key, _)| {
+                routes_status
+                    .iter()
+                    .find(|(k, _)| k == key)
+                    .map(|(_, c)| *c)
+            })
+            .unwrap_or(200);
+        HttpResp {
+            code,
+            message: if code == 200 { "OK" } else { "Error" }.into(),
+            headers,
+            body: Some(routed.map_or_else(|| body.clone(), |(_, file)| file.clone())),
+        }
+    });
+    // MANGA_DEBUG_KEEP=3 runs the operation that many times on one kept
+    // source (session_cache), as the app does while someone reads.
+    let runs: usize = std::env::var("MANGA_DEBUG_KEEP")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0);
+    let mut sessions = super::session_cache::Sessions::default();
+    let mut result = Err(String::new());
+    for run in 0..runs.max(1) {
+        let started = std::time::Instant::now();
+        let shared = host.clone();
+        let call = move |r: &HttpData| shared(r);
+        let command = serde_json::from_value(command.clone()).unwrap();
+        result = if runs == 0 {
+            execute(&apk, command, call)
+        } else {
+            super::session_cache::execute(&mut sessions, &apk, command, call)
+        };
+        eprintln!(
+            "RUN {run}: {:?} {}",
+            started.elapsed(),
+            if result.is_ok() { "ok" } else { "error" }
+        );
+    }
     match result {
         Ok(v) => eprintln!(
             "OK: {}",

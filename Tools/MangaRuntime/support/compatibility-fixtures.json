@@ -711,6 +711,24 @@
       ]
     },
     {
+      "name": "tachiyomi-en.mangacloud-v1.6.2.apk",
+      "sha256": "5406bcc989521ce59e23ff7136055688a6c861439158e01b267e5f827fe9987e",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/0793b1b/tachiyomi-en.mangacloud-v1.6.2.apk",
+      "package": "eu.kanade.tachiyomi.extension.en.mangacloud",
+      "cases": [
+        {
+          "test": "session_cache::tests::mangacloud_checks_the_site_once_per_kept_session",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "popular",
+            "latest"
+          ]
+        }
+      ]
+    },
+    {
       "name": "tachiyomi-en.manhuaus-v1.6.67.apk",
       "sha256": "fc2bf10804bedb7fa91afbd776253485975acb0058cbf3861d2a6c111c6124ed",
       "url": "https://github.com/keiyoushi/extensions/releases/download/0793b1b/tachiyomi-en.manhuaus-v1.6.67.apk",

@@ -1,3 +1,52 @@
+## Sources stay loaded between screens — version 0.62.36 / build 191
+
+MangaCloud showed its Site check on Popular, Latest, a series and a chapter,
+and Comix was slow on every screen, for one reason on AniNext's side: each
+operation built the extension from scratch. Extensions remember things in
+memory between operations (Mihon keeps one instance per source for as long
+as the app runs). MangaCloud keeps the time of its last handshake and only
+runs its Turnstile check when that is zero or the site answers 409; Comix
+keeps its signing key. A fresh interpreter per screen forgot both.
+
+- **Runtime.** `session_cache` keeps up to three sources loaded, each
+  released after ten idle minutes, on one worker thread (VMs are not
+  `Send`). A kept source is reused only for the same APK, source, settings,
+  locale, time zone, user agent and cache folder, and only when its last
+  operation ended normally or with an exception the extension threw (its
+  `finally` blocks ran). A missing API, an execution limit or a panic
+  discards it. Before each reuse: a collection, a fresh instruction budget,
+  the default locale, and `browser_compat::begin_call` (old browsers
+  destroyed, ids from 1 again, queued callbacks and check time dropped).
+  The command asks for this with `keepSession`; `ac_manga_release_sessions`
+  drops them all without waiting.
+- **Runtime.** `Condition.awaitNanos` returned at once, so OkHttp rate
+  limiters (MangaCloud, and likely KillSixBillionDemons and Tailspace, which
+  ran out of instructions) spun until their time came. `lock_wait_compat`
+  sleeps in 20 ms slices, watching the operation's deadline. CPU for three
+  MangaCloud calls: 3.0 s to 0.02 s.
+- **App.** Screens someone is using send `keepSession` (`attended` calls
+  with a source and network). Check sources and the catalog check keep
+  nothing. Sources are released on a memory warning, a reset, installing,
+  updating or removing an extension, and when the website session changes
+  (so a source that remembered a failure starts over).
+
+Offline: MangaCloud 1.6.2 Popular, Latest, Popular on one kept source runs
+the check and the handshake once (fresh sources: every time). Comix 1.6.69
+series details: the second and later calls skip the home page, both
+scripts and the key page (5 requests and a web view down to 2), 2.0 s to
+1.0 s. Comix also waits 2.5 to 5 s between some requests on purpose; that is
+the extension's pacing. All 139 fixture APKs answer the same kept as fresh.
+Tests: `session_cache::tests::mangacloud_checks_the_site_once_per_kept_session`,
+`sources_stopped_by_the_runtime_are_not_kept`,
+`browser_compat::tests::a_new_call_starts_without_the_last_calls_browsers`,
+`lock_wait_compat::tests::a_timed_condition_wait_sleeps_instead_of_returning_at_once`,
+`HiperRuntimeTests.testKeptSourceAnswersLikeAFreshOneAndCanBeReleased`.
+MangaCloud 1.6.2 is now a pinned fixture.
+
+`runtimeSince` is 191.
+
+IPA: pending.
+
 ## Site checks a source draws itself — version 0.62.35 / build 190
 
 MangaCloud asked again after every website check because its token never

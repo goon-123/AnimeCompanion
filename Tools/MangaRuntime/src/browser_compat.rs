@@ -1110,6 +1110,24 @@ pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
     vm.classes[cid as usize].statics_lazy.push(None);
     Ok(())
 }
+/// The next operation of a kept session (`session_cache`). Its host browser
+/// and time limit are new: pages an earlier operation opened are closed
+/// there, and so are the callbacks it posted, as when Android destroys them.
+pub(crate) fn begin_call(vm: &mut Vm) -> Result<(), NatErr> {
+    let state = root(vm)?;
+    for web in list(vm, field(vm, state, 0)) {
+        set(vm, web, 5, JValue::Int(1));
+        set(vm, web, 7, JValue::Int(0));
+    }
+    for index in [0, 1] {
+        let collection = field(vm, state, index);
+        vm.arena.objects[collection.as_obj() as usize].native = Some(Native::List(vec![]));
+    }
+    set(vm, state, 2, JValue::Long(now() + 60_000));
+    set(vm, state, 6, JValue::Long(0));
+    set(vm, state, 7, JValue::Long(0));
+    Ok(())
+}
 fn abstract_property(vm: &mut Vm, _: &[JValue]) -> R {
     Err(err(vm, "Abstract delegated property"))
 }
@@ -1209,6 +1227,37 @@ mod tests {
                 JValue::Long(expected)
             );
         }
+    }
+
+    /// A kept source starts each call with no browsers: earlier ones are
+    /// destroyed (their ids may not reach the host's new sessions), so ids
+    /// restart at 1 and old queued callbacks and site-check time are dropped.
+    #[test]
+    fn a_new_call_starts_without_the_last_calls_browsers() {
+        let mut vm = vm();
+        let web = |vm: &mut Vm| {
+            let web = vm
+                .alloc_native("Landroid/webkit/WebView;", Native::Opaque)
+                .unwrap();
+            web_init(vm, &[web, JValue::Null]).map(|_| web)
+        };
+        let mut old = Vec::new();
+        for _ in 0..8 {
+            old.push(web(&mut vm).unwrap());
+        }
+        assert!(web(&mut vm).is_err());
+        let state = root(&mut vm).unwrap();
+        set(&mut vm, state, 7, JValue::Long(now() - 30_000));
+        set(&mut vm, old[0], 7, JValue::Int(1));
+        begin_call(&mut vm).unwrap();
+        for web in &old {
+            assert_eq!(field(&vm, *web, 5), JValue::Int(1));
+            assert_eq!(field(&vm, *web, 7), JValue::Int(0));
+        }
+        assert_eq!(field(&vm, state, 7), JValue::Long(0));
+        assert!(list(&vm, field(&vm, state, 1)).is_empty());
+        let fresh = web(&mut vm).unwrap();
+        assert_eq!(field(&vm, fresh, 0), JValue::Int(1));
     }
 
     /// The person's time on a site check does not count against the op's

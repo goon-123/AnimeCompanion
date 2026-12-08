@@ -139,6 +139,7 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
         let installation = try InstalledMangaExtension(descriptor: descriptor, inspection: inspection, enabled: previous?.enabled ?? true,
                                                        languages: previous.map(\.languages) ?? languages)
         state = try await storage.commit(installation, apk: apk)
+        MangaRuntime.releaseKeptSources()
     }
     /// `only` limits the run to those extensions (the page's selection).
     func updateAll(includeAdult: Bool, only: Set<String>? = nil) async {
@@ -204,6 +205,7 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
         let previous = installed(id)
         do {
             state = try await storage.remove(id)
+            MangaRuntime.releaseKeptSources()
             if let previous, let digest = previous.descriptor.sha256 {
                 for source in previous.sources {
                     let key = MangaRuntime.sessionKey(apkSHA256: digest, sourceID: source.id)
@@ -324,7 +326,12 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
         let session = sessionVersions[source.id] ?? "initial"
         return [package, settings, session].joined(separator: ":")
     }
-    func sourceSessionChanged(_ source: MangaSourceReference) { sessionVersions[source.id] = UUID().uuidString }
+    func sourceSessionChanged(_ source: MangaSourceReference) {
+        sessionVersions[source.id] = UUID().uuidString
+        // New cookies: let the extension start over rather than reuse what it
+        // remembered from the old session (a failed key fetch, for example).
+        MangaRuntime.releaseKeptSources()
+    }
     func sourceConfiguration(_ source: MangaSourceReference) async throws -> MangaSourceSettings {
         if let value = settingsCache[source.id] { return value }
         #if DEBUG

@@ -64,6 +64,7 @@ struct AppSessionView: View {
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                     Task { await ArtworkPipeline.shared.clearMemory() }
                     Task { await MangaImagePipeline.shared.clearMemory() }
+                    MangaRuntime.releaseKeptSources()
                 }
                 .onChange(of: themeSaved) { _, _ in ThemeSelection.shared.reload() }
                 .preferredColorScheme(Theme.scheme(appearance)).task { if !artworkPreview { await store.restore() } }

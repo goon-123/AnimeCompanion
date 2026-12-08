@@ -18,6 +18,25 @@ final class HiperRuntimeTests: XCTestCase {
         let json = try XCTUnwrap(rpc["json"] as? [String: Any])
         XCTAssertEqual(json["chapterNumber"] as? Double, 1.1)
     }
+    /// A kept source answers through the C boundary exactly as a fresh one,
+    /// with the host's callbacks on the runtime's session thread.
+    func testKeptSourceAnswersLikeAFreshOneAndCanBeReleased() throws {
+        let root = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "OwnedFixtures", withExtension: nil))
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.hiperdex-v1.6.92.apk", responses: [
+            "https://hiperdex.tv/api/trpc/search.query": Data(contentsOf: root.appendingPathComponent("hiper-catalog.json"))
+        ])
+        let fresh: SourceMangaPage = try host.execute(["op": "popular"])
+        let perCall = host.urls.count
+        for _ in 0..<2 {
+            let kept: SourceMangaPage = try host.execute(["op": "popular", "keepSession": true])
+            XCTAssertEqual(kept.mangas.map(\.title), fresh.mangas.map(\.title))
+        }
+        MangaRuntime.releaseKeptSources()
+        let again: SourceMangaPage = try host.execute(["op": "popular", "keepSession": true])
+        XCTAssertEqual(again.mangas.map(\.title), fresh.mangas.map(\.title))
+        XCTAssertEqual(host.urls.count, perCall * 4)
+        MangaRuntime.releaseKeptSources()
+    }
     func testHiperCatalogBookAndDuplicateChapterSurviveTheNativeBridge() throws {
         let bundle = Bundle(for: Self.self)
         let root = try XCTUnwrap(bundle.url(forResource: "OwnedFixtures", withExtension: nil))

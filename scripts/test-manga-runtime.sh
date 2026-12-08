@@ -43,6 +43,7 @@ expected = {
     'tachiyomi-all.mangadex-v1.6.6.apk': '427a5fda2eee84abec39fbe47ea4b7056dfa1ead7dad51bca55a30d905038d86',
     'tachiyomi-en.asurascans-v1.6.72.apk': 'e3218847b467ff19b4b4909000c1b11b9f60b761739fc9d2cd9df78ba2d5ad5c',
     'tachiyomi-en.comix-v1.6.54.apk': '6053794beb3416e8bb04fd0f523c8a0dede2aa4543422f45ad41a7526324fd6e',
+    'tachiyomi-en.mangacloud-v1.6.2.apk': '5406bcc989521ce59e23ff7136055688a6c861439158e01b267e5f827fe9987e',
     'tachiyomi-en.manhuaus-v1.6.67.apk': 'fc2bf10804bedb7fa91afbd776253485975acb0058cbf3861d2a6c111c6124ed',
     'tachiyomi-all.cubari-v1.6.3.apk': 'a3d16c8ab63bd4bf5b77bdb131ca3a4dd6763181eb2dc5270f71ed9edcfc815b',
     'tachiyomi-all.mangaup-v1.6.4.apk': 'a280e64647f90b51026a0e3f12fca97af485a9184084913476b83ed40938f404',

@@ -11,3 +11,5 @@ The bytes were recovered from the hash-verified fixtures of this repository's su
 1Manga.co 1.6.41 is the December 2026 rebuild (release `2dab490-1`), which reads `SManga.update_strategy` and `UpdateStrategy.values()` through Keiyoushi's regenerated source library. Its digest is checked by `scripts/test-manga-runtime.sh`.
 
 Schale Scans 1.6.1 (release `2dab490-1`) and ToonLook 1.6.2 (release `2dab490-0`) are from the same rebuild. Schale decodes dates with kotlinx's `InstantSerializer`; ToonLook descrambles page images after trying Mihon's and Tachiyomi's native decoders. Their digests are checked by `scripts/test-manga-runtime.sh`.
+
+MangaCloud 1.6.2 (release `0793b1b`) was downloaded directly from its Keiyoushi release URL. It runs a Turnstile check once, remembers that it has done so in memory, and only checks again when the site answers 409. The kept-session regression test uses it to prove that AniNext no longer forgets that between screens. Its digest is checked by `scripts/test-manga-runtime.sh`.

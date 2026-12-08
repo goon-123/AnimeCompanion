@@ -27,13 +27,24 @@ typedef void (*ACMangaReleaseHTTP)(char *response_json);
 char *ac_manga_execute(const uint8_t *apk, size_t apk_length, const char *command_json,
                        ACMangaHTTP http, ACMangaReleaseHTTP release_http, void *context);
 void ac_manga_free_string(char *string);
+void ac_manga_release_sessions(void);
 ```
 
-- Every call is synchronous and builds a fresh, sandboxed VM that shares no
-  state with other calls. Run it off the main thread.
-- `http` is called on the calling thread, once per request the extension
-  makes, and must block until the response is ready. Return a heap string you
+- Every call is synchronous and, unless the command sets `keepSession`, builds
+  a fresh, sandboxed VM that shares no state with other calls. Run it off the
+  main thread, one call at a time.
+- `http` is called once per request the extension makes and must block until
+  the response is ready: on the calling thread, or with `keepSession` on the
+  runtime's session thread while the call waits. Return a heap string you
   own; the runtime hands it back to `release_http` once read.
+- `keepSession: true` keeps the source loaded for the next call with the same
+  APK, source, settings and device context (at most three, each released
+  after ten idle minutes), as Mihon keeps a source for as long as it runs.
+  Extensions keep things in memory between operations, such as a passed site
+  check or a signing key; without it they redo that work on every call. A
+  source that a runtime limit or a missing API stopped is never reused.
+  `ac_manga_release_sessions` drops every kept source at once (memory
+  warnings, resets, extension updates); it returns without waiting.
 - Free the returned result with `ac_manga_free_string`.
 - Each call is limited in instructions, call depth, requests (64), memory and
   time. A call that hits a limit fails cleanly; it never takes the app down.
@@ -54,6 +65,7 @@ void ac_manga_free_string(char *string);
 | `image` | object | `{index, url, imageURL}` from `pages` |
 | `settingsSourceID` | string | the source `id`; required when passing `settings` |
 | `settings` | object | the extension's SharedPreferences values: string, bool, int, long, float or string-array |
+| `keepSession` | bool | keep this source loaded for later calls (see above); for screens someone is using, not for bulk checks |
 | `cacheDirectory` | string | an absolute folder you keep for this source; `Context.getCacheDir()` points there, file access is allowed only inside it, and it is trimmed to 64 MB after each call |
 
 ## Results

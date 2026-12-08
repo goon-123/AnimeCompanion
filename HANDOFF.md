@@ -3,6 +3,38 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.36 / build 191 (sources stay loaded between screens)
+
+IPA: pending.
+
+- Runtime `lib.rs`: `execute` is split into `check_command`, `cache_trim`,
+  `prepare`, `connect`, `open` and `perform`; `ac_manga_execute` hands a
+  `HostCall` to `session_cache::on_worker` when the command has
+  `keepSession`, else runs it in place. New C call
+  `ac_manga_release_sessions` (header, EMBEDDING.md).
+- Runtime `session_cache.rs` (new): `Sessions { kept }`, worker thread
+  "manga-runtime-sessions" (16 MB stack), `KEPT` 3, `IDLE` 600 s. Reuse needs
+  the same slot (APK, source index, settings id) and key (plus sorted
+  settings, locale, zone, UA, cache folder), and an empty frame stack.
+  `keeps` drops sources after unsupportedAPI, executionLimit or runtimeGap
+  errors. `begin` runs `vm.gc` rooted at the source instances, resets the
+  budget, recursion depth and fatal site, the default locale and
+  `browser_compat::begin_call`. `release` only queues a clear.
+- Runtime `lock_wait_compat.rs` (new): `Condition.awaitNanos` sleeps (≤60 s,
+  20 ms slices, `check_deadline` each slice) and returns 0.
+- Probe: `MANGA_DEBUG_KEEP=N` runs the op N times on one kept source.
+- App: `MangaRuntime.run` sets `keepSession` when `networking && attended`
+  and a source id is given. `MangaRuntime.releaseKeptSources()` on memory
+  warning (AnimeCompanionApp), reset (AppReset), install/update and removal
+  (MangaExtensionStore) and `sourceSessionChanged`.
+- Known drift, not from this change: `test_fixture_inventory_checksums…` in
+  scripts/tests/test_manga_audit.py fails because nine pinned APKs
+  (peppercarrot, toonlook, dcuniverseinfinite, infinitescan, leslievictims,
+  onemangaco, schalescans, thedrawplay, toonz) have no record in
+  support/compatibility-fixtures.json and WeebCentral 1.6.27's recorded
+  digest is the older build's. Their exact release tags need checking
+  before they are recorded. It runs only in the PR-triggered audit workflow.
+
 ## 0.62.35 / build 190 (site checks a source draws itself)
 
 IPA: run 48077599955, artifact 16177488552 (AniNext-unsigned-IPA).

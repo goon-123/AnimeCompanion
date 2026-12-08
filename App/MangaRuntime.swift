@@ -6,8 +6,11 @@ import CryptoKit
 import FoundationNetworking
 #endif
 
-/// A fresh, bounded interpreter per call, always off the UI thread. The C
-/// boundary exchanges owned JSON; VM object pointers never escape a call.
+/// A bounded interpreter per call, always off the UI thread. The C boundary
+/// exchanges owned JSON; VM object pointers never escape the runtime. Screens
+/// someone is using keep their source loaded between calls, as Mihon does:
+/// extensions remember a passed site check or a key in memory, and a fresh
+/// interpreter per screen made them redo it every time.
 enum MangaRuntime {
     /// Whether someone is watching these calls. Check runs over many sources
     /// clear it, so a source's own site check never interrupts them.
@@ -28,6 +31,10 @@ enum MangaRuntime {
         try? FileManager.default.removeItem(at: folder)
     }
     private static let queue = DispatchQueue(label: "com.animecompanion.manga-runtime", qos: .userInitiated)
+    /// Drops every loaded source; the next call for each starts it again.
+    /// Returns at once. For memory warnings, resets, extension changes and a
+    /// changed website session.
+    static func releaseKeptSources() { ac_manga_release_sessions() }
     static func inspect(_ apk: Data, modern: Bool) async throws -> MangaExtensionInspection {
         try await run(apk, command: ["op": "inspect", "modern": modern], networking: false)
     }
@@ -95,6 +102,8 @@ enum MangaRuntime {
             command["settingsSourceID"] = sourceID
             command["settings"] = object["values"]
             if let folder = cacheDirectory(sourceID: sourceID) { command["cacheDirectory"] = folder.path }
+            // Check runs over many sources start each one fresh and keep none.
+            if networking && attended { command["keepSession"] = true }
         }
         let input = try JSONSerialization.data(withJSONObject: command)
         guard let json = String(data: input, encoding: .utf8) else { throw MangaExtensionError.runtimeFailure }
