@@ -10,7 +10,8 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   that includes a Turnstile, hCaptcha or reCAPTCHA script *and* names one of
   the WebView's registered JavaScript bridges. It throws
   `IOException(HIDDEN_CAPTCHA)`. Script-only HTML still loads, because
-  many sources run fetched site pages that carry comment-form captchas. Test:
+  many sources run fetched site pages that carry comment-form captchas. MangaCloud's page (same keiyoushi `turnstileBridge` code) is refused
+  too. Test:
   `hidden_pages_never_render_captcha_widgets`. Never auto-solve these.
 - `diagnostics`: `uncaught java.lang.Exception:` messages are also checked
   for website-check wording (Comix: "Open in WebView to pass the site's

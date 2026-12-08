@@ -16,7 +16,9 @@ fixes on AniNext's side:
   an `IOException` ("The site asks for a captcha check; open in WebView to
   pass it yourself"). The extension's lock is
   released, and the error is reported as website verification, so the app
-  offers "Verify on website". Passing the check stays manual.
+  offers "Verify on website". Passing the check stays manual. MangaCloud
+  uses the same shared Turnstile code (`turnstileBridge`), so its hidden
+  captcha page is refused the same way.
 - **`ResponseBody.contentType()`** always answered null. A response's body
   now carries the type its `Content-Type` header names, or the one it was
   created with. `MediaType.type()`/`subtype()` drop parameters and are lower
