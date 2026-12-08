@@ -3,9 +3,44 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
-## 0.62.36 / build 191 (sources stay loaded between screens)
+## 0.62.37 / build 192 (faster interpreter, large lists, 0.62.35 catalog fixes)
 
 IPA: pending.
+
+- Interpreter patch (`support/dexvm-core.patch`, now 14 files with
+  `src/vm/object.rs`): `vm::trace_enabled()` (OnceLock) replaces every
+  `DEXVM_TRACE` read in the patched files; per-step and per-invoke debug
+  blocks in interpret.rs removed. `Vm::gc_young(from, extra)`: reclaims
+  fresh slots ≥ `from` that no older object (all treated as roots), frame
+  (`Frame::collect_refs`), static, interned string, monitor or `extra`
+  reaches; payloads dropped at once; `Arena::free_from` skips already-free
+  slots. `vm::YoungWindow` decides when (live grew by max(262,144, live/2)).
+  `run_serializer`'s list branch decodes items one at a time and collects
+  with the decoded items as roots.
+- `prepare-manga-interpreter.py`: new SHA constants, `PATCHED_OBJECT_SHA256`,
+  and legacy checks `legacy_before_trace_once` (0.62.29–0.62.36),
+  `legacy_before_young` and `legacy_before_window` (this version's first two
+  pushes; CI restores `target` by prefix, so every pushed state needs one).
+- `kotlin_helpers_compat`: native sorts collect between comparisons
+  (`Young`). `kotlin_collection_compat::LIMIT` is 1,000,000 (was 100,000)
+  and shared.
+- `response_budget_compat.rs` (new): responses grant 12 instructions per
+  byte, capped at 600 million per operation, credited when HTTP natives
+  return. `connect()` reports received bytes.
+- `extension_gap_compat.rs` (new): keySet, Cookie.Companion,
+  RequestBody.EMPTY, DecimalFormat.format(Object), decoder whole-number,
+  char and null-mark reads. `serialization_compat::byte_array_descriptor`.
+- `lib.rs` `regex_find_all`: compact spans; `regex_compat`: `span_base`
+  added to ranges and groups, `next_match`.
+- App: `MangaRuntimeHTTP.responseLimit` 32 MB (was 16 MB) for one response;
+  64 MB per operation unchanged.
+- Note: `alloc_string` interns every runtime string for the VM's life
+  (`runtime_strings` is a GC root), a remaining source of memory in long
+  operations.
+
+## 0.62.36 / build 191 (sources stay loaded between screens)
+
+IPA: run 48131258471, artifact 16206525430 (AniNext-unsigned-IPA).
 
 - Runtime `lib.rs`: `execute` is split into `check_command`, `cache_trim`,
   `prepare`, `connect`, `open` and `perform`; `ac_manga_execute` hands a

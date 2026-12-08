@@ -1,3 +1,57 @@
+## Faster interpreter, large lists and the 0.62.35 catalog fixes — version 0.62.37 / build 192
+
+Every source runs faster, and the AniNext-side failures in the 0.62.35
+catalog check are addressed where they could be reproduced offline.
+
+- **Runtime speed.** The interpreter patch reads `DEXVM_TRACE` once instead
+  of on every call and native, and drops the per-instruction debug logging,
+  which formatted class names on every step whether or not anything was
+  logged. About 25% faster for every source (Kemono's 20,000 creators: 2.13 s
+  to 1.60 s). `prepare-manga-interpreter.py` migrates the 0.62.36 checkout and
+  this version's earlier pushes.
+- **Missing calls.** `JsonObject.keySet` (Pornhwa.me), `RequestBody.EMPTY`
+  (SchaleNetwork), `Cookie.Companion` (Webnex), `DecimalFormat.format(Object)`
+  (Webtoons.com), the kotlinx decoder's `decodeLong`/`Short`/`Byte`/`Char` and
+  null marks (ReiManga), `ByteArraySerializer.getDescriptor` (J-Novel). The
+  first five no longer show as gaps when their real packages are scanned.
+- **Infinite-Scan.** `Regex.findAll` kept a copy of the whole text in every
+  match, and a 32 MB total cap stopped it after a few matches in the site's
+  multi-megabyte script. Each match now keeps only its own span, with its
+  UTF-16 offset and the next match; `MatchResult.next()` works for them.
+  Reproduced and fixed with a 3.7 MB script.
+- **Large lists (Kemono, Coomer, Pawchive).** These load a site's whole
+  creator list in one response. Four limits stood in the way, all ours:
+  instructions (each response now grants 12 per byte, up to 600 million),
+  collection calls refusing more than 100,000 elements (now a million,
+  each still charged), memory, and a 16 MB response cap (now 32 MB).
+  Memory: nothing was freed until an operation ended, so sorting and
+  decoding kept every temporary object. `Vm::gc_young` (interpreter patch)
+  reclaims objects allocated since a point that nothing older, no static,
+  no frame and no given root reaches; native sorts and list decoding use
+  it as they go, and list items decode one at a time. Offline with
+  synthetic creator lists: 19 MB (100,000 creators) peaked at 1.4 GB and
+  now 0.64 GB; 31 MB (160,000) now loads in 13 s at about 1 GB.
+- **Rate limiters.** KillSixBillionDemons and Tailspace use the lock-and-
+  clock limiter that 0.62.36's timed waits fixed; DouDouDoujin's Remix data
+  is covered by the per-byte budget. Not reproduced offline.
+
+Not fixed: VIZ (bundled coroutine scheduler, task 40), Webtoons' translated-
+text interceptor (draws text, task 39), Ahri Gallery details (needs the real
+page), MangaMachina (no longer in Keiyoushi's release list). Whether Coomer's
+and Pawchive's lists fit in 32 MB is unknown without fetching them.
+
+Tests: `kotlin_helpers_compat::tests::young_collection_keeps_what_older_objects_statics_and_roots_reach`,
+`sorting_reclaims_what_the_comparator_leaves_behind`,
+`collections_of_a_creator_list_size_are_charged_not_refused`,
+`regex_compat::tests::find_all_matches_keep_their_span_offsets_and_order`,
+`serialization_compat::tests::byte_array_descriptor_is_one_list_named_like_kotlinx`,
+`extension_gap_compat` (four), `response_budget_compat` (one). Full suite:
+388 passed.
+
+`runtimeSince` is 192.
+
+IPA: pending.
+
 ## Sources stay loaded between screens — version 0.62.36 / build 191
 
 MangaCloud showed its Site check on Popular, Latest, a series and a chapter,
@@ -45,7 +99,7 @@ MangaCloud 1.6.2 is now a pinned fixture.
 
 `runtimeSince` is 191.
 
-IPA: pending.
+IPA: run 48131258471, artifact 16206525430 (AniNext-unsigned-IPA).
 
 ## Site checks a source draws itself — version 0.62.35 / build 190
 
