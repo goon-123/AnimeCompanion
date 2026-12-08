@@ -47,6 +47,8 @@ site sets is what its later requests need). Tests:
 
 `runtimeSince` is 190.
 
+IPA: run 48077599955, artifact 16177488552.
+
 ## Comix verification page — version 0.62.34 / build 189
 
 On 0.62.33 Comix got past the lock and reached the site's check: its API

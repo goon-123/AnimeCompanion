@@ -5,6 +5,8 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
 
 ## 0.62.35 / build 190 (site checks a source draws itself)
 
+IPA: run 48077599955, artifact 16177488552 (AniNext-unsigned-IPA).
+
 - Runtime `browser_compat::load`: a page that loads a captcha script and
   talks to one of the source's bridges (`hidden_captcha`) now loads with
   `"check": true` instead of failing; only a captcha provider's own address
