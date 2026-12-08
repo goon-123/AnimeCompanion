@@ -22,7 +22,7 @@ lists is unreachable here: Comix adds its Cronet interceptor (which reads
 `chain.connection()` is non-null; the runtime reports `dexvm` and a null
 connection.
 
-`runtimeSince` is 186. IPA: pending.
+`runtimeSince` is 186. IPA: run 47976064750, artifact 16132490150.
 
 ## Comix on the phone — version 0.62.30 / build 185
 

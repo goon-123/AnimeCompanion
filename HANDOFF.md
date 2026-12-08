@@ -23,7 +23,7 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   follow-up interceptor it builds) is installed only when `java.vm.name` is
   `Dalvik` (ours is `dexvm`); `Connection.protocol` only runs when
   `Interceptor$Chain.connection()` is non-null (ours returns null).
-- IPA: pending.
+- IPA: run 47976064750, artifact 16132490150.
 
 ## 0.62.30 / build 185 (Comix on the phone)
 
