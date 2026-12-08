@@ -670,6 +670,30 @@ pub(super) fn byte_array_serializer(vm: &mut Vm, _args: &[JValue]) -> Result<JVa
     vm.classes[class as usize].statics_lazy.push(None);
     Ok(value)
 }
+/// `ByteArraySerializer.descriptor`: kotlinx's "kotlin.ByteArray", a list
+/// with one element. J-Novel's bundled protobuf reader asks for it while it
+/// walks a message that has a bytes field. One object, as in kotlinx.
+pub(super) fn byte_array_descriptor(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let JValue::Obj(serializer) = args[0] else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
+    if let Some(descriptor @ JValue::Obj(_)) = vm.arena.objects[serializer as usize].fields.first()
+    {
+        return Ok(*descriptor);
+    }
+    let descriptor = vm
+        .alloc_native(
+            "Lkotlinx/serialization/internal/PluginGeneratedSerialDescriptor;",
+            dexvm::vm::object::Native::SerialDescriptor {
+                name: "kotlin.ByteArray".into(),
+                elements: vec!["0".into()],
+                element_annotations: vec![vec![]],
+            },
+        )
+        .map_err(NatErr::Fatal)?;
+    vm.arena.objects[serializer as usize].fields = vec![descriptor];
+    Ok(descriptor)
+}
 /// `ByteArraySerializer.INSTANCE`, the same object `ByteArraySerializer()`
 /// returns: a protobuf reader bundled in the extension (J-Novel) compares
 /// serializers with it by identity.
@@ -866,6 +890,29 @@ mod tests {
     use super::*;
     use dexvm::vm::object::Native;
 
+    #[test]
+    fn byte_array_descriptor_is_one_list_named_like_kotlinx() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_native(dexvm::vm::NativeEntry {
+            class: "Lkotlinx/serialization/internal/ByteArraySerializer;",
+            name: "getDescriptor",
+            sig: "()Lkotlinx/serialization/descriptors/SerialDescriptor;",
+            instance: true,
+            f: byte_array_descriptor,
+        })
+        .unwrap();
+        let serializer = byte_array_serializer(&mut vm, &[]).unwrap();
+        let descriptor = byte_array_descriptor(&mut vm, &[serializer]).unwrap();
+        assert_eq!(
+            byte_array_descriptor(&mut vm, &[serializer]).unwrap(),
+            descriptor
+        );
+        assert!(matches!(
+            vm.payload_of(descriptor),
+            Some(dexvm::vm::object::Native::SerialDescriptor { name, elements, .. })
+                if name == "kotlin.ByteArray" && elements.len() == 1
+        ));
+    }
     #[test]
     fn byte_array_serializer_instance_is_the_builtin_singleton() {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();

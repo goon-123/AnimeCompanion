@@ -221,6 +221,7 @@ fn descriptor_kind(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
         "kotlin.Double" => "Lkotlinx/serialization/descriptors/PrimitiveKind$DOUBLE;",
         "kotlin.collections.ArrayList"
         | "kotlin.collections.LinkedHashSet"
+        | "kotlin.ByteArray"
         | "kotlinx.serialization.json.JsonArray" => {
             "Lkotlinx/serialization/descriptors/StructureKind$LIST;"
         }
@@ -502,6 +503,13 @@ static FUNCTION_INTERFACES: &[NativeEntry] = &[
         sig: "()Lkotlinx/serialization/KSerializer;",
         instance: false,
         f: byte_array_serializer,
+    },
+    NativeEntry {
+        class: "Lkotlinx/serialization/internal/ByteArraySerializer;",
+        name: "getDescriptor",
+        sig: "()Lkotlinx/serialization/descriptors/SerialDescriptor;",
+        instance: true,
+        f: serialization_compat::byte_array_descriptor,
     },
     NativeEntry {
         class: "Lkotlinx/serialization/internal/ByteArraySerializer;",
