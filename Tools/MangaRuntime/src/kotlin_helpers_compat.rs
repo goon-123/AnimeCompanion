@@ -3,14 +3,13 @@
 //! formatting, JSON `doubleOrNull`, `IndexedValue` construction and
 //! `GZIPOutputStream`. Each follows the Kotlin or Java contract, callbacks run
 //! as guest code, and every loop is charged to the VM budget.
-use super::kotlin_collection_compat::{charge, charge_bytes, equals, invoke};
+use super::kotlin_collection_compat::{charge, charge_bytes, equals, invoke, LIMIT};
 use dexvm::vm::object::{ArrayData, JsonVal, Native};
 use dexvm::vm::{error::JvmError, NatErr, NativeEntry, Vm};
 use dexvm::JValue;
 use std::io::Write as _;
 
 type R = Result<JValue, NatErr>;
-const LIMIT: usize = 100_000;
 const GZIP: &str = "Ljava/util/zip/GZIPOutputStream;";
 
 fn npe(vm: &mut Vm) -> NatErr {
@@ -185,29 +184,16 @@ fn add_all_array(vm: &mut Vm, args: &[JValue]) -> R {
 /// A stable merge sort whose comparator is guest code that may throw.
 /// Frees the garbage of finished comparator calls while a long sort runs:
 /// boxed keys and temporary strings otherwise stay until the top-level call
-/// ends (sorting Kemono's 100,000 creators held 1.4 GB). Made after the
+/// ends (sorting Kemono's 100,000 creators held 1.4 GB). Opened after the
 /// elements are read, so every element is older than the window and stays.
-struct Young {
-    from: u32,
-    next: usize,
-}
+struct Young(dexvm::vm::YoungWindow);
 impl Young {
     fn new(vm: &Vm) -> Self {
-        let from = vm.arena.objects.len();
-        Young {
-            from: from as u32,
-            next: vm.arena.live_count() + Self::step(from),
-        }
-    }
-    /// Each collection scans every older object, so wait for at least half
-    /// as many new ones: the scans then cost a constant per allocation.
-    fn step(heap: usize) -> usize {
-        (heap / 2).max(1 << 18)
+        Young(dexvm::vm::YoungWindow::new(vm))
     }
     fn tick(&mut self, vm: &mut Vm) {
-        if vm.arena.live_count() >= self.next {
-            vm.gc_young(self.from, &[]);
-            self.next = vm.arena.live_count() + Self::step(self.from as usize);
+        if self.0.due(vm) {
+            self.0.collect(vm, &[]);
         }
     }
 }
@@ -1466,5 +1452,17 @@ mod tests {
         // About 800,000 boxes were made; at most one collection step stays.
         let left = vm.arena.live_count() - before;
         assert!(left <= (1 << 18) + 16, "{left} objects left after the sort");
+    }
+
+    #[test]
+    fn collections_of_a_creator_list_size_are_charged_not_refused() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.budget = 10_000_000;
+        assert!(charge(&mut vm, 160_000).is_ok());
+        assert_eq!(vm.budget, 10_000_000 - 160_001);
+        assert!(matches!(
+            charge(&mut vm, LIMIT + 1),
+            Err(NatErr::Fatal(JvmError::BudgetExceeded))
+        ));
     }
 }

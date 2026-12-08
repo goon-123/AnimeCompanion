@@ -7,7 +7,10 @@ type R = Result<JValue, NatErr>;
 const DEQUE: &str = "Lkotlin/collections/ArrayDeque;";
 const MAP: &str = "Lkotlin/collections/MapWithDefaultImpl;";
 const MUTABLE_MAP: &str = "Lkotlin/collections/MutableMapWithDefaultImpl;";
-const LIMIT: usize = 100_000;
+/// Elements one native collection call may handle. Each is still charged to
+/// the budget; 100,000 stopped Kemono-style sources, which sort a site's
+/// whole creator list, as an execution limit.
+pub(super) const LIMIT: usize = 1_000_000;
 
 pub(super) fn charge(vm: &mut Vm, count: usize) -> Result<(), NatErr> {
     super::browser_compat::check_deadline(vm)?;

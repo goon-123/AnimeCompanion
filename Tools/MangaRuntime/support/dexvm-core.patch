@@ -690,10 +690,10 @@ index 9111360..ba67d9a 100644
          }
          // float
 diff --git a/src/vm/mod.rs b/src/vm/mod.rs
-index 8f14cd9..4b6f513 100644
+index 8f14cd9..0b56609 100644
 --- a/src/vm/mod.rs
 +++ b/src/vm/mod.rs
-@@ -104,6 +104,14 @@ pub struct FieldRef {
+@@ -104,6 +104,54 @@ pub struct FieldRef {
  /// value. Receives the preference key and its new value.
  pub type SettingsUpdateCallback = std::rc::Rc<dyn Fn(&str, &PreferenceValue)>;
  
@@ -705,10 +705,50 @@ index 8f14cd9..4b6f513 100644
 +    *TRACE.get_or_init(|| std::env::var("DEXVM_TRACE").is_ok())
 +}
 +
++/// When a long native loop that calls back into guest code should run
++/// [`Vm::gc_young`]: once live objects have grown by half (at least 262,144)
++/// since the last collection. Each collection scans every older object, so
++/// waiting that long keeps its cost a constant per allocation.
++pub struct YoungWindow {
++    from: u32,
++    next: usize,
++}
++
++impl YoungWindow {
++    /// Opens a window at the next fresh slot: objects the caller already
++    /// holds are older, so they stay.
++    pub fn new(vm: &Vm) -> Self {
++        let live = vm.arena.live_count();
++        YoungWindow {
++            from: vm.arena.objects.len() as u32,
++            next: live + Self::step(live),
++        }
++    }
++
++    fn step(live: usize) -> usize {
++        (live / 2).max(1 << 18)
++    }
++
++    /// Whether enough was allocated since the window opened or last
++    /// collected. Cheap: call it after every callback.
++    pub fn due(&self, vm: &Vm) -> bool {
++        vm.arena.live_count() >= self.next
++    }
++
++    /// Collects the window. `extra` must hold every object from the window
++    /// the caller still needs that nothing else reaches.
++    pub fn collect(&mut self, vm: &mut Vm, extra: &[u32]) -> usize {
++        let freed = vm.gc_young(self.from, extra);
++        let live = vm.arena.live_count();
++        self.next = live + Self::step(live);
++        freed
++    }
++}
++
  pub struct Vm {
      /// All dex files of the loaded program. Ids in dex tables (strings,
      /// types, methods, fields) are relative to the file that defines the
-@@ -136,6 +144,14 @@ pub struct Vm {
+@@ -136,6 +184,14 @@ pub struct Vm {
      pub trace_ring: VecDeque<String>,
      pub hot: Hot,
      pub frames: Vec<crate::vm::interpret::Frame>,
@@ -723,7 +763,7 @@ index 8f14cd9..4b6f513 100644
      /// Host-registered natives (see [`Vm::register_native`]).
      pub host_natives: Vec<NativeEntry>,
      /// Sandbox capability grants checked by host natives.
-@@ -196,6 +212,8 @@ impl Vm {
+@@ -196,6 +252,8 @@ impl Vm {
              recursion_depth: 0,
              trace_ring: VecDeque::with_capacity(24),
              frames: Vec::new(),
@@ -732,7 +772,7 @@ index 8f14cd9..4b6f513 100644
              hot: Hot {
                  clinit: 0,
                  init: 0,
-@@ -1045,6 +1063,11 @@ impl Vm {
+@@ -1045,6 +1103,11 @@ impl Vm {
              seed(s, &mut marks, &mut stack);
          }
          for c in &self.classes {
@@ -744,7 +784,7 @@ index 8f14cd9..4b6f513 100644
              for v in &c.statics {
                  if let JValue::Obj(o) = v {
                      seed(*o, &mut marks, &mut stack);
-@@ -1076,6 +1099,103 @@ impl Vm {
+@@ -1076,6 +1139,103 @@ impl Vm {
              }
          }
          self.monitors.retain(|id, _| marks[*id as usize]);
@@ -848,7 +888,7 @@ index 8f14cd9..4b6f513 100644
          freed
      }
  
-@@ -1095,7 +1215,8 @@ impl Vm {
+@@ -1095,7 +1255,8 @@ impl Vm {
              class_desc: 0,
          };
          if receiver.is_null() {
@@ -858,7 +898,7 @@ index 8f14cd9..4b6f513 100644
          }
          let recv = receiver.as_obj();
          let target = self.resolve_target(InvokeKind::Virtual, &mref, Some(recv), 0)?;
-@@ -1119,7 +1240,8 @@ impl Vm {
+@@ -1119,7 +1280,8 @@ impl Vm {
              class_desc: 0,
          };
          if receiver.is_null() {
@@ -868,7 +908,7 @@ index 8f14cd9..4b6f513 100644
          }
          let recv = receiver.as_obj();
          let target = self.resolve_target(InvokeKind::Virtual, &mref, Some(recv), 0)?;
-@@ -1277,8 +1399,10 @@ impl Vm {
+@@ -1277,8 +1439,10 @@ impl Vm {
      }
  
      /// Owned payload for a non-null object value.
@@ -880,7 +920,7 @@ index 8f14cd9..4b6f513 100644
              return None;
          }
          let id = v.as_obj();
-@@ -1298,7 +1422,7 @@ impl Vm {
+@@ -1298,7 +1462,7 @@ impl Vm {
      pub fn call_target(&mut self, target: Target, args: Vec<JValue>) -> Result<JValue, JvmError> {
          match target {
              Target::Native(key) => {
@@ -889,7 +929,7 @@ index 8f14cd9..4b6f513 100644
                      eprintln!(
                          "DEXVM_TRACE native {}.{}{}",
                          crate::vm::value::dotted_name(self.str_of(key.0)),
-@@ -1317,7 +1441,7 @@ impl Vm {
+@@ -1317,7 +1481,7 @@ impl Vm {
                  }
              }
              Target::Bytecode { class, slot, .. } => {
@@ -898,7 +938,7 @@ index 8f14cd9..4b6f513 100644
                      let name = self
                          .classes
                          .get(class as usize)
-@@ -1729,8 +1853,49 @@ impl Vm {
+@@ -1729,8 +1893,49 @@ impl Vm {
          )
      }
  
@@ -1506,7 +1546,7 @@ index 8da371d..1b293d5 100644
      ne!("Lokhttp3/HttpUrl;", "topPrivateDomain", "()Ljava/lang/String;", true, http_url_top_private_domain),
      ne!("Lokhttp3/HttpUrl;", "url", "()Ljava/net/URL;", true, http_url_url),
 diff --git a/src/vm/native/serialization.rs b/src/vm/native/serialization.rs
-index ad3616e..eb81f30 100644
+index ad3616e..8decfee 100644
 --- a/src/vm/native/serialization.rs
 +++ b/src/vm/native/serialization.rs
 @@ -568,7 +568,7 @@ fn member_by_index(vm: &Vm, element: JValue, descriptor: JValue, index: i32) ->
@@ -1518,22 +1558,66 @@ index ad3616e..eb81f30 100644
          eprintln!("DEXVM_TRACE native invoke_deserialize");
      }
      let JValue::Obj(o) = serializer else {
-@@ -694,7 +694,7 @@ fn run_serializer(vm: &mut Vm, serializer: JValue, element: JValue, module: Opti
-         Some(Native::Json(JsonVal::Array(items))) => items.clone(),
-         _ => Vec::new(),
+@@ -690,11 +690,17 @@ fn run_serializer(vm: &mut Vm, serializer: JValue, element: JValue, module: Opti
+             ))));
+         }
+     };
+-    let items = match payload(vm, element) {
+-        Some(Native::Json(JsonVal::Array(items))) => items.clone(),
+-        _ => Vec::new(),
++    // One item at a time: a copy of the whole array doubled the memory of
++    // a long list while it decoded.
++    let item_at = |vm: &Vm, index: usize| match payload(vm, element) {
++        Some(Native::Json(JsonVal::Array(items))) => items.get(index).cloned(),
++        _ => None,
++    };
++    let count = match payload(vm, element) {
++        Some(Native::Json(JsonVal::Array(items))) => items.len(),
++        _ => 0,
      };
 -    if std::env::var("DEXVM_TRACE").is_ok() {
 +    if crate::vm::trace_enabled() {
          let cls: &str = match payload(vm, element) {
              Some(Native::Json(JsonVal::Array(_))) => "array",
              Some(Native::Json(JsonVal::Object(_))) => "object",
-@@ -710,11 +710,25 @@ fn run_serializer(vm: &mut Vm, serializer: JValue, element: JValue, module: Opti
-     for item in &items {
-         let node = alloc_json_node(vm, item)?;
+@@ -702,19 +708,51 @@ fn run_serializer(vm: &mut Vm, serializer: JValue, element: JValue, module: Opti
+             _ => "none",
+         };
+         eprintln!(
+-            "DEXVM_TRACE run_serializer array-branch element={cls} items={}",
+-            items.len()
++            "DEXVM_TRACE run_serializer array-branch element={cls} items={count}"
+         );
+     }
+-    let mut out = Vec::with_capacity(items.len());
+-    for item in &items {
+-        let node = alloc_json_node(vm, item)?;
++    let mut out = Vec::with_capacity(count);
++    // Each item's JSON node, decoder and scratch objects are garbage once
++    // it is decoded; a long list (Kemono's creators) otherwise holds them
++    // all until the top-level call ends.
++    let mut window = crate::vm::YoungWindow::new(vm);
++    for index in 0..count {
++        let Some(item) = item_at(vm, index) else {
++            break;
++        };
++        let node = alloc_json_node(vm, &item)?;
          let dec = json_decoder(vm, node, module)?;
 -        out.push(invoke_deserialize(vm, child, dec)?);
 +        let value = invoke_deserialize(vm, child, dec)?;
 +        out.push(collection_element(vm, value)?);
++        if window.due(vm) {
++            let roots: Vec<u32> = out
++                .iter()
++                .chain([&serializer, &element])
++                .chain(module.as_ref())
++                .filter_map(|value| match value {
++                    JValue::Obj(id) => Some(*id),
++                    _ => None,
++                })
++                .collect();
++            window.collect(vm, &roots);
++        }
      }
      alloc(vm, "Ljava/util/ArrayList;", Native::List(out))
  }
@@ -1554,7 +1638,7 @@ index ad3616e..eb81f30 100644
  fn json_encoder(vm: &mut Vm) -> R {
      alloc(
          vm,
-@@ -785,7 +799,7 @@ pub(crate) fn json_decode_from_json_element(vm: &mut Vm, args: &[JValue]) -> R {
+@@ -785,7 +823,7 @@ pub(crate) fn json_decode_from_json_element(vm: &mut Vm, args: &[JValue]) -> R {
  
  /// `Json.decodeFromString(strategy, text)`.
  pub(crate) fn json_decode_from_string(vm: &mut Vm, args: &[JValue]) -> R {
@@ -1563,7 +1647,7 @@ index ad3616e..eb81f30 100644
          eprintln!("DEXVM_TRACE native json_decode_from_string");
      }
      let text = jstr(vm, args[2])?;
-@@ -892,7 +906,7 @@ pub(crate) fn image_decoder_recycle(_vm: &mut Vm, _args: &[JValue]) -> R {
+@@ -892,7 +930,7 @@ pub(crate) fn image_decoder_recycle(_vm: &mut Vm, _args: &[JValue]) -> R {
  /// `Decoder.beginStructure(descriptor)` — the host decoder is reused across
  /// nesting levels, like kotlinx's StreamingJsonDecoder.
  pub(crate) fn dec_begin_structure(vm: &mut Vm, args: &[JValue]) -> R {
@@ -1572,7 +1656,7 @@ index ad3616e..eb81f30 100644
          eprintln!("DEXVM_TRACE native dec_begin_structure");
      }
      let _ = vm;
-@@ -902,7 +916,7 @@ pub(crate) fn dec_begin_structure(vm: &mut Vm, args: &[JValue]) -> R {
+@@ -902,7 +940,7 @@ pub(crate) fn dec_begin_structure(vm: &mut Vm, args: &[JValue]) -> R {
  /// `CompositeDecoder.decodeSequentially()` — always sequential; the
  /// generated serializers then walk elements by descriptor index.
  pub(crate) fn dec_decode_sequentially(_vm: &mut Vm, _args: &[JValue]) -> R {
@@ -1581,7 +1665,7 @@ index ad3616e..eb81f30 100644
          eprintln!("DEXVM_TRACE native dec_decode_sequentially");
      }
      Ok(JValue::Int(1))
-@@ -912,7 +926,7 @@ pub(crate) fn dec_decode_sequentially(_vm: &mut Vm, _args: &[JValue]) -> R {
+@@ -912,7 +950,7 @@ pub(crate) fn dec_decode_sequentially(_vm: &mut Vm, _args: &[JValue]) -> R {
  /// members in order, returning descriptor indexes of matching keys, or -1
  /// when exhausted (non-sequential fallback; unused in the sequential path).
  pub(crate) fn dec_decode_element_index(vm: &mut Vm, args: &[JValue]) -> R {
@@ -1590,7 +1674,7 @@ index ad3616e..eb81f30 100644
          eprintln!("DEXVM_TRACE native dec_decode_element_index");
      }
      let element = match payload(vm, args[0]) {
-@@ -944,7 +958,7 @@ pub(crate) fn dec_decode_element_index(vm: &mut Vm, args: &[JValue]) -> R {
+@@ -944,7 +982,7 @@ pub(crate) fn dec_decode_element_index(vm: &mut Vm, args: &[JValue]) -> R {
  
  /// `CompositeDecoder.decodeStringElement(descriptor, index)`.
  pub(crate) fn dec_decode_string_element(vm: &mut Vm, args: &[JValue]) -> R {
@@ -1599,7 +1683,7 @@ index ad3616e..eb81f30 100644
          eprintln!("DEXVM_TRACE native dec_decode_string_element");
      }
      let element = match payload(vm, args[0]) {
-@@ -969,7 +983,7 @@ fn member_primitive(vm: &Vm, args: &[JValue]) -> Option<JsonVal> {
+@@ -969,7 +1007,7 @@ fn member_primitive(vm: &Vm, args: &[JValue]) -> Option<JsonVal> {
  
  /// `CompositeDecoder.decodeIntElement(descriptor, index)`.
  pub(crate) fn dec_decode_int_element(vm: &mut Vm, args: &[JValue]) -> R {
@@ -1608,7 +1692,7 @@ index ad3616e..eb81f30 100644
          eprintln!("DEXVM_TRACE native dec_decode_int_element");
      }
      let v = member_primitive(vm, args).unwrap_or(JsonVal::Int(0));
-@@ -1046,7 +1060,7 @@ pub(crate) fn dec_decode_collection_size(vm: &mut Vm, args: &[JValue]) -> R {
+@@ -1046,7 +1084,7 @@ pub(crate) fn dec_decode_collection_size(vm: &mut Vm, args: &[JValue]) -> R {
  /// `CompositeDecoder.decodeSerializableElement(descriptor, index, serializer,
  /// previous)`.
  pub(crate) fn dec_decode_serializable_element(vm: &mut Vm, args: &[JValue]) -> R {
@@ -1617,7 +1701,7 @@ index ad3616e..eb81f30 100644
          eprintln!("DEXVM_TRACE native dec_decode_serializable_element");
      }
      let (element, module) = match payload(vm, args[0]) {
-@@ -1059,7 +1073,7 @@ pub(crate) fn dec_decode_serializable_element(vm: &mut Vm, args: &[JValue]) -> R
+@@ -1059,7 +1097,7 @@ pub(crate) fn dec_decode_serializable_element(vm: &mut Vm, args: &[JValue]) -> R
      let Some(child) = member_by_index(vm, element, args[1], index) else {
          return Ok(JValue::Null);
      };
@@ -1626,7 +1710,7 @@ index ad3616e..eb81f30 100644
          eprintln!(
              "DEXVM_TRACE decodeSerializableElement idx={index} child={:?}",
              summary_of(&child)
-@@ -1072,7 +1086,7 @@ pub(crate) fn dec_decode_serializable_element(vm: &mut Vm, args: &[JValue]) -> R
+@@ -1072,7 +1110,7 @@ pub(crate) fn dec_decode_serializable_element(vm: &mut Vm, args: &[JValue]) -> R
  /// `CompositeDecoder.decodeNullableSerializableElement(...)` — null members
  /// decode to null, otherwise forwards to the non-null path.
  pub(crate) fn dec_decode_nullable_serializable_element(vm: &mut Vm, args: &[JValue]) -> R {
@@ -1635,7 +1719,7 @@ index ad3616e..eb81f30 100644
          eprintln!("DEXVM_TRACE native dec_decode_nullable_serializable_element");
      }
      let (element, module) = match payload(vm, args[0]) {
-@@ -1094,7 +1108,7 @@ pub(crate) fn dec_decode_nullable_serializable_element(vm: &mut Vm, args: &[JVal
+@@ -1094,7 +1132,7 @@ pub(crate) fn dec_decode_nullable_serializable_element(vm: &mut Vm, args: &[JVal
  
  /// `CompositeDecoder.endStructure(descriptor)`.
  pub(crate) fn dec_end_structure(_vm: &mut Vm, _args: &[JValue]) -> R {
@@ -1644,7 +1728,7 @@ index ad3616e..eb81f30 100644
          eprintln!("DEXVM_TRACE native dec_end_structure");
      }
      Ok(JValue::Null)
-@@ -1103,7 +1117,7 @@ pub(crate) fn dec_end_structure(_vm: &mut Vm, _args: &[JValue]) -> R {
+@@ -1103,7 +1141,7 @@ pub(crate) fn dec_end_structure(_vm: &mut Vm, _args: &[JValue]) -> R {
  /// `CompositeDecoder.decodeJsonElement()` (Decoder extension) — returns the
  /// element currently being decoded.
  pub(crate) fn dec_decode_json_element(vm: &mut Vm, args: &[JValue]) -> R {
@@ -1653,7 +1737,7 @@ index ad3616e..eb81f30 100644
          eprintln!("DEXVM_TRACE native dec_decode_json_element");
      }
      let element = match payload(vm, args[0]) {
-@@ -1922,9 +1936,42 @@ fn enum_serializer_deserialize(vm: &mut Vm, args: &[JValue]) -> R {
+@@ -1922,9 +1960,42 @@ fn enum_serializer_deserialize(vm: &mut Vm, args: &[JValue]) -> R {
      ))))
  }
  
@@ -1697,7 +1781,7 @@ index ad3616e..eb81f30 100644
      element: JValue,
      module: Option<JValue>,
      value_ser: JValue,
-@@ -1933,12 +1980,17 @@ fn decode_map(
+@@ -1933,12 +2004,17 @@ fn decode_map(
          Some(Native::Json(JsonVal::Object(entries))) => entries.clone(),
          _ => Vec::new(),
      };

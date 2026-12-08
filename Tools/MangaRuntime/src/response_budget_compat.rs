@@ -19,10 +19,12 @@ use std::sync::OnceLock;
 
 type R = Result<JValue, NatErr>;
 
-/// Instructions granted per byte received.
-const PER_BYTE: i64 = 8;
-/// The most an operation can earn in all, beyond its base budget.
-const CAP: i64 = 400_000_000;
+/// Instructions granted per byte received. Decoding and sorting a 31 MB
+/// list of 160,000 creators took more than 8.
+const PER_BYTE: i64 = 12;
+/// The most an operation can earn in all, beyond its base budget: about
+/// 15 seconds of guest code on a phone.
+const CAP: i64 = 600_000_000;
 
 thread_local! {
     /// Bytes received and not yet turned into budget.

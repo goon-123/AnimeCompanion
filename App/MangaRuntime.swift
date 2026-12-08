@@ -184,6 +184,10 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
     private var storedFailure: Error?
     private var requestCount = 0
     private var transferred = 0
+    /// One response's size. Kemono-style sources (Coomer, Pawchive) load a
+    /// site's whole creator list in one response; 16 MB stopped them, and
+    /// the runtime now decodes and sorts a 31 MB list in about 1 GB.
+    static let responseLimit = 32_000_000
     private var ownedSession: URLSession?
     private var requests: [Int: MangaNetworkRequest] = [:]
     init(networking: Bool, sourceKey: String, showsChecks: Bool = false) {
@@ -264,7 +268,7 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
         lock.lock()
         let request = requests[dataTask.taskIdentifier]
         request?.response = response as? HTTPURLResponse
-        let oversized = response.expectedContentLength > 16_000_000
+        let oversized = response.expectedContentLength > MangaRuntimeHTTP.responseLimit
         if oversized { request?.error = MangaExtensionError.oversized }
         lock.unlock()
         if let response = response as? HTTPURLResponse { saveCookies(response) }
@@ -274,7 +278,7 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
         lock.lock()
         let request = requests[dataTask.taskIdentifier]
         transferred += data.count
-        let oversized = (request?.data.count ?? 0) + data.count > 16_000_000 || transferred > 64_000_000
+        let oversized = (request?.data.count ?? 0) + data.count > MangaRuntimeHTTP.responseLimit || transferred > 64_000_000
         if oversized { request?.error = MangaExtensionError.oversized }
         else { request?.data.append(data) }
         lock.unlock()
