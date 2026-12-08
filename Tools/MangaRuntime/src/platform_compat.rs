@@ -111,10 +111,6 @@ fn remove_pair(vm: &mut Vm, args: &[JValue]) -> R {
     Ok(JValue::Int(1))
 }
 
-fn nothing(_vm: &mut Vm, _args: &[JValue]) -> R {
-    Ok(JValue::Null)
-}
-
 fn protocol_name(vm: &mut Vm, args: &[JValue]) -> R {
     if args[0].is_null_ref() {
         return Err(NatErr::Throw(vm.err_npe()));
@@ -336,7 +332,6 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         vm.classes[x509 as usize].interfaces.push(trust);
     }
     super::kotlin_type_compat::marker(vm, "Ljavax/net/ssl/HostnameVerifier;");
-    super::kotlin_type_compat::marker(vm, "Landroid/app/Application$ActivityLifecycleCallbacks;");
 
     // okhttp3.Protocol constants (OkHttpClient.Builder.protocols(...)).
     register(
@@ -445,14 +440,7 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         ),
         true,
     )?;
-    register(
-        vm,
-        "Landroid/app/Application;",
-        "registerActivityLifecycleCallbacks",
-        "(Landroid/app/Application$ActivityLifecycleCallbacks;)V",
-        true,
-        nothing,
-    )?;
+    // Application.registerActivityLifecycleCallbacks: site_check_compat.
 
     // Dispatchers.Default runs inline like Dispatchers.IO.
     alias(

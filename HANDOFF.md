@@ -3,6 +3,35 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.35 / build 190 (site checks a source draws itself)
+
+- Runtime `browser_compat::load`: a page that loads a captcha script and
+  talks to one of the source's bridges (`hidden_captcha`) now loads with
+  `"check": true` instead of failing; only a captcha provider's own address
+  (`captcha_host`) is still refused. If the host cannot show it, the load
+  fails with `HIDDEN_CAPTCHA` (a website check). Web field 7 marks a check
+  page; root fields 6/7 hold the time spent on checks and when the open one
+  appeared. `deadline_now` (used for every deadline comparison and for new
+  `withTimeout` deadlines) stops while a check is open, 180 s at most in
+  all; delays use real time. A `cancelled` event throws `CHECK_CLOSED`.
+- Runtime `site_check_compat` (new): `registerActivityLifecycleCallbacks`
+  calls created/started/resumed with one Activity per VM (static on the
+  Activity class); `Activity.isFinishing/isDestroyed/getApplication`;
+  `android.app.Dialog` (fields: content, cancel listener, dismiss listener,
+  showing); WebView sizing calls (`getWidth` 390, `getHeight` 844, others
+  no-ops). Natives are registered before `ensure_class_by_desc(Dialog)`:
+  the VM only makes framework classes it has natives for.
+- App: `MangaBrowserCommand.check`; `MangaRuntimeBrowser(showsChecks:onCheck:)`
+  presents `MangaSiteCheckSheet` (App/MangaSiteCheckSheet.swift) with the
+  session's own WKWebView, `isModalInPresentation`, Cancel inserts a
+  `cancelled` event. `MangaRuntimeHTTP.deadline` leaves out sheet time (180 s
+  cap). `MangaRuntime.attended` (TaskLocal, default true) is cleared by
+  `MangaSourceBatchCheck.run`, so batch checks refuse check pages.
+- Offline: MangaCloud 1.6.2 and Comix 1.6.69 `book` complete their own
+  check flows with a scripted `token:` message (see BUILD_STATUS.md). Not
+  yet seen on a phone: Turnstile inside the sheet's WKWebView (the page's
+  fetch calls go through the runtime's request hook, as for other pages).
+
 ## 0.62.34 / build 189 (Comix verification page)
 
 - `MangaWebsiteCheck.verificationPage(for:response:body:)` (App/MangaRuntime.swift):
@@ -14,7 +43,8 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   showed raw JSON. Expect the site's check page now. Not yet known: whether
   the API accepts the session cookies after the person passes it there.
 - MangaCloud: verifying in the sheet and Use session still ends in "try
-  again" (0.62.33). Not looked at yet.
+  again" (0.62.33). Fixed in 0.62.35 (its token only comes from its own
+  check page). IPA: run 48071751806, artifact 16172962788.
 
 ## 0.62.33 / build 188 (Comix series: suspending Mutex)
 

@@ -156,6 +156,28 @@ final class BrowserExtensionRuntimeTests: XCTestCase {
         await reloaded.close(); await isolated.close()
         MangaWebsiteProfiles.stores[firstKey] = nil; MangaWebsiteProfiles.stores[secondKey] = nil
     }
+    /// A page that draws the source's own captcha goes on screen for the
+    /// person; a call nobody watches (a check over many sources) refuses it
+    /// as a website check instead of running it out of sight.
+    func testASourcesOwnSiteCheckOnlyLoadsWhereSomeoneCanSeeIt() async throws {
+        let key = "owned-check-" + UUID().uuidString
+        let browser = MangaRuntimeBrowser(sourceKey: key)
+        func load(check: Bool) throws -> Data {
+            try JSONSerialization.data(withJSONObject: ["op": "load", "id": 1, "url": "https://owned.example",
+                "html": "<html><body>Owned</body></html>", "bridges": ["turnstileBridge"], "check": check])
+        }
+        let checkCommand = try load(check: true), pageCommand = try load(check: false)
+        let refusedAsWebsiteCheck = await Task.detached { () -> Bool in
+            do { _ = try browser.request(checkCommand, remaining: 5); return false }
+            catch { return (error as? MangaExtensionError) == .websiteVerification }
+        }.value
+        XCTAssertTrue(refusedAsWebsiteCheck)
+        // The refused check left nothing behind: an ordinary page loads in its place.
+        let loaded = try await Task.detached { try browser.request(pageCommand, remaining: 5) }.value
+        XCTAssertEqual((try JSONSerialization.jsonObject(with: loaded) as? [String: Any])?.isEmpty, true)
+        browser.finish()
+        await MainActor.run { MangaWebsiteProfiles.stores[key] = nil }
+    }
     @MainActor private func waitForFinish(_ session: MangaBrowserSession) async throws {
         for _ in 0..<100 {
             let event = await session.next()

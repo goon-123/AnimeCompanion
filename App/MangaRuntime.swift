@@ -9,6 +9,9 @@ import FoundationNetworking
 /// A fresh, bounded interpreter per call, always off the UI thread. The C
 /// boundary exchanges owned JSON; VM object pointers never escape a call.
 enum MangaRuntime {
+    /// Whether someone is watching these calls. Check runs over many sources
+    /// clear it, so a source's own site check never interrupts them.
+    @TaskLocal static var attended = true
     static func sessionKey(apkSHA256: String, sourceID: String) -> String { apkSHA256 + ":" + sourceID }
     static func challengedPage(source key: String) -> URL? { MangaWebsiteCheck.challengedURL(source: key) }
     static func clearChallengedPage(source key: String) { MangaWebsiteCheck.clearChallenge(source: key) }
@@ -96,7 +99,8 @@ enum MangaRuntime {
         let input = try JSONSerialization.data(withJSONObject: command)
         guard let json = String(data: input, encoding: .utf8) else { throw MangaExtensionError.runtimeFailure }
         let digest = SHA256.hash(data: apk).map { String(format: "%02x", $0) }.joined()
-        let host = MangaRuntimeHTTP(networking: networking, sourceKey: sessionKey(apkSHA256: digest, sourceID: sourceID ?? "inspection"))
+        let host = MangaRuntimeHTTP(networking: networking, sourceKey: sessionKey(apkSHA256: digest, sourceID: sourceID ?? "inspection"),
+                                    showsChecks: attended)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 queue.async {
@@ -143,21 +147,51 @@ private let mangaHTTPCallback: @convention(c) (UnsafeMutableRawPointer?, UnsafeP
 }
 private let mangaHTTPRelease: @convention(c) (UnsafeMutablePointer<CChar>?) -> Void = { free($0) }
 
+/// Passes site-check visibility to the call it belongs to, which is made
+/// after the browser that reports it.
+private final class MangaCheckTimer: @unchecked Sendable {
+    weak var owner: MangaRuntimeHTTP?
+    func changed(_ visible: Bool) { owner?.checkVisible(visible) }
+}
+
 private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let lifetime = AppDataSession()
     private struct Request: Decodable { let url: String; let method: String; let headers: [[String]]; let body: String?; let bodyBase64: String? }
     private let networking: Bool
     private let sourceKey: String
     private let browser: MangaRuntimeBrowser
-    private let deadline = Date().addingTimeInterval(60)
+    private let started = Date()
     private let lock = NSLock()
+    /// Time the person has spent on a site check, which the limit leaves
+    /// out (up to three minutes), and when the open one appeared.
+    private var checkTime: TimeInterval = 0
+    private var checkSince: Date?
+    private var deadline: Date {
+        lock.lock(); defer { lock.unlock() }
+        let open = checkSince.map { Date().timeIntervalSince($0) } ?? 0
+        return started.addingTimeInterval(60 + min(180, checkTime + open))
+    }
     private var stopped = false
     private var storedFailure: Error?
     private var requestCount = 0
     private var transferred = 0
     private var ownedSession: URLSession?
     private var requests: [Int: MangaNetworkRequest] = [:]
-    init(networking: Bool, sourceKey: String) { self.networking = networking; self.sourceKey = sourceKey; self.browser = MangaRuntimeBrowser(sourceKey: sourceKey); super.init() }
+    init(networking: Bool, sourceKey: String, showsChecks: Bool = false) {
+        self.networking = networking; self.sourceKey = sourceKey
+        let timer = MangaCheckTimer()
+        self.browser = MangaRuntimeBrowser(sourceKey: sourceKey, showsChecks: showsChecks, onCheck: { timer.changed($0) })
+        super.init()
+        timer.owner = self
+    }
+    fileprivate func checkVisible(_ visible: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        if visible {
+            if checkSince == nil { checkSince = Date() }
+        } else if let since = checkSince {
+            checkTime += Date().timeIntervalSince(since); checkSince = nil
+        }
+    }
     var failure: Error? { lock.lock(); defer { lock.unlock() }; return storedFailure }
     private var session: URLSession {
         lock.lock(); defer { lock.unlock() }

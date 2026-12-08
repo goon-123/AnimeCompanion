@@ -1,3 +1,52 @@
+## Site checks a source draws itself — version 0.62.35 / build 190
+
+MangaCloud asked again after every website check because its token never
+comes from the website. MangaCloud and Comix use Keiyoushi's shared
+Turnstile code: it renders Cloudflare's widget in a page of its own (base
+URL the site, `turnstileBridge` for the answer), hidden until Cloudflare
+wants a tap, then shows it in a Dialog over the resumed Activity. The
+runtime refused that hidden page (0.62.32), and the refusal read as a
+website check, so the app opened the website, which could not help.
+Reproduced offline with MangaCloud 1.6.2 `book`: the refusal at
+`x3.invokeSuspend via WebView.loadDataWithBaseURL`.
+
+Now such a page is shown to the person instead of refused:
+
+- **Runtime.** A page that loads a captcha script and talks to one of the
+  source's bridges loads with `"check": true`; a captcha provider's own
+  address is still refused. `site_check_compat` gives the code what it
+  looks for around the page: lifecycle listeners hear at once that one
+  Activity is resumed (else "Captcha needs interaction, but the app isn't
+  in the foreground"), a Dialog that keeps its content and listeners
+  (`dismiss`/`cancel` call them as Android does), and the view sizing calls
+  it makes. Deadlines run on a clock that stops while a check is on screen
+  (three minutes at most in all), so the person's time is not counted; the
+  extension's own two-minute limit still applies. A `cancelled` browser
+  event ends the check with "The site check was closed before it finished",
+  worded so the app does not open the website instead.
+- **App.** A check load presents the page's own web view in a sheet ("Site
+  check", Cancel, a short notice); the sheet closes when the source closes
+  the page. The op's 60-second limit leaves out the time the sheet is up
+  (up to three minutes). Only calls someone is watching show it:
+  `MangaRuntime.attended` is cleared for batch source checks, where a check
+  load is refused as a website check.
+
+Nothing here answers a check: the person does, or Cloudflare lets them
+through, as on any visit to the site.
+
+Offline (scripted browser events): MangaCloud `book` shows the page, takes
+`token:…`, posts `/auth/handshake {"token":…}` and asks for the series; with
+`show`/`hide` first it takes the Dialog path; Cancel gives the closed-check
+message. Comix `book` with the API answering 403 `captcha_required` now runs
+its own flow: `/@waf/challenge`, the page shown, `/@waf/verify
+{"cf_turnstile_token":…}`, then the API again (the `waf_pass` cookie the
+site sets is what its later requests need). Tests:
+`browser_compat::time_on_a_site_check_does_not_count_against_deadlines`,
+`site_check_compat` (dialog listeners, the foreground Activity),
+`BrowserExtensionRuntimeTests.testASourcesOwnSiteCheckOnlyLoadsWhereSomeoneCanSeeIt`.
+
+`runtimeSince` is 190.
+
 ## Comix verification page — version 0.62.34 / build 189
 
 On 0.62.33 Comix got past the lock and reached the site's check: its API
@@ -12,7 +61,8 @@ check page. Without one it opens the site's front page. HTML challenges
 still open where they happened. Test:
 `MangaWebsiteSessionTests.testJSONCaptchaAnswersOpenAPageAPersonCanComplete`.
 
-The runtime is unchanged, so `runtimeSince` stays 188.
+The runtime is unchanged, so `runtimeSince` stays 188. IPA: run
+48071751806, artifact 16172962788 (superseded by 0.62.35 before testing).
 
 ## Comix series, for real — version 0.62.33 / build 188
 

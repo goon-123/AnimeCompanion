@@ -206,7 +206,10 @@ final class MangaSourceBatchCheck: ObservableObject {
             if Task.isCancelled { return }
             current = source.id
             let check = MangaSourceCheck()
-            await check.run(source, using: store, imageSize: imageSize)
+            // Nobody watches each source: a source's own site check is not shown.
+            await MangaRuntime.$attended.withValue(false) {
+                await check.run(source, using: store, imageSize: imageSize)
+            }
             // A stopped check leaves no record and ends the run.
             guard let record = check.record(extensionVersion: extensionVersion(source)) else { return }
             records[source.id] = record

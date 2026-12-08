@@ -96,6 +96,7 @@ mod serialization_elements_compat;
 mod shared_jvm_extension_tests;
 #[cfg(test)]
 mod shared_jvm_probe_tests;
+mod site_check_compat;
 mod source_framework_compat;
 mod source_settings;
 mod time_source_compat;
@@ -1335,6 +1336,7 @@ where
     browser_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     coroutine_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     platform_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    site_check_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     catalog_gap_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     android_data_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     image_filter_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
