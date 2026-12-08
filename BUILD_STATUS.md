@@ -1,3 +1,19 @@
+## Comix verification page — version 0.62.34 / build 189
+
+On 0.62.33 Comix got past the lock and reached the site's check: its API
+answered 403 `{"error":"captcha_required","challenge":"/@waf/challenge"}`.
+AniNext opened the verification sheet, but on the API address, which only
+returns that JSON, so there was nothing to complete.
+
+When a challenged reply is JSON, the sheet now opens the check page the
+reply names (`challenge`, `challenge_url`, `challengePath` and similar, same
+host only): for Comix, `https://comix.to/@waf/challenge`, the site's own
+check page. Without one it opens the site's front page. HTML challenges
+still open where they happened. Test:
+`MangaWebsiteSessionTests.testJSONCaptchaAnswersOpenAPageAPersonCanComplete`.
+
+The runtime is unchanged, so `runtimeSince` stays 188.
+
 ## Comix series, for real — version 0.62.33 / build 188
 
 0.62.32 still showed "Mutex would suspend the single guest thread" on a

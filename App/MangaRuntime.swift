@@ -281,7 +281,9 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
             }.filter { !["content-encoding", "content-length"].contains($0[0].lowercased()) }
             if response.statusCode >= 400 {
                 let challenge = MangaWebsiteCheck.isChallenge(response, body: data)
-                if challenge { MangaWebsiteCheck.noteChallenge(source: sourceKey, url: url) }
+                if challenge {
+                    MangaWebsiteCheck.noteChallenge(source: sourceKey, url: MangaWebsiteCheck.verificationPage(for: url, response: response, body: data))
+                }
                 record(challenge ? MangaExtensionError.websiteVerification : MangaRuntimeIssue(kind: "httpStatus", status: response.statusCode))
             }
             var payload: [String: Any] = ["code": response.statusCode, "headers": headers, "bodyBase64": data.base64EncodedString()]
@@ -373,6 +375,27 @@ enum MangaWebsiteCheck {
     }
     static func clearChallenge(source: String) {
         pages.lock.lock(); pages.urls[source] = nil; pages.lock.unlock()
+    }
+    /// The page to open for verification. An API that answers with a JSON
+    /// captcha error is no page a person can complete: open the check page
+    /// it names (Comix: `"challenge":"/@waf/challenge"`), else the site's
+    /// front page. HTML challenges open where they happened.
+    static func verificationPage(for url: URL, response: HTTPURLResponse, body: Data) -> URL {
+        let type = response.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
+        let first = body.prefix(256).first { ![9, 10, 13, 32].contains($0) }
+        guard type.contains("json") || first == UInt8(ascii: "{") || first == UInt8(ascii: "[") else { return url }
+        if let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
+            for key in ["challenge", "challenge_url", "challengeUrl", "challenge_path", "challengePath"] {
+                guard let value = object[key] as? String,
+                      let page = URL(string: value, relativeTo: url)?.absoluteURL,
+                      ["http", "https"].contains(page.scheme?.lowercased() ?? ""),
+                      page.host?.lowercased() == url.host?.lowercased() else { continue }
+                return page
+            }
+        }
+        var front = URLComponents()
+        front.scheme = url.scheme; front.host = url.host; front.port = url.port; front.path = "/"
+        return front.url ?? url
     }
     static func isChallenge(_ response: HTTPURLResponse, body: Data = Data()) -> Bool {
         guard [403, 429, 503].contains(response.statusCode) else { return false }

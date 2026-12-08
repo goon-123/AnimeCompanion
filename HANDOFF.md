@@ -3,6 +3,19 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.34 / build 189 (Comix verification page)
+
+- `MangaWebsiteCheck.verificationPage(for:response:body:)` (App/MangaRuntime.swift):
+  JSON captcha replies note the named check page (same host) or the front
+  page as the challenged page, instead of the API URL.
+  `MangaSourceSessionView.startPage` opens it.
+- On the phone, 0.62.33 Comix: series reached the API, got
+  `captcha_required` with `"challenge":"/@waf/challenge"`, and the sheet
+  showed raw JSON. Expect the site's check page now. Not yet known: whether
+  the API accepts the session cookies after the person passes it there.
+- MangaCloud: verifying in the sheet and Use session still ends in "try
+  again" (0.62.33). Not looked at yet.
+
 ## 0.62.33 / build 188 (Comix series: suspending Mutex)
 
 - `java_compat::mutex_lock`: when the lock is held and the caller is a

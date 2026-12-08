@@ -4,6 +4,30 @@ import AnimeCore
 @testable import AnimeCompanion
 
 final class MangaWebsiteSessionTests: XCTestCase {
+    func testJSONCaptchaAnswersOpenAPageAPersonCanComplete() throws {
+        let api = try XCTUnwrap(URL(string: "https://owned.example/api/v1/manga/abc12?_=key"))
+        func reply(_ type: String?) -> HTTPURLResponse {
+            HTTPURLResponse(url: api, statusCode: 403, httpVersion: nil, headerFields: type.map { ["Content-Type": $0] } ?? [:])!
+        }
+        // Comix names its check page.
+        let named = Data(#"{"error":"captcha_required","challenge":"/@waf/challenge"}"#.utf8)
+        XCTAssertTrue(MangaWebsiteCheck.isChallenge(reply("application/json"), body: named))
+        XCTAssertEqual(MangaWebsiteCheck.verificationPage(for: api, response: reply("application/json"), body: named).absoluteString,
+                       "https://owned.example/@waf/challenge")
+        XCTAssertEqual(MangaWebsiteCheck.verificationPage(for: api, response: reply(nil), body: named).absoluteString,
+                       "https://owned.example/@waf/challenge")
+        // No page named, or one on another host: the site's front page.
+        let bare = Data(#"{"code":"captcha_required"}"#.utf8)
+        XCTAssertEqual(MangaWebsiteCheck.verificationPage(for: api, response: reply("application/json"), body: bare).absoluteString,
+                       "https://owned.example/")
+        let elsewhere = Data(#"{"error":"captcha_required","challenge":"https://other.example/check"}"#.utf8)
+        XCTAssertEqual(MangaWebsiteCheck.verificationPage(for: api, response: reply("application/json"), body: elsewhere).absoluteString,
+                       "https://owned.example/")
+        // An HTML challenge page opens where it happened.
+        let page = try XCTUnwrap(URL(string: "https://owned.example/search?q=one"))
+        let html = HTTPURLResponse(url: page, statusCode: 403, httpVersion: nil, headerFields: ["Content-Type": "text/html"])!
+        XCTAssertEqual(MangaWebsiteCheck.verificationPage(for: page, response: html, body: Data("<title>Just a moment...</title>".utf8)), page)
+    }
     @MainActor
     func testChangingAWebsiteSessionInvalidatesOnlyThatSourcesImageIdentity() {
         let store = MangaExtensionStore()
