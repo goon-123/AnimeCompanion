@@ -649,4 +649,69 @@ mod tests {
             matches!(vm.payload_of(target), Some(Native::OkioBuf { bytes, pos: 0 }) if bytes == vec![20,30,40])
         );
     }
+
+    /// Comix decodes its API responses with `new Buffer().write(bytes)`,
+    /// a raw `InflaterSource`, and `new Buffer().writeAll(source)`. Buffer
+    /// has no constructor of its own here, so `<init>` must reach Object's.
+    #[test]
+    fn new_buffers_carry_a_raw_inflate_round_trip() {
+        use std::io::Write as _;
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        fn construct(vm: &mut Vm, class: &str, sig: &str, args: Vec<JValue>) -> JValue {
+            let id = vm.ensure_class_by_desc(class).unwrap();
+            let object = JValue::Obj(vm.alloc_instance(id).unwrap());
+            let method = MethodRef {
+                class_desc: vm.intern(class),
+                name: vm.intern("<init>"),
+                sig: vm.intern(sig),
+                ret: vm.intern("V"),
+                args: Vec::new(),
+            };
+            let target = vm
+                .resolve_target(InvokeKind::Direct, &method, Some(object.as_obj()), id)
+                .unwrap();
+            let mut all = vec![object];
+            all.extend(args);
+            vm.call_target(target, all).unwrap();
+            object
+        }
+        let text = "{\"result\":{\"items\":[1,2,3]}}";
+        let mut encoder =
+            flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(text.as_bytes()).unwrap();
+        let compressed = encoder.finish().unwrap();
+        let array = vm
+            .alloc_native(
+                "[B",
+                Native::Array(ArrayData::Byte(
+                    compressed.iter().map(|&b| b as i8).collect(),
+                )),
+            )
+            .unwrap();
+        let input = construct(&mut vm, "Lokio/Buffer;", "()V", vec![]);
+        vm.invoke_virtual_args(input, "write", "([B)Lokio/Buffer;", vec![array])
+            .unwrap();
+        let inflater = construct(
+            &mut vm,
+            "Ljava/util/zip/Inflater;",
+            "(Z)V",
+            vec![JValue::Int(1)],
+        );
+        let source = construct(
+            &mut vm,
+            "Lokio/InflaterSource;",
+            "(Lokio/Source;Ljava/util/zip/Inflater;)V",
+            vec![input, inflater],
+        );
+        let output = construct(&mut vm, "Lokio/Buffer;", "()V", vec![]);
+        vm.invoke_virtual_args(output, "writeAll", "(Lokio/Source;)J", vec![source])
+            .unwrap();
+        let bytes = vm.invoke_virtual(output, "readByteArray", "()[B").unwrap();
+        let Some(Native::Array(ArrayData::Byte(bytes))) = vm.payload_of(bytes) else {
+            panic!("readByteArray returned no bytes");
+        };
+        let decoded: Vec<u8> = bytes.iter().map(|&b| b as u8).collect();
+        assert_eq!(String::from_utf8(decoded).unwrap(), text);
+    }
 }

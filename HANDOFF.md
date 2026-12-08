@@ -3,6 +3,28 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.31 / build 186 (Comix request signing)
+
+- `http_query_compat`: `HttpUrl.querySize`, `queryParameterName(I)`,
+  `queryParameterValue(I)`; `HttpUrl` `username`/`encodedUsername`/
+  `password`/`encodedPassword`; the four `HttpUrl.Builder` credential
+  setters (null throws like OkHttp); `ProtocolException` constructors with
+  `IOException` as its superclass. Test:
+  `indexed_query_access_and_credentials_match_okhttp`.
+- `kotlin_helpers_compat`: `StringsKt.toLongOrNull(String,I)` and
+  `toLong(String,I)`. Test: `long_parsing_with_a_radix_matches_kotlin`.
+- `platform_compat`: `Random`/`Random$Default` `nextLong(J)` and
+  `nextLong(JJ)`. Test: `random_long_ranges_stay_in_bounds`.
+- `okio_compat` test `new_buffers_carry_a_raw_inflate_round_trip`: Comix's
+  `j5.a` response decoder. `Buffer.<init>` resolves to `Object.<init>`
+  (already gives a bare Buffer its payload), so the scan's flag on it is a
+  false positive.
+- Not added, unreachable: Comix's `v1` Cronet interceptor (and the `y2`
+  follow-up interceptor it builds) is installed only when `java.vm.name` is
+  `Dalvik` (ours is `dexvm`); `Connection.protocol` only runs when
+  `Interceptor$Chain.connection()` is non-null (ours returns null).
+- IPA: pending.
+
 ## 0.62.30 / build 185 (Comix on the phone)
 
 - `kotlin_runtime_compat`: `Boxing.boxByte`, `boxShort` and `boxChar`

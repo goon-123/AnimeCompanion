@@ -800,7 +800,72 @@ fn digit_to_int_radix(vm: &mut Vm, args: &[JValue]) -> R {
     }
 }
 
+/// Kotlin's `String.toLongOrNull(radix)`: an optional sign, then digits of
+/// the radix (as `digitToIntOrNull` reads them), with overflow giving null.
+fn parse_long(text: &str, radix: i32) -> Option<i64> {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let (negative, start) = match units.first()? {
+        0x2D => (true, 1),
+        0x2B => (false, 1),
+        _ => (false, 0),
+    };
+    if start == units.len() {
+        return None;
+    }
+    let mut value: i128 = 0;
+    for &unit in &units[start..] {
+        value = value * i128::from(radix) + i128::from(digit_value(i32::from(unit), radix)?);
+        if value > i128::from(i64::MAX) + 1 {
+            return None;
+        }
+    }
+    i64::try_from(if negative { -value } else { value }).ok()
+}
+fn long_text(vm: &mut Vm, args: &[JValue]) -> Result<(String, i32), NatErr> {
+    let Some(text) = vm.str_of_jvalue(args[0]) else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
+    let radix = args[1].as_int();
+    check_radix(vm, radix)?;
+    Ok((text, radix))
+}
+fn to_long_or_null_radix(vm: &mut Vm, args: &[JValue]) -> R {
+    let (text, radix) = long_text(vm, args)?;
+    match parse_long(&text, radix) {
+        Some(value) => vm
+            .alloc_native("Ljava/lang/Long;", Native::LongBox(value))
+            .map_err(NatErr::Fatal),
+        None => Ok(JValue::Null),
+    }
+}
+fn to_long_radix(vm: &mut Vm, args: &[JValue]) -> R {
+    let (text, radix) = long_text(vm, args)?;
+    match parse_long(&text, radix) {
+        Some(value) => Ok(JValue::Long(value)),
+        None => Err(NatErr::Throw(
+            vm.err_nfe(format!("For input string: \"{text}\"")),
+        )),
+    }
+}
+
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    // Comix's site key holder reads base-36 numbers.
+    for (name, sig, f) in [
+        (
+            "toLongOrNull",
+            "(Ljava/lang/String;I)Ljava/lang/Long;",
+            to_long_or_null_radix as dexvm::vm::NativeFn,
+        ),
+        ("toLong", "(Ljava/lang/String;I)J", to_long_radix),
+    ] {
+        vm.register_native(NativeEntry {
+            class: "Lkotlin/text/StringsKt;",
+            name,
+            sig,
+            instance: false,
+            f,
+        })?;
+    }
     for (name, sig, f) in [
         (
             "digitToIntOrNull",
@@ -963,6 +1028,55 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn long_parsing_with_a_radix_matches_kotlin() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        install(&mut vm).unwrap();
+        let class = "Lkotlin/text/StringsKt;";
+        let mut parse = |text: &str, radix: i32| {
+            let text = vm.alloc_string(text);
+            let value = vm
+                .invoke_static(
+                    class,
+                    "toLongOrNull",
+                    "(Ljava/lang/String;I)Ljava/lang/Long;",
+                    vec![text, JValue::Int(radix)],
+                )
+                .unwrap();
+            match vm.payload_of(value) {
+                Some(Native::LongBox(v)) => Some(v),
+                _ => None,
+            }
+        };
+        assert_eq!(parse("zz", 36), Some(1295));
+        assert_eq!(parse("-ZZ", 36), Some(-1295));
+        assert_eq!(parse("+7fffffffffffffff", 16), Some(i64::MAX));
+        assert_eq!(parse("-8000000000000000", 16), Some(i64::MIN));
+        assert_eq!(parse("8000000000000000", 16), None);
+        assert_eq!(parse("", 36), None);
+        assert_eq!(parse("-", 36), None);
+        assert_eq!(parse("1g", 16), None);
+        let text = vm.alloc_string("10");
+        let value = vm
+            .invoke_static(
+                class,
+                "toLong",
+                "(Ljava/lang/String;I)J",
+                vec![text, JValue::Int(2)],
+            )
+            .unwrap();
+        assert_eq!(value, JValue::Long(2));
+        let text = vm.alloc_string("x");
+        assert!(vm
+            .invoke_static(
+                class,
+                "toLong",
+                "(Ljava/lang/String;I)J",
+                vec![text, JValue::Int(10)]
+            )
+            .is_err());
+    }
     use super::*;
 
     #[test]

@@ -160,6 +160,28 @@ fn next_long(vm: &mut Vm, _args: &[JValue]) -> R {
     Ok(JValue::Long(hasher.finish() as i64))
 }
 
+/// Kotlin's `Random.nextLong(from, until)` and `nextLong(until)`: uniform in
+/// [from, until), and an empty range is an IllegalArgumentException.
+fn next_long_between(vm: &mut Vm, from: i64, until: i64) -> R {
+    if until <= from {
+        return Err(NatErr::Throw(
+            vm.err_iae(format!("Random range is empty: [{from}, {until}).")),
+        ));
+    }
+    let JValue::Long(bits) = next_long(vm, &[])? else {
+        unreachable!("next_long returns a long");
+    };
+    let span = (i128::from(until) - i128::from(from)) as u128;
+    let offset = (bits as u64 as u128) % span;
+    Ok(JValue::Long((i128::from(from) + offset as i128) as i64))
+}
+fn next_long_until(vm: &mut Vm, args: &[JValue]) -> R {
+    next_long_between(vm, 0, args[1].as_long())
+}
+fn next_long_range(vm: &mut Vm, args: &[JValue]) -> R {
+    next_long_between(vm, args[1].as_long(), args[2].as_long())
+}
+
 fn object(vm: &mut Vm, class: &str, fields: Vec<JValue>) -> R {
     let value = vm
         .alloc_native(class, Native::Opaque)
@@ -600,6 +622,11 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         true,
         next_long,
     )?;
+    // Comix picks a random delay with nextLong(from, until).
+    for class in ["Lkotlin/random/Random$Default;", "Lkotlin/random/Random;"] {
+        register(vm, class, "nextLong", "(J)J", true, next_long_until)?;
+        register(vm, class, "nextLong", "(JJ)J", true, next_long_range)?;
+    }
     install_json_guards(vm)?;
     Ok(())
 }
@@ -687,6 +714,50 @@ fn leak(text: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn random_long_ranges_stay_in_bounds() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        install(&mut vm).unwrap();
+        let random = vm
+            .alloc_native("Lkotlin/random/Random$Default;", Native::Opaque)
+            .unwrap();
+        for _ in 0..50 {
+            let value = vm
+                .invoke_virtual_args(
+                    random,
+                    "nextLong",
+                    "(JJ)J",
+                    vec![JValue::Long(-5), JValue::Long(7)],
+                )
+                .unwrap()
+                .as_long();
+            assert!((-5..7).contains(&value), "{value}");
+            let value = vm
+                .invoke_virtual_args(random, "nextLong", "(J)J", vec![JValue::Long(3)])
+                .unwrap()
+                .as_long();
+            assert!((0..3).contains(&value), "{value}");
+        }
+        let wide = vm
+            .invoke_virtual_args(
+                random,
+                "nextLong",
+                "(JJ)J",
+                vec![JValue::Long(i64::MIN), JValue::Long(i64::MAX)],
+            )
+            .unwrap()
+            .as_long();
+        assert!(wide < i64::MAX);
+        assert!(vm
+            .invoke_virtual_args(
+                random,
+                "nextLong",
+                "(JJ)J",
+                vec![JValue::Long(4), JValue::Long(4)]
+            )
+            .is_err());
+    }
     use super::*;
 
     #[test]

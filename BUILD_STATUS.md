@@ -1,3 +1,29 @@
+## Comix request signing — version 0.62.31 / build 186
+
+On 0.62.30 Comix got past the key step and stopped on
+`okhttp3.HttpUrl.querySize`: it signs each API request from the URL's
+query, read by index (`querySize`, `queryParameterName(i)`,
+`queryParameterValue(i)`). The runtime had none of the three. A static scan
+of Comix 1.6.69 against the runtime's registered calls found a few more on
+its path, now added too:
+
+- `HttpUrl.username`/`password` and their encoded forms, and the matching
+  `HttpUrl.Builder` setters (its interceptor rebuilds the Referer with
+  empty credentials);
+- `java.net.ProtocolException` as an `IOException`;
+- Kotlin `String.toLongOrNull(radix)` and `toLong(radix)`;
+- Kotlin `Random.nextLong(until)` and `nextLong(from, until)`.
+
+The response decoder (`new Buffer()`, raw `InflaterSource`, `writeAll`,
+`readByteArray`) already worked and now has a test. What the scan still
+lists is unreachable here: Comix adds its Cronet interceptor (which reads
+`OkHttpClient` settings and `RealCall.getClient`) only when
+`java.vm.name` is `Dalvik`, and `Connection.protocol` is read only when
+`chain.connection()` is non-null; the runtime reports `dexvm` and a null
+connection.
+
+`runtimeSince` is 186. IPA: pending.
+
 ## Comix on the phone — version 0.62.30 / build 185
 
 On 0.62.29 your phone got past the site key step: the hidden browser

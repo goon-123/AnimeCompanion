@@ -208,7 +208,230 @@ fn names(vm: &mut Vm, args: &[JValue]) -> R {
     vm.alloc_native("Ljava/util/LinkedHashSet;", Native::Set(names))
         .map_err(NatErr::Fatal)
 }
+fn url_of(vm: &mut Vm, value: JValue) -> Result<String, NatErr> {
+    match vm.payload_of(value) {
+        Some(Native::HttpUrl(url)) => Ok(url),
+        _ => Err(NatErr::Throw(vm.err_npe())),
+    }
+}
+/// `querySize()`: okhttp counts every `&`-separated entry, so "?" is one.
+fn query_size(vm: &mut Vm, args: &[JValue]) -> R {
+    let url = url_of(vm, args[0])?;
+    Ok(JValue::Int(query(&url).count() as i32))
+}
+fn query_entry(vm: &mut Vm, args: &[JValue]) -> Result<(String, Option<String>), NatErr> {
+    let url = url_of(vm, args[0])?;
+    let index = args[1].as_int();
+    usize::try_from(index)
+        .ok()
+        .and_then(|i| query(&url).nth(i))
+        .map(|(k, v)| (decode(k), v.map(decode)))
+        .ok_or_else(|| NatErr::Throw(vm.err_ioobe(index)))
+}
+fn query_name(vm: &mut Vm, args: &[JValue]) -> R {
+    let (name, _) = query_entry(vm, args)?;
+    Ok(vm.alloc_string(&name))
+}
+fn query_value(vm: &mut Vm, args: &[JValue]) -> R {
+    let (_, value) = query_entry(vm, args)?;
+    Ok(value.map_or(JValue::Null, |v| vm.alloc_string(&v)))
+}
+/// The authority's byte range: after "://", up to the path, query or fragment.
+fn authority_range(url: &str) -> Option<(usize, usize)> {
+    let start = url.find("://")? + 3;
+    let end = url[start..]
+        .find(['/', '?', '#'])
+        .map_or(url.len(), |i| start + i);
+    Some((start, end))
+}
+/// The encoded username and password in the authority, empty when absent.
+fn userinfo(url: &str) -> (String, String) {
+    let Some((start, end)) = authority_range(url) else {
+        return Default::default();
+    };
+    let Some((info, _)) = url[start..end].rsplit_once('@') else {
+        return Default::default();
+    };
+    let (user, pass) = info.split_once(':').unwrap_or((info, ""));
+    (user.to_owned(), pass.to_owned())
+}
+/// okhttp leaves out the userinfo when both parts are empty, and the
+/// colon when only the password is.
+fn with_userinfo(url: &str, user: &str, pass: &str) -> String {
+    let Some((start, end)) = authority_range(url) else {
+        return url.to_owned();
+    };
+    let authority = &url[start..end];
+    let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let info = match (user.is_empty(), pass.is_empty()) {
+        (true, true) => String::new(),
+        (_, true) => format!("{user}@"),
+        _ => format!("{user}:{pass}@"),
+    };
+    format!("{}{info}{host}{}", &url[..start], &url[end..])
+}
+/// Percent-decoding without okhttp's query rule that "+" is a space.
+fn decode_component(text: &str) -> String {
+    decode(&text.replace('+', "%2B"))
+}
+fn set_userinfo(vm: &mut Vm, args: &[JValue], password: bool, encoded: bool) -> R {
+    let Some(text) = vm.str_of_jvalue(args[1]) else {
+        return Err(NatErr::Throw(vm.err_npe_msg(if password {
+            "password == null"
+        } else {
+            "username == null"
+        })));
+    };
+    let url = url_of(vm, args[0])?;
+    let value = if encoded { text } else { encode(&text, false) };
+    let (user, pass) = userinfo(&url);
+    let url = if password {
+        with_userinfo(&url, &user, &value)
+    } else {
+        with_userinfo(&url, &value, &pass)
+    };
+    vm.arena.objects[args[0].as_obj() as usize].native = Some(Native::HttpUrl(url));
+    Ok(args[0])
+}
+fn builder_username(vm: &mut Vm, args: &[JValue]) -> R {
+    set_userinfo(vm, args, false, false)
+}
+fn builder_encoded_username(vm: &mut Vm, args: &[JValue]) -> R {
+    set_userinfo(vm, args, false, true)
+}
+fn builder_password(vm: &mut Vm, args: &[JValue]) -> R {
+    set_userinfo(vm, args, true, false)
+}
+fn builder_encoded_password(vm: &mut Vm, args: &[JValue]) -> R {
+    set_userinfo(vm, args, true, true)
+}
+fn get_userinfo(vm: &mut Vm, args: &[JValue], password: bool, encoded: bool) -> R {
+    let url = url_of(vm, args[0])?;
+    let (user, pass) = userinfo(&url);
+    let value = if password { pass } else { user };
+    let value = if encoded {
+        value
+    } else {
+        decode_component(&value)
+    };
+    Ok(vm.alloc_string(&value))
+}
+fn url_username(vm: &mut Vm, args: &[JValue]) -> R {
+    get_userinfo(vm, args, false, false)
+}
+fn url_encoded_username(vm: &mut Vm, args: &[JValue]) -> R {
+    get_userinfo(vm, args, false, true)
+}
+fn url_password(vm: &mut Vm, args: &[JValue]) -> R {
+    get_userinfo(vm, args, true, false)
+}
+fn url_encoded_password(vm: &mut Vm, args: &[JValue]) -> R {
+    get_userinfo(vm, args, true, true)
+}
+/// `java.net.ProtocolException`, which okhttp-style redirect followers throw
+/// after too many follow-ups (Comix's redirect interceptor).
+fn protocol_exception_init(vm: &mut Vm, args: &[JValue]) -> R {
+    let message = args.get(1).and_then(|value| vm.str_of_jvalue(*value));
+    vm.arena.objects[args[0].as_obj() as usize].native = Some(Native::Throwable {
+        message,
+        cause: JValue::Null,
+    });
+    Ok(JValue::Null)
+}
 pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    // Indexed query access and URL credentials (Comix signs its API requests
+    // from the indexed query and rebuilds its Referer without credentials).
+    for (class, name, sig, f) in [
+        (
+            "Lokhttp3/HttpUrl;",
+            "querySize",
+            "()I",
+            query_size as dexvm::vm::NativeFn,
+        ),
+        (
+            "Lokhttp3/HttpUrl;",
+            "queryParameterName",
+            "(I)Ljava/lang/String;",
+            query_name,
+        ),
+        (
+            "Lokhttp3/HttpUrl;",
+            "queryParameterValue",
+            "(I)Ljava/lang/String;",
+            query_value,
+        ),
+        (
+            "Lokhttp3/HttpUrl;",
+            "username",
+            "()Ljava/lang/String;",
+            url_username,
+        ),
+        (
+            "Lokhttp3/HttpUrl;",
+            "encodedUsername",
+            "()Ljava/lang/String;",
+            url_encoded_username,
+        ),
+        (
+            "Lokhttp3/HttpUrl;",
+            "password",
+            "()Ljava/lang/String;",
+            url_password,
+        ),
+        (
+            "Lokhttp3/HttpUrl;",
+            "encodedPassword",
+            "()Ljava/lang/String;",
+            url_encoded_password,
+        ),
+        (
+            "Lokhttp3/HttpUrl$Builder;",
+            "username",
+            "(Ljava/lang/String;)Lokhttp3/HttpUrl$Builder;",
+            builder_username,
+        ),
+        (
+            "Lokhttp3/HttpUrl$Builder;",
+            "encodedUsername",
+            "(Ljava/lang/String;)Lokhttp3/HttpUrl$Builder;",
+            builder_encoded_username,
+        ),
+        (
+            "Lokhttp3/HttpUrl$Builder;",
+            "password",
+            "(Ljava/lang/String;)Lokhttp3/HttpUrl$Builder;",
+            builder_password,
+        ),
+        (
+            "Lokhttp3/HttpUrl$Builder;",
+            "encodedPassword",
+            "(Ljava/lang/String;)Lokhttp3/HttpUrl$Builder;",
+            builder_encoded_password,
+        ),
+        (
+            "Ljava/net/ProtocolException;",
+            "<init>",
+            "()V",
+            protocol_exception_init,
+        ),
+        (
+            "Ljava/net/ProtocolException;",
+            "<init>",
+            "(Ljava/lang/String;)V",
+            protocol_exception_init,
+        ),
+    ] {
+        vm.register_native(NativeEntry {
+            class,
+            name,
+            sig,
+            instance: true,
+            f,
+        })?;
+    }
+    let protocol = vm.ensure_class_by_desc("Ljava/net/ProtocolException;")?;
+    vm.classes[protocol as usize].superclass =
+        Some(vm.ensure_class_by_desc("Ljava/io/IOException;")?);
     for (name, sig, f) in [
         (
             "equals",
@@ -290,6 +513,111 @@ pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn indexed_query_access_and_credentials_match_okhttp() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        install(&mut vm).unwrap();
+        let url = vm
+            .alloc_native(
+                "Lokhttp3/HttpUrl;",
+                Native::HttpUrl(
+                    "https://u%40x:p@comix.to/api/v1/manga?page=2&a+b=c%20d&flag#top".into(),
+                ),
+            )
+            .unwrap();
+        let size = vm.invoke_virtual(url, "querySize", "()I").unwrap();
+        assert_eq!(size, JValue::Int(3));
+        let text = |vm: &mut Vm, name: &str, sig: &str, args: Vec<JValue>| {
+            let value = vm.invoke_virtual_args(url, name, sig, args).unwrap();
+            vm.str_of_jvalue(value)
+        };
+        assert_eq!(
+            text(
+                &mut vm,
+                "queryParameterName",
+                "(I)Ljava/lang/String;",
+                vec![JValue::Int(1)]
+            )
+            .as_deref(),
+            Some("a b")
+        );
+        assert_eq!(
+            text(
+                &mut vm,
+                "queryParameterValue",
+                "(I)Ljava/lang/String;",
+                vec![JValue::Int(1)]
+            )
+            .as_deref(),
+            Some("c d")
+        );
+        assert_eq!(
+            text(
+                &mut vm,
+                "queryParameterValue",
+                "(I)Ljava/lang/String;",
+                vec![JValue::Int(2)]
+            ),
+            None
+        );
+        assert!(vm
+            .invoke_virtual_args(
+                url,
+                "queryParameterName",
+                "(I)Ljava/lang/String;",
+                vec![JValue::Int(3)]
+            )
+            .is_err());
+        assert_eq!(
+            text(&mut vm, "username", "()Ljava/lang/String;", vec![]).as_deref(),
+            Some("u@x")
+        );
+        assert_eq!(
+            text(&mut vm, "encodedPassword", "()Ljava/lang/String;", vec![]).as_deref(),
+            Some("p")
+        );
+        for (address, expected) in [("https://comix.to/", 0), ("https://comix.to/?", 1)] {
+            let url = vm
+                .alloc_native("Lokhttp3/HttpUrl;", Native::HttpUrl(address.into()))
+                .unwrap();
+            assert_eq!(
+                vm.invoke_virtual(url, "querySize", "()I").unwrap(),
+                JValue::Int(expected)
+            );
+        }
+        // Comix's Referer: credentials cleared, then set again.
+        let builder = vm
+            .alloc_native(
+                "Lokhttp3/HttpUrl$Builder;",
+                Native::HttpUrl("https://u:p@comix.to/title/x?r=1#f".into()),
+            )
+            .unwrap();
+        let empty = vm.alloc_string("");
+        for name in ["username", "password"] {
+            vm.invoke_virtual_args(
+                builder,
+                name,
+                "(Ljava/lang/String;)Lokhttp3/HttpUrl$Builder;",
+                vec![empty],
+            )
+            .unwrap();
+        }
+        assert!(
+            matches!(vm.payload_of(builder), Some(Native::HttpUrl(u)) if u == "https://comix.to/title/x?r=1#f")
+        );
+        let user = vm.alloc_string("a b");
+        vm.invoke_virtual_args(
+            builder,
+            "username",
+            "(Ljava/lang/String;)Lokhttp3/HttpUrl$Builder;",
+            vec![user],
+        )
+        .unwrap();
+        assert!(
+            matches!(vm.payload_of(builder), Some(Native::HttpUrl(u)) if u == "https://a%20b@comix.to/title/x?r=1#f")
+        );
+    }
     use super::*;
     #[test]
     fn separate_url_objects_compare_by_value_and_share_hashes() {
