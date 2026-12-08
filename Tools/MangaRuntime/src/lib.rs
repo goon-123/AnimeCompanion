@@ -82,6 +82,7 @@ mod reflection_annotations;
 mod reflection_compat;
 mod regex_compat;
 mod request_body_compat;
+mod request_tag_compat;
 #[cfg(test)]
 mod requested_source_tests;
 mod response_body_compat;
@@ -1280,6 +1281,7 @@ where
     multipart_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     headers_compat::install(ext.ctx().vm(), &command.http_user_agent).map_err(|e| e.to_string())?;
     redirect_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    request_tag_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     regex_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     uri_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     json_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;

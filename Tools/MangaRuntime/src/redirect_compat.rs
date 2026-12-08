@@ -36,16 +36,19 @@ fn request(vm: &mut Vm, args: &[JValue]) -> R {
         return Ok(request);
     }
     // Only the URL changes; the extension reads it to see where it landed.
-    vm.alloc_native(
-        "Lokhttp3/Request;",
-        Native::Request {
-            url: final_url,
-            method,
-            headers,
-            body,
-        },
-    )
-    .map_err(NatErr::Fatal)
+    let landed = vm
+        .alloc_native(
+            "Lokhttp3/Request;",
+            Native::Request {
+                url: final_url,
+                method,
+                headers,
+                body,
+            },
+        )
+        .map_err(NatErr::Fatal)?;
+    crate::request_tag_compat::copy_tags(vm, request, landed);
+    Ok(landed)
 }
 
 pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {

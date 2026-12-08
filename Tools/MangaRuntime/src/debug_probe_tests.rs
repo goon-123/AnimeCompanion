@@ -51,11 +51,26 @@ fn debug_source_probe() {
         .split('|')
         .filter_map(|r| r.split_once('='))
         .filter_map(|(k, f)| {
-            let code = f.rsplit(".").next()?.parse::<i32>().ok()?;
+            let code = f
+                .split('.')
+                .filter_map(|part| part.parse::<i32>().ok())
+                .next_back()?;
             Some((k.to_string(), code))
         })
         .collect();
     let script = std::env::var("MANGA_DEBUG_BROWSER").unwrap_or_else(|_| "[]".into());
+    // MANGA_DEBUG_EVAL='"text"' is the JSON value every browser evaluation
+    // returns (default null).
+    let evaluated = std::env::var("MANGA_DEBUG_EVAL").unwrap_or_else(|_| "null".into());
+    // MANGA_DEBUG_REDIRECT='api/v1=https://site/landed' reports that a request
+    // whose URL contains the key landed on another address. A key ending in
+    // `$` matches only URLs that end with it (`comix.to/$` is the home page).
+    let redirects: Vec<(String, String)> = std::env::var("MANGA_DEBUG_REDIRECT")
+        .unwrap_or_default()
+        .split('|')
+        .filter_map(|r| r.split_once('='))
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
     let once = std::env::var_os("MANGA_DEBUG_HEADERS_ONCE").is_some();
     let events = std::cell::RefCell::new(std::collections::VecDeque::<Value>::new());
     let served = std::cell::Cell::new(0);
@@ -85,7 +100,7 @@ fn debug_source_probe() {
                         .pop_front()
                         .inspect(|e| eprintln!("  EVENT {e}"))
                         .unwrap_or_else(|| json!({"type":"idle"})),
-                    "evaluate" => json!({"value":"null"}),
+                    "evaluate" => json!({"value":evaluated}),
                     _ => json!({}),
                 };
                 return HttpResp::ok(output.to_string());
@@ -99,7 +114,30 @@ fn debug_source_probe() {
             if !once || served.get() == 1 {
                 headers.extend(extra.iter().cloned());
             }
+            if let Some((_, landed)) =
+                redirects
+                    .iter()
+                    .find(|(key, _)| match key.strip_suffix('$') {
+                        Some(end) => r.url.ends_with(end),
+                        None => r.url.contains(key.as_str()),
+                    })
+            {
+                headers.push((redirect_compat::FINAL_URL_HEADER.into(), landed.clone()));
+            }
             let routed = routes.iter().find(|(key, _)| r.url.contains(key.as_str()));
+            // A route whose file is named *.json answers as JSON.
+            let json_route = routed.is_some_and(|(key, _)| {
+                std::env::var("MANGA_DEBUG_ROUTES")
+                    .unwrap_or_default()
+                    .split('|')
+                    .any(|r| {
+                        r.split_once('=')
+                            .is_some_and(|(k, f)| k == key && f.ends_with(".json"))
+                    })
+            });
+            if json_route {
+                headers[0].1 = "application/json".into();
+            }
             // A route whose file is named *.404 answers that status.
             let code = routed
                 .and_then(|(key, _)| {

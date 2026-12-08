@@ -1,3 +1,43 @@
+## Comix series details — version 0.62.32 / build 187
+
+On 0.62.31 Comix's Popular list loaded, but opening a series stopped with
+"Mutex would suspend the single guest thread". Comix runs its site check
+(`/@waf/challenge`: a Cloudflare Turnstile widget in a hidden WebView, then
+`/@waf/verify`) inside `mutex.withLock`. On the phone that hidden widget
+ran, and while it waited the same locked step was asked for again. Four
+fixes on AniNext's side:
+
+- **Hidden captchas are refused.** A hidden WebView never loads a captcha
+  host (Cloudflare challenges, hCaptcha, reCAPTCHA). It also refuses page
+  HTML that loads a Turnstile, hCaptcha or reCAPTCHA script and talks to one
+  of the source's own JavaScript bridges, which is what a page built to hand
+  a token back looks like. Site pages that only carry a comment-form captcha
+  still load (about 90 extensions run site HTML this way). The load throws
+  an `IOException` ("The site asks for a captcha check; open in WebView to
+  pass it yourself"). The extension's lock is
+  released, and the error is reported as website verification, so the app
+  offers "Verify on website". Passing the check stays manual.
+- **`ResponseBody.contentType()`** always answered null. A response's body
+  now carries the type its `Content-Type` header names, or the one it was
+  created with. `MediaType.type()`/`subtype()` drop parameters and are lower
+  case (`application/json; charset=utf-8` is `json`). Comix reads
+  `captcha_required` only from JSON errors; before this it reported a bare
+  "HTTP error 403".
+- **`Response.newBuilder()` kept no body.** An interceptor returning
+  `chain.proceed(request).newBuilder().request(request).build()` (Comix's
+  mirror interceptor) handed back an empty response. The builder now starts
+  from the response's own body and earlier responses, as in OkHttp.
+- **Typed request tags.** `Request.Builder.tag(Class, Object)`,
+  `tag(KClass, Object)`, `tag(Object)` and `Request.tag(Class)`/
+  `tag(KClass)`/`tag()` now store and return values, which survive
+  `build()`, `newBuilder()` and the redirect-landed request. Comix tags its
+  API requests with its mirror and reads the tag back in its interceptors.
+
+Offline repro (Comix 1.6.69 with captcha replies on the API and on the home
+page): both paths now end with website verification and no Mutex error.
+
+`runtimeSince` is 187.
+
 ## Comix request signing — version 0.62.31 / build 186
 
 On 0.62.30 Comix got past the key step and stopped on
@@ -22,7 +62,8 @@ lists is unreachable here: Comix adds its Cronet interceptor (which reads
 `chain.connection()` is non-null; the runtime reports `dexvm` and a null
 connection.
 
-`runtimeSince` is 186. IPA: run 47976064750, artifact 16132490150.
+`runtimeSince` is 186. IPA: run 47976064750, artifact 16132490150; rebuilt
+with the longer simulator boot in run 47981419738, artifact 16133610651.
 
 ## Comix on the phone — version 0.62.30 / build 185
 

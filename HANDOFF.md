@@ -3,6 +3,38 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.32 / build 187 (Comix series details)
+
+- `browser_compat`: `hidden_captcha` refuses hidden loads of captcha hosts
+  (`challenges.cloudflare.com`, `hcaptcha.com`, `recaptcha.net`), and HTML
+  that includes a Turnstile, hCaptcha or reCAPTCHA script *and* names one of
+  the WebView's registered JavaScript bridges. It throws
+  `IOException(HIDDEN_CAPTCHA)`. Script-only HTML still loads, because
+  many sources run fetched site pages that carry comment-form captchas. Test:
+  `hidden_pages_never_render_captcha_widgets`. Never auto-solve these.
+- `diagnostics`: `uncaught java.lang.Exception:` messages are also checked
+  for website-check wording (Comix: "Open in WebView to pass the site's
+  check").
+- `response_body_compat`: a body's media type is kept in slot 1 of its
+  fields (slot 0 stays the kept source), taken from `Content-Type` or
+  `ResponseBody.Companion.create(…, MediaType)`. `contentType()` returns it.
+  `Response.newBuilder()` seeds the builder with the response's body and
+  prior responses. `Response.Builder.build()` keeps the body's media type.
+  `MediaType.type`/`subtype` are lowercase and drop parameters. Tests:
+  `a_body_takes_its_media_type_from_the_content_type_header`,
+  `new_builder_keeps_the_body_and_its_media_type`,
+  `a_created_body_keeps_its_media_type_through_a_built_response`.
+- `request_tag_compat` (new): typed tags live in the fields of a Request or
+  Builder as (class, value) pairs. They are copied by `build()`,
+  `newBuilder()` and `redirect_compat`'s landed `Response.request()`.
+  Untyped `tag(Object)` is filed under `Object`. Tests:
+  `typed_tags_survive_build_and_new_builder`,
+  `untyped_tag_is_filed_under_object`.
+- Probe (`debug_probe_tests`, ignored): `MANGA_DEBUG_EVAL` (browser
+  evaluate value), `MANGA_DEBUG_REDIRECT` (a key ending in `$` matches the
+  URL's end), routes to `*.json` answer as JSON, any numeric dot part of a
+  route file is its status (`captcha.403.json`).
+
 ## 0.62.31 / build 186 (Comix request signing)
 
 - `http_query_compat`: `HttpUrl.querySize`, `queryParameterName(I)`,
@@ -23,7 +55,8 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   follow-up interceptor it builds) is installed only when `java.vm.name` is
   `Dalvik` (ours is `dexvm`); `Connection.protocol` only runs when
   `Interceptor$Chain.connection()` is non-null (ours returns null).
-- IPA: run 47976064750, artifact 16132490150.
+- IPA: run 47976064750, artifact 16132490150 (rebuilt: run 47981419738,
+  artifact 16133610651).
 
 ## 0.62.30 / build 185 (Comix on the phone)
 

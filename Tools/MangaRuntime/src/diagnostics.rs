@@ -280,7 +280,12 @@ fn reader_message(message: &str) -> Option<String> {
 /// site in a WebView (Tachiyomi's convention), or naming the captcha or
 /// Cloudflare. Only the kind is disclosed, never the message.
 fn asks_for_website_check(error: &str) -> bool {
-    let Some(message) = error.strip_prefix("uncaught java.io.IOException:") else {
+    // Keiyoushi's shared code throws a plain Exception for its own site check
+    // (Comix: "Open in WebView to pass the site's check").
+    let Some(message) = error
+        .strip_prefix("uncaught java.io.IOException:")
+        .or_else(|| error.strip_prefix("uncaught java.lang.Exception:"))
+    else {
         return false;
     };
     let message = message.to_ascii_lowercase();
@@ -469,6 +474,7 @@ mod tests {
             "uncaught java.io.IOException: Shape-selecting captcha detected. Open in WebView to solve manually or turn on the setting to solve automatically.",
             "uncaught java.io.IOException: Failed to bypass Cloudflare",
             "uncaught java.io.IOException: Open in WebView and retry https://private.example/?token=secret",
+            "uncaught java.lang.Exception: Open in WebView to pass the site's check",
         ] {
             let value = diagnostic(error).unwrap();
             assert_eq!(value["kind"], "websiteVerification");

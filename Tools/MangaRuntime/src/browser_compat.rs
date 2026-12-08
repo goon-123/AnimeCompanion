@@ -329,11 +329,58 @@ fn web_load(vm: &mut Vm, args: &[JValue]) -> R {
 fn web_data(vm: &mut Vm, args: &[JValue]) -> R {
     load(vm, args, true)
 }
+/// Script addresses of captcha widgets. A source must not run one in its
+/// hidden page: the person completes captchas in the visible browser.
+const CAPTCHA_SCRIPTS: [&str; 5] = [
+    "challenges.cloudflare.com/turnstile",
+    "hcaptcha.com/1/api.js",
+    "google.com/recaptcha",
+    "gstatic.com/recaptcha",
+    "recaptcha.net/recaptcha",
+];
+const CAPTCHA_HOSTS: [&str; 3] = ["challenges.cloudflare.com", "hcaptcha.com", "recaptcha.net"];
+pub(crate) const HIDDEN_CAPTCHA: &str =
+    "The site asks for a captcha check; open in WebView to pass it yourself";
+
+/// Comix renders Cloudflare Turnstile in its hidden page and shows it only
+/// when Cloudflare wants a tap; that would pass a captcha out of sight. A
+/// captcha host is always refused. Page HTML is refused when it loads a
+/// captcha script and talks to one of the source's own JavaScript bridges:
+/// a page built to hand a token back (Comix posts to `turnstileBridge`).
+/// Site pages that only carry a comment-form reCAPTCHA still load.
+fn hidden_captcha(url: &str, html: Option<&str>, bridges: &[String]) -> bool {
+    let host = url
+        .split_once("://")
+        .map_or("", |(_, rest)| rest)
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default()
+        .rsplit('@')
+        .next()
+        .unwrap_or_default()
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let captcha_host = CAPTCHA_HOSTS
+        .iter()
+        .any(|known| host == *known || host.ends_with(&format!(".{known}")));
+    captcha_host
+        || html.is_some_and(|html| {
+            let lower = html.to_ascii_lowercase();
+            CAPTCHA_SCRIPTS.iter().any(|script| lower.contains(script))
+                && bridges
+                    .iter()
+                    .any(|bridge| !bridge.is_empty() && html.contains(bridge.as_str()))
+        })
+}
+
 fn load(vm: &mut Vm, args: &[JValue], data: bool) -> R {
     let web = args[0];
     if !field(vm, web, 5).is_zero() {
         return Err(err(vm, "Browser has already been destroyed"));
     }
+    let html = data.then(|| text(vm, args[2]));
     let bridges = match vm.payload_of(field(vm, web, 3)) {
         Some(Native::Map(values)) => values
             .into_iter()
@@ -341,6 +388,9 @@ fn load(vm: &mut Vm, args: &[JValue], data: bool) -> R {
             .collect::<Vec<_>>(),
         _ => vec![],
     };
+    if hidden_captcha(&text(vm, args[1]), html.as_deref(), &bridges) {
+        return Err(err(vm, HIDDEN_CAPTCHA));
+    }
     let headers = if !data && args.len() > 2 {
         match vm.payload_of(args[2]) {
             Some(Native::Map(values)) => values
@@ -355,7 +405,7 @@ fn load(vm: &mut Vm, args: &[JValue], data: bool) -> R {
     let settings = field(vm, web, 4);
     host(
         vm,
-        json!({"op":"load", "id":field(vm,web,0).as_int(), "url":text(vm,args[1]), "html":if data {Some(text(vm,args[2]))} else {None}, "headers":headers, "userAgent":text(vm,field(vm,web,2)), "bridges":bridges,"javaScriptEnabled":!field(vm,settings,2).is_zero(),"domStorageEnabled":!field(vm,settings,3).is_zero(),"blockImages":!field(vm,settings,4).is_zero()}),
+        json!({"op":"load", "id":field(vm,web,0).as_int(), "url":text(vm,args[1]), "html":html, "headers":headers, "userAgent":text(vm,field(vm,web,2)), "bridges":bridges,"javaScriptEnabled":!field(vm,settings,2).is_zero(),"domStorageEnabled":!field(vm,settings,3).is_zero(),"blockImages":!field(vm,settings,4).is_zero()}),
     )?;
     set(vm, web, 6, JValue::Int(1));
     Ok(JValue::Null)
@@ -1086,5 +1136,77 @@ mod tests {
                 JValue::Long(expected)
             );
         }
+    }
+
+    /// Captchas stay with the person: a hidden page that would render one
+    /// (Comix's Turnstile page) is refused before the host sees it.
+    #[test]
+    fn hidden_pages_never_render_captcha_widgets() {
+        let bridge = ["turnstileBridge".to_string()];
+        let turnstile = r#"<div id="challenge"></div><script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&amp;onload=onTurnstileLoad"></script><script>function done(t){window.turnstileBridge.postMessage('token:'+t)}</script>"#;
+        assert!(hidden_captcha(
+            "https://comix.example/",
+            Some(turnstile),
+            &bridge
+        ));
+        let hcaptcha = ["captcha".to_string()];
+        assert!(hidden_captcha(
+            "about:blank",
+            Some(
+                r#"<script src="https://js.hCaptcha.com/1/api.js"></script><script>captcha.done(x)</script>"#
+            ),
+            &hcaptcha
+        ));
+        assert!(hidden_captcha(
+            "https://site.example/",
+            Some(
+                r#"<script src="https://www.google.com/recaptcha/api.js"></script><script>Android.token(t)</script>"#
+            ),
+            &["Android".to_string()]
+        ));
+        assert!(hidden_captcha(
+            "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile",
+            None,
+            &[]
+        ));
+        assert!(hidden_captcha(
+            "https://user@newassets.hcaptcha.com:443/x",
+            None,
+            &[]
+        ));
+        // Ordinary pages, sites that merely mention the words, and site pages
+        // with a comment-form captcha that the source does not talk to all load.
+        assert!(!hidden_captcha("https://comix.example/", None, &bridge));
+        assert!(!hidden_captcha(
+            "https://comix.example/",
+            Some("<script src=\"/dist/main-abc.js\"></script><p>Cloudflare and captcha FAQ</p>"),
+            &bridge
+        ));
+        assert!(!hidden_captcha(
+            "https://madara.example/manga/one/",
+            Some(
+                r#"<form id="comment"><script src="https://www.google.com/recaptcha/api.js"></script></form>"#
+            ),
+            &["decoder".to_string()]
+        ));
+        assert!(!hidden_captcha(
+            "https://wp.example/",
+            Some(
+                r#"<script src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script>"#
+            ),
+            &[]
+        ));
+        assert!(!hidden_captcha(
+            "https://notchallenges.cloudflare.com.example/",
+            None,
+            &[]
+        ));
+
+        // The refusal reads as a website check, so the app offers verification.
+        let message = format!("uncaught java.io.IOException: {HIDDEN_CAPTCHA}");
+        assert_eq!(
+            super::super::diagnostics::diagnostic(&message).unwrap()["kind"],
+            "websiteVerification"
+        );
     }
 }
