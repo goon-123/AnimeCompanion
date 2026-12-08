@@ -11,7 +11,7 @@ call in that step (raw-deflate `Inflater(true)`, `okio.InflaterSource`,
 `Buffer.writeAll`, `readByteArray`, `decodeToString`, `copyOfRange`,
 `split` on chars) already has a native.
 
-`runtimeSince` is 185.
+`runtimeSince` is 185. IPA: run 47963833395, artifact 16126961233.
 
 ## Comix and cellular downloads — version 0.62.29 / build 184
 

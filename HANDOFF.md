@@ -11,6 +11,7 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
 - On the phone, Comix's hidden-browser key step returned a value, so the
   AndroidX `JS_INJECTION_IN_FRAME_AND_WORLD` path is not what blocks it
   there; keep that gap for Temple Scan and recheck Comix with this build.
+- IPA: run 47963833395, artifact 16126961233.
 
 ## 0.62.29 / build 184 (Comix, cellular downloads)
 
