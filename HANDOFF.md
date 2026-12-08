@@ -25,6 +25,7 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   `forTransfer(allowsCellular:)` and `OfflineDownload.allowsCellular`. The
   store's sessions allow cellular; each fresh request carries the setting.
   Tests: `testCellularDownloadsFollowTheSettingAndEachRequestKeepsItsRule`.
+- IPA: run 47955734975, artifact 16123277700.
 
 ## 0.62.28 / build 183 (gaps from the 0.62.27 export)
 
