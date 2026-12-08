@@ -64,6 +64,23 @@ struct DownloadsView: View {
         }
     }
     private var used: Int64 { downloads.items.filter { $0.state == .ready }.reduce(0) { $0 + $1.received } }
+    private var footerText: String {
+        let compatibility = downloads.items.contains(where: { $0.compatibilityMode == true && $0.state != .ready })
+        let lead: String = compatibility
+            ? "A transfer is using compatibility mode. Keep AniNext open until it finishes."
+            : "Downloads continue when you leave the app or lock your screen. Keep AniNext in the app switcher."
+        let network: String = downloads.allowsCellular
+            ? "Downloads can use mobile data. A download started before you turned this on finishes on Wi-Fi unless you restart it."
+            : "Wi-Fi is required. Turn on Allow cellular downloads to use mobile data."
+        return lead + " " + network
+    }
+    private var connectionSymbol: String {
+        switch downloads.connection {
+        case .wifi: return "wifi"
+        case .cellularAllowed: return "antenna.radiowaves.left.and.right"
+        default: return "wifi.slash"
+        }
+    }
     var body: some View {
         List {
             Section {
@@ -77,11 +94,12 @@ struct DownloadsView: View {
                 Picker("Show downloads", selection: $filter) {
                     ForEach(Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }.pickerStyle(.segmented)
-                Label(downloads.connection.label, systemImage: downloads.connection.allowsTransfer ? "wifi" : "wifi.slash")
+                Toggle(isOn: $downloads.allowsCellular) {
+                    Label("Allow cellular downloads", systemImage: "antenna.radiowaves.left.and.right")
+                }
+                Label(downloads.connection.label, systemImage: connectionSymbol)
                     .font(.caption).foregroundStyle(.secondary)
-            } footer: { Text(downloads.items.contains(where: { $0.compatibilityMode == true && $0.state != .ready })
-                ? "A transfer is using compatibility mode. Keep AniNext open until it finishes. Wi-Fi is required."
-                : "Downloads continue when you leave the app or lock your screen. Keep AniNext in the app switcher. Wi-Fi is required.") }
+            } footer: { Text(footerText) }
             if downloads.restoring { ProgressView("Reconnecting downloads…") }
             if let notice = downloads.notice {
                 Section {
@@ -203,11 +221,11 @@ struct DownloadsSettingsView: View {
                 NavigationLink { DownloadsView() } label: { Label("Manage downloads", systemImage: "arrow.down.circle") }
             } footer: { Text("Dock changes apply when Settings closes. Downloads are always available here.") }
             Section("Offline playback") {
-                Label("Wi-Fi downloads", systemImage: "wifi")
+                Label("Wi-Fi and cellular downloads", systemImage: "wifi")
                 Text("Save direct video files from AIOStreams or ready Seanime/TorBox files. TorBox must finish preparing an uncached release before you can save it to this device.")
                 Text("MP4/MOV files can play inside AniNext when their codecs are supported. Use Open in… for MKV and other formats. External players may import their own copy and use extra storage.")
                 Text("You can switch apps or lock the screen while downloads continue. iOS schedules background transfers. Swiping AniNext away can stop them; reopen it and tap Resume.")
-                Text("Connecting means no video bytes have arrived yet. With Wi-Fi available, AniNext checks stalled transfers while open and attempts recovery up to three times. Use Restart to discard a stuck partial transfer, or choose a fresh source if its link expired.")
+                Text("Connecting means no video bytes have arrived yet. While connected, AniNext checks stalled transfers while open and attempts recovery up to three times. Use Restart to discard a stuck partial transfer, or choose a fresh source if its link expired. Downloads use Wi-Fi only unless you turn on Allow cellular downloads; a download keeps the rule it started with until you restart it.")
                 Text("Downloads belong to this device and are excluded from iCloud sync and backup. Files keep embedded subtitles; separate online subtitle tracks are not downloaded.")
             }.font(.subheadline)
         }.navigationTitle("Downloads").navigationBarTitleDisplayMode(.inline)

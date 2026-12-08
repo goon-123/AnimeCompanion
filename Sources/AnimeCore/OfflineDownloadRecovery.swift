@@ -1,14 +1,36 @@
 import Foundation
 
 public enum OfflineDownloadConnection: String, Sendable {
-    case checking, wifi, cellular, offline
-    public var allowsTransfer: Bool { self == .wifi }
+    /// `cellular`: on mobile data with cellular downloads off; `cellularAllowed`:
+    /// on mobile data with them on.
+    case checking, wifi, cellular, cellularAllowed, offline
+    public var allowsTransfer: Bool { self == .wifi || self == .cellularAllowed }
     public var label: String {
         switch self {
         case .checking: return "Checking connection"
         case .wifi: return "Wi-Fi connected"
         case .cellular: return "Waiting for Wi-Fi · cellular downloads are off"
-        case .offline: return "No connection · resumes when Wi-Fi returns"
+        case .cellularAllowed: return "On cellular · downloads use mobile data"
+        case .offline: return "No connection · resumes when you are back online"
+        }
+    }
+    /// UserDefaults key of the "Allow cellular downloads" setting.
+    public static let cellularSettingKey = "offlineDownloads.allowCellular.v1"
+    /// Shown on a transfer that started while cellular downloads were off: its
+    /// request keeps that rule, so it waits for Wi-Fi until it is restarted.
+    public static let startedWithoutCellular = "Started while cellular downloads were off · it continues on Wi-Fi, or tap Restart to use mobile data"
+    public static func current(satisfied: Bool, wifi: Bool, cellularAllowed: Bool) -> OfflineDownloadConnection {
+        guard satisfied else { return .offline }
+        if wifi { return .wifi }
+        return cellularAllowed ? .cellularAllowed : .cellular
+    }
+    /// The connection as one transfer sees it. A request carries the cellular
+    /// rule it was created with (`nil`: created before the setting existed,
+    /// Wi-Fi only), whatever the setting says now.
+    public func forTransfer(allowsCellular: Bool?) -> OfflineDownloadConnection {
+        switch self {
+        case .cellular, .cellularAllowed: return allowsCellular == true ? .cellularAllowed : .cellular
+        default: return self
         }
     }
 }
@@ -18,7 +40,7 @@ public enum OfflineDownloadIssue: String, Codable, Sendable {
     public var message: String {
         switch self {
         case .stalled: return "The source stopped sending data. Automatic recovery has stopped. Try Resume, Restart, or choose another source."
-        case .network: return "The connection was interrupted. Resume when Wi-Fi is available."
+        case .network: return "The connection was interrupted. Resume when you are connected again."
         case .expiredSource: return "This source link has expired or access was denied. Choose a fresh source for this file."
         case .storage: return "There is not enough free space to save this download. Free some space, then retry."
         case .fileAccess: return "iOS blocked file access. Unlock the device, then retry saving it."

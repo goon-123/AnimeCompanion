@@ -13,6 +13,18 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
         .appendingPathComponent("OfflineVideos", isDirectory: true), configuration: backgroundConfiguration(identifier: sessionIdentifier))
     @Published private(set) var items: [OfflineDownload] = []
     @Published private(set) var connection = OfflineDownloadConnection.checking
+    /// Lets new and restarted transfers use mobile data. A running request
+    /// keeps the rule it was created with (see `OfflineDownload.allowsCellular`).
+    @Published var allowsCellular = UserDefaults.standard.bool(forKey: OfflineDownloadConnection.cellularSettingKey) {
+        didSet {
+            guard allowsCellular != oldValue else { return }
+            UserDefaults.standard.set(allowsCellular, forKey: OfflineDownloadConnection.cellularSettingKey)
+            if let networkPath {
+                updateConnection(.current(satisfied: networkPath.satisfied, wifi: networkPath.wifi, cellularAllowed: allowsCellular))
+            }
+        }
+    }
+    private var networkPath: (satisfied: Bool, wifi: Bool)?
     @Published var notice: String?
     @Published private(set) var restoring = true
     @Published private(set) var rates: [UUID: Double] = [:]
@@ -37,7 +49,7 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     private lazy var session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
     private lazy var compatibilitySession: URLSession = {
         let config = URLSessionConfiguration.ephemeral
-        config.allowsCellularAccess = false; config.waitsForConnectivity = true
+        config.allowsCellularAccess = true; config.waitsForConnectivity = true
         config.httpCookieStorage = nil; config.urlCache = nil
         config.timeoutIntervalForRequest = 60; config.timeoutIntervalForResource = 24 * 60 * 60
         return URLSession(configuration: config, delegate: self, delegateQueue: .main)
@@ -52,7 +64,9 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     static func backgroundConfiguration(identifier: String) -> URLSessionConfiguration {
         let config = URLSessionConfiguration.background(withIdentifier: identifier)
         config.sessionSendsLaunchEvents = true; config.isDiscretionary = false
-        config.httpMaximumConnectionsPerHost = 2; config.allowsCellularAccess = false
+        // Each request carries the cellular setting (start(_:)); the session
+        // allows it so that a request can.
+        config.httpMaximumConnectionsPerHost = 2; config.allowsCellularAccess = true
         config.httpCookieStorage = nil; config.urlCache = nil
         config.timeoutIntervalForRequest = 60
         config.timeoutIntervalForResource = 24 * 60 * 60
@@ -69,9 +83,13 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
         if observeSystem {
             let monitor = NWPathMonitor(); self.monitor = monitor
             monitor.pathUpdateHandler = { [weak self] path in
-                let value: OfflineDownloadConnection = path.status != .satisfied ? .offline :
-                    (path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet)) ? .wifi : .cellular
-                Task { @MainActor in self?.updateConnection(value) }
+                let satisfied = path.status == .satisfied
+                let wifi = path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet)
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.networkPath = (satisfied: satisfied, wifi: wifi)
+                    self.updateConnection(.current(satisfied: satisfied, wifi: wifi, cellularAllowed: self.allowsCellular))
+                }
             }
             monitor.start(queue: DispatchQueue(label: "com.animecompanion.download-network"))
             reconnect()
@@ -217,14 +235,23 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
     func updateConnection(_ value: OfflineDownloadConnection, now: Date = Date()) {
         let previous = connection; connection = value
         for i in items.indices where items[i].state.hasTransfer {
-            if value.allowsTransfer && !previous.allowsTransfer {
+            // Each request keeps the cellular rule it was created with.
+            let link = value.forTransfer(allowsCellular: items[i].allowsCellular)
+            let before = previous.forTransfer(allowsCellular: items[i].allowsCellular)
+            if link.allowsTransfer && !before.allowsTransfer {
                 items[i].state = items[i].retryAt.map { $0 > now } == true ? .retrying : .preparing
-                items[i].lastActivityAt = now; items[i].message = "Reconnecting after Wi-Fi returned…"
-            } else if value != .checking && !value.allowsTransfer {
-                items[i].state = .waiting; items[i].message = value.label; rates.removeValue(forKey: items[i].id)
+                items[i].lastActivityAt = now
+                items[i].message = link == .wifi ? "Reconnecting after Wi-Fi returned…" : "Reconnecting over mobile data…"
+            } else if link != .checking && !link.allowsTransfer {
+                items[i].state = .waiting; items[i].message = waitingMessage(link); rates.removeValue(forKey: items[i].id)
             }
         }
         persist(); pump()
+    }
+    /// Why a transfer waits: the connection, or a request from before cellular
+    /// downloads were turned on.
+    private func waitingMessage(_ link: OfflineDownloadConnection) -> String {
+        link == .cellular && allowsCellular ? OfflineDownloadConnection.startedWithoutCellular : link.label
     }
     private func pump() {
         guard !resetting, !restoring, !loadFailed else { return }
@@ -269,7 +296,8 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
                 parts.user = nil; parts.password = nil; if let cleanURL = parts.url { requestURL = cleanURL }
             }
             var request = URLRequest(url: requestURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
-            request.setValue(authorization, forHTTPHeaderField: "Authorization"); request.allowsCellularAccess = false
+            request.setValue(authorization, forHTTPHeaderField: "Authorization")
+            request.allowsCellularAccess = allowsCellular; items[i].allowsCellular = allowsCellular
             task = transport.downloadTask(with: request)
         }
         task.taskDescription = id.uuidString
@@ -278,7 +306,8 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
         task.countOfBytesClientExpectsToSend = 512
         if items[i].expected > 0 { task.countOfBytesClientExpectsToReceive = items[i].expected }
         items[i].state = items[i].retryAt.map { $0 > Date() } == true ? .retrying : .preparing
-        if connection != .checking && !connection.allowsTransfer { items[i].state = .waiting; items[i].message = connection.label }
+        let link = connection.forTransfer(allowsCellular: items[i].allowsCellular)
+        if link != .checking && !link.allowsTransfer { items[i].state = .waiting; items[i].message = waitingMessage(link) }
         else if items[i].state == .preparing { items[i].message = "Waiting for the source to send video data…" }
         let key = compatibility ? -task.taskIdentifier : task.taskIdentifier
         items[i].taskID = key; items[i].lastActivityAt = Date()
@@ -388,7 +417,8 @@ final class OfflineDownloadStore: NSObject, ObservableObject {
                 items[i].message = "Waiting for more data from the source. Automatic recovery will try reconnecting if it stays stalled."
             }
             if OfflineDownloadRecovery.isStalled(lastActivity: items[i].lastActivityAt ?? items[i].createdAt,
-                foregroundSince: foregroundSince, now: now, connection: connection, retryAt: items[i].retryAt, receivedBytes: items[i].received) {
+                foregroundSince: foregroundSince, now: now, connection: connection.forTransfer(allowsCellular: items[i].allowsCellular),
+                retryAt: items[i].retryAt, receivedBytes: items[i].received) {
                 // A fresh request avoids repeatedly resuming a poisoned or expired CDN link.
                 cancelTransfer(at: i, preserveResume: false)
                 retry(at: i, issue: .stalled, discardPartial: true, now: now)
