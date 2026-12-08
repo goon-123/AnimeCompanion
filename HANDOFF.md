@@ -30,6 +30,14 @@ IPA: pending.
 - `extension_gap_compat.rs` (new): keySet, Cookie.Companion,
   RequestBody.EMPTY, DecimalFormat.format(Object), decoder whole-number,
   char and null-mark reads. `serialization_compat::byte_array_descriptor`.
+- `quickjs_compat`: `compile` overrides the interpreter's; its bytes are
+  `COMPILED` (a marker) plus the script's UTF-8, so `execute` works on any
+  engine (Mangago compiles in a `lazy` with an engine it closes). Old
+  per-engine tokens still resolve through `host.scripts`.
+- `extension_gap_compat`: `MapsKt.plus(Map, Pair)` and `plus(Map, Map)`
+  override the interpreter's, which threw an NPE for anything but
+  `Native::Map`; `JsonObject` arguments become string keys and element
+  objects (Dynasty Scans).
 - `lib.rs` `regex_find_all`: compact spans; `regex_compat`: `span_base`
   added to ranges and groups, `next_match`.
 - App: `MangaRuntimeHTTP.responseLimit` 32 MB (was 16 MB) for one response;

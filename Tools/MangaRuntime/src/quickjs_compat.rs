@@ -4,6 +4,10 @@
 //! throws raises `QuickJsException` with the JavaScript error, instead of an
 //! empty result. Each evaluation stops after a fixed time, so a looping script
 //! cannot hold the reader.
+//!
+//! `compile` returns bytes that carry the script itself, as QuickJS bytecode
+//! does, so any engine can `execute` them: Mangago compiles once with an
+//! engine it then closes, and runs the bytes on a new engine for each chapter.
 use dexvm::vm::{
     error::JvmError,
     object::{ArrayData, Native, QuickJsHost},
@@ -21,6 +25,8 @@ const EXCEPTION: &str = "Lapp/cash/quickjs/QuickJsException;";
 const TIME_LIMIT: Duration = Duration::from_secs(20);
 const MAX_DEPTH: usize = 32;
 const MAX_ELEMENTS: usize = 100_000;
+/// Marks bytes from `compile`; the script's UTF-8 text follows.
+const COMPILED: &[u8] = b"AniNext QuickJS script\0";
 
 /// A JavaScript value copied out of the engine before VM objects are made.
 enum Js {
@@ -134,6 +140,21 @@ fn evaluate(vm: &mut Vm, args: &[JValue]) -> R {
     run(vm, &host, source)
 }
 
+fn compile(vm: &mut Vm, args: &[JValue]) -> R {
+    let source = vm
+        .str_of_jvalue(args[1])
+        .ok_or_else(|| NatErr::Throw(vm.err_npe()))?;
+    host(vm, args[0])?;
+    // A syntax error surfaces at `execute`, as a QuickJsException there.
+    let bytes = COMPILED
+        .iter()
+        .chain(source.as_bytes())
+        .map(|&b| b as i8)
+        .collect();
+    vm.alloc_native("[B", Native::Array(ArrayData::Byte(bytes)))
+        .map_err(NatErr::Fatal)
+}
+
 fn execute(vm: &mut Vm, args: &[JValue]) -> R {
     let token = match vm.payload_of(args[1]) {
         Some(Native::Array(ArrayData::Byte(bytes))) => {
@@ -142,7 +163,10 @@ fn execute(vm: &mut Vm, args: &[JValue]) -> R {
         _ => return Err(NatErr::Throw(vm.err_npe())),
     };
     let host = host(vm, args[0])?;
-    let script = host.scripts.borrow().get(&token).map(|s| s.0.clone());
+    let script = match token.strip_prefix(COMPILED) {
+        Some(text) => String::from_utf8(text.to_vec()).ok(),
+        None => host.scripts.borrow().get(&token).map(|s| s.0.clone()),
+    };
     match script {
         Some(source) => run(vm, &host, source),
         None => Err(NatErr::Throw(vm.throwable_of(
@@ -174,6 +198,12 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             "evaluate",
             "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;",
             evaluate,
+        ),
+        (
+            QUICKJS,
+            "compile",
+            "(Ljava/lang/String;Ljava/lang/String;)[B",
+            compile,
         ),
         (QUICKJS, "execute", "([B)Ljava/lang/Object;", execute),
         (
@@ -250,5 +280,29 @@ mod tests {
             &vm.arena.objects[thrown as usize].native,
             Some(Native::Throwable { message: Some(m), .. }) if m.contains("ReferenceError")
         ));
+    }
+
+    /// Mangago 1.6.46 compiles `replacePos` with an engine it closes at once,
+    /// then runs the bytes on a new engine for each chapter.
+    #[test]
+    fn compiled_scripts_run_on_another_engine_after_the_first_is_closed() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let first = engine(&mut vm);
+        let source = vm.alloc_string(
+            "function replacePos(strObj, pos, replacetext) {\n    var str = strObj.substr(0, pos) + replacetext + strObj.substring(pos + 1, strObj.length);\n    return str;\n}",
+        );
+        let name = vm.alloc_string("?");
+        let compiled = compile(&mut vm, &[first, source, name]).unwrap();
+        if let Some(Native::QuickJs(host)) = vm.payload_of(first) {
+            host.scripts.borrow_mut().clear();
+        }
+        drop(vm.arena.objects[first.as_obj() as usize].native.take());
+
+        let second = engine(&mut vm);
+        assert_eq!(execute(&mut vm, &[second, compiled]).unwrap(), JValue::Null);
+        let call = vm.alloc_string("replacePos('abcd', 1, 'X')");
+        let result = evaluate(&mut vm, &[second, call]).unwrap();
+        assert_eq!(vm.str_of_jvalue(result).as_deref(), Some("aXcd"));
     }
 }

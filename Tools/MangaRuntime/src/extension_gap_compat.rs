@@ -2,7 +2,9 @@
 //! `JsonObject.keySet` (Pornhwa.me), `RequestBody.EMPTY` (SchaleNetwork),
 //! `Cookie.Companion` (Webnex), `Format.format(Object)` on a `DecimalFormat`
 //! (Webtoons.com) and the JSON decoder's whole-number, char and null reads
-//! that custom serializers make (`decodeLong` for ReiManga).
+//! that custom serializers make (`decodeLong` for ReiManga), and
+//! `MapsKt.plus` on a `JsonObject`, which kotlinx makes a `Map` (Dynasty
+//! Scans adds a "type" field to each chapter object).
 
 use dexvm::vm::error::JvmError;
 use dexvm::vm::object::{JsonVal, Native};
@@ -110,7 +112,86 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         let sig: &'static str = Box::leak(format!("{ELEMENT}{sig}").into_boxed_str());
         register(vm, DECODER, name, sig, true, f)?;
     }
+    for (sig, f) in [
+        (
+            "(Ljava/util/Map;Lkotlin/Pair;)Ljava/util/Map;",
+            map_plus_pair as NativeFn,
+        ),
+        (
+            "(Ljava/util/Map;Ljava/util/Map;)Ljava/util/Map;",
+            map_plus_map,
+        ),
+    ] {
+        register(vm, "Lkotlin/collections/MapsKt;", "plus", sig, false, f)?;
+    }
     Ok(())
+}
+
+/// A `Map` argument's entries: the interpreter's own maps, and `JsonObject`s
+/// as maps of names to elements, as kotlinx defines them.
+fn map_entries(vm: &mut Vm, value: JValue) -> Result<Vec<(JValue, JValue)>, NatErr> {
+    let fields = match object_native(vm, value) {
+        Some(Native::Map(entries)) => return Ok(entries.clone()),
+        Some(Native::Json(JsonVal::Object(fields))) => fields.clone(),
+        _ => return Err(NatErr::Throw(vm.err_npe())),
+    };
+    charge(vm, 1 + fields.len() as i64)?;
+    let mut entries = Vec::with_capacity(fields.len());
+    for (name, element) in fields {
+        let key = vm.alloc_string(&name);
+        let class = match element {
+            JsonVal::Object(_) => "Lkotlinx/serialization/json/JsonObject;",
+            JsonVal::Array(_) => "Lkotlinx/serialization/json/JsonArray;",
+            JsonVal::Null => "Lkotlinx/serialization/json/JsonNull;",
+            _ => "Lkotlinx/serialization/json/JsonPrimitive;",
+        };
+        let element = vm
+            .alloc_native(class, Native::Json(element))
+            .map_err(NatErr::Fatal)?;
+        entries.push((key, element));
+    }
+    Ok(entries)
+}
+
+/// Kotlin's `plus`: a new `LinkedHashMap` where a later value replaces an
+/// equal key's value in place.
+fn put(
+    vm: &mut Vm,
+    entries: &mut Vec<(JValue, JValue)>,
+    key: JValue,
+    value: JValue,
+) -> Result<(), NatErr> {
+    for entry in entries.iter_mut() {
+        if super::kotlin_collection_compat::equals(vm, entry.0, key)? {
+            entry.1 = value;
+            return Ok(());
+        }
+    }
+    entries.push((key, value));
+    Ok(())
+}
+
+fn map_plus_pair(vm: &mut Vm, args: &[JValue]) -> R {
+    let mut entries = map_entries(vm, args[0])?;
+    let (key, value) = match object_native(vm, args[1]) {
+        Some(Native::Pair(key, value)) => (*key, *value),
+        _ => return Err(NatErr::Throw(vm.err_npe())),
+    };
+    charge(vm, 1 + entries.len() as i64)?;
+    put(vm, &mut entries, key, value)?;
+    vm.alloc_native("Ljava/util/LinkedHashMap;", Native::Map(entries))
+        .map_err(NatErr::Fatal)
+}
+
+fn map_plus_map(vm: &mut Vm, args: &[JValue]) -> R {
+    let mut entries = map_entries(vm, args[0])?;
+    let extra = map_entries(vm, args[1])?;
+    charge(vm, 1 + (entries.len() * extra.len()) as i64)?;
+    for (key, value) in extra {
+        put(vm, &mut entries, key, value)?;
+    }
+    vm.alloc_native("Ljava/util/LinkedHashMap;", Native::Map(entries))
+        .map_err(NatErr::Fatal)
 }
 
 fn charge(vm: &mut Vm, cost: i64) -> Result<(), NatErr> {
@@ -322,6 +403,51 @@ mod tests {
             ty: vm.intern(ty),
         };
         vm.static_field_get(field).unwrap()
+    }
+
+    /// Dynasty Scans 1.6.3: `JsonObject(chapter + ("type" to JsonPrimitive(..)))`.
+    #[test]
+    fn plus_on_a_json_object_gives_a_map_its_constructor_takes() {
+        let mut vm = vm();
+        let object = json(
+            &mut vm,
+            JsonVal::Object(vec![
+                ("title".into(), JsonVal::Str("One".into())),
+                ("type".into(), JsonVal::Str("old".into())),
+            ]),
+        );
+        let key = vm.alloc_string("type");
+        let value = json(&mut vm, JsonVal::Str("header".into()));
+        let pair = vm
+            .alloc_native("Lkotlin/Pair;", Native::Pair(key, value))
+            .unwrap();
+        let merged = map_plus_pair(&mut vm, &[object, pair]).unwrap();
+        let Some(Native::Map(entries)) = vm.payload_of(merged) else {
+            panic!("not a map")
+        };
+        let names: Vec<_> = entries
+            .iter()
+            .map(|(key, _)| vm.str_of_jvalue(*key).unwrap())
+            .collect();
+        assert_eq!(names, ["title", "type"]);
+        assert!(matches!(
+            vm.payload_of(entries[1].1),
+            Some(Native::Json(JsonVal::Str(text))) if text == "header"
+        ));
+        assert!(matches!(
+            vm.payload_of(entries[0].1),
+            Some(Native::Json(JsonVal::Str(text))) if text == "One"
+        ));
+
+        let more = json(
+            &mut vm,
+            JsonVal::Object(vec![("extra".into(), JsonVal::Int(2))]),
+        );
+        let both = map_plus_map(&mut vm, &[merged, more]).unwrap();
+        let Some(Native::Map(entries)) = vm.payload_of(both) else {
+            panic!("not a map")
+        };
+        assert_eq!(entries.len(), 3);
     }
 
     #[test]

@@ -19,6 +19,16 @@ catalog check are addressed where they could be reproduced offline.
   multi-megabyte script. Each match now keeps only its own span, with its
   UTF-16 offset and the next match; `MatchResult.next()` works for them.
   Reproduced and fixed with a 3.7 MB script.
+- **Misfiled as source side.** Mangago's pages said “The source says:
+  Unknown compiled QuickJS script”, but that message is AniNext's: Mangago
+  compiles a script with one QuickJS engine, closes it, and runs the
+  compiled bytes on a new engine. AniNext's compiled bytes were only a
+  number inside the first engine; they now carry the script, as real
+  QuickJS bytecode does. Dynasty Scans' series stopped with a
+  NullPointerException in `MapsKt.plus`: it adds a field to each chapter's
+  JSON object, and the interpreter's `plus` took only its own maps. It now
+  takes JSON objects too, and the result goes back into `JsonObject(...)`.
+  Both reproduced from the extensions' own code.
 - **Large lists (Kemono, Coomer, Pawchive).** These load a site's whole
   creator list in one response. Four limits stood in the way, all ours:
   instructions (each response now grants 12 per byte, up to 600 million),
@@ -55,8 +65,9 @@ Tests: `kotlin_helpers_compat::tests::young_collection_keeps_what_older_objects_
 `regex_compat::tests::find_all_matches_keep_their_span_offsets_and_order`,
 `MangaRuntimeIssueTests.testNewKindsExplainWhoCanFixAFailureWithoutPrivateText` (step limit),
 `serialization_compat::tests::byte_array_descriptor_is_one_list_named_like_kotlinx`,
-`extension_gap_compat` (four), `response_budget_compat` (one). Full suite:
-388 passed.
+`quickjs_compat::tests::compiled_scripts_run_on_another_engine_after_the_first_is_closed`,
+`extension_gap_compat` (five, with `plus_on_a_json_object_gives_a_map_its_constructor_takes`),
+`response_budget_compat` (one). Full suite: 390 passed.
 
 `runtimeSince` is 192.
 
