@@ -43,7 +43,7 @@ Still open on our side:
 - **Coomer, Pawchive**: popular-list responses over the 16 MB response cap.
 - **Temple Scan**: AndroidX WebKit features, unchanged.
 
-`runtimeSince` is 183.
+`runtimeSince` is 183. IPA: run 47942715950, artifact 16118032484.
 
 ## Gaps from the 0.62.26 catalog check — version 0.62.27 / build 182
 

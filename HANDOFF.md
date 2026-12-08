@@ -24,10 +24,12 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
   factories, `setTypeface`, `Layout$Alignment` (created with
   `kotlin_type_compat::marker` and turned into a final enum class).
   `response_body_compat`: `Response$Builder.<init>()V`.
-- Swift: `MangaExtensionError.requestLimit` (256 per step) with its own
-  message. The transfer cap is 64 MB.
+- Swift: `MangaExtensionError.requestLimit` with its own message; the cap
+  itself is `MangaExtensionError.maxRequestsPerStep` (256). A static with the
+  same name as a case does not compile. The transfer cap is 64 MB.
 - `lib.rs` has a test-only `TEST_VM_HOOK` to replace a native after every
   compat module is installed (see `a_fatal_native_error_names_where_it_stopped_the_run`).
+- IPA: run 47942715950, artifact 16118032484.
 - Open: text drawing (StaticLayout/Canvas text are stubs, so pages come out
   blank), VIZ's bundled coroutine scheduler, Coomer/Pawchive response size,
   Temple Scan.
