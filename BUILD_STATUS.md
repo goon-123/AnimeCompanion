@@ -71,7 +71,7 @@ Tests: `kotlin_helpers_compat::tests::young_collection_keeps_what_older_objects_
 
 `runtimeSince` is 192.
 
-IPA: pending.
+IPA: run 48147382662, artifact 16209559894 (AniNext-unsigned-IPA).
 
 ## Sources stay loaded between screens — version 0.62.36 / build 191
 

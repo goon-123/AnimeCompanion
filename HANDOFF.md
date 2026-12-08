@@ -5,7 +5,7 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
 
 ## 0.62.37 / build 192 (faster interpreter, large lists, 0.62.35 catalog fixes)
 
-IPA: pending.
+IPA: run 48147382662, artifact 16209559894 (AniNext-unsigned-IPA).
 
 - Interpreter patch (`support/dexvm-core.patch`, now 14 files with
   `src/vm/object.rs`): `vm::trace_enabled()` (OnceLock) replaces every
