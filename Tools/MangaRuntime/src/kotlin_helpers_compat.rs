@@ -183,20 +183,55 @@ fn add_all_array(vm: &mut Vm, args: &[JValue]) -> R {
 // kotlin.collections.ArraysKt
 
 /// A stable merge sort whose comparator is guest code that may throw.
-fn sort_with(vm: &mut Vm, values: Vec<JValue>, comparator: JValue) -> Result<Vec<JValue>, NatErr> {
+/// Frees the garbage of finished comparator calls while a long sort runs:
+/// boxed keys and temporary strings otherwise stay until the top-level call
+/// ends (sorting Kemono's 100,000 creators held 1.4 GB). Made after the
+/// elements are read, so every element is older than the window and stays.
+struct Young {
+    from: u32,
+    next: usize,
+}
+impl Young {
+    fn new(vm: &Vm) -> Self {
+        let from = vm.arena.objects.len();
+        Young {
+            from: from as u32,
+            next: vm.arena.live_count() + Self::step(from),
+        }
+    }
+    /// Each collection scans every older object, so wait for at least half
+    /// as many new ones: the scans then cost a constant per allocation.
+    fn step(heap: usize) -> usize {
+        (heap / 2).max(1 << 18)
+    }
+    fn tick(&mut self, vm: &mut Vm) {
+        if vm.arena.live_count() >= self.next {
+            vm.gc_young(self.from, &[]);
+            self.next = vm.arena.live_count() + Self::step(self.from as usize);
+        }
+    }
+}
+fn sort_with(
+    vm: &mut Vm,
+    values: Vec<JValue>,
+    comparator: JValue,
+    young: &mut Young,
+) -> Result<Vec<JValue>, NatErr> {
     if values.len() <= 1 {
         return Ok(values);
     }
     let mut right = values;
     let left = right.drain(..right.len() / 2).collect::<Vec<_>>();
     let (left, right) = (
-        sort_with(vm, left, comparator)?,
-        sort_with(vm, right, comparator)?,
+        sort_with(vm, left, comparator, young)?,
+        sort_with(vm, right, comparator, young)?,
     );
     let mut merged = Vec::with_capacity(left.len() + right.len());
     let (mut i, mut j) = (0, 0);
     while i < left.len() && j < right.len() {
-        if compare_with(vm, comparator, right[j], left[i])? < 0 {
+        let order = compare_with(vm, comparator, right[j], left[i])?;
+        young.tick(vm);
+        if order < 0 {
             merged.push(right[j]);
             j += 1;
         } else {
@@ -212,7 +247,8 @@ fn sort_with(vm: &mut Vm, values: Vec<JValue>, comparator: JValue) -> Result<Vec
 /// (Kemono's creators) run out of instructions.
 fn sorted_with(vm: &mut Vm, args: &[JValue]) -> R {
     let values = elements(vm, args[0])?;
-    let sorted = sort_with(vm, values, args[1])?;
+    let mut young = Young::new(vm);
+    let sorted = sort_with(vm, values, args[1], &mut young)?;
     list(vm, sorted)
 }
 /// `list.sortWith(c)`, `Collections.sort(list, c)` and `ArrayList.sort(c)`:
@@ -220,7 +256,8 @@ fn sorted_with(vm: &mut Vm, args: &[JValue]) -> R {
 /// panic when a guest comparator is inconsistent.
 fn sort_list_with(vm: &mut Vm, args: &[JValue]) -> R {
     let values = elements(vm, args[0])?;
-    let sorted = sort_with(vm, values, args[1])?;
+    let mut young = Young::new(vm);
+    let sorted = sort_with(vm, values, args[1], &mut young)?;
     if let Some(Native::List(items)) = vm.arena.objects[args[0].as_obj() as usize].native.as_mut() {
         if items.len() == sorted.len() {
             *items = sorted;
@@ -240,7 +277,8 @@ fn sort_list_with(vm: &mut Vm, args: &[JValue]) -> R {
 }
 fn array_sorted_with(vm: &mut Vm, args: &[JValue]) -> R {
     let values = object_array(vm, args[0])?;
-    let sorted = sort_with(vm, values, args[1])?;
+    let mut young = Young::new(vm);
+    let sorted = sort_with(vm, values, args[1], &mut young)?;
     list(vm, sorted)
 }
 fn array_to_hash_set(vm: &mut Vm, args: &[JValue]) -> R {
@@ -1339,5 +1377,94 @@ mod tests {
                 None => assert_eq!(value, JValue::Null),
             }
         }
+    }
+
+    #[test]
+    fn young_collection_keeps_what_older_objects_statics_and_roots_reach() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        let boxed = |vm: &mut Vm, n: i32| {
+            vm.alloc_native("Ljava/lang/Integer;", Native::IntBox(n))
+                .unwrap()
+        };
+        let holder = list(&mut vm, vec![]).unwrap();
+        let from = vm.arena.objects.len() as u32;
+        let lost = boxed(&mut vm, 1);
+        let held = boxed(&mut vm, 2);
+        let inner = boxed(&mut vm, 3);
+        let rooted = list(&mut vm, vec![inner]).unwrap();
+        if let Some(Native::List(items)) =
+            vm.arena.objects[holder.as_obj() as usize].native.as_mut()
+        {
+            items.push(held);
+        }
+        let live = vm.arena.live_count();
+        assert_eq!(vm.gc_young(from, &[rooted.as_obj()]), 1);
+        assert_eq!(vm.arena.live_count(), live - 1);
+        for kept in [held, inner, rooted] {
+            assert!(vm.arena.objects[kept.as_obj() as usize].native.is_some());
+        }
+        assert!(vm.arena.objects[lost.as_obj() as usize].native.is_none());
+        assert!(matches!(vm.payload_of(held), Some(Native::IntBox(2))));
+        // The slot is reused, and nothing older than the window is a candidate.
+        let reused = boxed(&mut vm, 4);
+        assert_eq!(reused, lost);
+        assert_eq!(vm.gc_young(vm.arena.objects.len() as u32, &[]), 0);
+    }
+
+    /// A comparator that boxes both keys, as `compareBy { it.count }` does.
+    fn boxing_compare(vm: &mut Vm, args: &[JValue]) -> R {
+        let key = |vm: &mut Vm, v: JValue| match vm.payload_of(v) {
+            Some(Native::IntBox(n)) => n,
+            _ => 0,
+        };
+        let (a, b) = (key(vm, args[1]), key(vm, args[2]));
+        for value in [a, b] {
+            vm.alloc_native("Ljava/lang/Integer;", Native::IntBox(value))
+                .map_err(NatErr::Fatal)?;
+        }
+        Ok(JValue::Int(a.cmp(&b) as i32))
+    }
+
+    #[test]
+    fn sorting_reclaims_what_the_comparator_leaves_behind() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        install(&mut vm).unwrap();
+        let class = "Lanime/test/BoxingComparator;";
+        vm.register_native(NativeEntry {
+            class,
+            name: "compare",
+            sig: "(Ljava/lang/Object;Ljava/lang/Object;)I",
+            instance: true,
+            f: boxing_compare,
+        })
+        .unwrap();
+        let comparator = vm.alloc_native(class, Native::IntBox(0)).unwrap();
+        let count = 30_000;
+        let values: Vec<JValue> = (0..count)
+            .map(|i| {
+                vm.alloc_native("Ljava/lang/Integer;", Native::IntBox((i * 7919) % count))
+                    .unwrap()
+            })
+            .collect();
+        let items = list(&mut vm, values).unwrap();
+        let before = vm.arena.live_count();
+        vm.budget = i64::MAX / 2;
+        let sorted = sorted_with(&mut vm, &[items, comparator]).unwrap();
+        let Some(Native::List(sorted)) = vm.payload_of(sorted) else {
+            panic!("sortedWith returns a list")
+        };
+        let keys: Vec<i32> = sorted
+            .iter()
+            .map(|v| match vm.payload_of(*v) {
+                Some(Native::IntBox(n)) => n,
+                _ => -1,
+            })
+            .collect();
+        assert_eq!(keys, (0..count).collect::<Vec<_>>());
+        // About 800,000 boxes were made; at most one collection step stays.
+        let left = vm.arena.live_count() - before;
+        assert!(left <= (1 << 18) + 16, "{left} objects left after the sort");
     }
 }

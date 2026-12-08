@@ -14,7 +14,10 @@ REVISION = "38d3438d7e36b5c2c17414029fd36b2d717eefcb"
 PATCH = ROOT / "Tools/MangaRuntime/support/dexvm-core.patch"
 # 0.62.37: DEXVM_TRACE is read once, and the per-instruction debug logging
 # (which formatted class names on every step) is gone: about 25% faster.
-PATCHED_SOURCE_SHA256 = "caf7ff2e0d34251a44e104a9597399d36da9cde8369beae9b63928885ba05c82"
+# 0.62.37: frames report their object ids, so a native that calls back into
+# guest code many times (a sort) can reclaim what those calls left behind.
+PATCHED_SOURCE_SHA256 = "c6fe3f3ec1e1c4a6e1a60e3008a637a02358b2a38cb81019b60b0ad34f1b3806"
+BEFORE_YOUNG_SOURCE_SHA256 = "caf7ff2e0d34251a44e104a9597399d36da9cde8369beae9b63928885ba05c82"
 PRE_TRACE_SOURCE_SHA256 = "164c68da9626a958e4b5ff67ac963f7d979a1e6300d611a2bd102ab9219c7255"
 CLASS_ROOTS_SOURCE_SHA256 = "1dbf5fbcca0c37512a084fab5abc540ae7ad59207f689a7608720a4807eabc2f"
 PATCHED_COLLECTIONS_SHA256 = "b738e83512704256bf7431c2286a8c4ab962f69b923209e55c55494831b916a4"
@@ -30,7 +33,10 @@ PATCHED_CRYPTO_SHA256 = "bfbeab0e078554905c290ba6f46a4035cf28fb8a9d8cb2c35ebd6e7
 # primitive list items and map values go in boxed.
 PATCHED_SERIALIZATION_SHA256 = "ce259ddda110589a22ecf34a3fb773ac3b3f027301aab971879a6c20e44c63cd"
 PRE_TRACE_SERIALIZATION_SHA256 = "bd2c9bde67e68a12dedd10169f9801cbc60db318af52388fbf498218be784de3"
-PATCHED_VM_SHA256 = "0da74ce2be64920dd195950e105bf3507e2595677e271d103f5598d4a36778b0"
+PATCHED_VM_SHA256 = "234271349c0b0807550bba9f3e1af20737cce8be18184a8cd6b38bfa4237d211"
+BEFORE_YOUNG_VM_SHA256 = "0da74ce2be64920dd195950e105bf3507e2595677e271d103f5598d4a36778b0"
+# 0.62.37: the arena lists its free slots for Vm::gc_young.
+PATCHED_OBJECT_SHA256 = "b6d02e7486860b0460ce801e5846820b3c9e3f99994cbf53f77908c9d3fe7bf5"
 PRE_TRACE_VM_SHA256 = "802f23b8e97489625ff001953bf56c3f808e2b03e8a196706590e4cd2889ccac"
 # 0.62.26: a virtual call on null aborted the run or panicked the host.
 NULL_FATAL_VM_SHA256 = "2df0ea39660b1b924aac9b8ba3851150fe595fc7a48312df0f242af64a526026"
@@ -86,11 +92,13 @@ def verify(directory):
         raise RuntimeError("Unexpected interpreter revision; leave existing files untouched")
     # Verify the entire tracked checkout, not only the patched function.
     changed = git(directory, "diff", "HEAD", "--name-only").decode().splitlines()
-    if changed != ["src/dex/insn.rs","src/dex/read.rs","src/keiyoushi.rs","src/vm/crypto.rs","src/vm/interpret.rs","src/vm/mod.rs","src/vm/native/java/util/mod.rs","src/vm/native/keiyoushi.rs","src/vm/native/kotlin/collections.rs","src/vm/native/mod.rs","src/vm/native/okhttp/mod.rs","src/vm/native/serialization.rs","src/vm/value.rs"]:
+    if changed != ["src/dex/insn.rs","src/dex/read.rs","src/keiyoushi.rs","src/vm/crypto.rs","src/vm/interpret.rs","src/vm/mod.rs","src/vm/native/java/util/mod.rs","src/vm/native/keiyoushi.rs","src/vm/native/kotlin/collections.rs","src/vm/native/mod.rs","src/vm/native/okhttp/mod.rs","src/vm/native/serialization.rs","src/vm/object.rs","src/vm/value.rs"]:
         raise RuntimeError("Unexpected interpreter changes; leave existing files untouched")
     git(directory, "apply", "--reverse", "--check", str(PATCH))
     if hashlib.sha256((directory / "src/vm/mod.rs").read_bytes()).hexdigest() != PATCHED_VM_SHA256:
         raise RuntimeError("Unexpected VM class-root patch contents")
+    if hashlib.sha256((directory / "src/vm/object.rs").read_bytes()).hexdigest() != PATCHED_OBJECT_SHA256:
+        raise RuntimeError("Unexpected arena patch contents")
     if hashlib.sha256((directory / "src/vm/crypto.rs").read_bytes()).hexdigest() != PATCHED_CRYPTO_SHA256:
         raise RuntimeError("Unexpected GCM patch contents")
     if hashlib.sha256((directory / "src/vm/native/serialization.rs").read_bytes()).hexdigest() != PATCHED_SERIALIZATION_SHA256:
@@ -347,7 +355,27 @@ if DESTINATION.exists():
                 }.items())
         and not git(DESTINATION, "ls-files", "--others", "--exclude-standard").strip()
     )
-    if legacy_before_trace_once or legacy_before_path_segments or legacy_before_fatal_sites or legacy_before_gcm or legacy or legacy_full or legacy_current or legacy_high_constants or legacy_strings or legacy_fields or legacy_class_roots or legacy_before_sites or legacy_sites_cleared or legacy_null_fatal:
+    # 0.62.37's first push: trace checks read once, before Vm::gc_young.
+    legacy_before_young = (
+        git(DESTINATION, "rev-parse", "HEAD").decode().strip() == REVISION
+        and git(DESTINATION, "diff", "HEAD", "--name-only").decode().splitlines()
+            == ["src/dex/insn.rs", "src/dex/read.rs", "src/keiyoushi.rs", "src/vm/crypto.rs", "src/vm/interpret.rs", "src/vm/mod.rs", "src/vm/native/java/util/mod.rs", "src/vm/native/keiyoushi.rs", "src/vm/native/kotlin/collections.rs", "src/vm/native/mod.rs", "src/vm/native/okhttp/mod.rs", "src/vm/native/serialization.rs", "src/vm/value.rs"]
+        and all(hashlib.sha256((DESTINATION / path).read_bytes()).hexdigest() == digest
+                for path, digest in {
+                    "src/dex/insn.rs": PATCHED_DECODER_SHA256,
+                    "src/dex/read.rs": PATCHED_STRING_SHA256,
+                    "src/vm/crypto.rs": PATCHED_CRYPTO_SHA256,
+                    "src/vm/interpret.rs": BEFORE_YOUNG_SOURCE_SHA256,
+                    "src/vm/mod.rs": BEFORE_YOUNG_VM_SHA256,
+                    "src/vm/native/java/util/mod.rs": PATCHED_COLLECTIONS_SHA256,
+                    "src/vm/native/kotlin/collections.rs": PATCHED_JOIN_SHA256,
+                    "src/vm/native/serialization.rs": PATCHED_SERIALIZATION_SHA256,
+                    **PATCHED_HTTP_SHA256,
+                    **PATCHED_SITES_SHA256,
+                }.items())
+        and not git(DESTINATION, "ls-files", "--others", "--exclude-standard").strip()
+    )
+    if legacy_before_young or legacy_before_trace_once or legacy_before_path_segments or legacy_before_fatal_sites or legacy_before_gcm or legacy or legacy_full or legacy_current or legacy_high_constants or legacy_strings or legacy_fields or legacy_class_roots or legacy_before_sites or legacy_sites_cleared or legacy_null_fatal:
         backup = Path(tempfile.mkdtemp(prefix="manga-legacy-interpreter-", dir=DESTINATION.parent)) / "source"
         DESTINATION.rename(backup)
         print(f"Preserved the known previous generated interpreter at {backup}")

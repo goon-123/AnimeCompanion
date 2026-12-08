@@ -353,6 +353,11 @@ fn integer_iterator_boxed(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr
 // The pinned host maps Regex.findAll$default to a single MatchResult. Sequence
 // operations need every match. Materialize the host's collection representation
 // with an aggregate bound instead of returning a malformed sequence.
+//
+// Each match keeps only its own span of the text (from its first group to its
+// last), with the span's UTF-16 offset and the following match in its fields
+// (see `regex_compat::span_base`). A copy of the whole text per match stopped
+// Infinite-Scan after a few matches in its multi-megabyte script.
 fn regex_find_all(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     use dexvm::vm::object::{MatcherState, Native};
     let invalid = || {
@@ -360,14 +365,16 @@ fn regex_find_all(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
             "Invalid regex sequence".into(),
         ))
     };
-    let Some(Native::Pattern { re, .. }) = vm.payload_of(args[0]) else {
-        return Err(invalid());
+    let re = match vm.arena.objects[args[0].as_obj() as usize].native.as_ref() {
+        Some(Native::Pattern { re, .. }) => re.clone(),
+        _ => return Err(invalid()),
     };
     let text = vm.str_of_jvalue(args[1]).ok_or_else(invalid)?;
     let start = args[2].as_int();
     if start < 0 || start as usize > text.encode_utf16().count() {
         return Err(invalid());
     }
+    vm.budget -= text.len() as i64;
     let mut utf16 = 0;
     let byte_start = text
         .char_indices()
@@ -377,29 +384,60 @@ fn regex_find_all(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
             hit.then_some(byte)
         })
         .unwrap_or(text.len());
-    let mut items = Vec::new();
+    let mut items: Vec<JValue> = Vec::new();
+    let mut kept = 0usize;
+    // UTF-16 length of text[..cursor.0], counted forward as matches advance.
+    let mut cursor = (0usize, 0usize);
     for matched in re.captures_iter(&text) {
         let matched = matched.map_err(|_| invalid())?;
         let range = matched.get(0).ok_or_else(invalid)?;
         if range.start() < byte_start {
             continue;
         }
-        if items.len() >= 10000 || (items.len() + 1) * text.len() > 32_000_000 {
+        let groups: Vec<Option<(usize, usize)>> = (0..matched.len())
+            .map(|i| matched.get(i).map(|m| (m.start(), m.end())))
+            .collect();
+        let lo = groups
+            .iter()
+            .flatten()
+            .map(|g| g.0)
+            .min()
+            .unwrap_or(range.start());
+        let hi = groups
+            .iter()
+            .flatten()
+            .map(|g| g.1)
+            .max()
+            .unwrap_or(range.end());
+        kept += hi - lo;
+        if items.len() >= 10000 || kept > 32_000_000 {
             return Err(invalid());
         }
+        if lo < cursor.0 {
+            cursor = (0, 0);
+        }
+        cursor = (lo, cursor.1 + text[cursor.0..lo].encode_utf16().count());
+        vm.budget -= (hi - lo) as i64 + 16;
+        if vm.budget <= 0 {
+            return Err(NatErr::Fatal(dexvm::vm::error::JvmError::BudgetExceeded));
+        }
+        let shift = |g: (usize, usize)| (g.0 - lo, g.1 - lo);
         let state = MatcherState {
             pattern: re.clone(),
-            text: text.clone(),
-            pos: range.end(),
-            last: Some((range.start(), range.end())),
-            groups: (0..matched.len())
-                .map(|i| matched.get(i).map(|m| (m.start(), m.end())))
-                .collect(),
+            text: text[lo..hi].to_string(),
+            pos: range.end() - lo,
+            last: Some(shift((range.start(), range.end()))),
+            groups: groups.iter().map(|g| g.map(shift)).collect(),
         };
-        items.push(
-            vm.alloc_native("Lkotlin/text/MatcherMatchResult;", Native::Matcher(state))
-                .map_err(NatErr::Fatal)?,
-        );
+        let item = vm
+            .alloc_native("Lkotlin/text/MatcherMatchResult;", Native::Matcher(state))
+            .map_err(NatErr::Fatal)?;
+        vm.arena.objects[item.as_obj() as usize].fields =
+            vec![JValue::Int(cursor.1 as i32), JValue::Null];
+        if let Some(JValue::Obj(previous)) = items.last() {
+            vm.arena.objects[*previous as usize].fields[1] = item;
+        }
+        items.push(item);
     }
     vm.alloc_native("Ljava/util/ArrayList;", Native::List(items))
         .map_err(NatErr::Fatal)
