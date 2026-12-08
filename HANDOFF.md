@@ -3,6 +3,15 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.30 / build 185 (Comix on the phone)
+
+- `kotlin_runtime_compat`: `Boxing.boxByte`, `boxShort` and `boxChar`
+  (the VM's `boxChar` returned the raw int). Test:
+  `coroutine_boxing_makes_byte_short_and_char_objects`.
+- On the phone, Comix's hidden-browser key step returned a value, so the
+  AndroidX `JS_INJECTION_IN_FRAME_AND_WORLD` path is not what blocks it
+  there; keep that gap for Temple Scan and recheck Comix with this build.
+
 ## 0.62.29 / build 184 (Comix, cellular downloads)
 
 - VM patch: `src/vm/native/okhttp/mod.rs` has `http_url_segments` (keeps

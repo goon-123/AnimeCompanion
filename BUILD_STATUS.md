@@ -1,3 +1,18 @@
+## Comix on the phone — version 0.62.30 / build 185
+
+On 0.62.29 your phone got past the site key step: the hidden browser
+returned the key, so the isolated-world feature noted below was not
+needed there. Comix then stopped on
+`kotlin.coroutines.jvm.internal.Boxing.boxByte`: its key step splits the
+result and boxes each number as a Byte before `toByteArray`. The runtime
+had no `boxByte` or `boxShort`, and its `boxChar` returned the bare number
+instead of a `Character`. All three now make the right objects. Every other
+call in that step (raw-deflate `Inflater(true)`, `okio.InflaterSource`,
+`Buffer.writeAll`, `readByteArray`, `decodeToString`, `copyOfRange`,
+`split` on chars) already has a native.
+
+`runtimeSince` is 185.
+
 ## Comix and cellular downloads — version 0.62.29 / build 184
 
 - **Comix** ("The source says: No value present"): this was AniNext, not
