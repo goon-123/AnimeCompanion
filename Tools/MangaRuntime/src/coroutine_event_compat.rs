@@ -12,6 +12,7 @@ pub(super) const AWAIT: i32 = 1;
 pub(super) const JOIN: i32 = 2;
 pub(super) const ALL: i32 = 3;
 pub(super) const CHILDREN: i32 = 4;
+pub(super) const MUTEX: i32 = 5;
 
 fn now() -> i64 {
     static ORIGIN: OnceLock<std::time::Instant> = OnceLock::new();
@@ -235,6 +236,11 @@ fn ready(vm: &mut Vm, fields: &[JValue]) -> Result<Option<JValue>, NatErr> {
                 return Ok(None);
             }
         }
+        MUTEX => match super::java_compat::mutex_waiter_acquire(vm, fields[3]) {
+            Ok(false) => return Ok(None),
+            Ok(true) => super::coroutine_compat::unit(vm),
+            Err(error) => Err(error),
+        },
         ALL => match super::coroutine_compat::all_results(vm, fields[3]) {
             Ok(None) => return Ok(None),
             Ok(Some(value)) => Ok(value),

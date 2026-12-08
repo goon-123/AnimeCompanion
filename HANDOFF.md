@@ -3,6 +3,26 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.33 / build 188 (Comix series: suspending Mutex)
+
+- `java_compat::mutex_lock`: when the lock is held and the caller is a
+  scheduled coroutine (`coroutine_event_compat::driving` and a non-null
+  continuation), it schedules a `MUTEX` event whose target is a
+  `MutexWaiter` (fields: mutex, owner) and returns COROUTINE_SUSPENDED.
+  `coroutine_event_compat::ready` takes the lock for the waiter with
+  `mutex_waiter_acquire` and resumes with Unit. Otherwise it pumps events
+  until the lock is free. Tests:
+  `suspend_mutex_lock_runs_inline_without_claiming_reentrancy` (now expects
+  the clear no-releaser failure),
+  `a_parked_lock_takes_the_mutex_once_its_holder_unlocks`.
+- Repro: probe Comix 1.6.69 with `{"op":"book",…}`, not `details` (the app
+  uses `book`; details and chapters run as two tasks). Before: "Mutex would
+  suspend" at `p5.a`. After: completes with JSON fixtures. Single-task ops
+  (popular, pages) fail offline with "Browser event limit exceeded" because
+  the probe browser answers `idle` instantly; Popular works on the phone.
+- MangaCloud: refused hidden Turnstile (0.62.32) means verification never
+  helps it; next AniNext-side step is showing an extension's captcha page.
+
 ## 0.62.32 / build 187 (Comix series details)
 
 - `browser_compat`: `hidden_captcha` refuses hidden loads of captcha hosts

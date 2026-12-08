@@ -1,3 +1,33 @@
+## Comix series, for real — version 0.62.33 / build 188
+
+0.62.32 still showed "Mutex would suspend the single guest thread" on a
+Comix series. The 0.62.32 repro ran `details` alone; the app opens a series
+with `book`, which fetches details and chapters side by side. Both need
+Comix's signing key. Fetching it takes a lock (`p5.a`, `Mutex.withLock`) and
+then waits on a hidden page for the site's key script. While the first task
+waited, the second asked for the same lock, and the runtime's `Mutex.lock`
+threw instead of waiting.
+
+`Mutex.lock` now suspends as in kotlinx. A coroutine run by the scheduler
+parks its continuation as a `MUTEX` event and resumes once the holder
+unlocks (the second task then finds the key cached). A plain call runs
+other ready coroutines until the lock is free, and fails clearly ("Mutex
+would wait without another coroutine to release it") only when nothing
+could release it.
+
+Offline, with Comix 1.6.69 and plain JSON replies, `book` now completes:
+the key is fetched once, details and chapters both parse. Chapter pages go
+through the same key step that Popular already passes on the phone (the
+offline browser cannot answer that step for single-task operations).
+
+MangaCloud is unchanged since 0.62.32. On the phone, verifying on the
+website and tapping Use session did not help: it asks again. Its token comes
+from its own captcha page, which the runtime refuses to run hidden, so it
+needs that page shown to the person (the "Captchas inside an extension"
+gap).
+
+`runtimeSince` is 188.
+
 ## Comix series details — version 0.62.32 / build 187
 
 On 0.62.31 Comix's Popular list loaded, but opening a series stopped with
