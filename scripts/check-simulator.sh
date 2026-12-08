@@ -114,7 +114,9 @@ try:
     # An already booted device returns a nonzero code here; bootstatus below
     # remains the authoritative readiness check.
     subprocess.run(['xcrun','simctl','boot',sys.argv[1]],timeout=120)
-    completed=subprocess.run(['xcrun','simctl','bootstatus',sys.argv[1],'-b'],timeout=240)
+    # A fresh hosted runner can spend several minutes on first-boot data
+    # migration while still making progress; the job's own limit is 60 minutes.
+    completed=subprocess.run(['xcrun','simctl','bootstatus',sys.argv[1],'-b'],timeout=600)
     raise SystemExit(completed.returncode)
 except subprocess.TimeoutExpired:
     raise SystemExit('Simulator startup timed out; rerun on a fresh runner.')
