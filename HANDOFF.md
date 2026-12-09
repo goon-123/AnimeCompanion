@@ -31,7 +31,7 @@ IPA: pending.
 
 ## 0.62.38 / build 193 (one slot, one object)
 
-IPA: pending.
+IPA: run 48230231204, artifact 16252370852 (https://github.com/goon-123/AnimeCompanion/actions/runs/48230231204/artifacts/16252370852).
 
 - Interpreter patch: `Arena` gains `on_free` (one flag per slot);
   `reclaim` returns whether the slot was live and never lists it twice;

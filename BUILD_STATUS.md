@@ -80,7 +80,7 @@ fixtures, now six screens and no retries; 163 s). Full suite: 392 passed.
 
 `runtimeSince` is 193.
 
-IPA: pending.
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48230231204/artifacts/16252370852) (run 48230231204; every job passed, including the Swift runtime tests).
 
 ## Faster interpreter, large lists and the 0.62.35 catalog fixes — version 0.62.37 / build 192
 
