@@ -504,12 +504,30 @@ fn draw(vm: &mut Vm, args: &[JValue]) -> R {
     } else {
         rect(vm, args[2])?
     };
-    let (dl, dt, dr, db) = rect(vm, args[3])?;
+    let (mut dl, mut dt, mut dr, mut db) = rect(vm, args[3])?;
     if sl >= sr || st >= sb || dl >= dr || dt >= db {
         return Ok(JValue::Null);
     }
+    let (mut sl, mut st, mut sr, mut sb) = (sl, st, sr, sb);
     if sl < 0 || st < 0 || sr > i64::from(sw) || sb > i64::from(sh) {
-        return Err(NatErr::Throw(vm.err_iae("Source rectangle outside bitmap")));
+        // Like Android (Skia's bitmap device): clip the source to the
+        // bitmap and shrink the destination by the same proportion.
+        let (cl, ct, cr, cb) = (
+            sl.max(0),
+            st.max(0),
+            sr.min(i64::from(sw)),
+            sb.min(i64::from(sh)),
+        );
+        if cl >= cr || ct >= cb {
+            return Ok(JValue::Null);
+        }
+        let x = |v: i64| dl + ((v - sl) as i128 * (dr - dl) as i128 / (sr - sl) as i128) as i64;
+        let y = |v: i64| dt + ((v - st) as i128 * (db - dt) as i128 / (sb - st) as i128) as i64;
+        (dl, dt, dr, db) = (x(cl), y(ct), x(cr), y(cb));
+        (sl, st, sr, sb) = (cl, ct, cr, cb);
+        if dl >= dr || dt >= db {
+            return Ok(JValue::Null);
+        }
     }
     let (left, top, right, bottom) = (
         dl.max(0),
@@ -1023,7 +1041,63 @@ mod tests {
                 },
             )
             .unwrap();
-        assert!(draw(&mut vm, &[canvas, source, invalid, dst, JValue::Null]).is_err());
+        // Android clips a source that runs outside the bitmap; this one maps to
+        // an empty destination, so nothing is drawn.
+        draw(&mut vm, &[canvas, source, invalid, dst, JValue::Null]).unwrap();
+        assert_eq!(
+            get_pixel(&mut vm, &[target, JValue::Int(0), JValue::Int(0)])
+                .unwrap()
+                .as_int() as u32,
+            0xff00ff00
+        );
+        let blank = allocate(&mut vm, 2, 2, vec![0; 4]).unwrap();
+        let onto_blank = vm
+            .alloc_native(
+                "Landroid/graphics/Canvas;",
+                Native::Canvas {
+                    bitmap: blank.as_obj(),
+                    transform: [1., 0., 0., 1., 0., 0.],
+                    stack: vec![],
+                },
+            )
+            .unwrap();
+        let half_outside = vm
+            .alloc_native(
+                "Landroid/graphics/Rect;",
+                Native::Rect {
+                    left: 1,
+                    top: 0,
+                    right: 3,
+                    bottom: 2,
+                },
+            )
+            .unwrap();
+        let whole = vm
+            .alloc_native(
+                "Landroid/graphics/Rect;",
+                Native::Rect {
+                    left: 0,
+                    top: 0,
+                    right: 2,
+                    bottom: 2,
+                },
+            )
+            .unwrap();
+        draw(
+            &mut vm,
+            &[onto_blank, source, half_outside, whole, JValue::Null],
+        )
+        .unwrap();
+        let pixels: Vec<u32> = [(0, 0), (1, 0), (0, 1), (1, 1)]
+            .iter()
+            .map(|&(x, y)| {
+                get_pixel(&mut vm, &[blank, JValue::Int(x), JValue::Int(y)])
+                    .unwrap()
+                    .as_int() as u32
+            })
+            .collect();
+        // The source's right column fills the left half; the rest is untouched.
+        assert_eq!(pixels, vec![0xff00ff00, 0, 0xffffffff, 0]);
         let array = vm
             .alloc_native("[I", Native::Array(ArrayData::Int(vec![0; 4])))
             .unwrap();

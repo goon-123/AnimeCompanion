@@ -3,6 +3,20 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## After 0.62.43 (on the branch, not in an IPA yet)
+
+- `src/graphics_compat.rs`: `Canvas.drawBitmap(Bitmap, Rect, Rect, Paint)`
+  clips a source rectangle that runs outside the bitmap and shrinks the
+  destination by the same proportion, as Skia's bitmap device does on
+  Android. It threw "Source rectangle outside bitmap" (an AniNext-side
+  failure for any extension that leans on the clipping). Test
+  `rectangle_copies_clip_and_pixel_arrays_support_negative_stride`.
+- Next AniNext-side item: MangaMachina (`all.rawkumame` 1.6.4, `Lu1;`
+  interceptor) overlays the site's SVG captions (`rect`, `text` with
+  `font-family` from `/media/_fonts/*.ttf`) on each page: needs
+  `Typeface.createFromFile`, `Paint.measureText`/`setTextScaleX`/stroke,
+  `Canvas.scale`, `drawRoundRect` and `drawText`, i.e. a font rasterizer.
+
 ## 0.62.43 / build 198 (VIZ: bundled coroutines, body streams, array indices)
 
 IPA: pending.
