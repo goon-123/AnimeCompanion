@@ -100,7 +100,7 @@ report layout, result groups, per-source details and AniNext-side plan in
 `runtimeSince` is 196: failures and verification requests from earlier
 builds are checked again; sources that read stay counted as working.
 
-IPA: pending.
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48350142623/artifacts/16312355823) (run 48350142623; every job passed, Swift manga runtime tests 139 of 139).
 
 ## Atsumaru covers and pages, and verifying sites from Check the catalog — version 0.62.40 / build 195
 

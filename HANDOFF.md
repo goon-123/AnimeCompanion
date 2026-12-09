@@ -34,7 +34,7 @@ IPA: pending.
 
 ## 0.62.41 / build 196 (Filter.Select values, search step, AniNext-first catalog results)
 
-IPA: pending.
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48350142623/artifacts/16312355823) (run 48350142623; every job passed, Swift manga runtime tests 139 of 139).
 
 - `src/filter_wire.rs` wraps the base `Filter$Select.<init>` (all three
   signatures) and `getValues`: the constructor keeps the values array in a
