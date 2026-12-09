@@ -1,3 +1,45 @@
+## Check the catalog: keep what reads, explain what fails — version 0.62.39 / build 194
+
+Your catalog checks keep reading the same few hundred sources. Now those
+count as working, and each run goes to the ones that do not read, with
+enough detail in the saved file to reproduce each failure offline.
+
+- **Sources that read stay read**, also after an AniNext update. Results
+  are no longer thrown away when the app updates. Continue checks new
+  sources, new extension versions, packages that did not download and,
+  after an update, sources that failed or asked for verification. A new
+  "Check the N that did not read" button re-runs only those (after
+  verifying websites, say). "Check all again" is the full run for the end.
+- **A failure is checked once more** before it counts (not after an HTTP
+  4xx answer, where the site refused, nor for verification requests). The
+  report lists "Read on the second try" separately: unsteady sites, or
+  something AniNext gets wrong only now and then.
+- **Changes since the previous check**: Now read, Stopped reading, Still
+  failing differently, each with the earlier build's result.
+- **Debug details** per failure and verification request: package and
+  source id, APK file name, build, the step and how long each step took,
+  the runtime's diagnostic (kind, missing API or exception class, where it
+  was thrown, HTTP status), the series, chapter and image the check used,
+  and the failing step's requests (method, address, status, content type,
+  size, time, and an HTML page's title, such as "Just a moment..."). Query
+  values whose names look secret (token, key, sig, auth, session...) are
+  hidden; no headers, cookies or page contents are recorded.
+- **Slowest sources that read** (10 s or more), with time per step.
+- The catalog check now runs unattended like Check sources: an extension's
+  own site check is marked as needing verification instead of opening the
+  Site check sheet in the middle of a long run, and no source stays loaded
+  after its check.
+
+Tests (CI, Swift): `MangaSourceCheckTests` —
+`testCatalogHistoryKeepsResultsFromEarlierBuildsAndKnowsWhichAreCurrent`,
+`testCatalogRunKeepsEarlierReadsChecksTheRestAndExplainsWhatChanged`,
+`testRequestTrailHidesSecretQueryValuesAndKeepsTheLastLines`, plus debug
+fields in the existing check tests.
+
+`runtimeSince` is 194. Includes 0.62.38.
+
+IPA: pending.
+
 ## Sources no longer fail on the first try — version 0.62.38 / build 193
 
 On your phone SubManhwa, MangaCloud and Comix sometimes failed the first time

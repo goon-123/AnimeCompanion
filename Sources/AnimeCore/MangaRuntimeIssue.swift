@@ -68,6 +68,15 @@ public struct MangaRuntimeIssue: Decodable, LocalizedError, Equatable, Sendable 
               let last = api.split(separator: ".").last else { return nil }
         return String(last)
     }
+    /// The API or exception class as a code identifier, for check reports'
+    /// debug part; nil for anything else.
+    public var debugAPI: String? {
+        guard let api, api.utf8.count <= 200,
+              api.range(of: "^[A-Za-z0-9_$.<>/;()\\[\\]-]+$", options: .regularExpression) != nil else { return nil }
+        return api
+    }
+    /// Where it failed, when that is code identifiers only.
+    public var debugLocation: String? { safeLocation }
     /// Code identifiers only: `Class.method[ via Class.method]` or `file.rs:line`.
     private var safeLocation: String? {
         guard let location, location.utf8.count <= 200 else { return nil }

@@ -3,6 +3,32 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.39 / build 194 (catalog check for debugging)
+
+IPA: pending.
+
+- `MangaCatalogCheckEntry` gains `build`, `apk`, `previous` (record without
+  debug) and `previousBuild`. `MangaCatalogCheckHistory.load` keeps every
+  entry (old files: the snapshot's build) and `isCurrent(entry)` replaces
+  the drop-on-load rule. `unchecked(plan)`: no entry, new version, not
+  final, or not read and not current. `notRead(plan)`, `keptRead(plan)`.
+- `MangaCatalogCheck.run`: each check runs with `MangaRuntime.attended`
+  false (`checkOnce`); `retries(record)` (failed, not package stage, not
+  HTTP 4xx) runs it again after the pause, `merge` sets `attempts` and
+  `firstTry`. `source:` lets tests supply the checked store.
+- `MangaRequestTrail` (App/MangaRequestTrail.swift): TaskLocal
+  `MangaRuntime.trail`, set by `MangaSourceCheck.run`, passed to
+  `MangaRuntimeHTTP`, which notes each request and web view load. Addresses
+  go through `MangaRequestTrail.address` (no user, password or fragment;
+  secret-looking query values hidden).
+- `MangaCheckDebug` on `MangaSourceCheckRecord.debug` (all optional):
+  diagnostic kind/api/location/status (`MangaRuntimeIssue.debugAPI`,
+  `debugLocation`), series/chapter/image, per-step milliseconds, the
+  failing step's last 12 requests, attempts, firstTry.
+- Report: shared summary, then kept-reads line, Changes since the previous
+  check, Read on the second try, Slowest sources that read, Debug details
+  (device, then AniNext side first).
+
 ## 0.62.38 / build 193 (one slot, one object)
 
 IPA: pending.

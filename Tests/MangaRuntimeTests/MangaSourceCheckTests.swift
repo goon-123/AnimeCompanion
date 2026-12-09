@@ -19,26 +19,112 @@ final class MangaSourceCheckTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: second, encoding: .utf8), "two")
     }
 
-    func testCatalogHistoryResumesOnlyChecksMadeWithTheCurrentAppBuild() throws {
+    func testCatalogHistoryKeepsResultsFromEarlierBuildsAndKnowsWhichAreCurrent() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }
-        let old = MangaCatalogCheckHistory(url: url, build: "172")
-        let current = MangaCatalogCheckHistory(url: url, build: "173")
         let entry = MangaCatalogCheckEntry(name: "Owned", language: "en", extensionName: "Example",
                                           record: .init(result: .failed, stage: "Popular list", detail: "Old failure",
                                                         extensionVersion: "1.0", checkedAt: Date(), origin: .aniNext))
         let entries = ["owned/1": entry]
         // The original on-disk format did not record which app ran the checks.
         try JSONEncoder().encode(entries).write(to: url)
-        XCTAssertTrue(MangaCatalogCheck(history: current).entries.isEmpty)
-        old.save(entries)
-        XCTAssertEqual(MangaCatalogCheck(history: old).entries, entries)
-        XCTAssertTrue(MangaCatalogCheck(history: current).entries.isEmpty)
-        current.save(entries)
-        XCTAssertEqual(MangaCatalogCheck(history: current).entries, entries)
-        // A later build with the same runtime keeps them; one with a new runtime does not.
-        XCTAssertEqual(MangaCatalogCheck(history: MangaCatalogCheckHistory(url: url, build: "174", runtimeSince: 173)).entries, entries)
-        XCTAssertTrue(MangaCatalogCheck(history: MangaCatalogCheckHistory(url: url, build: "175", runtimeSince: 175)).entries.isEmpty)
+        XCTAssertTrue(MangaCatalogCheck(history: MangaCatalogCheckHistory(url: url, build: "173")).entries.isEmpty)
+        // Files saved before 0.62.39 hold one build for all their entries.
+        MangaCatalogCheckHistory(url: url, build: "172").save(entries)
+        let later = MangaCatalogCheckHistory(url: url, build: "175", runtimeSince: 175)
+        let loaded = try XCTUnwrap(later.load()["owned/1"])
+        XCTAssertEqual(loaded.build, "172")
+        XCTAssertEqual(loaded.record, entry.record)
+        XCTAssertFalse(later.isCurrent(loaded), "Kept, but from an earlier runtime")
+        XCTAssertTrue(MangaCatalogCheckHistory(url: url, build: "174", runtimeSince: 172).isCurrent(loaded))
+        XCTAssertTrue(MangaCatalogCheckHistory(url: url, build: "172").isCurrent(loaded))
+    }
+
+    func testCatalogRunKeepsEarlierReadsChecksTheRestAndExplainsWhatChanged() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let names = ["1": "One", "2": "Two", "3": "Three", "4": "Four", "5": "Five", "6": "Six"]
+        let ids = names.keys.sorted()
+        let descriptor = try JSONDecoder().decode(MangaExtensionDescriptor.self, from: JSONSerialization.data(withJSONObject: [
+            "name": "Owned", "packageName": "eu.owned", "apiVersion": "1.5", "versionCode": 1, "versionName": "1.0",
+            "apkURL": "https://owned.invalid/owned-v1.0.apk", "contentWarning": 0, "sha256": String(repeating: "c", count: 64),
+            "sources": ids.map { ["id": $0, "name": names[$0]!, "language": "en", "homeURL": "https://owned.invalid"] },
+        ] as [String: Any]))
+        let inspection = try JSONDecoder().decode(MangaExtensionInspection.self, from: JSONSerialization.data(withJSONObject: [
+            "packageName": "eu.owned", "versionName": "1.0",
+            "sources": ids.enumerated().map { index, id in
+                ["index": index, "id": id, "name": names[id]!, "language": "en", "homeURL": "https://owned.invalid", "supportsLatest": true] as [String: Any]
+            },
+        ] as [String: Any]))
+        let installation = try InstalledMangaExtension(descriptor: descriptor, inspection: inspection)
+        func earlier(_ result: MangaSourceCheckRecord.Result, _ detail: String, origin: MangaFailureOrigin? = nil) -> MangaCatalogCheckEntry {
+            MangaCatalogCheckEntry(name: "Earlier", language: "en", extensionName: "Owned", record: .init(
+                result: result, stage: result == .read ? nil : "Popular list", detail: detail,
+                extensionVersion: "1.0", checkedAt: Date(), origin: origin))
+        }
+        MangaCatalogCheckHistory(url: url, build: "193").save([
+            "eu.owned/1": earlier(.read, "1 × 1"),
+            "eu.owned/2": earlier(.failed, "Old gap", origin: .aniNext),
+            "eu.owned/3": earlier(.read, "1 × 1"),
+            "eu.owned/4": earlier(.verification, "The website asked for verification.", origin: .website),
+        ])
+        let current = MangaCatalogCheckHistory(url: url, build: "194", runtimeSince: 194)
+        let check = MangaCatalogCheck(history: current)
+        let plan: MangaCatalogCheck.Plan = [(descriptor, descriptor.sources)]
+        let left = check.unchecked(plan)
+        XCTAssertEqual(left.first?.1.map(\.id), ["2", "4", "5", "6"], "Earlier reads stay; the rest is checked again")
+        XCTAssertEqual(check.keptRead(plan), 2)
+        XCTAssertEqual(check.notRead(plan).first?.1.map(\.id), ["2", "4"])
+
+        let store = OwnedSource()
+        store.failOnce = ["2"]; store.verificationSources = ["4"]
+        store.sourceErrors = ["5": MangaRuntimeIssue(kind: "runtimeGap", api: "java.lang.NoSuchMethodError", location: "Owned.parse"),
+                              "6": MangaRuntimeIssue(kind: "httpStatus", status: 404)]
+        await check.run(left, load: { _ in (installation, Data()) }, pause: .zero,
+                        imageSize: { _ in CGSize(width: 1, height: 1) }, source: { _, _ in store })
+        let two = try XCTUnwrap(check.entries["eu.owned/2"])
+        XCTAssertEqual(two.record.result, .read)
+        XCTAssertEqual(two.record.debug?.attempts, 2)
+        XCTAssertEqual(two.record.debug?.firstTry?.hasPrefix("Popular list: "), true)
+        XCTAssertEqual(two.record.debug?.series, "/a “A”")
+        XCTAssertNotNil(two.record.debug?.milliseconds?["image"])
+        XCTAssertEqual(two.previous?.detail, "Old gap")
+        XCTAssertEqual(two.previousBuild, "193")
+        XCTAssertEqual(two.build, "194")
+        XCTAssertEqual(two.apk, "owned-v1.0.apk")
+        XCTAssertEqual(check.entries["eu.owned/4"]?.record.result, .verification)
+        XCTAssertEqual(store.browsed.filter { $0 == "5" }.count, 2, "A failure is checked once more")
+        XCTAssertEqual(store.browsed.filter { $0 == "6" }.count, 1, "Not after the site refused")
+        XCTAssertEqual(store.browsed.filter { $0 == "4" }.count, 1, "Not a verification request")
+        XCTAssertEqual(check.entries["eu.owned/5"]?.record.debug?.attempts, 2)
+        XCTAssertNil(check.entries["eu.owned/5"]?.record.debug?.firstTry, "The same failure both times")
+        XCTAssertEqual(check.entries["eu.owned/1"]?.build, "193", "Kept, not checked again")
+        XCTAssertTrue(check.unchecked(plan).isEmpty)
+
+        let report = check.report(app: "AniNext")
+        XCTAssertTrue(report.contains("2 of the sources that read did so on an earlier build and were not checked again."), report)
+        XCTAssertTrue(report.contains("Now read (1)\n• Two (en) — was Popular list: Old gap (build 193)"), report)
+        XCTAssertTrue(report.contains("Read on the second try (1)\n• Two (en) — first try: Popular list: "), report)
+        XCTAssertTrue(report.contains("[AniNext side] Five (en) · eu.owned/5 · owned-v1.0.apk · build 194"), report)
+        XCTAssertTrue(report.contains("  diagnostic: runtimeGap · java.lang.NoSuchMethodError · at Owned.parse"), report)
+        XCTAssertTrue(report.contains("failed twice the same way"), report)
+        XCTAssertTrue(report.contains("  diagnostic: httpStatus · HTTP 404"), report)
+        // The next visit reads the same results back.
+        XCTAssertEqual(MangaCatalogCheck(history: current).entries, check.entries)
+    }
+
+    func testRequestTrailHidesSecretQueryValuesAndKeepsTheLastLines() {
+        XCTAssertEqual(MangaRequestTrail.address("https://user:pw@site.invalid/api/list?page=2&token=abc&apiKey=xyz#top"),
+                       "https://site.invalid/api/list?page=2&token=hidden&apiKey=hidden")
+        XCTAssertEqual(MangaRequestTrail.address("/manga/one"), "/manga/one")
+        let trail = MangaRequestTrail()
+        for index in 0..<20 { trail.add("line \(index)") }
+        XCTAssertEqual(trail.lines(from: 15), ["line 15", "line 16", "line 17", "line 18", "line 19"])
+        XCTAssertEqual(trail.lines(from: 2, last: 3), ["… 15 earlier requests", "line 17", "line 18", "line 19"])
+        XCTAssertEqual(MangaRequestTrail.title(Data("<html><head><title>\n Just a moment...\n</title>".utf8), type: "text/html"), "Just a moment...")
+        XCTAssertNil(MangaRequestTrail.title(Data("{\"title\":\"x\"}".utf8), type: "application/json"))
+        XCTAssertEqual(MangaRequestTrail.reason(URLError(.timedOut)), "URLError -1001")
+        XCTAssertEqual(MangaRequestTrail.reason(MangaExtensionError.timeLimit), "MangaExtensionError.timeLimit")
     }
 
     func testPassesEveryStepReadingTheOldestChapterAndItsFirstPage() async {
@@ -53,6 +139,10 @@ final class MangaSourceCheckTests: XCTestCase {
         XCTAssertEqual(store.pagesRequested, ["/a/1"], "The oldest chapter is read")
         XCTAssertEqual(store.imagesRequested, [0], "The first page by index is downloaded")
         XCTAssertFalse(check.running)
+        XCTAssertEqual(check.debug.series, "/a “A”")
+        XCTAssertEqual(check.debug.chapter, "/a/1 “Chapter 1”")
+        XCTAssertEqual(check.debug.image, "https://owned.invalid/0")
+        XCTAssertEqual(Set(check.debug.milliseconds?.keys.map { $0 } ?? []), ["catalog", "series", "pages", "image"])
     }
 
     func testTriesTheNextTitleWhenOneHasNoChapters() async {
@@ -176,6 +266,10 @@ final class MangaSourceCheckTests: XCTestCase {
         XCTAssertEqual(batch.records[parse.id]?.origin, .source)
         XCTAssertEqual(batch.records[parse.id]?.detail.contains("NullPointerException"), true)
         XCTAssertEqual(batch.records[offline.id]?.origin, .connection)
+        XCTAssertEqual(batch.records[gap.id]?.debug?.kind, "runtimeGap")
+        XCTAssertEqual(batch.records[gap.id]?.debug?.api, "java.lang.NoSuchMethodError")
+        XCTAssertEqual(batch.records[site.id]?.debug?.status, 503)
+        XCTAssertEqual(batch.records[offline.id]?.debug?.kind, "URLError -1009")
         XCTAssertEqual(batch.failures([gap, site, parse, offline]).map(\.0), [.aniNext, .website, .source, .connection])
         let report = MangaSourceBatchCheck.report([gap, site, parse, offline], records: batch.records, app: "AniNext")
         let order = ["Failed — AniNext side", "Failed — Website side", "Failed — Source side", "Failed — Your connection"]
@@ -203,11 +297,16 @@ private final class OwnedSource: MangaSourceChecking {
     var bookError: Error?
     /// Sources that list nothing, and sources whose website asks for verification.
     var emptySources: Set<String> = [], verificationSources: Set<String> = []
-    /// Errors a source's popular list throws, by source.
-    var sourceErrors: [String: Error] = [:]
+    /// Errors a source's popular list throws, by source; sources whose
+    /// popular list fails only the first time.
+    var sourceErrors: [String: Error] = [:], failOnce: Set<String> = []
     var booksRequested: [String] = [], pagesRequested: [String] = [], imagesRequested: [Int] = []
+    /// Sources whose popular list was asked for, in order.
+    var browsed: [String] = []
     func browse(extensionID: String, sourceID: String, mode: String, query: String, page: Int, filters: [MangaSourceFilter]) async throws -> SourceMangaPage {
         XCTAssertEqual(mode, "popular")
+        browsed.append(sourceID)
+        if failOnce.remove(sourceID) != nil { throw MangaRuntimeIssue(kind: "runtimeGap", api: "java.lang.NoSuchMethodError") }
         if let error = sourceErrors[sourceID] { throw error }
         return SourceMangaPage(mangas: emptySources.contains(sourceID) ? [] : titles, hasNext: false)
     }

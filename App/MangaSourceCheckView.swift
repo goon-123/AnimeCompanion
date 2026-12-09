@@ -41,6 +41,9 @@ final class MangaSourceCheck: ObservableObject {
     @Published private(set) var finished = false
     /// Who can fix the step that failed, once a check has failed.
     @Published private(set) var origin: MangaFailureOrigin?
+    /// What the last run used, how long each step took and, for a failure,
+    /// the failing step's requests: the debug part of a catalog check report.
+    private(set) var debug = MangaCheckDebug()
     func outcome(_ stage: Stage) -> Outcome { outcomes[stage] ?? .waiting }
     var needsVerification: Bool { outcomes.values.contains(.verification) }
     var allPassed: Bool {
@@ -53,9 +56,24 @@ final class MangaSourceCheck: ObservableObject {
     func run(_ source: MangaSourceReference, using store: any MangaSourceChecking,
              imageSize: (Data) -> CGSize? = { UIImage(data: $0)?.size }) async {
         guard !running else { return }
-        running = true; finished = false; outcomes = [:]; origin = nil
+        running = true; finished = false; outcomes = [:]; origin = nil; debug = MangaCheckDebug()
         defer { running = false }
+        let trail = MangaRequestTrail()
+        await MangaRuntime.$trail.withValue(trail) {
+            await self.steps(source, using: store, imageSize: imageSize, trail: trail)
+        }
+    }
+
+    private func steps(_ source: MangaSourceReference, using store: any MangaSourceChecking,
+                       imageSize: (Data) -> CGSize?, trail: MangaRequestTrail) async {
         var stage = Stage.catalog
+        var began = Date(), mark = 0
+        var times: [String: Int] = [:]
+        func timed() { times[stage.rawValue] = MangaRequestTrail.milliseconds(since: began); debug.milliseconds = times }
+        func enter(_ next: Stage) {
+            timed()
+            stage = next; began = Date(); mark = trail.count; outcomes[next] = .running
+        }
         do {
             outcomes[.catalog] = .running
             let page = try await store.browse(extensionID: source.extensionID, sourceID: source.sourceID,
@@ -63,9 +81,10 @@ final class MangaSourceCheck: ObservableObject {
             guard !page.mangas.isEmpty else { throw Failure(errorDescription: "The source listed no titles.") }
             outcomes[.catalog] = .passed(page.mangas.count == 1 ? "1 title" : "\(page.mangas.count) titles")
 
-            stage = .series; outcomes[.series] = .running
+            enter(.series)
             var found: MangaBook?
             for manga in page.mangas.prefix(Self.titleAttempts) {
+                debug.series = MangaRequestTrail.address(manga.url) + " “\(MangaRequestTrail.clip(manga.title, 80))”"
                 let book = try await store.book(MangaTitleReference(source: source, manga: manga))
                 try Task.checkCancellation()
                 found = book
@@ -77,24 +96,34 @@ final class MangaSourceCheck: ObservableObject {
             }
             outcomes[.series] = .passed("“\(book.manga.title)”, \(book.chapters.count == 1 ? "1 chapter" : "\(book.chapters.count) chapters")")
 
-            stage = .pages; outcomes[.pages] = .running
+            enter(.pages)
+            debug.chapter = MangaRequestTrail.address(chapter.url) + " “\(MangaRequestTrail.clip(chapter.name, 80))”"
             let images = try await store.pages(source, chapter: chapter)
             guard let first = images.min(by: { $0.index < $1.index }) else {
                 throw Failure(errorDescription: "“\(chapter.name)” has no pages.")
             }
             outcomes[.pages] = .passed("“\(chapter.name)”, \(images.count == 1 ? "1 page" : "\(images.count) pages")")
 
-            stage = .image; outcomes[.image] = .running
+            enter(.image)
+            debug.image = MangaRequestTrail.address(first.imageURL.isEmpty ? first.url : first.imageURL)
             let data = try await store.imageData(source, image: first)
             guard let size = imageSize(data) else {
                 throw Failure(errorDescription: "The first page downloaded (\(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file))) but is not an image the app can show.")
             }
             outcomes[.image] = .passed("\(Int(size.width)) × \(Int(size.height))")
+            timed()
             finished = true
         } catch is CancellationError {
             outcomes = [:]
         } catch {
             if Task.isCancelled { outcomes = [:]; return }
+            timed()
+            debug.requests = trail.lines(from: mark)
+            if let issue = error as? MangaRuntimeIssue {
+                debug.kind = issue.kind; debug.api = issue.debugAPI; debug.location = issue.debugLocation; debug.status = issue.status
+            } else {
+                debug.kind = error is Failure ? "emptyResult" : MangaRequestTrail.reason(error)
+            }
             outcomes[stage] = MangaExtensionError.needsWebsiteVerification(error) ? .verification : .failed(error.localizedDescription)
             // An empty list, chapter or image comes from what the website sent.
             origin = error is Failure ? .source : MangaFailureOrigin.of(error)

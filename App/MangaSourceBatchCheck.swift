@@ -118,6 +118,9 @@ struct MangaSourceCheckRecord: Codable, Equatable, Sendable {
     /// Who can fix a failure: AniNext, the website or the extension. Nil for
     /// sources that read and for records kept before this was recorded.
     var origin: MangaFailureOrigin?
+    /// Inputs, timings and the failing step's requests; nil in records kept
+    /// before 0.62.39.
+    var debug: MangaCheckDebug?
 }
 
 extension MangaSourceCheck {
@@ -127,16 +130,17 @@ extension MangaSourceCheck {
         if allPassed {
             let size: String
             if case .passed(let text) = outcome(.image) { size = text } else { size = "" }
-            return MangaSourceCheckRecord(result: .read, stage: nil, detail: size, extensionVersion: extensionVersion, checkedAt: date)
+            return MangaSourceCheckRecord(result: .read, stage: nil, detail: size, extensionVersion: extensionVersion, checkedAt: date,
+                                          debug: debug)
         }
         for stage in Stage.allCases {
             switch outcome(stage) {
             case .failed(let message):
                 return MangaSourceCheckRecord(result: .failed, stage: stage.title, detail: message, extensionVersion: extensionVersion,
-                                              checkedAt: date, origin: origin ?? .unknown)
+                                              checkedAt: date, origin: origin ?? .unknown, debug: debug)
             case .verification:
                 return MangaSourceCheckRecord(result: .verification, stage: stage.title, detail: "The website asked for verification.",
-                                              extensionVersion: extensionVersion, checkedAt: date, origin: .website)
+                                              extensionVersion: extensionVersion, checkedAt: date, origin: .website, debug: debug)
             default: continue
             }
         }

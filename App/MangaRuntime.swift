@@ -15,6 +15,8 @@ enum MangaRuntime {
     /// Whether someone is watching these calls. Check runs over many sources
     /// clear it, so a source's own site check never interrupts them.
     @TaskLocal static var attended = true
+    /// Where a check notes each website request, for its report's debug part.
+    @TaskLocal static var trail: MangaRequestTrail?
     static func sessionKey(apkSHA256: String, sourceID: String) -> String { apkSHA256 + ":" + sourceID }
     static func challengedPage(source key: String) -> URL? { MangaWebsiteCheck.challengedURL(source: key) }
     static func clearChallengedPage(source key: String) { MangaWebsiteCheck.clearChallenge(source: key) }
@@ -109,7 +111,7 @@ enum MangaRuntime {
         guard let json = String(data: input, encoding: .utf8) else { throw MangaExtensionError.runtimeFailure }
         let digest = SHA256.hash(data: apk).map { String(format: "%02x", $0) }.joined()
         let host = MangaRuntimeHTTP(networking: networking, sourceKey: sessionKey(apkSHA256: digest, sourceID: sourceID ?? "inspection"),
-                                    showsChecks: attended)
+                                    showsChecks: attended, trail: trail)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 queue.async {
@@ -149,6 +151,8 @@ enum MangaRuntime {
 }
 
 private struct MangaImageEnvelope: Decodable { let bodyBase64: String }
+/// The part of a browser command a request trail names.
+private struct MangaTrailBrowserStep: Decodable { let op: String; let url: String? }
 private struct MangaRuntimeEnvelope<T: Decodable>: Decodable { let ok: Bool; let data: T?; let diagnostic: MangaRuntimeIssue? }
 private let mangaHTTPCallback: @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar>? = { context, input in
     guard let context, let input else { return nil }
@@ -169,6 +173,7 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
     private let networking: Bool
     private let sourceKey: String
     private let browser: MangaRuntimeBrowser
+    private let trail: MangaRequestTrail?
     private let started = Date()
     private let lock = NSLock()
     /// Time the person has spent on a site check, which the limit leaves
@@ -190,8 +195,8 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
     static let responseLimit = 32_000_000
     private var ownedSession: URLSession?
     private var requests: [Int: MangaNetworkRequest] = [:]
-    init(networking: Bool, sourceKey: String, showsChecks: Bool = false) {
-        self.networking = networking; self.sourceKey = sourceKey
+    init(networking: Bool, sourceKey: String, showsChecks: Bool = false, trail: MangaRequestTrail? = nil) {
+        self.networking = networking; self.sourceKey = sourceKey; self.trail = trail
         let timer = MangaCheckTimer()
         self.browser = MangaRuntimeBrowser(sourceKey: sourceKey, showsChecks: showsChecks, onCheck: { timer.changed($0) })
         super.init()
@@ -293,18 +298,29 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
         request.semaphore.signal()
     }
     func request(_ input: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
+        // What the trail calls this request once it is known, and when it began.
+        var asked: String?
+        let began = Date()
         do {
             try checkCancellation()
             guard networking else { throw MangaExtensionError.runtimeFailure }
             let request = try JSONDecoder().decode(Request.self, from: Data(bytes: input, count: strlen(input)))
             let body = try MangaRuntimeRequestBody.decode(text: request.body, base64: request.bodyBase64)
             if request.method == "AC_BROWSER", request.url == "ac-manga-browser://command", let body {
+                if let trail, let step = try? JSONDecoder().decode(MangaTrailBrowserStep.self, from: body) {
+                    asked = "Web view \(step.op)" + (step.url.map { " " + MangaRequestTrail.address($0) } ?? "")
+                    if step.op == "load" { trail.add(asked ?? "") }
+                }
                 let data = try browser.request(body, remaining: deadline.timeIntervalSinceNow)
                 let result = try JSONSerialization.data(withJSONObject: ["code": 200, "headers": [], "bodyBase64": data.base64EncodedString()])
                 return String(decoding: result, as: UTF8.self).withCString { strdup($0) }
             }
             guard ["GET", "POST", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"].contains(request.method) else { throw MangaExtensionError.sourceUnavailable }
-            guard let url = validURL(request.url) else { throw refusal(request.url) }
+            guard let url = validURL(request.url) else {
+                asked = "\(request.method) \(MangaRequestTrail.address(request.url))"
+                throw refusal(request.url)
+            }
+            asked = "\(request.method) \(MangaRequestTrail.address(url.absoluteString))"
             lock.lock(); requestCount += 1; let count = requestCount; lock.unlock()
             guard count <= MangaExtensionError.maxRequestsPerStep else { throw MangaExtensionError.requestLimit }
             var outbound = URLRequest(url: url); outbound.httpMethod = request.method
@@ -337,6 +353,14 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
                 }
                 record(challenge ? MangaExtensionError.websiteVerification : MangaRuntimeIssue(kind: "httpStatus", status: response.statusCode))
             }
+            if let trail, let asked {
+                let type = response.value(forHTTPHeaderField: "Content-Type")?.split(separator: ";").first
+                    .map { $0.trimmingCharacters(in: .whitespaces) } ?? "no type"
+                var line = "\(asked) → \(response.statusCode) \(type), \(MangaRequestTrail.size(data.count)), \(MangaRequestTrail.milliseconds(since: began)) ms"
+                if let final = response.url?.absoluteString, final != url.absoluteString { line += ", ended at " + MangaRequestTrail.address(final) }
+                if let title = MangaRequestTrail.title(data, type: type) { line += " “\(title)”" }
+                trail.add(line)
+            }
             var payload: [String: Any] = ["code": response.statusCode, "headers": headers, "bodyBase64": data.base64EncodedString()]
             // Where any redirects ended: extensions read response.request.url
             // (MangaKatana's single-result search lands on the series page).
@@ -345,6 +369,9 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
             return String(data: result, encoding: .utf8).flatMap { strdup($0) }
         } catch {
             record(error)
+            if let trail, let asked {
+                trail.add("\(asked) → failed after \(MangaRequestTrail.milliseconds(since: began)) ms: \(MangaRequestTrail.reason(error))")
+            }
             return strdup("{\"code\":599,\"headers\":[],\"bodyBase64\":\"\"}")
         }
     }
