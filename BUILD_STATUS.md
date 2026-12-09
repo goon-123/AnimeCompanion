@@ -1,3 +1,79 @@
+## MangaMachina page images; faster Needs verification — version 0.62.44 / build 199
+
+**MangaMachina** (the last AniNext-side failure in your build 198 results:
+"First page image", stopped in `u1.intercept`). Fixed in the runtime and
+checked offline with MangaMachina 1.6.4, a stand-in page and a stand-in
+font (no requests to the site).
+
+- **What the extension does.** MangaMachina draws an overlay onto every
+  page before showing it: rounded boxes with borders and captions written
+  in the site's own font. The overlay arrives as a small SVG-like drawing
+  in the image address. The extension saves the font to a temporary file,
+  loads it, and draws boxes and text onto the page with Android's Canvas.
+- **What AniNext was missing, in the order the page reached each one.**
+  1. Reading the drawing from the address (`HttpUrl.fragment()` now decodes
+     it as OkHttp does).
+  2. Image decoding options (`BitmapFactory.Options` with `inMutable` and
+     the rest): the error you saw on build 198.
+  3. Jsoup's XML parser, so the drawing keeps its own elements.
+  4. Android colours, paint styles, line joins and caps, text alignment,
+     font metrics and `RectF`.
+  5. Drawing text from a font file, outlines and stretched text included,
+     plus rounded boxes, ovals and circles through the canvas transform.
+  6. Temporary files: `File.createTempFile` writes in the source's own
+     cache folder, as Android uses the app's cache folder. A source can
+     still read fonts only from folders it is allowed to read.
+  7. Android's standard fonts (`Typeface.DEFAULT_BOLD` and the others).
+     MangaMachina falls back to bold system text when the site's font
+     cannot be fetched. Bold and italic are synthesized as Android does
+     for a font that has no bold face.
+- **Offline result.** The page came out with the red rounded box, its blue
+  border, and "Hello" in black with a white outline, stretched to the width
+  the drawing asks for and cut off at the overlay's edge, as Android does.
+  With the font request answering 404, the same caption came out in bold
+  system text.
+- **Not yet confirmed on a phone.** Text in the default font (when a site
+  names no font of its own) uses an iOS system font. The usual font
+  locations could not be checked from here. If none can be read, that
+  text is reported as an AniNext-side gap rather than drawn wrong.
+
+**Faster Needs verification** (Check the catalog).
+
+- **Verify websites one after another.** A button at the top of Needs
+  verification opens each website in turn. A website shared by several
+  sources is opened once, and your session goes to all of them.
+- **It moves on by itself.** You still complete each check yourself;
+  nothing is solved for you. AniNext glances at the page a few times a
+  second. When a check it saw is gone and the website shows twice in a
+  row, it saves your session and opens the next website. A captcha that
+  sits inside an ordinary page (such as a comment form) counts as a
+  check, so tap Use session there yourself.
+- **Re-checks run in the background.** Sources you verified are checked
+  again while you work on the next website, instead of one at a time
+  after each.
+- **Skip and block pages.** Skip moves to the next website. Cloudflare's
+  "Sorry, you have been blocked" page is labelled as a block, which no
+  check can get past here.
+- **Single sources too.** Verify on a single source also moves on by
+  itself, and can be used while a check is running: the source is queued.
+
+Tests: Rust `text_is_measured_and_drawn_in_a_font_loaded_from_a_file`,
+`outlined_text_draws_a_band_around_each_glyph`,
+`rounded_boxes_fill_and_stroke_through_the_canvas_transform`,
+`colors_parse_like_android`,
+`join_and_align_constants_are_enums_and_paints_report_them`,
+`system_faces_exist_and_bold_is_synthesized`,
+`xml_keeps_its_own_root_elements_and_self_closing_tags` and
+`temporary_files_go_in_the_source_folder`; 414 runtime tests pass. Swift
+`testVerificationGoesWebsiteByWebsiteWithOneSessionForSourcesOnTheSameSite`.
+Also in this build: `Canvas.drawBitmap` clips a source rectangle that runs
+outside the bitmap, as Android does, instead of failing.
+
+`runtimeSince` is 199, so the catalog check re-checks failures from
+earlier builds.
+
+IPA: pending.
+
 ## VIZ series, chapters and pages — version 0.62.43 / build 198
 
 VIZ Manga and VIZ Shonen Jump listed Popular and Latest, but every series

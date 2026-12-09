@@ -34,6 +34,10 @@ const FONT_LIMIT: usize = 32 * 1024 * 1024;
 const AREA_LIMIT: usize = 16_000_000;
 const MAX_STROKE_RADIUS: f32 = 32.0;
 const ANTI_ALIAS_FLAG: i32 = 1;
+const FAKE_BOLD_TEXT_FLAG: i32 = 0x20;
+/// Typeface styles, as `Typeface.BOLD` and `Typeface.ITALIC`.
+const BOLD: i32 = 1;
+const ITALIC: i32 = 2;
 const FILL: i32 = 0;
 const STROKE: i32 = 1;
 const ROUND: i32 = 1;
@@ -429,8 +433,46 @@ fn typeface_with(vm: &mut Vm, bytes: Vec<u8>) -> R {
     let face = vm
         .alloc_native(TYPEFACE, Native::Opaque)
         .map_err(NatErr::Fatal)?;
-    vm.arena.objects[face.as_obj() as usize].fields = vec![array];
+    vm.arena.objects[face.as_obj() as usize].fields = vec![array, JValue::Int(0)];
     Ok(face)
+}
+/// A typeface without font data of its own (the system's), with a style.
+fn system_typeface(vm: &mut Vm, style: i32) -> Result<JValue, JvmError> {
+    let face = vm.alloc_native(TYPEFACE, Native::Opaque)?;
+    vm.arena.objects[face.as_obj() as usize].fields = vec![JValue::Null, JValue::Int(style)];
+    Ok(face)
+}
+/// The style a typeface asks for; Android synthesizes bold and italic
+/// when the font has no such face, and so does this runtime.
+fn typeface_style(vm: &Vm, typeface: JValue) -> i32 {
+    match typeface {
+        JValue::Obj(id) => vm
+            .arena
+            .objects
+            .get(id as usize)
+            .and_then(|o| o.fields.get(1).copied())
+            .map_or(0, int),
+        _ => 0,
+    }
+}
+fn typeface_get_style(vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Int(typeface_style(vm, args[0])))
+}
+fn typeface_is_bold(vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Int(
+        (typeface_style(vm, args[0]) & BOLD != 0) as i32,
+    ))
+}
+fn typeface_is_italic(vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Int(
+        (typeface_style(vm, args[0]) & ITALIC != 0) as i32,
+    ))
+}
+/// Skia's fake bold: the outline grows by a share of the text size, 1/24
+/// at 9 px down to 1/32 at 36 px and above.
+fn fake_bold_width(text_size: f32) -> f32 {
+    let t = ((text_size - 9.0) / 27.0).clamp(0.0, 1.0);
+    text_size * (1.0 / 24.0 + (1.0 / 32.0 - 1.0 / 24.0) * t)
 }
 /// `Typeface.createFromFile(File)`: MangaMachina downloads the site's font
 /// to a temporary file, loads it and deletes the file.
@@ -449,18 +491,36 @@ fn create_from_path(vm: &mut Vm, args: &[JValue]) -> R {
     let bytes = read_font(vm, &path)?;
     typeface_with(vm, bytes)
 }
-/// `Typeface.create(family, style)`: the family's font (styles are not
-/// synthesized).
+/// `Typeface.create(family, style)` and `create(family, weight, italic)`:
+/// the family's font (the system's for null) in that style, drawn with
+/// synthetic bold and italic.
 fn create_from_family(vm: &mut Vm, args: &[JValue]) -> R {
-    let fields = match args[0] {
+    let mut fields = match args[0] {
         JValue::Obj(id) => vm.arena.objects[id as usize].fields.clone(),
         _ => Vec::new(),
     };
+    fields.resize(2, JValue::Null);
+    let style = match args.get(2) {
+        // create(family, weight, italic): 600 and heavier is bold.
+        Some(italic) => {
+            (if int(args[1]) >= 600 { BOLD } else { 0 })
+                | (if int(*italic) != 0 { ITALIC } else { 0 })
+        }
+        None => int(args[1]) & (BOLD | ITALIC),
+    };
+    fields[1] = JValue::Int(style);
     let face = vm
         .alloc_native(TYPEFACE, Native::Opaque)
         .map_err(NatErr::Fatal)?;
     vm.arena.objects[face.as_obj() as usize].fields = fields;
     Ok(face)
+}
+fn create_from_name(vm: &mut Vm, args: &[JValue]) -> R {
+    // A family name picks the system font in that style.
+    system_typeface(vm, int(args[1]) & (BOLD | ITALIC)).map_err(NatErr::Fatal)
+}
+fn default_from_style(vm: &mut Vm, args: &[JValue]) -> R {
+    system_typeface(vm, int(args[0]) & (BOLD | ITALIC)).map_err(NatErr::Fatal)
 }
 
 // ---- Text layout ----
@@ -1128,6 +1188,8 @@ fn draw_text_at(vm: &mut Vm, canvas: JValue, text: &str, x: f32, y: f32, paint: 
         _ => return Err(npe(vm)),
     };
     let face = face(vm, paint)?;
+    let face_style = typeface_style(vm, get(vm, paint, TYPEFACE_SLOT));
+    let fake_bold = face_style & BOLD != 0 || int(get(vm, paint, FLAGS)) & FAKE_BOLD_TEXT_FLAG != 0;
     let Some(font) = face.data().font() else {
         return Err(unsupported(vm, "Unreadable font"));
     };
@@ -1138,7 +1200,9 @@ fn draw_text_at(vm: &mut Vm, canvas: JValue, text: &str, x: f32, y: f32, paint: 
         2 => x - width,
         _ => x,
     };
-    let (s, sx, skew) = (layout.scale, style.scale_x, style.skew_x);
+    // Synthetic italic leans the glyphs as Skia does.
+    let lean = if face_style & ITALIC != 0 { -0.25 } else { 0.0 };
+    let (s, sx, skew) = (layout.scale, style.scale_x, style.skew_x + lean);
     let mut path = Vec::new();
     for (id, pen) in &layout.glyphs {
         let Some(outline) = font.outline(*id) else {
@@ -1166,12 +1230,34 @@ fn draw_text_at(vm: &mut Vm, canvas: JValue, text: &str, x: f32, y: f32, paint: 
     } else {
         0.5
     };
+    // Synthetic bold strokes the outline with the fill.
+    let bold = if fake_bold {
+        fake_bold_width(style.text_size) / 2.0 * stretch(&transform)
+    } else {
+        0.0
+    };
     let stroke = match style.style {
+        FILL if bold > 0.0 => Some((bold, false)),
         FILL => None,
-        STROKE => Some((half, true)),
-        _ => Some((half, false)),
+        STROKE => Some((half + bold, true)),
+        _ => Some((half + bold, false)),
     };
     paint_shape(vm, canvas, &path, style.color, style.anti_alias, stroke)
+}
+fn set_fake_bold(vm: &mut Vm, args: &[JValue]) -> R {
+    let flags = int(get(vm, args[0], FLAGS));
+    let flags = if int(args[1]) != 0 {
+        flags | FAKE_BOLD_TEXT_FLAG
+    } else {
+        flags & !FAKE_BOLD_TEXT_FLAG
+    };
+    set(vm, args[0], FLAGS, JValue::Int(flags))?;
+    Ok(JValue::Null)
+}
+fn is_fake_bold(vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Int(
+        (int(get(vm, args[0], FLAGS)) & FAKE_BOLD_TEXT_FLAG != 0) as i32,
+    ))
 }
 fn draw_text(vm: &mut Vm, args: &[JValue]) -> R {
     let text = text_of(vm, args[1])?;
@@ -1508,6 +1594,8 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             ("getFlags", "()I", get_flags),
             ("setAntiAlias", "(Z)V", set_anti_alias),
             ("isAntiAlias", "()Z", is_anti_alias),
+            ("setFakeBoldText", "(Z)V", set_fake_bold),
+            ("isFakeBoldText", "()Z", is_fake_bold),
             (
                 "setTypeface",
                 "(Landroid/graphics/Typeface;)Landroid/graphics/Typeface;",
@@ -1615,8 +1703,45 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             "(Landroid/graphics/Typeface;IZ)Landroid/graphics/Typeface;",
             create_from_family,
         ),
+        (
+            "create",
+            "(Ljava/lang/String;I)Landroid/graphics/Typeface;",
+            create_from_name,
+        ),
+        (
+            "defaultFromStyle",
+            "(I)Landroid/graphics/Typeface;",
+            default_from_style,
+        ),
     ] {
         register(vm, TYPEFACE, name, sig, false, f)?;
+    }
+    for (name, sig, f) in [
+        ("getStyle", "()I", typeface_get_style as NativeFn),
+        ("isBold", "()Z", typeface_is_bold),
+        ("isItalic", "()Z", typeface_is_italic),
+    ] {
+        register(vm, TYPEFACE, name, sig, true, f)?;
+    }
+    // The system faces. MangaMachina falls back to DEFAULT_BOLD when the
+    // site's font does not load.
+    for (name, style) in [
+        ("DEFAULT", 0),
+        ("DEFAULT_BOLD", BOLD),
+        ("SANS_SERIF", 0),
+        ("SERIF", 0),
+        ("MONOSPACE", 0),
+    ] {
+        let face = system_typeface(vm, style)?;
+        super::multipart_compat::static_value(vm, TYPEFACE, name, TYPEFACE, face)?;
+    }
+    for (name, value) in [
+        ("NORMAL", 0),
+        ("BOLD", BOLD),
+        ("ITALIC", ITALIC),
+        ("BOLD_ITALIC", BOLD | ITALIC),
+    ] {
+        super::multipart_compat::static_value(vm, TYPEFACE, name, "I", JValue::Int(value))?;
     }
     for (name, sig, f) in [
         ("scale", "(FF)V", canvas_scale as NativeFn),
@@ -2011,6 +2136,68 @@ pub(super) mod tests {
                 _ => None,
             }
         );
+    }
+
+    #[test]
+    fn system_faces_exist_and_bold_is_synthesized() {
+        let mut vm = vm();
+        let face_static = |vm: &mut Vm, name: &str| {
+            let owner = vm.ensure_class_by_desc(TYPEFACE).unwrap();
+            let key = (vm.intern(name), vm.intern(TYPEFACE));
+            let (_, offset) = vm.classes[owner as usize].static_fields[&key];
+            vm.classes[owner as usize].statics[offset as usize]
+        };
+        let bold = face_static(&mut vm, "DEFAULT_BOLD");
+        assert_eq!(
+            call(&mut vm, bold, "getStyle", "()I", vec![]),
+            JValue::Int(1)
+        );
+        assert_eq!(call(&mut vm, bold, "isBold", "()Z", vec![]), JValue::Int(1));
+        let plain = face_static(&mut vm, "DEFAULT");
+        assert_eq!(
+            call(&mut vm, plain, "isBold", "()Z", vec![]),
+            JValue::Int(0)
+        );
+        assert!(face_bytes(&vm, bold).is_none(), "the system font draws it");
+        // create(face, BOLD) keeps the face's font and draws it bolder: the
+        // box glyph grows by half of 1/32 of 100 px on each side.
+        let face = font_face(&mut vm);
+        let made = vm
+            .invoke_static(
+                TYPEFACE,
+                "create",
+                "(Landroid/graphics/Typeface;I)Landroid/graphics/Typeface;",
+                vec![face, JValue::Int(1)],
+            )
+            .unwrap();
+        assert!(face_bytes(&vm, made).is_some());
+        let paint = paint(&mut vm, 0xff00_0000);
+        let set_face = "(Landroid/graphics/Typeface;)Landroid/graphics/Typeface;";
+        call(&mut vm, paint, "setTypeface", set_face, vec![made]);
+        call(
+            &mut vm,
+            paint,
+            "setTextSize",
+            "(F)V",
+            vec![JValue::Float(100.0)],
+        );
+        let target = new_bitmap(&mut vm, 100, 100);
+        let canvas = new_canvas(&mut vm, target);
+        let h = vm.alloc_string("H");
+        let draw = "(Ljava/lang/String;FFLandroid/graphics/Paint;)V";
+        call(
+            &mut vm,
+            canvas,
+            "drawText",
+            draw,
+            vec![h, JValue::Float(10.0), JValue::Float(80.0), paint],
+        );
+        for (x, y) in [(9, 45), (60, 45), (35, 9), (35, 80)] {
+            assert_eq!(pixel(&vm, target, x, y), 0xff00_0000, "{x},{y}");
+        }
+        for (x, y) in [(7, 45), (62, 45)] {
+            assert_eq!(pixel(&vm, target, x, y), 0xffff_ffff, "{x},{y}");
+        }
     }
 
     #[test]

@@ -3,19 +3,62 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
-## After 0.62.43 (on the branch, not in an IPA yet)
+## 0.62.44 / build 199 (MangaMachina page drawing; verification queue)
+
+IPA: pending.
 
 - `src/graphics_compat.rs`: `Canvas.drawBitmap(Bitmap, Rect, Rect, Paint)`
-  clips a source rectangle that runs outside the bitmap and shrinks the
-  destination by the same proportion, as Skia's bitmap device does on
-  Android. It threw "Source rectangle outside bitmap" (an AniNext-side
-  failure for any extension that leans on the clipping). Test
+  clips a source rectangle outside the bitmap and shrinks the destination
+  by the same proportion (Skia's bitmap device). Test
   `rectangle_copies_clip_and_pixel_arrays_support_negative_stride`.
-- Next AniNext-side item: MangaMachina (`all.rawkumame` 1.6.4, `Lu1;`
-  interceptor) overlays the site's SVG captions (`rect`, `text` with
-  `font-family` from `/media/_fonts/*.ttf`) on each page: needs
-  `Typeface.createFromFile`, `Paint.measureText`/`setTextScaleX`/stroke,
-  `Canvas.scale`, `drawRoundRect` and `drawText`, i.e. a font rasterizer.
+  `BitmapFactory.Options` has its 19 fields (`options_init` sets inScaled
+  and inPremultiplied); decodeStream(InputStream, Rect, Options) and
+  decodeByteArray with Options go through `decode_with`.
+- `src/http_query_compat.rs`: `HttpUrl.fragment()` percent-decodes.
+- `src/jsoup_xml_compat.rs` (new): `Parser.xmlParser()` returns a marker;
+  `Jsoup.parse(..., parser)` with it builds the tree with a lenient XML
+  tokenizer (own root elements, self-closing tags, entities) and delegates
+  every other call to the HTML parse native captured at install.
+- `src/canvas_text_compat.rs` (new): `android.graphics.Color`, the Paint
+  Style/Join/Cap/Align enums with `values()`, text state appended to the
+  Paint's fields (`TEXT_STATE` object; `paint_copy` detaches it,
+  `image_filter_compat::set_color_filter` keeps it), `FontMetrics`,
+  `RectF`, `Typeface.createFromFile/create/defaultFromStyle`, the static
+  faces DEFAULT, DEFAULT_BOLD, SANS_SERIF, SERIF, MONOSPACE (fields
+  `[null bytes, style]`: system font) with getStyle/isBold/isItalic;
+  bold (style bit or FAKE_BOLD_TEXT_FLAG) strokes the outline by Skia's
+  fake-bold width, italic leans -0.25. MangaMachina reads DEFAULT_BOLD
+  when its font request is not successful. Canvas
+  `drawText`, `drawRoundRect`, `drawRect`, `drawOval`, `drawCircle`,
+  `scale`, `getWidth/getHeight`, with
+  glyphs from ab_glyph =0.2.32 and coverage from ab_glyph_rasterizer
+  =0.1.10. ab_glyph outline bounds keep min.y = y_max. The rasterizer
+  sums one running total across its buffer, so lines are split at the box
+  edges and clamped; raster width is box width + 3. Default font: system
+  paths in `system_font()`; the iOS ones are unverified, and with none
+  readable drawing throws UnsupportedOperationException (runtimeGap).
+- `src/file_compat.rs`: `File.createTempFile(prefix, suffix)` calls the
+  three-argument native with the source's `cache_root` (IOException
+  without one). `read_font` needs a `ReadPath` grant.
+- MangaMachina (`all.rawkumame` 1.6.4, `Lu1;` interceptor): image URL
+  fragment `{"width","height","svg"}`; it saves `/media/_fonts/*.ttf` to
+  a temp file, scales a width × height overlay onto the page and draws
+  `rect` (rx, fill, stroke) and `text` (textLength, stroke) into it.
+  Offline: probe with `cacheDirectory` set in MANGA_DEBUG_OP
+  (`debug_source_probe` does not read MANGA_DEBUG_CACHE).
+- `App/MangaSourceSessionView.swift`: `MangaWebsiteSite.sharing` (other
+  session keys that receive the same cookies on Use session);
+  `continuesWhenPassed`, `progress` and `onSkip`. The coordinator
+  evaluates `MangaWebsiteBrowser.glance` every 700 ms (challenge /
+  blocked / clear / loading; it reads, never clicks). `passed` is set
+  when a challenge was seen and then two clear glances follow. With
+  `onSkip`, saving does not dismiss: the queue shows the next website.
+- `App/MangaCatalogCheck.swift`: `queued` plus `checkAgain(keys)`
+  (queues behind a run; `busy` covers a run and its queue);
+  `plan(for: [String])`; `VerifySite` and `verificationSites` (grouped by
+  home host without `www.`; entries without sessionKey left out);
+  `MangaCatalogVerifyQueueView`. Test
+  `testVerificationGoesWebsiteByWebsiteWithOneSessionForSourcesOnTheSameSite`.
 
 ## 0.62.43 / build 198 (VIZ: bundled coroutines, body streams, array indices)
 

@@ -62,7 +62,7 @@ struct MangaCatalogCheckHistory {
     /// The first build whose runtime and check behave like this one. Raise
     /// it whenever the runtime or the check changes: failures and
     /// verification requests from before it are checked again.
-    var runtimeSince = 198
+    var runtimeSince = 199
 
     private struct Snapshot: Codable {
         let build: String
@@ -108,7 +108,11 @@ final class MangaCatalogCheck: ObservableObject {
     @Published private(set) var total = 0
     /// Why the last run stopped early, when it was not the reader's choice.
     @Published private(set) var notice: String?
+    /// Sources verified while a run was going, checked again when it ends.
+    @Published private(set) var queued: [String] = []
     private var task: Task<Void, Never>?
+    /// A run or its queue is going; `running` covers a run alone.
+    private var busy = false
     private let history: MangaCatalogCheckHistory
 
     init(history: MangaCatalogCheckHistory = .init()) {
@@ -204,10 +208,34 @@ final class MangaCatalogCheck: ObservableObject {
     }
 
     func start(_ plan: [(MangaExtensionDescriptor, [MangaSourceDescriptor])], store: MangaExtensionStore) {
-        guard !running else { return }
-        task = Task { await run(plan, load: { try await store.temporaryPackage($0) }) }
+        guard !busy else { return }
+        busy = true
+        task = Task {
+            await run(plan, load: { try await store.temporaryPackage($0) })
+            await drain(store)
+            busy = false
+        }
     }
-    func stop() { task?.cancel() }
+    func stop() { queued = []; task?.cancel() }
+
+    /// Checks sources again: now, or after the run going on, so the person
+    /// can verify one website after another without waiting for each check.
+    func checkAgain(_ keys: [String], store: MangaExtensionStore) {
+        queued += keys.filter { !queued.contains($0) }
+        guard !busy else { return }
+        busy = true
+        task = Task {
+            await drain(store)
+            busy = false
+        }
+    }
+    private func drain(_ store: MangaExtensionStore) async {
+        while !queued.isEmpty, !Task.isCancelled {
+            let plan = Self.plan(for: queued, catalog: store.catalog?.extensions ?? [])
+            queued = []
+            if !plan.isEmpty { await run(plan, load: { try await store.temporaryPackage($0) }) }
+        }
+    }
 
     func run(_ plan: [(MangaExtensionDescriptor, [MangaSourceDescriptor])],
              load: (MangaExtensionDescriptor) async throws -> (InstalledMangaExtension, Data),
@@ -353,6 +381,54 @@ final class MangaCatalogCheck: ObservableObject {
               let source = entry.sources.first(where: { $0.id == sourceID }) else { return nil }
         return [(entry, [source])]
     }
+    /// The run that checks several sources again, one package at a time.
+    static func plan(for keys: [String], catalog: [MangaExtensionDescriptor]) -> Plan {
+        var result: Plan = []
+        for key in keys {
+            guard let one = Self.plan(for: key, catalog: catalog)?.first, let source = one.1.first else { continue }
+            if let index = result.firstIndex(where: { $0.0.id == one.0.id }) {
+                if !result[index].1.contains(where: { $0.id == source.id }) { result[index].1.append(source) }
+            } else {
+                result.append((one.0, [source]))
+            }
+        }
+        return result
+    }
+
+    /// One website to verify, with every source in the results that asked
+    /// for a check on it: the person completes the check once, and the
+    /// session goes to each of those sources.
+    struct VerifySite: Identifiable, Equatable {
+        var id: String { host }
+        let host: String
+        let keys: [String]
+        let source: MangaSourceReference
+        let site: MangaWebsiteSite
+    }
+    /// The websites that asked for a check, in the order of their first
+    /// source by name. Sources whose result does not say which session to
+    /// use are left out (they are checked again first).
+    var verificationSites: [VerifySite] {
+        var order: [String] = []
+        var groups: [String: [String]] = [:]
+        for key in verificationKeys {
+            guard website(for: key) != nil, let value = entries[key]?.homeURL,
+                  let host = URL(string: value)?.host?.lowercased() else { continue }
+            let site = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+            if groups[site] == nil { order.append(site) }
+            groups[site, default: []].append(key)
+        }
+        return order.compactMap { host in
+            guard let keys = groups[host], let first = keys.first, let website = website(for: first) else { return nil }
+            var sharing: [String] = []
+            for key in keys.dropFirst() {
+                if let other = entries[key]?.sessionKey, other != website.site.key, !sharing.contains(other) { sharing.append(other) }
+            }
+            return VerifySite(host: host, keys: keys, source: website.source,
+                              site: MangaWebsiteSite(key: website.site.key, home: website.site.home, sharing: sharing))
+        }
+    }
+
     /// What the website session needs to verify a source in the check, when
     /// the check recorded it.
     func website(for key: String) -> (source: MangaSourceReference, site: MangaWebsiteSite)? {
@@ -557,6 +633,43 @@ private struct MangaCatalogVerifyTarget: Identifiable {
     let site: MangaWebsiteSite
 }
 
+/// The websites one run through verification covers, fixed when it starts.
+private struct MangaCatalogVerifyRun: Identifiable {
+    let id = UUID()
+    let sites: [MangaCatalogCheck.VerifySite]
+}
+
+/// Verifying several websites in a row: each opens in turn, the person
+/// completes its check, and the sources on it are checked again in the
+/// background while the next website opens. Nothing is solved for them.
+private struct MangaCatalogVerifyQueueView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var extensions: MangaExtensionStore
+    @ObservedObject var check: MangaCatalogCheck
+    let sites: [MangaCatalogCheck.VerifySite]
+    @State private var index = 0
+
+    var body: some View {
+        if sites.indices.contains(index) {
+            let item = sites[index]
+            MangaSourceSessionView(source: item.source, verifying: true, site: item.site, continuesWhenPassed: true,
+                                   progress: progress(item), onSkip: { next() }) {
+                check.checkAgain(item.keys, store: extensions)
+                next()
+            }.id(item.host)
+        }
+    }
+    private func progress(_ item: MangaCatalogCheck.VerifySite) -> String {
+        var text = "Website \(index + 1) of \(sites.count) · \(item.host)"
+        if item.keys.count > 1 { text += " · \(item.keys.count) sources" }
+        if check.running || !check.queued.isEmpty { text += " · checking the ones you verified" }
+        return text
+    }
+    private func next() {
+        if index + 1 < sites.count { index += 1 } else { dismiss() }
+    }
+}
+
 /// Checks every catalog source in a language without installing anything.
 struct MangaCatalogCheckView: View {
     @EnvironmentObject private var extensions: MangaExtensionStore
@@ -566,6 +679,7 @@ struct MangaCatalogCheckView: View {
     @State private var confirming: [(MangaExtensionDescriptor, [MangaSourceDescriptor])]?
     @State private var clearing = false
     @State private var verifyTarget: MangaCatalogVerifyTarget?
+    @State private var verifyRun: MangaCatalogVerifyRun?
     @State private var listing: MangaCatalogCheck.Group?
     @State private var inspecting: MangaCatalogInspectTarget?
 
@@ -650,12 +764,25 @@ struct MangaCatalogCheckView: View {
                 }
                 let verify = check.verificationKeys
                 if !verify.isEmpty {
+                    let sites = check.verificationSites
                     Section {
+                        if !sites.isEmpty {
+                            Button {
+                                verifyRun = MangaCatalogVerifyRun(sites: sites)
+                            } label: {
+                                Label(sites.count == 1 ? "Verify 1 website" : "Verify \(sites.count) websites one after another",
+                                      systemImage: "checkmark.shield")
+                            }.disabled(extensions.catalog == nil).accessibilityIdentifier("catalog-check-verify-all")
+                        }
+                        if !check.queued.isEmpty {
+                            Text("\(check.queued.count) verified \(check.queued.count == 1 ? "source waits" : "sources wait") to be checked again.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                         ForEach(verify, id: \.self) { key in
                             if let entry = check.entries[key] { verificationRow(key, entry) }
                         }
                     } header: { Text("Needs verification") } footer: {
-                        Text("These websites showed a security check, such as Cloudflare or a captcha, while they were checked. The check never solves one itself, so it skipped them. Tap Verify, complete the check on the website, then tap Use session: AniNext checks that source again with your session, which lasts until AniNext closes.")
+                        Text("These websites showed a security check, such as Cloudflare or a captcha, while they were checked. The check never solves one itself, so it skipped them. Verify websites one after another opens each website in turn, once for all the sources on it. Complete each check yourself: AniNext notices when it is gone, saves your session and opens the next website, while the sources you verified are checked again in the background. Skip moves on; a website that blocks the connection says so. Sessions last until AniNext closes.")
                     }
                 }
                 Section("Failed") {
@@ -682,11 +809,12 @@ struct MangaCatalogCheckView: View {
                 Text("This downloads \(confirming?.count ?? 0) extensions and sends about \(count * 6) requests to their websites, one source at a time. It can take a while; you can stop and continue later.")
             }
             .sheet(item: $verifyTarget) { target in
-                MangaSourceSessionView(source: target.source, verifying: true, site: target.site) {
-                    if let plan = MangaCatalogCheck.plan(for: target.id, catalog: extensions.catalog?.extensions ?? []) {
-                        check.start(plan, store: extensions)
-                    }
-                }
+                MangaSourceSessionView(source: target.source, verifying: true, site: target.site, continuesWhenPassed: true) {
+                    check.checkAgain([target.id], store: extensions)
+                }.environmentObject(extensions)
+            }
+            .sheet(item: $verifyRun) { run in
+                MangaCatalogVerifyQueueView(check: check, sites: run.sites).environmentObject(extensions)
             }
             .sheet(item: $listing) { group in
                 MangaCatalogCheckListView(check: check, group: group).environmentObject(extensions)
@@ -737,7 +865,7 @@ struct MangaCatalogCheckView: View {
             if let website = check.website(for: key) {
                 Button("Verify") {
                     verifyTarget = MangaCatalogVerifyTarget(id: key, source: website.source, site: website.site)
-                }.buttonStyle(.bordered).disabled(check.running || extensions.catalog == nil)
+                }.buttonStyle(.bordered).disabled(extensions.catalog == nil || check.queued.contains(key))
                     .accessibilityIdentifier("catalog-check-verify")
             } else {
                 Text("Check again first").font(.caption).foregroundStyle(.secondary)
@@ -840,7 +968,7 @@ struct MangaCatalogCheckEntryView: View {
             if closes { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .sheet(item: $verifyTarget) { target in
-            MangaSourceSessionView(source: target.source, verifying: true, site: target.site) { checkAgain() }
+            MangaSourceSessionView(source: target.source, verifying: true, site: target.site, continuesWhenPassed: true) { checkAgain() }
                 .environmentObject(extensions)
         }
     }
@@ -854,7 +982,7 @@ struct MangaCatalogCheckEntryView: View {
         }
     }
     private func checkAgain() {
-        if let plan { check.start(plan, store: extensions) }
+        if plan != nil { check.checkAgain([key], store: extensions) }
     }
 
     @ViewBuilder private func content(_ entry: MangaCatalogCheckEntry) -> some View {
@@ -871,14 +999,14 @@ struct MangaCatalogCheckEntryView: View {
                 if let website = check.website(for: key) {
                     Button("Verify on the website") {
                         verifyTarget = MangaCatalogVerifyTarget(id: key, source: website.source, site: website.site)
-                    }.disabled(check.running || extensions.catalog == nil).accessibilityIdentifier("catalog-entry-verify")
+                    }.disabled(extensions.catalog == nil || check.queued.contains(key)).accessibilityIdentifier("catalog-entry-verify")
                 } else {
                     Text("Check this source again first: results from before 0.62.40 do not say which website session to use.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            Button("Check this source again") { checkAgain() }
-                .disabled(check.running || plan == nil).accessibilityIdentifier("catalog-entry-check")
+            Button(check.queued.contains(key) ? "Waiting to check again" : "Check this source again") { checkAgain() }
+                .disabled(plan == nil || check.queued.contains(key)).accessibilityIdentifier("catalog-entry-check")
             if check.running {
                 ProgressView { Text(check.status.isEmpty ? "Checking" : check.status).lineLimit(1) }
             }

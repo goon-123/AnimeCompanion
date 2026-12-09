@@ -104,6 +104,8 @@ final class MangaSourceCheckTests: XCTestCase {
         XCTAssertEqual(website.source.sourceID, "4")
         XCTAssertEqual(MangaCatalogCheck.plan(for: "eu.owned/4", catalog: [descriptor])?.first?.1.map(\.id), ["4"])
         XCTAssertNil(MangaCatalogCheck.plan(for: "eu.owned/9", catalog: [descriptor]))
+        XCTAssertEqual(MangaCatalogCheck.plan(for: ["eu.owned/4", "eu.owned/2", "eu.owned/4", "eu.owned/9"], catalog: [descriptor])
+            .map { $0.1.map(\.id) }, [["4", "2"]], "Several sources again: one package, each source once")
         XCTAssertNil(MangaCatalogCheck(history: MangaCatalogCheckHistory(url: url.appendingPathExtension("none"))).website(for: "eu.owned/4"))
         XCTAssertEqual(store.browsed.filter { $0 == "5" }.count, 2, "A failure is checked once more")
         XCTAssertEqual(store.browsed.filter { $0 == "6" }.count, 1, "Not after the site refused")
@@ -143,6 +145,30 @@ final class MangaSourceCheckTests: XCTestCase {
         XCTAssertEqual(check.aniNextSide(plan).first?.1.map(\.id), ["5"])
         // The next visit reads the same results back.
         XCTAssertEqual(MangaCatalogCheck(history: current).entries, check.entries)
+    }
+
+    func testVerificationGoesWebsiteByWebsiteWithOneSessionForSourcesOnTheSameSite() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        func asked(_ name: String, key: String?, home: String) -> MangaCatalogCheckEntry {
+            MangaCatalogCheckEntry(name: name, language: "en", extensionName: "Owned", record: .init(
+                result: .verification, stage: "Popular list", detail: "The website asked for verification.",
+                extensionVersion: "1.0", checkedAt: Date(), origin: .website), sessionKey: key, homeURL: home)
+        }
+        MangaCatalogCheckHistory(url: url, build: "199").save([
+            "eu.owned/1": asked("Alpha", key: "a:1", home: "https://www.shared.invalid"),
+            "eu.other/2": asked("Beta", key: "b:2", home: "https://shared.invalid/manga"),
+            "eu.owned/3": asked("Gamma", key: "a:3", home: "https://alone.invalid"),
+            "eu.owned/4": asked("Delta", key: nil, home: "https://shared.invalid"),
+        ])
+        let check = MangaCatalogCheck(history: MangaCatalogCheckHistory(url: url, build: "199"))
+        let sites = check.verificationSites
+        XCTAssertEqual(sites.map(\.host), ["shared.invalid", "alone.invalid"], "One stop per website, in name order")
+        XCTAssertEqual(sites.first?.keys, ["eu.owned/1", "eu.other/2"], "Without a session key a source is checked again first")
+        XCTAssertEqual(sites.first?.site.key, "a:1")
+        XCTAssertEqual(sites.first?.site.sharing, ["b:2"], "The session goes to every source on the website")
+        XCTAssertEqual(sites.last?.site.sharing, [])
+        XCTAssertTrue(check.queued.isEmpty)
     }
 
     func testRequestTrailHidesSecretQueryValuesAndKeepsTheLastLines() {
