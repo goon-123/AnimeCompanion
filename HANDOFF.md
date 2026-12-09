@@ -5,7 +5,7 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
 
 ## 0.62.39 / build 194 (catalog check for debugging)
 
-IPA: pending.
+IPA: run 48237576571, artifact 16254287272 (https://github.com/goon-123/AnimeCompanion/actions/runs/48237576571/artifacts/16254287272).
 
 - `MangaCatalogCheckEntry` gains `build`, `apk`, `previous` (record without
   debug) and `previousBuild`. `MangaCatalogCheckHistory.load` keeps every

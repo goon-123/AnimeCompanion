@@ -38,7 +38,7 @@ fields in the existing check tests.
 
 `runtimeSince` is 194. Includes 0.62.38.
 
-IPA: pending.
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48237576571/artifacts/16254287272) (run 48237576571; every job passed, MangaSourceCheckTests 12 of 12).
 
 ## Sources no longer fail on the first try — version 0.62.38 / build 193
 
