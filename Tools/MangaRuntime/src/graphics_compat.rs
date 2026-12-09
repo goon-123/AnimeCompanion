@@ -314,15 +314,120 @@ fn decode_stream(vm: &mut Vm, args: &[JValue]) -> R {
         return Ok(JValue::Null);
     }
     let bytes = read_stream(vm, args[0])?;
-    decode(vm, &bytes)
+    decode_with(vm, &bytes, args.get(2).copied().unwrap_or(JValue::Null))
+}
+const OPTIONS: &str = "Landroid/graphics/BitmapFactory$Options;";
+/// BitmapFactory.Options' public fields (MangaMachina sets inMutable).
+const OPTION_FIELDS: [(&str, &str); 19] = [
+    ("inJustDecodeBounds", "Z"),
+    ("inSampleSize", "I"),
+    ("inMutable", "Z"),
+    ("inPreferredConfig", "Landroid/graphics/Bitmap$Config;"),
+    ("inScaled", "Z"),
+    ("inDensity", "I"),
+    ("inTargetDensity", "I"),
+    ("inScreenDensity", "I"),
+    ("inDither", "Z"),
+    ("inPremultiplied", "Z"),
+    ("inPurgeable", "Z"),
+    ("inInputShareable", "Z"),
+    ("inPreferQualityOverSpeed", "Z"),
+    ("inTempStorage", "[B"),
+    ("inBitmap", "Landroid/graphics/Bitmap;"),
+    ("outWidth", "I"),
+    ("outHeight", "I"),
+    ("outMimeType", "Ljava/lang/String;"),
+    ("outConfig", "Landroid/graphics/Bitmap$Config;"),
+];
+/// `new BitmapFactory.Options()`: Android's defaults scale and premultiply.
+fn options_init(vm: &mut Vm, args: &[JValue]) -> R {
+    let id = args[0].as_obj();
+    for name in ["inScaled", "inPremultiplied"] {
+        vm.instance_field_set(id, name, JValue::Int(1));
+    }
+    Ok(JValue::Null)
+}
+fn option(vm: &Vm, options: JValue, name: &str) -> i32 {
+    match vm.instance_field(options.as_obj(), name) {
+        Some(JValue::Int(v)) => v,
+        _ => 0,
+    }
+}
+fn mime_type(bytes: &[u8]) -> Option<&'static str> {
+    let reader = ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    Some(match reader.format()? {
+        image::ImageFormat::Png => "image/png",
+        image::ImageFormat::Jpeg => "image/jpeg",
+        image::ImageFormat::WebP => "image/webp",
+        image::ImageFormat::Gif => "image/gif",
+        _ => return None,
+    })
+}
+/// Decodes with Options: only the size for inJustDecodeBounds, and every
+/// inSampleSize-th pixel (a power of two, averaged) for smaller bitmaps.
+fn decode_with(vm: &mut Vm, bytes: &[u8], options: JValue) -> R {
+    if options.is_null_ref() {
+        return decode(vm, bytes);
+    }
+    let id = options.as_obj();
+    let mime = mime_type(bytes).map_or(JValue::Null, |m| vm.alloc_string(m));
+    vm.instance_field_set(id, "outMimeType", mime);
+    if option(vm, options, "inJustDecodeBounds") != 0 {
+        let size = ImageReader::new(Cursor::new(bytes))
+            .with_guessed_format()
+            .ok()
+            .and_then(|reader| reader.into_dimensions().ok());
+        let (w, h) = size.map_or((-1, -1), |(w, h)| (w as i32, h as i32));
+        vm.instance_field_set(id, "outWidth", JValue::Int(w));
+        vm.instance_field_set(id, "outHeight", JValue::Int(h));
+        return Ok(JValue::Null);
+    }
+    let bitmap = decode(vm, bytes)?;
+    if bitmap.is_null_ref() {
+        vm.instance_field_set(id, "outWidth", JValue::Int(-1));
+        vm.instance_field_set(id, "outHeight", JValue::Int(-1));
+        return Ok(bitmap);
+    }
+    let requested = option(vm, options, "inSampleSize").max(1) as u32;
+    let sample = 1i32 << (31 - requested.leading_zeros());
+    if let Some(Native::Bitmap {
+        width,
+        height,
+        pixels,
+    }) = vm.arena.objects[bitmap.as_obj() as usize].native.as_mut()
+    {
+        if sample > 1 {
+            let (w, h) = ((*width / sample).max(1), (*height / sample).max(1));
+            let mut smaller = Vec::with_capacity((w * h) as usize);
+            for y in 0..h {
+                for x in 0..w {
+                    let mut sum = [0u32; 4];
+                    let mut count = 0;
+                    for sy in y * sample..((y + 1) * sample).min(*height) {
+                        for sx in x * sample..((x + 1) * sample).min(*width) {
+                            let p = pixels[(sy * *width + sx) as usize];
+                            for (i, shift) in [24, 16, 8, 0].iter().enumerate() {
+                                sum[i] += (p >> shift) & 255;
+                            }
+                            count += 1;
+                        }
+                    }
+                    let c = |i: usize| (sum[i] + count / 2) / count.max(1);
+                    smaller.push((c(0) << 24) | (c(1) << 16) | (c(2) << 8) | c(3));
+                }
+            }
+            (*width, *height, *pixels) = (w, h, smaller);
+        }
+        let (w, h) = (*width, *height);
+        vm.instance_field_set(id, "outWidth", JValue::Int(w));
+        vm.instance_field_set(id, "outHeight", JValue::Int(h));
+    }
+    Ok(bitmap)
 }
 fn decode_array(vm: &mut Vm, args: &[JValue]) -> R {
-    if args.len() > 3 && !args[3].is_null_ref() {
-        return Err(NatErr::Throw(vm.throwable_of(
-            "Ljava/lang/UnsupportedOperationException;",
-            "BitmapFactory.Options decoding is not implemented",
-        )));
-    }
+    let options = args.get(3).copied().unwrap_or(JValue::Null);
     let offset = args[1].as_int();
     let length = args[2].as_int();
     let JValue::Obj(array) = args[0] else {
@@ -350,7 +455,7 @@ fn decode_array(vm: &mut Vm, args: &[JValue]) -> R {
         .iter()
         .map(|b| *b as u8)
         .collect();
-    decode(vm, &bytes)
+    decode_with(vm, &bytes, options)
 }
 
 #[derive(Default)]
@@ -753,6 +858,11 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             "([BIILandroid/graphics/BitmapFactory$Options;)Landroid/graphics/Bitmap;",
             decode_array,
         ),
+        (
+            "decodeStream",
+            "(Ljava/io/InputStream;Landroid/graphics/Rect;Landroid/graphics/BitmapFactory$Options;)Landroid/graphics/Bitmap;",
+            decode_stream,
+        ),
     ] {
         vm.register_native(NativeEntry {
             class: "Landroid/graphics/BitmapFactory;",
@@ -761,6 +871,23 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             instance: false,
             f,
         })?;
+    }
+    vm.register_native(NativeEntry {
+        class: OPTIONS,
+        name: "<init>",
+        sig: "()V",
+        instance: true,
+        f: options_init,
+    })?;
+    let options = vm.ensure_class_by_desc(OPTIONS)?;
+    for (field, ty) in OPTION_FIELDS {
+        let (name, ty) = (vm.intern(field), vm.intern(ty));
+        let class = &mut vm.classes[options as usize];
+        if !class.field_offsets.contains_key(&(name, ty)) {
+            let offset = class.instance_fields.len() as u32;
+            class.instance_fields.push((name, ty, 1));
+            class.field_offsets.insert((name, ty), offset);
+        }
     }
     vm.register_native(NativeEntry{class:"Landroid/graphics/Canvas;",name:"drawBitmap",sig:"(Landroid/graphics/Bitmap;Landroid/graphics/Rect;Landroid/graphics/Rect;Landroid/graphics/Paint;)V",instance:true,f:draw})?;
     install_typefaces(vm)?;
@@ -864,7 +991,7 @@ fn paint_set_typeface(vm: &mut Vm, args: &[JValue]) -> R {
 /// paint payload that nothing created, so every `Paint()` threw
 /// NullPointerException (Broccoli Soup, and the descramblers that pass a
 /// Paint to drawBitmap). Android's defaults: opaque black, 12px text, fill.
-fn paint_new(vm: &mut Vm, args: &[JValue]) -> R {
+pub(super) fn paint_new(vm: &mut Vm, args: &[JValue]) -> R {
     if args[0].is_null_ref() {
         return Err(NatErr::Throw(vm.err_npe()));
     }
@@ -877,8 +1004,9 @@ fn paint_new(vm: &mut Vm, args: &[JValue]) -> R {
     Ok(JValue::Null)
 }
 /// `Paint(Paint)`: the same settings, and the same color filter, which
-/// image_filter_compat keeps in the fields.
-fn paint_copy(vm: &mut Vm, args: &[JValue]) -> R {
+/// image_filter_compat keeps in the fields, and its own copy of the text
+/// settings canvas_text_compat keeps after them.
+pub(super) fn paint_copy(vm: &mut Vm, args: &[JValue]) -> R {
     if args[0].is_null_ref() || args[1].is_null_ref() {
         return Err(NatErr::Throw(vm.err_npe()));
     }
@@ -894,6 +1022,7 @@ fn paint_copy(vm: &mut Vm, args: &[JValue]) -> R {
         vm.arena.objects[args[0].as_obj() as usize].native = native;
     }
     vm.arena.objects[args[0].as_obj() as usize].fields = fields;
+    super::canvas_text_compat::detach_text_state(vm, args[0]).map_err(NatErr::Fatal)?;
     Ok(JValue::Null)
 }
 

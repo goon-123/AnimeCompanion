@@ -35,6 +35,9 @@ num-bigint = "0.5"
 rquickjs = { version = "=0.12.2", default-features = false }
 # Legacy multibyte charsets (Shift_JIS/MS932, EUC-KR, GBK, Big5) for Charset.forName.
 encoding_rs = { version = "=0.8.44", default-features = false, features = ["alloc"] }
+# Text drawn on page images (Canvas.drawText with the extension's own font).
+ab_glyph = { version = "=0.2.32", default-features = false, features = ["std"] }
+ab_glyph_rasterizer = { version = "=0.1.10", default-features = false, features = ["std"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 # rquickjs ships desktop bindings; generate the iOS ABI with Xcode's libclang.

@@ -336,9 +336,11 @@ fn set_color_filter(vm: &mut Vm, args: &[JValue]) -> R {
     } else {
         floats::<20>(vm, args[1])
     };
-    vm.arena.objects[args[0].as_obj() as usize].fields = values
+    let values = values
         .map(|v| v.iter().map(|f| JValue::Float(*f)).collect())
         .unwrap_or_default();
+    let fields = super::canvas_text_compat::keep_text_state(vm, args[0], values);
+    vm.arena.objects[args[0].as_obj() as usize].fields = fields;
     Ok(args[1])
 }
 

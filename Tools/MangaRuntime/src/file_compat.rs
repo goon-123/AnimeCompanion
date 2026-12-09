@@ -190,7 +190,35 @@ fn delete_recursively(vm: &mut Vm, args: &[JValue]) -> R {
     Ok(JValue::Int(removed as i32))
 }
 
+/// `File.createTempFile(prefix, suffix)`: on Android the temporary folder is
+/// the app's cache folder, so here it is the source's own (the system one is
+/// not granted). MangaMachina saves each site font there before loading it.
+fn create_temp_file(vm: &mut Vm, args: &[JValue]) -> R {
+    let Some(root) = vm.cache_root.clone() else {
+        return Err(fail(vm, IO_EXCEPTION, "No folder for temporary files"));
+    };
+    let key = (
+        vm.intern("Ljava/io/File;"),
+        vm.intern("createTempFile"),
+        vm.intern("(Ljava/lang/String;Ljava/lang/String;Ljava/io/File;)Ljava/io/File;"),
+    );
+    let Some(create) = vm.natives.get(&key).copied() else {
+        return Err(fail(vm, IO_EXCEPTION, "No folder for temporary files"));
+    };
+    let folder = vm
+        .alloc_native("Ljava/io/File;", Native::File { path: root })
+        .map_err(NatErr::Fatal)?;
+    create(vm, &[args[0], args[1], folder])
+}
+
 pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    vm.register_native(NativeEntry {
+        class: "Ljava/io/File;",
+        name: "createTempFile",
+        sig: "(Ljava/lang/String;Ljava/lang/String;)Ljava/io/File;",
+        instance: false,
+        f: create_temp_file,
+    })?;
     let charset = "(Ljava/io/File;Ljava/nio/charset/Charset;)Ljava/lang/String;";
     register(vm, "readText", charset, read_text)?;
     register(
@@ -374,6 +402,28 @@ mod tests {
             JValue::Int(1)
         );
         assert!(!Path::new(&root).exists());
+    }
+
+    #[test]
+    fn temporary_files_go_in_the_source_folder() {
+        let root = cache_folder(&folder("temp")).unwrap();
+        let mut vm = vm_with(Some(&root));
+        let prefix = vm.alloc_string("font");
+        let suffix = vm.alloc_string(".ttf");
+        let made = create_temp_file(&mut vm, &[prefix, suffix]).unwrap();
+        let path = path_of(&mut vm, made).unwrap();
+        assert!(path.starts_with(&root) && path.ends_with(".ttf"), "{path}");
+        assert!(Path::new(&path).exists());
+        let data = byte_array(&mut vm, vec![7, 8]).unwrap();
+        write_bytes(&mut vm, &[made, data]).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+
+        let mut without = vm_with(None);
+        let prefix = without.alloc_string("font");
+        assert!(matches!(
+            create_temp_file(&mut without, &[prefix, JValue::Null]),
+            Err(NatErr::Throw(_))
+        ));
     }
 
     #[test]

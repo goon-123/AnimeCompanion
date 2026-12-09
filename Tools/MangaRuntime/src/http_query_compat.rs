@@ -328,6 +328,15 @@ fn url_password(vm: &mut Vm, args: &[JValue]) -> R {
 fn url_encoded_password(vm: &mut Vm, args: &[JValue]) -> R {
     get_userinfo(vm, args, true, true)
 }
+/// `HttpUrl.fragment()` is the decoded fragment (encodedFragment keeps the
+/// escapes). MangaMachina puts a page's overlay JSON there and read "%7B".
+fn url_fragment(vm: &mut Vm, args: &[JValue]) -> R {
+    let url = url_of(vm, args[0])?;
+    Ok(match url.split_once('#') {
+        Some((_, fragment)) => vm.alloc_string(&decode_component(fragment)),
+        None => JValue::Null,
+    })
+}
 /// `java.net.ProtocolException`, which okhttp-style redirect followers throw
 /// after too many follow-ups (Comix's redirect interceptor).
 fn protocol_exception_init(vm: &mut Vm, args: &[JValue]) -> R {
@@ -383,6 +392,12 @@ pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
             "encodedPassword",
             "()Ljava/lang/String;",
             url_encoded_password,
+        ),
+        (
+            "Lokhttp3/HttpUrl;",
+            "fragment",
+            "()Ljava/lang/String;",
+            url_fragment,
         ),
         (
             "Lokhttp3/HttpUrl$Builder;",
@@ -577,6 +592,23 @@ mod tests {
             text(&mut vm, "encodedPassword", "()Ljava/lang/String;", vec![]).as_deref(),
             Some("p")
         );
+        // MangaMachina's overlay JSON rides in the fragment, escaped.
+        for (address, expected) in [
+            (
+                "https://m.com/i/a.webp#%7B%22w%22:1+2%7D",
+                Some("{\"w\":1+2}"),
+            ),
+            ("https://m.com/i/a.webp#{\"w\":1}", Some("{\"w\":1}")),
+            ("https://m.com/i/a.webp", None),
+        ] {
+            let url = vm
+                .alloc_native("Lokhttp3/HttpUrl;", Native::HttpUrl(address.into()))
+                .unwrap();
+            let value = vm
+                .invoke_virtual(url, "fragment", "()Ljava/lang/String;")
+                .unwrap();
+            assert_eq!(vm.str_of_jvalue(value).as_deref(), expected);
+        }
         for (address, expected) in [("https://comix.to/", 0), ("https://comix.to/?", 1)] {
             let url = vm
                 .alloc_native("Lokhttp3/HttpUrl;", Native::HttpUrl(address.into()))
