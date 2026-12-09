@@ -8,6 +8,9 @@
 //! are the same, and only after an operation that ended normally or with an
 //! exception the extension threw (its `finally` blocks ran, so its locks are
 //! free). A runtime stop (missing API, execution limit, panic) discards it.
+//! When a reused source stops on AniNext's side (a missing API or a runtime
+//! gap), the same operation runs once more on a freshly loaded source, so a
+//! fault in reuse never needs a manual retry.
 //!
 //! VMs are not `Send`, so every kept source lives on one worker thread and
 //! each of its operations runs there; the host makes these calls one at a
@@ -24,6 +27,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::rc::Rc;
 use std::sync::{mpsc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -45,6 +49,8 @@ struct Kept {
 #[derive(Default)]
 pub(super) struct Sessions {
     kept: Vec<Kept>,
+    /// Operations a reused source failed and a fresh one ran again.
+    retried: usize,
 }
 
 type Job = Box<dyn FnOnce(&mut Sessions) + Send>;
@@ -127,39 +133,64 @@ where
         .map(|index| sessions.kept.remove(index))
         .filter(|kept| kept.key == key)
         .and_then(|mut kept| kept.ext.ctx().vm().frames.is_empty().then_some(kept));
+    let http = Rc::new(http);
+    let reused = found.is_some();
     let mut kept = match found {
         Some(mut kept) => {
             begin(&mut kept, &command)?;
-            connect(&mut kept.ext, http);
+            connect(&mut kept.ext, host(&http));
             kept
         }
-        _ => {
-            let mut ext = prepare(apk, &command)?;
-            connect(&mut ext, http);
-            let opened = open(&mut ext, &command)?;
-            Kept {
-                ext,
-                opened,
-                slot,
-                key,
-                used: Instant::now(),
-            }
-        }
+        _ => load(apk, &command, (slot, key), host(&http))?,
     };
-    let result = perform(&mut kept.ext, &kept.opened, command);
-    // The host callback is valid only during this call.
-    connect(&mut kept.ext, |_: &HttpData| HttpResp {
-        code: 599,
-        message: "Source request failed".into(),
-        headers: vec![],
-        body: None,
-    });
+    let mut result = perform(&mut kept.ext, &kept.opened, command.clone());
+    if reused && stopped_by_runtime(&result) {
+        sessions.retried += 1;
+        disconnect(&mut kept.ext);
+        kept = load(apk, &command, (slot, key), host(&http))?;
+        result = perform(&mut kept.ext, &kept.opened, command);
+    }
+    disconnect(&mut kept.ext);
     if keeps(&result) {
         kept.used = Instant::now();
         sessions.kept.insert(0, kept);
         sessions.kept.truncate(KEPT);
     }
     result
+}
+
+fn host<F>(http: &Rc<F>) -> impl Fn(&HttpData) -> HttpResp + 'static
+where
+    F: Fn(&HttpData) -> HttpResp + 'static,
+{
+    let http = Rc::clone(http);
+    move |request: &HttpData| http(request)
+}
+
+/// The host callback is valid only during the call that passed it.
+fn disconnect(ext: &mut Keiyoushi) {
+    connect(ext, |_: &HttpData| HttpResp {
+        code: 599,
+        message: "Source request failed".into(),
+        headers: vec![],
+        body: None,
+    });
+}
+
+fn load<F>(apk: &[u8], command: &Command, (slot, key): (u64, u64), http: F) -> Result<Kept, String>
+where
+    F: Fn(&HttpData) -> HttpResp + 'static,
+{
+    let mut ext = prepare(apk, command)?;
+    connect(&mut ext, http);
+    let opened = open(&mut ext, command)?;
+    Ok(Kept {
+        ext,
+        opened,
+        slot,
+        key,
+        used: Instant::now(),
+    })
 }
 
 /// Readies a kept source for its next operation: what earlier operations
@@ -179,6 +210,22 @@ fn begin(kept: &mut Kept, command: &Command) -> Result<(), String> {
     vm.fatal_site = None;
     locale_compat::set_default(&command.locale_id);
     browser_compat::begin_call(vm).map_err(|_| "Could not reuse the source".to_string())
+}
+
+/// A missing API or a runtime gap the interpreter itself hit (a method or
+/// field it could not resolve, an internal stop): worth one run on a fresh
+/// source when it came from a reused one. Not an exception the extension
+/// threw, even one filed as AniNext's (Akuma throws
+/// UnsupportedOperationException for its missing Latest list), and not an
+/// execution limit: a fresh run would spend the whole limit again.
+fn stopped_by_runtime(result: &Result<Value, String>) -> bool {
+    let Err(error) = result else { return false };
+    if error.starts_with("uncaught ") {
+        return false;
+    }
+    let kind =
+        diagnostics::diagnostic(error).and_then(|value| value["kind"].as_str().map(str::to_owned));
+    matches!(kind.as_deref(), Some("unsupportedAPI" | "runtimeGap"))
 }
 
 /// Whether the source is still sound after this result.
@@ -330,9 +377,56 @@ mod tests {
         assert_eq!(handshakes(&log.borrow()), 2, "{:?}", log.borrow());
     }
 
+    /// A reused source that stops on AniNext's side runs the same screen once
+    /// more on a fresh load, so a fault in reuse needs no manual retry.
+    #[test]
+    fn a_reused_source_stopped_by_the_runtime_is_retried_on_a_fresh_load() {
+        use std::cell::Cell;
+        let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
+        let apk = std::fs::read(format!("{dir}/tachiyomi-en.mangakatana-v1.6.2.apk")).unwrap();
+        let requests = Rc::new(Cell::new(0));
+        let counted = |requests: Rc<Cell<usize>>| {
+            move |request: &HttpData| {
+                requests.set(requests.get() + 1);
+                page(request)
+            }
+        };
+        let op = json!({"op":"popular","page":1});
+        let mut sessions = Sessions::default();
+        let first = execute(
+            &mut sessions,
+            &apk,
+            command(op.clone()),
+            counted(requests.clone()),
+        );
+        assert!(first.is_ok(), "{first:?}");
+        assert_eq!(sessions.kept.len(), 1);
+        // Break the kept source: parsing a page is no longer available.
+        let vm = sessions.kept[0].ext.ctx().vm();
+        let parse: Vec<_> = vm
+            .natives
+            .keys()
+            .filter(|(class, _, _)| vm.str_of(*class) == "Lorg/jsoup/Jsoup;")
+            .copied()
+            .collect();
+        assert!(!parse.is_empty());
+        for key in parse {
+            vm.natives.remove(&key);
+        }
+        let again = execute(&mut sessions, &apk, command(op), counted(requests.clone()));
+        assert_eq!(outcome(again), outcome(first));
+        assert_eq!(
+            requests.get(),
+            3,
+            "the broken try and the fresh one both asked"
+        );
+        assert_eq!(sessions.retried, 1);
+        assert_eq!(sessions.kept.len(), 1);
+    }
+
     /// Every pinned extension answers the same from a kept source as from a
-    /// fresh one: collecting between operations and the per-call resets
-    /// lose nothing an operation needs.
+    /// fresh one, screen after screen: collecting between operations and the
+    /// per-call resets lose nothing an operation needs.
     #[test]
     #[ignore]
     fn kept_sources_answer_like_fresh_ones() {
@@ -343,22 +437,35 @@ mod tests {
             .filter(|path| path.extension().is_some_and(|x| x == "apk"))
             .collect();
         paths.sort();
+        // Several screens in a row: each one collects twice (before reuse
+        // and before the call), which is what exposed slots listed twice.
+        // No later pages: a kept source remembers where page 1 ended (Pixiv)
+        // and a fresh one does not, as on Android.
+        let ops = [
+            json!({"op":"popular","page":1}),
+            json!({"op":"latest","page":1}),
+            json!({"op":"search","query":"a","page":1}),
+            json!({"op":"search","query":"a","page":1}),
+            json!({"op":"latest","page":1}),
+            json!({"op":"popular","page":1}),
+        ];
         let mut different = Vec::new();
         for path in paths {
             let apk = std::fs::read(&path).unwrap();
-            let op = json!({"op":"popular","page":1});
-            let fresh = outcome(super::super::execute(&apk, command(op.clone()), page));
             let mut sessions = Sessions::default();
-            let first = outcome(execute(&mut sessions, &apk, command(op.clone()), page));
-            let again = outcome(execute(&mut sessions, &apk, command(op), page));
-            let kept = sessions.kept.len();
-            if first != fresh || again != fresh {
-                different.push(format!(
-                    "{}: kept={kept}\n  fresh {}\n  again {}",
-                    path.display(),
-                    fresh.chars().take(200).collect::<String>(),
-                    again.chars().take(200).collect::<String>()
-                ));
+            for (step, op) in ops.iter().enumerate() {
+                let fresh = outcome(super::super::execute(&apk, command(op.clone()), page));
+                let kept = outcome(execute(&mut sessions, &apk, command(op.clone()), page));
+                // A retry on a fresh load would hide a fault in reuse.
+                if kept != fresh || sessions.retried > 0 {
+                    different.push(format!(
+                        "{} step {step}:\n  fresh {}\n  kept  {}",
+                        path.display(),
+                        fresh.chars().take(200).collect::<String>(),
+                        kept.chars().take(200).collect::<String>()
+                    ));
+                    break;
+                }
             }
         }
         assert!(different.is_empty(), "{}", different.join("\n"));

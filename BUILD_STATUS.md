@@ -1,3 +1,45 @@
+## Sources no longer fail on the first try — version 0.62.38 / build 193
+
+On your phone SubManhwa, MangaCloud and Comix sometimes failed the first time
+with messages that made no sense ("Missing support:
+org.jsoup.nodes.Element.add", "StreamingJsonDecoder.deserialize",
+"JsonPrimitive.length", "could not run part of this extension (at
+Generated.e)"), and worked after Try again. Not timeouts: two live objects
+were sharing one memory slot, so a list turned into a page element, a
+serializer into a decoder, a string into a JSON value.
+
+- **Interpreter (the cause).** A collection hands every unreachable slot back
+  to the free list, including slots already on it from an earlier
+  collection. Two collections in a row listed a slot twice, and two later
+  objects got the same one. A fresh source collects about once; a source
+  kept between screens (since 0.62.36) collects again before each reuse,
+  so its second and later screens broke. A failed source is discarded,
+  which is why Try again, on a fresh load, worked. The arena now records
+  which slots are free and lists each once; a collection also drops dead
+  objects' contents at once, as the young collection already did.
+  Reproduced offline: with the old collector, kept sources gave wrong
+  answers by the third or fourth screen for Comix, MangaDex, MangaFire,
+  Danbooru, Dynasty Scans, Project Suki, Manga UP! and others, with the
+  same kind of message ("no method unbox-impl found on
+  okhttp3.Request$Builder", "no method get found on java.util.Iterator").
+  With the fix, all 139 pinned extensions answer six screens in a row from
+  a kept source exactly as from a fresh one.
+- **Safety net.** If a kept source still stops on AniNext's side (a method
+  or field the interpreter cannot resolve, an internal stop), the same
+  screen runs once more on a freshly loaded source before an error shows.
+  Exceptions the extension throws itself are not repeated.
+- A per-thread record of half-decoded objects (kotlinx missing fields) is
+  cleared at the start of each operation, since object ids are reused.
+
+Tests: `kotlin_helpers_compat::tests::collections_in_a_row_never_give_one_slot_to_two_objects`,
+`session_cache::tests::a_reused_source_stopped_by_the_runtime_is_retried_on_a_fresh_load`,
+`session_cache::tests::kept_sources_answer_like_fresh_ones` (ignored, all
+fixtures, now six screens and no retries; 163 s). Full suite: 392 passed.
+
+`runtimeSince` is 193.
+
+IPA: pending.
+
 ## Faster interpreter, large lists and the 0.62.35 catalog fixes — version 0.62.37 / build 192
 
 Every source runs faster, and the AniNext-side failures in the 0.62.35

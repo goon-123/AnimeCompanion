@@ -690,7 +690,7 @@ index 9111360..ba67d9a 100644
          }
          // float
 diff --git a/src/vm/mod.rs b/src/vm/mod.rs
-index 8f14cd9..0b56609 100644
+index 8f14cd9..1d8066f 100644
 --- a/src/vm/mod.rs
 +++ b/src/vm/mod.rs
 @@ -104,6 +104,54 @@ pub struct FieldRef {
@@ -784,7 +784,21 @@ index 8f14cd9..0b56609 100644
              for v in &c.statics {
                  if let JValue::Obj(o) = v {
                      seed(*o, &mut marks, &mut stack);
-@@ -1076,6 +1139,103 @@ impl Vm {
+@@ -1070,12 +1133,116 @@ impl Vm {
+         }
+         let mut freed = 0;
+         for (id, &marked) in marks.iter().enumerate().take(n) {
+-            if !marked {
++            // Slots freed by an earlier collection are already listed.
++            if !marked && !self.arena.is_free(id as u32) {
++                // Drop the payload now: the slot may wait long for reuse.
++                self.arena.objects[id] = object::JObject {
++                    class: 0,
++                    fields: Vec::new(),
++                    native: None,
++                };
+                 self.arena.reclaim(id as u32);
+                 freed += 1;
              }
          }
          self.monitors.retain(|id, _| marks[*id as usize]);
@@ -888,7 +902,7 @@ index 8f14cd9..0b56609 100644
          freed
      }
  
-@@ -1095,7 +1255,8 @@ impl Vm {
+@@ -1095,7 +1262,8 @@ impl Vm {
              class_desc: 0,
          };
          if receiver.is_null() {
@@ -898,7 +912,7 @@ index 8f14cd9..0b56609 100644
          }
          let recv = receiver.as_obj();
          let target = self.resolve_target(InvokeKind::Virtual, &mref, Some(recv), 0)?;
-@@ -1119,7 +1280,8 @@ impl Vm {
+@@ -1119,7 +1287,8 @@ impl Vm {
              class_desc: 0,
          };
          if receiver.is_null() {
@@ -908,7 +922,7 @@ index 8f14cd9..0b56609 100644
          }
          let recv = receiver.as_obj();
          let target = self.resolve_target(InvokeKind::Virtual, &mref, Some(recv), 0)?;
-@@ -1277,8 +1439,10 @@ impl Vm {
+@@ -1277,8 +1446,10 @@ impl Vm {
      }
  
      /// Owned payload for a non-null object value.
@@ -920,7 +934,7 @@ index 8f14cd9..0b56609 100644
              return None;
          }
          let id = v.as_obj();
-@@ -1298,7 +1462,7 @@ impl Vm {
+@@ -1298,7 +1469,7 @@ impl Vm {
      pub fn call_target(&mut self, target: Target, args: Vec<JValue>) -> Result<JValue, JvmError> {
          match target {
              Target::Native(key) => {
@@ -929,7 +943,7 @@ index 8f14cd9..0b56609 100644
                      eprintln!(
                          "DEXVM_TRACE native {}.{}{}",
                          crate::vm::value::dotted_name(self.str_of(key.0)),
-@@ -1317,7 +1481,7 @@ impl Vm {
+@@ -1317,7 +1488,7 @@ impl Vm {
                  }
              }
              Target::Bytecode { class, slot, .. } => {
@@ -938,7 +952,7 @@ index 8f14cd9..0b56609 100644
                      let name = self
                          .classes
                          .get(class as usize)
-@@ -1729,8 +1893,49 @@ impl Vm {
+@@ -1729,8 +1900,49 @@ impl Vm {
          )
      }
  
@@ -1802,10 +1816,54 @@ index ad3616e..8decfee 100644
                  JValue::Obj(o) => vm
                      .class_desc_str(vm.arena.objects[o as usize].class)
 diff --git a/src/vm/object.rs b/src/vm/object.rs
-index 046456c..ccdaaa6 100644
+index 046456c..04009b2 100644
 --- a/src/vm/object.rs
 +++ b/src/vm/object.rs
-@@ -1224,4 +1224,9 @@ impl Arena {
+@@ -1187,11 +1187,17 @@ impl Native {
+ pub struct Arena {
+     pub objects: Vec<JObject>,
+     free: Vec<u32>,
++    /// Whether each slot is on `free`. A collection reclaims every slot it
++    /// cannot reach, including slots already free; without this, two
++    /// collections in a row listed a slot twice and later handed it to two
++    /// live objects at once.
++    on_free: Vec<bool>,
+ }
+ 
+ impl Arena {
+     pub fn alloc(&mut self, class: u32, fields: Vec<JValue>, native: Option<Native>) -> u32 {
+         if let Some(f) = self.free.pop() {
++            self.on_free[f as usize] = false;
+             self.objects[f as usize] = JObject {
+                 class,
+                 fields,
+@@ -1217,11 +1223,34 @@ impl Arena {
+     }
+ 
+     /// Returns a slot to the free list for reuse by a later [`Arena::alloc`].
+-    pub(crate) fn reclaim(&mut self, id: u32) {
++    /// A slot already free stays listed once; returns whether it was live.
++    pub(crate) fn reclaim(&mut self, id: u32) -> bool {
++        let index = id as usize;
++        if index >= self.objects.len() {
++            return false;
++        }
++        if self.on_free.len() < self.objects.len() {
++            self.on_free.resize(self.objects.len(), false);
++        }
++        if self.on_free[index] {
++            return false;
++        }
++        self.on_free[index] = true;
+         self.free.push(id);
++        true
++    }
++
++    /// Whether a slot is free, waiting for reuse.
++    pub fn is_free(&self, id: u32) -> bool {
++        self.on_free.get(id as usize).copied().unwrap_or(false)
+     }
+ 
      pub fn live_count(&self) -> usize {
          self.objects.len() - self.free.len()
      }

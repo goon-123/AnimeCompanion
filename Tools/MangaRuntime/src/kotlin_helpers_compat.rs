@@ -1365,6 +1365,36 @@ mod tests {
         }
     }
 
+    /// A collection reclaims every slot it cannot reach, free ones included.
+    /// Two in a row (a kept source collects before reuse and again before
+    /// its call) listed a slot twice, and two live objects later shared it:
+    /// SubManhwa's list became an `Element` ("Element.add"), Comix's text a
+    /// `JsonPrimitive` ("JsonPrimitive.length"), until a retry started over.
+    #[test]
+    fn collections_in_a_row_never_give_one_slot_to_two_objects() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        let boxed = |vm: &mut Vm, n: i32| {
+            vm.alloc_native("Ljava/lang/Integer;", Native::IntBox(n))
+                .unwrap()
+                .as_obj()
+        };
+        for n in 0..4 {
+            boxed(&mut vm, n);
+        }
+        let from = vm.arena.objects.len() as u32;
+        boxed(&mut vm, 4);
+        assert_eq!(vm.gc_young(from, &[]), 1);
+        assert_eq!(vm.gc(&[]), 4);
+        assert_eq!(vm.gc(&[]), 0, "slots already free are not freed again");
+        let mut ids = std::collections::HashSet::new();
+        for n in 0..10 {
+            let id = boxed(&mut vm, n);
+            assert!(ids.insert(id), "slot {id} given to two objects");
+        }
+        assert_eq!(vm.arena.live_count(), vm.arena.objects.len());
+    }
+
     #[test]
     fn young_collection_keeps_what_older_objects_statics_and_roots_reach() {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();

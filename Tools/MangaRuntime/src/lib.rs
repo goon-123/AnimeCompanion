@@ -734,7 +734,7 @@ const BUDGET: i64 = 30_000_000;
 type HttpCallback = unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_char;
 type ReleaseCallback = unsafe extern "C" fn(*mut c_char);
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct Command {
     op: String,
@@ -802,7 +802,7 @@ fn default_http_agent() -> String {
     "AnimeCompanion/MangaRuntime".into()
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, Clone)]
 #[serde(default, rename_all = "camelCase")]
 struct MangaInput {
     url: String,
@@ -816,7 +816,7 @@ struct MangaInput {
     thumbnail_url: String,
     memo: Option<String>,
 }
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, Clone)]
 #[serde(default, rename_all = "camelCase")]
 struct ChapterInput {
     url: String,
@@ -827,7 +827,7 @@ struct ChapterInput {
     memo: Option<String>,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, Clone)]
 #[serde(default, rename_all = "camelCase")]
 struct ImageInput {
     index: i32,
@@ -1551,6 +1551,7 @@ fn open(ext: &mut Keiyoushi, command: &Command) -> Result<Opened, String> {
 
 /// Runs the command's operation on an opened extension.
 fn perform(ext: &mut Keiyoushi, opened: &Opened, command: Command) -> Result<Value, String> {
+    serialization_compat::begin_operation();
     if command.op == "inspect" {
         let mut list = Vec::with_capacity(opened.sources.len());
         for (index, source) in opened.sources.iter().enumerate() {

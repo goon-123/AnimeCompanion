@@ -36,12 +36,18 @@ PATCHED_CRYPTO_SHA256 = "bfbeab0e078554905c290ba6f46a4035cf28fb8a9d8cb2c35ebd6e7
 PATCHED_SERIALIZATION_SHA256 = "1ff0de2bbfc6d1a21dab0d761841613fcf7e1847f1720b4e591b2919d3713de2"
 BEFORE_WINDOW_SERIALIZATION_SHA256 = "ce259ddda110589a22ecf34a3fb773ac3b3f027301aab971879a6c20e44c63cd"
 PRE_TRACE_SERIALIZATION_SHA256 = "bd2c9bde67e68a12dedd10169f9801cbc60db318af52388fbf498218be784de3"
+# 0.62.38: a collection skips slots already free and drops dead payloads.
+PATCHED_VM_SHA256 = "d4a0966743f115d2d30d6b747b8f0eb4ee6ac9ba045faf82441b6f9148cd8643"
 # 0.62.37: YoungWindow, when a long native loop should collect.
-PATCHED_VM_SHA256 = "8710c18ac15dd060032fe28405341f5c79614fa6cd5c7ffc9af8492971b0c90e"
+BEFORE_SLOTS_VM_SHA256 = "8710c18ac15dd060032fe28405341f5c79614fa6cd5c7ffc9af8492971b0c90e"
 BEFORE_WINDOW_VM_SHA256 = "234271349c0b0807550bba9f3e1af20737cce8be18184a8cd6b38bfa4237d211"
 BEFORE_YOUNG_VM_SHA256 = "0da74ce2be64920dd195950e105bf3507e2595677e271d103f5598d4a36778b0"
+# 0.62.38: a slot is listed as free once. Two collections in a row listed
+# it twice, so two live objects later shared it (kept sources failed with
+# impossible missing calls until retried).
+PATCHED_OBJECT_SHA256 = "0665692ada7cbbe706d01de1cf3aabe5da86111f790548f2ed23e64f3637bfe3"
 # 0.62.37: the arena lists its free slots for Vm::gc_young.
-PATCHED_OBJECT_SHA256 = "b6d02e7486860b0460ce801e5846820b3c9e3f99994cbf53f77908c9d3fe7bf5"
+BEFORE_SLOTS_OBJECT_SHA256 = "b6d02e7486860b0460ce801e5846820b3c9e3f99994cbf53f77908c9d3fe7bf5"
 PRE_TRACE_VM_SHA256 = "802f23b8e97489625ff001953bf56c3f808e2b03e8a196706590e4cd2889ccac"
 # 0.62.26: a virtual call on null aborted the run or panicked the host.
 NULL_FATAL_VM_SHA256 = "2df0ea39660b1b924aac9b8ba3851150fe595fc7a48312df0f242af64a526026"
@@ -392,7 +398,7 @@ if DESTINATION.exists():
                     "src/vm/crypto.rs": PATCHED_CRYPTO_SHA256,
                     "src/vm/interpret.rs": PATCHED_SOURCE_SHA256,
                     "src/vm/mod.rs": BEFORE_WINDOW_VM_SHA256,
-                    "src/vm/object.rs": PATCHED_OBJECT_SHA256,
+                    "src/vm/object.rs": BEFORE_SLOTS_OBJECT_SHA256,
                     "src/vm/native/java/util/mod.rs": PATCHED_COLLECTIONS_SHA256,
                     "src/vm/native/kotlin/collections.rs": PATCHED_JOIN_SHA256,
                     "src/vm/native/serialization.rs": BEFORE_WINDOW_SERIALIZATION_SHA256,
@@ -401,7 +407,28 @@ if DESTINATION.exists():
                 }.items())
         and not git(DESTINATION, "ls-files", "--others", "--exclude-standard").strip()
     )
-    if legacy_before_window or legacy_before_young or legacy_before_trace_once or legacy_before_path_segments or legacy_before_fatal_sites or legacy_before_gcm or legacy or legacy_full or legacy_current or legacy_high_constants or legacy_strings or legacy_fields or legacy_class_roots or legacy_before_sites or legacy_sites_cleared or legacy_null_fatal:
+    # 0.62.37 as released.
+    legacy_before_slots = (
+        git(DESTINATION, "rev-parse", "HEAD").decode().strip() == REVISION
+        and git(DESTINATION, "diff", "HEAD", "--name-only").decode().splitlines()
+            == ["src/dex/insn.rs", "src/dex/read.rs", "src/keiyoushi.rs", "src/vm/crypto.rs", "src/vm/interpret.rs", "src/vm/mod.rs", "src/vm/native/java/util/mod.rs", "src/vm/native/keiyoushi.rs", "src/vm/native/kotlin/collections.rs", "src/vm/native/mod.rs", "src/vm/native/okhttp/mod.rs", "src/vm/native/serialization.rs", "src/vm/object.rs", "src/vm/value.rs"]
+        and all(hashlib.sha256((DESTINATION / path).read_bytes()).hexdigest() == digest
+                for path, digest in {
+                    "src/dex/insn.rs": PATCHED_DECODER_SHA256,
+                    "src/dex/read.rs": PATCHED_STRING_SHA256,
+                    "src/vm/crypto.rs": PATCHED_CRYPTO_SHA256,
+                    "src/vm/interpret.rs": PATCHED_SOURCE_SHA256,
+                    "src/vm/mod.rs": BEFORE_SLOTS_VM_SHA256,
+                    "src/vm/object.rs": BEFORE_SLOTS_OBJECT_SHA256,
+                    "src/vm/native/java/util/mod.rs": PATCHED_COLLECTIONS_SHA256,
+                    "src/vm/native/kotlin/collections.rs": PATCHED_JOIN_SHA256,
+                    "src/vm/native/serialization.rs": PATCHED_SERIALIZATION_SHA256,
+                    **PATCHED_HTTP_SHA256,
+                    **PATCHED_SITES_SHA256,
+                }.items())
+        and not git(DESTINATION, "ls-files", "--others", "--exclude-standard").strip()
+    )
+    if legacy_before_slots or legacy_before_window or legacy_before_young or legacy_before_trace_once or legacy_before_path_segments or legacy_before_fatal_sites or legacy_before_gcm or legacy or legacy_full or legacy_current or legacy_high_constants or legacy_strings or legacy_fields or legacy_class_roots or legacy_before_sites or legacy_sites_cleared or legacy_null_fatal:
         backup = Path(tempfile.mkdtemp(prefix="manga-legacy-interpreter-", dir=DESTINATION.parent)) / "source"
         DESTINATION.rename(backup)
         print(f"Preserved the known previous generated interpreter at {backup}")

@@ -115,6 +115,12 @@ thread_local! {
         std::cell::RefCell::new(std::collections::HashSet::new());
 }
 
+/// Forgets decoders an earlier operation left half way. Object ids are
+/// reused, and every source on this thread shares the set.
+pub(super) fn begin_operation() {
+    ABSENT_REQUIRED.with(|set| set.borrow_mut().clear());
+}
+
 fn set_decoder_index(vm: &mut Vm, decoder: u32, value: usize) {
     if let Some(dexvm::vm::object::Native::JsonDecoder { index, .. }) =
         &mut vm.arena.objects[decoder as usize].native

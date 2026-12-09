@@ -1370,7 +1370,8 @@ mod tests {
         assert_eq!(elements(&mut vm, combined).unwrap(), [job, main]);
         assert!(contains_main(&mut vm, combined).unwrap());
         let s = create_scope(&mut vm, &[combined]).unwrap();
-        vm.gc(&[s.as_obj()]);
+        // `io` is used again below; the scope keeps only `combined`.
+        vm.gc(&[s.as_obj(), io.as_obj()]);
         assert_eq!(scope_context(&mut vm, s).unwrap(), combined);
         assert_eq!(minus(&mut vm, &[combined, dk]).unwrap(), job);
         let empty = minus(&mut vm, &[job, k]).unwrap();

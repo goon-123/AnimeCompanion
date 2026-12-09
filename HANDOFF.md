@@ -3,6 +3,31 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.38 / build 193 (one slot, one object)
+
+IPA: pending.
+
+- Interpreter patch: `Arena` gains `on_free` (one flag per slot);
+  `reclaim` returns whether the slot was live and never lists it twice;
+  `alloc` clears the flag; `Arena::is_free`. `Vm::gc` skips slots already
+  free and replaces dead objects with an empty `JObject` (as `gc_young`).
+  The original collector re-listed free slots on every collection; any VM
+  collected twice (kept sources: `session_cache::begin` plus
+  `Context::call`) handed one slot to two objects. Fresh operations run
+  bridge calls through `invoke_on`, which does not collect.
+- `prepare-manga-interpreter.py`: new `PATCHED_VM_SHA256` and
+  `PATCHED_OBJECT_SHA256`; `legacy_before_slots` migrates 0.62.37
+  checkouts; `legacy_before_window` now names `BEFORE_SLOTS_OBJECT_SHA256`.
+- Freed objects are now empty at once, so code that keeps an object id
+  across a collection without rooting it fails at once instead of working
+  until the slot is reused (`coroutine_compat` had such a test).
+- `session_cache`: `stopped_by_runtime` (unsupportedAPI or runtimeGap, and
+  not an `uncaught` guest exception) on a reused source runs the operation
+  again on `load`; `Sessions::retried` counts it. `Command` and its input
+  types derive `Clone`.
+- `serialization_compat::begin_operation` clears `ABSENT_REQUIRED` from
+  `perform`.
+
 ## 0.62.37 / build 192 (faster interpreter, large lists, 0.62.35 catalog fixes)
 
 IPA: run 48147382662, artifact 16209559894 (AniNext-unsigned-IPA).
