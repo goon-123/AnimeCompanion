@@ -86,6 +86,8 @@ struct MangaCheckDebug: Codable, Equatable, Sendable {
     var series: String?
     var chapter: String?
     var image: String?
+    /// What the check searched for.
+    var search: String?
     /// Milliseconds each step took, by `MangaSourceCheck.Stage` raw value.
     var milliseconds: [String: Int]?
     /// The failing step's requests, oldest first.

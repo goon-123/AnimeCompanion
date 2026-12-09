@@ -18,7 +18,7 @@ extension MangaExtensionStore: MangaSourceChecking {}
 @MainActor
 final class MangaSourceCheck: ObservableObject {
     enum Stage: String, CaseIterable, Identifiable {
-        case catalog, series, pages, image
+        case catalog, series, pages, image, search
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -26,6 +26,7 @@ final class MangaSourceCheck: ObservableObject {
             case .series: "Series details and chapters"
             case .pages: "Chapter pages"
             case .image: "First page image"
+            case .search: "Search"
             }
         }
     }
@@ -35,6 +36,14 @@ final class MangaSourceCheck: ObservableObject {
     private struct Failure: LocalizedError { let errorDescription: String? }
     /// Titles tried in turn when one has no chapters.
     static let titleAttempts = 3
+    /// What the check searches for: a word from the title it read,
+    /// so the search has something to find. No results is not a failure;
+    /// an error is, since searching goes through the source's own filters.
+    static func searchQuery(_ title: String) -> String {
+        let words = title.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        let word = words.first(where: { $0.count >= 3 }) ?? words.first ?? title
+        return String(word.prefix(20))
+    }
 
     @Published private(set) var outcomes: [Stage: Outcome] = [:]
     @Published private(set) var running = false
@@ -111,6 +120,14 @@ final class MangaSourceCheck: ObservableObject {
                 throw Failure(errorDescription: "The first page downloaded (\(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file))) but is not an image the app can show.")
             }
             outcomes[.image] = .passed("\(Int(size.width)) × \(Int(size.height))")
+
+            enter(.search)
+            let query = Self.searchQuery(book.manga.title)
+            debug.search = query
+            let results = try await store.browse(extensionID: source.extensionID, sourceID: source.sourceID,
+                                                 mode: "search", query: query, page: 1, filters: [])
+            let count = results.mangas.count
+            outcomes[.search] = .passed(count == 0 ? "No results for “\(query)”" : count == 1 ? "1 result" : "\(count) results")
             timed()
             finished = true
         } catch is CancellationError {
@@ -141,7 +158,7 @@ struct MangaSourceCheckView: View {
     var body: some View {
         Form {
             Section {
-                Text("Reads one series from \(source.name) the way the reader does: the popular list, one series' details and chapters, its oldest chapter's pages and the first page image. This sends about five requests to the website, only when you run it.")
+                Text("Reads one series from \(source.name) the way the reader does: the popular list, one series' details and chapters, its oldest chapter's pages and the first page image, then searches for a word from a listed title. This sends about six requests to the website, only when you run it.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             Section {

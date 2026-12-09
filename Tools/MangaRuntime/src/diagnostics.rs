@@ -227,9 +227,15 @@ fn guest_failure(error: &str) -> Option<Value> {
     }
     // Our own natives raise these for features or limits the runtime lacks;
     // they say nothing about the website or the extension.
-    if RUNTIME_LIMITS
-        .iter()
-        .any(|prefix| message.starts_with(prefix))
+    // Kotlin code creates typed arrays (`toTypedArray()`, `arrayOf`), so an
+    // untyped Object[] where it expects its own array type came from one of
+    // the runtime's natives, not from the website or the extension.
+    let untyped_array = simple == "ClassCastException"
+        && message.starts_with("java.lang.Object[] cannot be cast to [");
+    if untyped_array
+        || RUNTIME_LIMITS
+            .iter()
+            .any(|prefix| message.starts_with(prefix))
     {
         return Some(json!({"kind":"runtimeGap","api":class}));
     }
@@ -418,6 +424,17 @@ mod tests {
         }
         let thrown = diagnostic("uncaught java.lang.Exception: Chapter not found").unwrap();
         assert_eq!(thrown["kind"], "sourceError");
+        let untyped = diagnostic(
+            "uncaught java.lang.ClassCastException: java.lang.Object[] cannot be cast to [Lc4;",
+        )
+        .unwrap();
+        assert_eq!(untyped["kind"], "runtimeGap");
+        // A JSON element of another shape than expected is what the site sent.
+        let shape = diagnostic(
+            "uncaught java.lang.ClassCastException: kotlinx.serialization.json.JsonArray cannot be cast to kotlinx.serialization.json.JsonObject",
+        )
+        .unwrap();
+        assert_eq!(shape["kind"], "sourceError");
     }
     #[test]
     fn uncaught_exceptions_say_who_can_fix_them_without_private_text() {

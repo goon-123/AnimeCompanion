@@ -314,7 +314,7 @@ struct MangaSourceBatchCheckView: View {
         let counts = batch.counts(sources)
         Form {
             Section {
-                Text("Reads one series from each source the way the reader does: popular list, series and chapters, the oldest chapter's pages and its first image. One source at a time with a short pause between, about five requests each. It stops if you leave this screen.")
+                Text("Reads one series from each source the way the reader does: popular list, series and chapters, the oldest chapter's pages and its first image, then runs a search. One source at a time with a short pause between, about six requests each. It stops if you leave this screen.")
                     .font(.subheadline).foregroundStyle(.secondary)
                 if batch.running {
                     ProgressView(value: Double(batch.checked), total: Double(max(batch.total, 1))) {
@@ -364,7 +364,7 @@ struct MangaSourceBatchCheckView: View {
             .confirmationDialog("Check \(sources.count) sources?", isPresented: $confirming, titleVisibility: .visible) {
                 Button("Check \(sources.count) sources") { start() }
             } message: {
-                Text("This sends about \(sources.count * 5) requests to \(sources.count) websites, one source at a time. Narrow the list with the language chips or search on the sources page to check fewer.")
+                Text("This sends about \(sources.count * 6) requests to \(sources.count) websites, one source at a time. Narrow the list with the language chips or search on the sources page to check fewer.")
             }
             .onDisappear { batch.stop() }
     }

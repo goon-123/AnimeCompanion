@@ -1,3 +1,59 @@
+## Atsumaru search, and a catalog check that puts AniNext's side first — version 0.62.41 / build 196
+
+Atsumaru read in 0.62.40, but search stopped with "java.lang.Object[] cannot
+be cast to [Lc4;". It was on AniNext's side. The report you attached is the
+same 0.62.39 file as before (byte for byte), so it has no Atsumaru search
+result; the screenshot was enough to find it.
+
+- **Atsumaru search (AniNext side).** Searching passes the source its own
+  filters. Atsumaru builds its "Sort By" filter from an array of its sort
+  options and reads that array back when it searches. AniNext's runtime
+  handed back a plain object array instead of the array Atsumaru gave it,
+  so the cast failed. A filter's choices now come back exactly as the
+  source created them (any source using `toTypedArray()` for a dropdown
+  had the same problem). Checked offline with Atsumaru 1.6.29 and a saved
+  answer: search returns titles, and choosing "Top Rated" sends
+  `sort_by=mbRating:desc`. It failed with the same error before the fix.
+- **Why the check missed it.** The check read a chapter (popular list,
+  series, pages, first image) but never searched. It now ends with a
+  Search step: it searches for a word from the series it read. An error
+  fails the step; no results does not. About six requests per source now
+  instead of five.
+- **That error was filed as "Source side".** An untyped object array where
+  Kotlin code expects its own array type can only come from AniNext's
+  runtime, so the runtime now files it as AniNext side.
+- **Check the catalog, focused on AniNext.** The shared results start with
+  a count ("To fix in AniNext: N. Not AniNext's: website side …"), then
+  AniNext-side and unclassified failures in full with their debug details.
+  Website, source and connection failures and verification requests
+  follow, one line each with the runtime's short diagnostic, and the
+  sources that read are listed on one line at the end.
+- **Check only AniNext's side.** A new button re-checks only the failures
+  AniNext can fix (and unclassified ones). Sources whose website or
+  extension is known to be down, and verification requests, are left
+  alone.
+- **Tap results to inspect them.** Each results row (Read, each Failed
+  group, Needs verification) opens its list of sources, and each source
+  opens everything the check recorded: step, error, who can fix it,
+  package and version, the runtime's diagnostic, the series, chapter, image
+  and search it used, time per step, the requests of the step that stopped
+  and the result before. From there: Verify on the website (for
+  verification requests), Check this source again, and Copy details (that
+  source's lines, to paste into a message).
+
+Tests: Rust `select_values_keep_the_array_type_the_source_gave` (the array
+comes back with its type and stays alive across a collection) and the
+untyped array cast classification; Swift
+`testSearchErrorsFailTheCheckButNoResultsDoNot`, the search step in
+`testPassesEveryStepReadingTheOldestChapterAndItsFirstPage`, and the new
+report layout, result groups, per-source details and AniNext-side plan in
+`testCatalogRunKeepsEarlierReadsChecksTheRestAndExplainsWhatChanged`.
+
+`runtimeSince` is 196: failures and verification requests from earlier
+builds are checked again; sources that read stay counted as working.
+
+IPA: pending.
+
 ## Atsumaru covers and pages, and verifying sites from Check the catalog — version 0.62.40 / build 195
 
 Atsumaru opened series but showed no covers, and chapters stopped at

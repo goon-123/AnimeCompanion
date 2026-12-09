@@ -114,13 +114,33 @@ final class MangaSourceCheckTests: XCTestCase {
         XCTAssertTrue(check.unchecked(plan).isEmpty)
 
         let report = check.report(app: "AniNext")
+        XCTAssertTrue(report.contains("To fix in AniNext: 1. Not AniNext's: website side 1, needs verification 1."), report)
         XCTAssertTrue(report.contains("2 of the sources that read did so on an earlier build and were not checked again."), report)
+        XCTAssertTrue(report.contains("AniNext side (1)\n\(MangaFailureOrigin.aniNext.explanation)\n• Five (en, v1.0) — Popular list: "), report)
         XCTAssertTrue(report.contains("Now read (1)\n• Two (en) — was Popular list: Old gap (build 193)"), report)
         XCTAssertTrue(report.contains("Read on the second try (1)\n• Two (en) — first try: Popular list: "), report)
         XCTAssertTrue(report.contains("[AniNext side] Five (en) · eu.owned/5 · owned-v1.0.apk · build 194"), report)
         XCTAssertTrue(report.contains("  diagnostic: runtimeGap · java.lang.NoSuchMethodError · at Owned.parse"), report)
         XCTAssertTrue(report.contains("failed twice the same way"), report)
-        XCTAssertTrue(report.contains("  diagnostic: httpStatus · HTTP 404"), report)
+        // Website and source problems get one line each, without debug details.
+        XCTAssertTrue(report.contains("Failed — Website side (1)\n• Six (en, v1.0) — Popular list: "), report)
+        XCTAssertTrue(report.contains(" · httpStatus · HTTP 404"), report)
+        XCTAssertFalse(report.contains("[Website side]"), report)
+        XCTAssertTrue(report.contains("Needs website verification (1)\n• Four (en, v1.0) — Series details and chapters"), report)
+        XCTAssertTrue(report.contains("\nRead (3)\n"), report)
+        XCTAssertLessThan(try XCTUnwrap(report.range(of: "[AniNext side] Five")).lowerBound,
+                          try XCTUnwrap(report.range(of: "Not AniNext's to fix")).lowerBound, "AniNext's side comes first")
+        // Results open by group, and each source opens with its details.
+        XCTAssertEqual(check.keys(in: .failed(.aniNext)), ["eu.owned/5"])
+        XCTAssertEqual(check.keys(in: .failed(.website)), ["eu.owned/6"])
+        XCTAssertEqual(check.keys(in: .verification), ["eu.owned/4"])
+        XCTAssertEqual(check.keys(in: .read).count, 3)
+        let details = check.details(for: "eu.owned/2")
+        XCTAssertEqual(details.first, "[Read] Two (en) · eu.owned/2 · owned-v1.0.apk · build 194")
+        XCTAssertTrue(details.contains("  search: “A”"), "\(details)")
+        XCTAssertTrue(check.details(for: "eu.owned/9").isEmpty)
+        // Checking only AniNext's side leaves website, source and verification results alone.
+        XCTAssertEqual(check.aniNextSide(plan).first?.1.map(\.id), ["5"])
         // The next visit reads the same results back.
         XCTAssertEqual(MangaCatalogCheck(history: current).entries, check.entries)
     }
@@ -148,13 +168,38 @@ final class MangaSourceCheckTests: XCTestCase {
         XCTAssertEqual(check.outcome(.series), .passed("“A”, 2 chapters"))
         XCTAssertEqual(check.outcome(.pages), .passed("“Chapter 1”, 2 pages"))
         XCTAssertEqual(check.outcome(.image), .passed("800 × 1200"))
+        XCTAssertEqual(check.outcome(.search), .passed("1 result"))
+        XCTAssertEqual(store.searched, ["A"], "A word from the series it read")
+        XCTAssertEqual(check.debug.search, "A")
         XCTAssertEqual(store.pagesRequested, ["/a/1"], "The oldest chapter is read")
         XCTAssertEqual(store.imagesRequested, [0], "The first page by index is downloaded")
         XCTAssertFalse(check.running)
         XCTAssertEqual(check.debug.series, "/a “A”")
         XCTAssertEqual(check.debug.chapter, "/a/1 “Chapter 1”")
         XCTAssertEqual(check.debug.image, "https://owned.invalid/0")
-        XCTAssertEqual(Set(check.debug.milliseconds?.keys.map { $0 } ?? []), ["catalog", "series", "pages", "image"])
+        XCTAssertEqual(Set(check.debug.milliseconds?.keys.map { $0 } ?? []), ["catalog", "series", "pages", "image", "search"])
+    }
+
+    func testSearchErrorsFailTheCheckButNoResultsDoNot() async {
+        let store = OwnedSource()
+        store.searchError = MangaRuntimeIssue(kind: "runtimeGap", api: "java.lang.ClassCastException")
+        let check = MangaSourceCheck()
+        await check.run(source, using: store, imageSize: { _ in CGSize(width: 1, height: 1) })
+        XCTAssertEqual(check.outcome(.image), .passed("1 × 1"))
+        guard case .failed = check.outcome(.search) else { return XCTFail("\(check.outcome(.search))") }
+        XCTAssertEqual(check.origin, .aniNext)
+        let record = check.record(extensionVersion: "1.0")
+        XCTAssertEqual(record?.result, .failed)
+        XCTAssertEqual(record?.stage, MangaSourceCheck.Stage.search.title)
+
+        let quiet = OwnedSource()
+        quiet.searchFinds = false
+        await check.run(source, using: quiet, imageSize: { _ in CGSize(width: 1, height: 1) })
+        XCTAssertEqual(check.outcome(.search), .passed("No results for “A”"))
+        XCTAssertTrue(check.allPassed)
+        XCTAssertEqual(MangaSourceCheck.searchQuery("Solo Leveling: Ragnarok"), "Solo")
+        XCTAssertEqual(MangaSourceCheck.searchQuery("A Returner's Magic"), "Returner")
+        XCTAssertEqual(MangaSourceCheck.searchQuery("鬼滅の刃"), "鬼滅の刃")
     }
 
     func testTriesTheNextTitleWhenOneHasNoChapters() async {
@@ -315,7 +360,14 @@ private final class OwnedSource: MangaSourceChecking {
     var booksRequested: [String] = [], pagesRequested: [String] = [], imagesRequested: [Int] = []
     /// Sources whose popular list was asked for, in order.
     var browsed: [String] = []
+    /// What the check searched for; what a search throws; whether it finds titles.
+    var searched: [String] = [], searchError: Error?, searchFinds = true
     func browse(extensionID: String, sourceID: String, mode: String, query: String, page: Int, filters: [MangaSourceFilter]) async throws -> SourceMangaPage {
+        if mode == "search" {
+            searched.append(query)
+            if let searchError { throw searchError }
+            return SourceMangaPage(mangas: searchFinds ? titles.filter { $0.title.contains(query) } : [], hasNext: false)
+        }
         XCTAssertEqual(mode, "popular")
         browsed.append(sourceID)
         if failOnce.remove(sourceID) != nil { throw MangaRuntimeIssue(kind: "runtimeGap", api: "java.lang.NoSuchMethodError") }

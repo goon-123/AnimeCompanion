@@ -3,6 +3,38 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.41 / build 196 (Filter.Select values, search step, AniNext-first catalog results)
+
+IPA: pending.
+
+- `src/filter_wire.rs` wraps the base `Filter$Select.<init>` (all three
+  signatures) and `getValues`: the constructor keeps the values array in a
+  hidden slot after the class's declared instance fields
+  (`classes[class].instance_fields.len()`), and `getValues` returns that
+  array, so its runtime class (`[Lc4;` in Atsumaru 1.6.29, from
+  `toTypedArray()`) survives `Lx;.p`'s check-cast. Before, the keiyoushi
+  native returned a fresh `Object[]`. The slot is a field, so the collector
+  also keeps the array and every option alive (the interpreter's
+  `Native::SFilter` does not trace `options`; latent, only matters if a
+  young collection ran while options were otherwise unreachable).
+- Atsumaru builds its filter list only with a cache folder (it reads and
+  writes `filters.json.zst`); the probe needs `"cacheDirectory"` in
+  MANGA_DEBUG_OP to reproduce (`{"op":"filters"}` was empty without it).
+- `src/diagnostics.rs`: `ClassCastException` "java.lang.Object[] cannot be
+  cast to [..." is `runtimeGap` (AniNext side), not `sourceError`.
+- `MangaSourceCheck.Stage.search` after `.image`: `searchQuery(title)` (first
+  word of 3+ letters or digits from the series it read, up to 20
+  characters), `browse(mode: "search")`; errors fail, empty passes.
+  `MangaCheckDebug.search`. The mock store answers "search" separately
+  (`searched`, `searchError`, `searchFinds`).
+- `MangaCatalogCheck`: `report(app:now:)` rewritten (AniNext and
+  unclassified first with `details(for:)`, others one line with
+  `diagnostic`), `Group` (read / verification / failed(origin)),
+  `keys(in:)`, `details(for:)`, `aniNextSide(plan)`, `isAniNextSide`.
+  View: result rows open `MangaCatalogCheckListView` in a sheet; sources
+  open `MangaCatalogCheckEntryView` (sheets, so the parent's
+  `onDisappear { stop() }` does not fire). `runtimeSince = 196`.
+
 ## 0.62.40 / build 195 (topPrivateDomain, verify from the catalog check)
 
 IPA: run 48320946140, artifact 16297880464 (https://github.com/goon-123/AnimeCompanion/actions/runs/48320946140/artifacts/16297880464).

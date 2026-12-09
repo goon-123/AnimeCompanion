@@ -137,7 +137,7 @@ final class MangaBrowsingUITests: XCTestCase {
         let run = app.buttons["source-check-run"]
         XCTAssertTrue(run.waitForExistence(timeout: 10)); run.tap()
         XCTAssertTrue(app.staticTexts["source-check-passed"].waitForExistence(timeout: 30))
-        for stage in ["catalog", "series", "pages", "image"] {
+        for stage in ["catalog", "series", "pages", "image", "search"] {
             let row = app.descendants(matching: .any)["source-check-\(stage)"].firstMatch
             XCTAssertEqual(row.value as? String, "Passed", stage)
         }

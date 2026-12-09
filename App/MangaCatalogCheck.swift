@@ -62,7 +62,7 @@ struct MangaCatalogCheckHistory {
     /// The first build whose runtime and check behave like this one. Raise
     /// it whenever the runtime or the check changes: failures and
     /// verification requests from before it are checked again.
-    var runtimeSince = 195
+    var runtimeSince = 196
 
     private struct Snapshot: Codable {
         let build: String
@@ -157,6 +157,22 @@ final class MangaCatalogCheck: ObservableObject {
             guard let entry else { return false }
             return entry.record.result != .read && entry.record.extensionVersion == descriptor.versionName
         }
+    }
+    /// Sources whose last result for this extension version failed on
+    /// AniNext's side, or without saying whose side: the ones worth
+    /// checking again when websites or sources are known to be down.
+    /// Website, source and connection failures and verification requests
+    /// are left as they are.
+    func aniNextSide(_ plan: Plan) -> Plan {
+        filtered(plan) { descriptor, entry in
+            guard let entry, entry.record.result == .failed, entry.record.extensionVersion == descriptor.versionName else { return false }
+            return Self.isAniNextSide(entry.record)
+        }
+    }
+    /// A failure AniNext may be able to fix: its own, or unclassified.
+    static func isAniNextSide(_ record: MangaSourceCheckRecord) -> Bool {
+        guard record.result == .failed else { return false }
+        return [.aniNext, .unknown].contains(record.origin ?? .unknown)
     }
     /// Sources that read with an earlier runtime and are not checked again.
     func keptRead(_ plan: Plan) -> Int {
@@ -291,14 +307,44 @@ final class MangaCatalogCheck: ObservableObject {
                                               sessionKey: site?.key, homeURL: site?.home)
     }
 
-    /// Sources whose website asked for a check, by name.
-    var verificationKeys: [String] {
-        entries.filter { $0.value.record.result == .verification }.keys.sorted {
-            let a = entries[$0]!, b = entries[$1]!
-            let order = a.name.localizedStandardCompare(b.name)
-            return order == .orderedSame ? a.language < b.language : order == .orderedAscending
+    /// A results row: the sources with one outcome.
+    enum Group: Hashable, Identifiable {
+        case read, verification, failed(MangaFailureOrigin)
+        var id: String {
+            switch self {
+            case .read: "read"
+            case .verification: "verification"
+            case .failed(let origin): "failed-" + origin.rawValue
+            }
+        }
+        var title: String {
+            switch self {
+            case .read: "Read"
+            case .verification: "Needs verification"
+            case .failed(let origin): "Failed — \(origin.title)"
+            }
+        }
+        func contains(_ record: MangaSourceCheckRecord) -> Bool {
+            switch self {
+            case .read: record.result == .read
+            case .verification: record.result == .verification
+            case .failed(let origin): record.result == .failed && (record.origin ?? .unknown) == origin
+            }
         }
     }
+    /// The sources in a group, by name.
+    func keys(in group: Group) -> [String] {
+        sortedKeys.filter { entries[$0].map { group.contains($0.record) } ?? false }
+    }
+    private var sortedKeys: [String] {
+        entries.keys.sorted {
+            let a = entries[$0]!, b = entries[$1]!
+            let order = a.name.localizedStandardCompare(b.name)
+            return order == .orderedSame ? (a.language == b.language ? $0 < $1 : a.language < b.language) : order == .orderedAscending
+        }
+    }
+    /// Sources whose website asked for a check, by name.
+    var verificationKeys: [String] { keys(in: .verification) }
     /// The run that checks one source again, from the current catalog.
     static func plan(for key: String, catalog: [MangaExtensionDescriptor]) -> Plan? {
         guard let slash = key.lastIndex(of: "/") else { return nil }
@@ -319,28 +365,79 @@ final class MangaCatalogCheck: ObservableObject {
 
     func clear() { history.clear(); entries = [:] }
 
-    func report(app: String) -> String {
-        let keys = entries.keys.sorted {
-            let a = entries[$0]!, b = entries[$1]!
-            let order = a.name.localizedStandardCompare(b.name)
-            return order == .orderedSame ? a.language < b.language : order == .orderedAscending
-        }
-        let subjects = keys.map { MangaSourceBatchCheck.Subject(id: $0, name: entries[$0]!.name, language: entries[$0]!.language) }
-        var lines = MangaSourceBatchCheck.report(subjects: subjects, records: entries.mapValues(\.record), app: app, title: "catalog check")
-            .components(separatedBy: "\n")
+    /// The shared summary, focused on what AniNext can fix: its own and
+    /// unclassified failures in full, with debug details, then one line for
+    /// each website, source and connection failure and verification
+    /// request, which say what happened without the detail.
+    func report(app: String, now: Date = Date()) -> String {
+        let keys = sortedKeys
+        let stamp = Date.FormatStyle(date: .abbreviated, time: .shortened)
+        let records = entries.mapValues(\.record)
+        func count(_ group: Group) -> Int { keys.filter { records[$0].map(group.contains) ?? false }.count }
+        let ours = keys.filter { records[$0].map(Self.isAniNextSide) ?? false }
+        var lines = ["\(app) · catalog check · \(now.formatted(stamp))",
+                     "\(count(.read)) of \(keys.count) checked sources read a chapter end to end."]
+        let others: [String] = [MangaFailureOrigin.website, .source, .connection].compactMap { origin -> String? in
+            let number = count(.failed(origin))
+            return number == 0 ? nil : "\(origin.title.lowercased()) \(number)"
+        } + (count(.verification) == 0 ? [] : ["needs verification \(count(.verification))"])
+        lines.append("To fix in AniNext: \(ours.count)" + (others.isEmpty ? "." : ". Not AniNext's: " + others.joined(separator: ", ") + "."))
         let kept = entries.values.filter { $0.record.result == .read && !history.isCurrent($0) }.count
         if kept > 0 {
-            lines.insert("\(kept) of the sources that read did so on an earlier build and were not checked again.", at: min(2, lines.count))
+            lines.append("\(kept) of the sources that read did so on an earlier build and were not checked again.")
         }
-        lines += changes(keys) + secondTries(keys) + slowest(keys) + debugDetails(keys)
+        for origin in [MangaFailureOrigin.aniNext, .unknown] {
+            let matching = keys.filter { records[$0].map(Group.failed(origin).contains) ?? false }
+            guard !matching.isEmpty else { continue }
+            let note = origin == .unknown ? " Listed here in case it is AniNext's." : ""
+            lines += ["", "\(origin.title) (\(matching.count))", origin.explanation + note]
+            lines += matching.map { "• \(versioned($0)) — \(records[$0]?.stage ?? "Check"): \(records[$0]?.detail ?? "")" }
+        }
+        if ours.isEmpty { lines += ["", "Nothing to fix in AniNext from this check."] }
+        lines += changes(keys) + secondTries(keys) + slowest(keys)
+        if !ours.isEmpty {
+            lines += ["", "Debug details for the AniNext side (query values that look secret are hidden)",
+                      "Device: \(UIDevice.current.model), \(UIDevice.current.systemName) \(UIDevice.current.systemVersion)"]
+            for key in ours { lines += [""] + details(for: key) }
+        }
+        let theirs: [Group] = [.failed(.website), .failed(.source), .failed(.connection), .verification]
+        if theirs.contains(where: { count($0) > 0 }) {
+            lines += ["", "Not AniNext's to fix (one line each; open a source in Check the catalog for its details)"]
+            for group in theirs {
+                let matching = keys.filter { records[$0].map(group.contains) ?? false }
+                guard !matching.isEmpty else { continue }
+                lines += ["", "\(group == .verification ? "Needs website verification" : group.title) (\(matching.count))"]
+                lines += matching.map { key in
+                    guard let record = records[key] else { return "• " + key }
+                    if record.result == .verification { return "• \(versioned(key)) — \(record.stage ?? "Check")" }
+                    return "• \(versioned(key)) — \(record.stage ?? "Check"): \(MangaRequestTrail.clip(record.detail, 120))" + Self.diagnostic(record)
+                }
+            }
+        }
+        let read = keys.filter { records[$0]?.result == .read }
+        if !read.isEmpty {
+            lines += ["", "Read (\(read.count))", read.map { line($0) }.joined(separator: ", ")]
+        }
         return lines.joined(separator: "\n")
+    }
+    /// The runtime's own words on a failure, short: " · kind · api · HTTP 404".
+    private static func diagnostic(_ record: MangaSourceCheckRecord) -> String {
+        let debug = record.debug
+        let parts = [debug?.kind, debug?.api, debug?.location.map { "at " + $0 }, debug?.status.map { "HTTP \($0)" }].compactMap { $0 }
+        return parts.isEmpty ? "" : " · " + parts.joined(separator: " · ")
+    }
+    /// A source with its language and extension version.
+    private func versioned(_ key: String) -> String {
+        guard let entry = entries[key] else { return key }
+        let version = entry.record.extensionVersion.map { ", v\($0)" } ?? ""
+        return "\(entry.name) (\(entry.language)\(version))"
     }
 
     private func line(_ key: String) -> String {
         guard let entry = entries[key] else { return key }
         return "\(entry.name) (\(entry.language))"
     }
-    private static func describe(_ record: MangaSourceCheckRecord) -> String {
+    static func describe(_ record: MangaSourceCheckRecord) -> String {
         switch record.result {
         case .read: "read"
         case .verification: "needs verification at \(record.stage ?? "Check")"
@@ -400,54 +497,43 @@ final class MangaCatalogCheck: ObservableObject {
         String(format: "%.1f s", Double(milliseconds) / 1000)
     }
 
-    /// For each failure and verification request, everything needed to
-    /// reproduce it: package, file, inputs, timings, the runtime's own
-    /// diagnostic and the failing step's requests.
-    private func debugDetails(_ keys: [String]) -> [String] {
-        // AniNext's own failures first, then the other groups, then
-        // verification requests; by name within each.
-        let origins = MangaFailureOrigin.allCases
-        func group(_ key: String) -> Int {
-            guard let record = entries[key]?.record else { return origins.count + 1 }
-            return record.result == .verification ? origins.count : origins.firstIndex(of: record.origin ?? .unknown) ?? 0
+    /// For one source, everything needed to reproduce what happened:
+    /// package, file, inputs, timings, the runtime's own diagnostic and the
+    /// failing step's requests.
+    func details(for key: String) -> [String] {
+        guard let entry = entries[key] else { return [] }
+        let record = entry.record, debug = record.debug
+        let heading = switch record.result {
+        case .read: "Read"
+        case .verification: "Needs verification"
+        case .failed: (record.origin ?? .unknown).title
         }
-        let position = Dictionary(uniqueKeysWithValues: keys.enumerated().map { ($1, $0) })
-        let wanted = keys.filter { key in entries[key].map { $0.record.result != .read } ?? false }.sorted { a, b in
-            group(a) != group(b) ? group(a) < group(b) : position[a, default: 0] < position[b, default: 0]
+        var lines: [String] = []
+        let file = entry.apk ?? "v" + (record.extensionVersion ?? "?")
+        lines.append("[\(heading)] \(entry.name) (\(entry.language)) · \(key) · \(file) · build \(entry.build ?? "?")")
+        var step = "  step: \(record.stage ?? (record.result == .read ? "All" : "Check"))"
+        if let times = debug?.milliseconds, !times.isEmpty {
+            step += " · " + MangaSourceCheck.Stage.allCases.compactMap { stage in
+                times[stage.rawValue].map { "\(stage.title) \(Self.seconds($0))" }
+            }.joined(separator: ", ")
         }
-        guard !wanted.isEmpty else { return [] }
-        var lines = ["", "Debug details (for fixing AniNext; query values that look secret are hidden)",
-                     "Device: \(UIDevice.current.model), \(UIDevice.current.systemName) \(UIDevice.current.systemVersion)"]
-        for key in wanted {
-            guard let entry = entries[key] else { continue }
-            let record = entry.record, debug = record.debug
-            let heading = record.result == .verification ? "Needs verification" : (record.origin ?? .unknown).title
-            lines.append("")
-            let file = entry.apk ?? "v" + (record.extensionVersion ?? "?")
-            lines.append("[\(heading)] \(entry.name) (\(entry.language)) · \(key) · \(file) · build \(entry.build ?? "?")")
-            var step = "  step: \(record.stage ?? "Check")"
-            if let times = debug?.milliseconds, !times.isEmpty {
-                step += " · " + MangaSourceCheck.Stage.allCases.compactMap { stage in
-                    times[stage.rawValue].map { "\(stage.title) \(Self.seconds($0))" }
-                }.joined(separator: ", ")
-            }
-            if debug?.attempts == 2 { step += debug?.firstTry == nil ? " · failed twice the same way" : " · checked twice" }
-            lines.append(step)
-            if let first = debug?.firstTry { lines.append("  first try: \(first)") }
-            lines.append("  error: \(record.detail)")
-            let parts: [String?] = [debug?.kind, debug?.api, debug?.location.map { "at " + $0 }, debug?.status.map { "HTTP \($0)" }]
-            let diagnostic = parts.compactMap { $0 }
-            if !diagnostic.isEmpty { lines.append("  diagnostic: " + diagnostic.joined(separator: " · ")) }
-            if let series = debug?.series { lines.append("  series: \(series)") }
-            if let chapter = debug?.chapter { lines.append("  chapter: \(chapter)") }
-            if let image = debug?.image { lines.append("  image: \(image)") }
-            if let requests = debug?.requests, !requests.isEmpty {
-                lines.append("  requests:")
-                lines += requests.map { "    " + $0 }
-            }
-            if let before = entry.previous {
-                lines.append("  before: build \(entry.previousBuild ?? "?"), \(Self.describe(before))")
-            }
+        if debug?.attempts == 2 { step += debug?.firstTry == nil ? " · failed twice the same way" : " · checked twice" }
+        lines.append(step)
+        if let first = debug?.firstTry { lines.append("  first try: \(first)") }
+        lines.append(record.result == .read ? "  result: \(record.detail)" : "  error: \(record.detail)")
+        let parts: [String?] = [debug?.kind, debug?.api, debug?.location.map { "at " + $0 }, debug?.status.map { "HTTP \($0)" }]
+        let diagnostic = parts.compactMap { $0 }
+        if !diagnostic.isEmpty { lines.append("  diagnostic: " + diagnostic.joined(separator: " · ")) }
+        if let series = debug?.series { lines.append("  series: \(series)") }
+        if let chapter = debug?.chapter { lines.append("  chapter: \(chapter)") }
+        if let image = debug?.image { lines.append("  image: \(image)") }
+        if let search = debug?.search { lines.append("  search: “\(search)”") }
+        if let requests = debug?.requests, !requests.isEmpty {
+            lines.append("  requests:")
+            lines += requests.map { "    " + $0 }
+        }
+        if let before = entry.previous {
+            lines.append("  before: build \(entry.previousBuild ?? "?"), \(Self.describe(before))")
         }
         return lines
     }
@@ -480,6 +566,8 @@ struct MangaCatalogCheckView: View {
     @State private var confirming: [(MangaExtensionDescriptor, [MangaSourceDescriptor])]?
     @State private var clearing = false
     @State private var verifyTarget: MangaCatalogVerifyTarget?
+    @State private var listing: MangaCatalogCheck.Group?
+    @State private var inspecting: MangaCatalogInspectTarget?
 
     private var appName: String {
         let info = Bundle.main.infoDictionary
@@ -498,9 +586,11 @@ struct MangaCatalogCheckView: View {
         let notRead = check.notRead(plan)
         let notReadCount = notRead.reduce(0) { $0 + $1.1.count }
         let kept = check.keptRead(plan)
+        let ours = check.aniNextSide(plan)
+        let oursCount = ours.reduce(0) { $0 + $1.1.count }
         Form {
             Section {
-                Text("Checks catalog sources without installing them. Each extension is downloaded and verified like an install, kept in memory while its sources are checked the way the reader reads (popular list, a series, a chapter's pages, the first image), then discarded. One source at a time with a short pause between.")
+                Text("Checks catalog sources without installing them. Each extension is downloaded and verified like an install, kept in memory while its sources are checked the way the reader reads (popular list, a series, a chapter's pages, the first image, then a search), then discarded. One source at a time with a short pause between.")
                     .font(.subheadline).foregroundStyle(.secondary)
                 MangaLanguageChips(selection: $language, codes: (extensions.catalog?.extensions ?? []).flatMap { $0.sources.map(\.language) })
                     .disabled(check.running)
@@ -531,29 +621,32 @@ struct MangaCatalogCheckView: View {
                             if notReadCount > 20 { confirming = notRead } else { check.start(notRead, store: extensions) }
                         }.disabled(extensions.catalog == nil).accessibilityIdentifier("catalog-check-not-read")
                     }
+                    if oursCount > 0 {
+                        Button("Check only AniNext's side (\(oursCount))") {
+                            if oursCount > 20 { confirming = ours } else { check.start(ours, store: extensions) }
+                        }.disabled(extensions.catalog == nil).accessibilityIdentifier("catalog-check-aninext")
+                    }
                     if leftCount < sourceCount {
                         Button("Check all \(sourceCount) again") { confirming = plan }
                     }
                 }
             } footer: {
-                Text("Keep AniNext open on this screen; the screen stays on while it runs. Sources that read stay counted as working, also after an AniNext update. Continue checks the rest: new sources, new extension versions, extensions that could not be downloaded, and, after an update, sources that failed or asked for verification. A failure is checked once more before it counts. Check all again runs the full check. Sites that ask for verification are marked and skipped; nothing is solved automatically.")
+                Text("Keep AniNext open on this screen; the screen stays on while it runs. Sources that read stay counted as working, also after an AniNext update. Continue checks the rest: new sources, new extension versions, extensions that could not be downloaded, and, after an update, sources that failed or asked for verification. A failure is checked once more before it counts. Check only AniNext's side checks again just the failures AniNext can fix (and unclassified ones), leaving sources whose website or extension is known to be down. Check all again runs the full check. Sites that ask for verification are marked and skipped; nothing is solved automatically.")
             }
             let counts = check.counts
             if !check.entries.isEmpty {
                 Section {
-                    LabeledContent("Read", value: "\(counts.read)")
+                    groupRow(.read, count: counts.read)
                     ForEach(MangaFailureOrigin.allCases, id: \.self) { origin in
-                        if let count = counts.failures[origin] {
-                            LabeledContent("Failed — \(origin.title)", value: "\(count)")
-                        }
+                        if let count = counts.failures[origin] { groupRow(.failed(origin), count: count) }
                     }
-                    LabeledContent("Needs verification", value: "\(counts.verification)")
+                    groupRow(.verification, count: counts.verification)
                     MangaCheckReportActions(name: "AniNext catalog check", identifier: "catalog-check") {
                         check.report(app: appName)
                     }
                     Button("Clear results", role: .destructive) { clearing = true }.disabled(check.running)
                 } header: { Text("Results, all languages") } footer: {
-                    Text("Failures are grouped by who can fix them. Save to Files keeps a copy in the Files app under AniNext › Check results. Sharing sends a text list of source names, versions and errors, and for failures the addresses the check used and the requests of the step that failed (no cookies, passwords or page contents), nothing from your library.")
+                    Text("Tap a row to see its sources, and a source for everything the check recorded. Failures are grouped by who can fix them; the shared results put AniNext's side first in full and list website and source problems one line each. Save to Files keeps a copy in the Files app under AniNext › Check results. Sharing sends a text list of source names, versions and errors, and for failures the addresses the check used and the requests of the step that failed (no cookies, passwords or page contents), nothing from your library.")
                 }
                 let verify = check.verificationKeys
                 if !verify.isEmpty {
@@ -567,7 +660,14 @@ struct MangaCatalogCheckView: View {
                 }
                 Section("Failed") {
                     ForEach(failedKeys, id: \.self) { key in
-                        if let entry = check.entries[key] { row(entry) }
+                        if let entry = check.entries[key] {
+                            Button { inspecting = MangaCatalogInspectTarget(id: key) } label: {
+                                HStack(spacing: 8) {
+                                    MangaCatalogCheckRow(entry: entry)
+                                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                                }.contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                        }
                     }
                 }
             }
@@ -579,7 +679,7 @@ struct MangaCatalogCheckView: View {
                 Button("Start") { if let confirming { check.start(confirming, store: extensions) } }
             } message: {
                 let count = confirming.map { $0.reduce(0) { $0 + $1.1.count } } ?? 0
-                Text("This downloads \(confirming?.count ?? 0) extensions and sends about \(count * 5) requests to their websites, one source at a time. It can take a while; you can stop and continue later.")
+                Text("This downloads \(confirming?.count ?? 0) extensions and sends about \(count * 6) requests to their websites, one source at a time. It can take a while; you can stop and continue later.")
             }
             .sheet(item: $verifyTarget) { target in
                 MangaSourceSessionView(source: target.source, verifying: true, site: target.site) {
@@ -587,6 +687,13 @@ struct MangaCatalogCheckView: View {
                         check.start(plan, store: extensions)
                     }
                 }
+            }
+            .sheet(item: $listing) { group in
+                MangaCatalogCheckListView(check: check, group: group).environmentObject(extensions)
+            }
+            .sheet(item: $inspecting) { target in
+                NavigationStack { MangaCatalogCheckEntryView(check: check, key: target.id, closes: true) }
+                    .environmentObject(extensions)
             }
             .confirmationDialog("Clear catalog check results?", isPresented: $clearing, titleVisibility: .visible) {
                 Button("Clear results", role: .destructive) { check.clear() }
@@ -604,16 +711,29 @@ struct MangaCatalogCheckView: View {
             return a.name.localizedStandardCompare(b.name) == .orderedAscending
         }
     }
+    private func groupRow(_ group: MangaCatalogCheck.Group, count: Int) -> some View {
+        Button { listing = group } label: {
+            HStack {
+                LabeledContent(group.title, value: "\(count)")
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(count == 0)
+            .accessibilityIdentifier("catalog-check-group-" + group.id)
+    }
     private func verificationRow(_ key: String, _ entry: MangaCatalogCheckEntry) -> some View {
         HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(entry.name)
-                    Text(entry.language.uppercased()).font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-                }
-                Text("Asked at: \(entry.record.stage ?? "Check")").font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
+            Button { inspecting = MangaCatalogInspectTarget(id: key) } label: {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(entry.name)
+                            Text(entry.language.uppercased()).font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                        }
+                        Text("Asked at: \(entry.record.stage ?? "Check")").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityIdentifier("catalog-check-inspect")
             if let website = check.website(for: key) {
                 Button("Verify") {
                     verifyTarget = MangaCatalogVerifyTarget(id: key, source: website.source, site: website.site)
@@ -624,16 +744,209 @@ struct MangaCatalogCheckView: View {
             }
         }
     }
-    private func row(_ entry: MangaCatalogCheckEntry) -> some View {
+}
+
+/// A source whose results the person opens from the check.
+private struct MangaCatalogInspectTarget: Identifiable { let id: String }
+
+/// One source's result in a list: name, language, who can fix it, and where
+/// and why it stopped.
+struct MangaCatalogCheckRow: View {
+    let entry: MangaCatalogCheckEntry
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 Text(entry.name)
                 Text(entry.language.uppercased()).font(.caption2.weight(.bold)).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-                Text((entry.record.origin ?? .unknown).title).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                Text(tag).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
             }
-            Text("\(entry.record.stage ?? "Check"): \(entry.record.detail)").font(.caption).foregroundStyle(.secondary)
-                .lineLimit(3).textSelection(.enabled)
+            Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(3)
         }.accessibilityElement(children: .combine)
+    }
+    private var tag: String {
+        switch entry.record.result {
+        case .read: "Read"
+        case .verification: "Needs verification"
+        case .failed: (entry.record.origin ?? .unknown).title
+        }
+    }
+    private var summary: String {
+        let record = entry.record
+        switch record.result {
+        case .read: return record.detail.isEmpty ? "Read" : "First page \(record.detail)"
+        case .verification: return "Asked at: \(record.stage ?? "Check")"
+        case .failed: return "\(record.stage ?? "Check"): \(record.detail)"
+        }
+    }
+}
+
+/// The sources behind one row of the results.
+struct MangaCatalogCheckListView: View {
+    @ObservedObject var check: MangaCatalogCheck
+    let group: MangaCatalogCheck.Group
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            let keys = check.keys(in: group)
+            List {
+                if case .failed(let origin) = group {
+                    Section { Text(origin.explanation).font(.subheadline).foregroundStyle(.secondary) }
+                } else if group == .verification {
+                    Section {
+                        Text("These websites showed a security check while they were checked. Open one and tap Verify on the website to complete it yourself; the check never solves one.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                Section {
+                    if keys.isEmpty { Text("None now.").foregroundStyle(.secondary) }
+                    ForEach(keys, id: \.self) { key in
+                        if let entry = check.entries[key] {
+                            NavigationLink { MangaCatalogCheckEntryView(check: check, key: key) } label: { MangaCatalogCheckRow(entry: entry) }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("\(group.title) (\(keys.count))").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
+/// Everything the check recorded for one source, with what can be done
+/// about it from here: verify its website, check it again, copy the details.
+struct MangaCatalogCheckEntryView: View {
+    @EnvironmentObject private var extensions: MangaExtensionStore
+    @ObservedObject var check: MangaCatalogCheck
+    let key: String
+    /// Shows Done, for the root of a sheet.
+    var closes = false
+    @Environment(\.dismiss) private var dismiss
+    @State private var verifyTarget: MangaCatalogVerifyTarget?
+    @State private var copied = false
+
+    var body: some View {
+        Form {
+            if let entry = check.entries[key] {
+                content(entry)
+            } else {
+                Text("This source is no longer in the results.").foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle(check.entries[key]?.name ?? "Source").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if closes { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .sheet(item: $verifyTarget) { target in
+            MangaSourceSessionView(source: target.source, verifying: true, site: target.site) { checkAgain() }
+                .environmentObject(extensions)
+        }
+    }
+
+    private var plan: MangaCatalogCheck.Plan? { MangaCatalogCheck.plan(for: key, catalog: extensions.catalog?.extensions ?? []) }
+    /// The labelled values that are set, in order.
+    private static func present(_ items: [(String, String?)]) -> [(label: String, value: String)] {
+        items.compactMap { item -> (label: String, value: String)? in
+            guard let value = item.1 else { return nil }
+            return (label: item.0, value: value)
+        }
+    }
+    private func checkAgain() {
+        if let plan { check.start(plan, store: extensions) }
+    }
+
+    @ViewBuilder private func content(_ entry: MangaCatalogCheckEntry) -> some View {
+        let record = entry.record
+        Section {
+            MangaCatalogCheckRow(entry: entry)
+            if record.result == .failed {
+                Text(record.detail).font(.callout).textSelection(.enabled)
+                Text((record.origin ?? .unknown).explanation).font(.caption).foregroundStyle(.secondary)
+            }
+        } header: { Text("Result") }
+        Section {
+            if record.result == .verification {
+                if let website = check.website(for: key) {
+                    Button("Verify on the website") {
+                        verifyTarget = MangaCatalogVerifyTarget(id: key, source: website.source, site: website.site)
+                    }.disabled(check.running || extensions.catalog == nil).accessibilityIdentifier("catalog-entry-verify")
+                } else {
+                    Text("Check this source again first: results from before 0.62.40 do not say which website session to use.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Button("Check this source again") { checkAgain() }
+                .disabled(check.running || plan == nil).accessibilityIdentifier("catalog-entry-check")
+            if check.running {
+                ProgressView { Text(check.status.isEmpty ? "Checking" : check.status).lineLimit(1) }
+            }
+            Button(copied ? "Details copied" : "Copy details") {
+                UIPasteboard.general.string = check.details(for: key).joined(separator: "\n")
+                copied = true
+            }.accessibilityIdentifier("catalog-entry-copy")
+        } footer: {
+            Text(record.result == .verification
+                 ? "Verify opens the website; complete its check yourself, then tap Use session and AniNext checks this source again with your session."
+                 : "Check again runs the check for this source only. Copy details copies the lines below to paste into a message.")
+        }
+        Section("Package") {
+            LabeledContent("Extension", value: entry.extensionName)
+            LabeledContent("Version", value: record.extensionVersion ?? "?")
+            if let apk = entry.apk { LabeledContent("File", value: apk) }
+            LabeledContent("Source", value: key)
+            LabeledContent("Checked", value: record.checkedAt.formatted(date: .abbreviated, time: .shortened))
+            LabeledContent("AniNext build", value: entry.build ?? "?")
+        }
+        if let debug = record.debug {
+            let diagnostic = Self.present([("Kind", debug.kind), ("API", debug.api), ("Thrown at", debug.location),
+                                           ("HTTP status", debug.status.map { "\($0)" })])
+            if !diagnostic.isEmpty {
+                Section("Diagnostic") {
+                    ForEach(diagnostic.indices, id: \.self) { index in
+                        LabeledContent(diagnostic[index].label) { Text(diagnostic[index].value).textSelection(.enabled) }
+                    }
+                }
+            }
+            let used = Self.present([("Series", debug.series), ("Chapter", debug.chapter), ("First image", debug.image),
+                                     ("Searched for", debug.search)])
+            if !used.isEmpty {
+                Section("What the check used") {
+                    ForEach(used.indices, id: \.self) { index in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(used[index].label).font(.caption).foregroundStyle(.secondary)
+                            Text(used[index].value).font(.caption.monospaced()).textSelection(.enabled)
+                        }
+                    }
+                }
+            }
+            if let times = debug.milliseconds, !times.isEmpty {
+                Section("Time per step") {
+                    ForEach(MangaSourceCheck.Stage.allCases) { stage in
+                        if let time = times[stage.rawValue] {
+                            LabeledContent(stage.title, value: String(format: "%.1f s", Double(time) / 1000))
+                        }
+                    }
+                    if debug.attempts == 2 {
+                        Text(debug.firstTry.map { "Checked twice. First try: \($0)" } ?? "Failed twice the same way.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if let requests = debug.requests, !requests.isEmpty {
+                Section("Requests of the step that stopped") {
+                    ForEach(Array(requests.enumerated()), id: \.offset) { _, line in
+                        Text(line).font(.caption2.monospaced()).textSelection(.enabled)
+                    }
+                }
+            }
+        }
+        if let before = entry.previous {
+            Section("Before") {
+                LabeledContent("Build", value: entry.previousBuild ?? "?")
+                Text(MangaCatalogCheck.describe(before)).font(.caption).foregroundStyle(.secondary)
+            }
+        }
     }
 }
