@@ -255,6 +255,25 @@ fn collect(vm: &mut Vm, value: JValue) -> Result<Vec<JValue>, NatErr> {
     }
     Ok(values)
 }
+fn array_size(vm: &mut Vm, value: JValue) -> Result<i32, NatErr> {
+    if value.is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    match vm.payload_of(value) {
+        Some(Native::Array(values)) => Ok(values.len() as i32),
+        _ => Err(NatErr::Throw(vm.err_iae("Expected an array"))),
+    }
+}
+/// `array.indices` (VIZ reads its page image's bytes by index).
+fn array_indices(vm: &mut Vm, args: &[JValue]) -> R {
+    let size = array_size(vm, args[0])?;
+    vm.alloc_native("Lkotlin/ranges/IntRange;", Native::IntRange(0, size - 1))
+        .map_err(NatErr::Fatal)
+}
+/// `array.lastIndex`.
+fn array_last_index(vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Int(array_size(vm, args[0])? - 1))
+}
 /// `filterNotNullTo(destination)`: adds the items that are not null to the
 /// destination and returns it (Tailspace's Popular list).
 fn not_null_to(vm: &mut Vm, values: Vec<JValue>, destination: JValue) -> R {
@@ -516,6 +535,70 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             f,
         })?;
     }
+    for (name, sig, f) in [
+        (
+            "getIndices",
+            "([B)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([B)I", array_last_index),
+        (
+            "getIndices",
+            "([C)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([C)I", array_last_index),
+        (
+            "getIndices",
+            "([S)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([S)I", array_last_index),
+        (
+            "getIndices",
+            "([I)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([I)I", array_last_index),
+        (
+            "getIndices",
+            "([J)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([J)I", array_last_index),
+        (
+            "getIndices",
+            "([F)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([F)I", array_last_index),
+        (
+            "getIndices",
+            "([D)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([D)I", array_last_index),
+        (
+            "getIndices",
+            "([Z)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([Z)I", array_last_index),
+        (
+            "getIndices",
+            "([Ljava/lang/Object;)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([Ljava/lang/Object;)I", array_last_index),
+    ] {
+        vm.register_native(NativeEntry {
+            class: "Lkotlin/collections/ArraysKt;",
+            name,
+            sig,
+            instance: false,
+            f,
+        })?;
+    }
     vm.register_native(NativeEntry {
         class: "Lkotlin/collections/MapsKt;",
         name: "toList",
@@ -736,6 +819,30 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn array_indices_and_last_index_follow_the_array_size() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        let bytes = vm
+            .alloc_native("[B", Native::Array(ArrayData::Byte(vec![1, 2, 3])))
+            .unwrap();
+        let range = array_indices(&mut vm, &[bytes]).unwrap();
+        assert!(matches!(vm.payload_of(range), Some(Native::IntRange(0, 2))));
+        assert_eq!(array_last_index(&mut vm, &[bytes]).unwrap(), JValue::Int(2));
+        let empty = vm
+            .alloc_native("[Ljava/lang/Object;", Native::Array(ArrayData::Obj(vec![])))
+            .unwrap();
+        let range = array_indices(&mut vm, &[empty]).unwrap();
+        assert!(matches!(
+            vm.payload_of(range),
+            Some(Native::IntRange(0, -1))
+        ));
+        assert_eq!(
+            array_last_index(&mut vm, &[empty]).unwrap(),
+            JValue::Int(-1)
+        );
+        assert!(array_indices(&mut vm, &[JValue::Null]).is_err());
+    }
 
     #[test]
     fn filter_not_null_to_adds_the_items_that_are_not_null() {

@@ -174,6 +174,10 @@ fn debug_source_probe() {
             if result.is_ok() { "ok" } else { "error" }
         );
     }
+    // MANGA_DEBUG_SAVE=/tmp/out.json writes the whole result, which OK: cuts.
+    if let (Ok(path), Ok(v)) = (std::env::var("MANGA_DEBUG_SAVE"), &result) {
+        std::fs::write(path, serde_json::to_string(v).unwrap()).unwrap();
+    }
     match result {
         Ok(v) => eprintln!(
             "OK: {}",

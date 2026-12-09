@@ -1082,6 +1082,11 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     let value = vm.alloc_native(EMPTY, Native::List(vec![]))?;
     super::multipart_compat::static_value(vm, EMPTY, "INSTANCE", EMPTY, value)?;
     super::multipart_compat::static_value(vm, CONTEXT, "__acCurrent", CONTEXT, value)?;
+    // Copies of kotlinx.coroutines bundled into an extension (VIZ) load their
+    // own CoroutineScheduler, which implements Executor. Coroutines start on
+    // the guest thread here (`intercepted` is the identity), so the
+    // scheduler is loaded but never asked to run work on its threads.
+    marker(vm, "Ljava/util/concurrent/Executor;");
     for (owner, desc) in [
         (JOB, "Lkotlinx/coroutines/Job$Key;"),
         (
@@ -1175,6 +1180,14 @@ mod tests {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
         install(&mut vm).unwrap();
         vm
+    }
+    #[test]
+    fn executor_is_an_interface_for_bundled_coroutine_schedulers() {
+        let mut vm = vm();
+        let executor = vm
+            .ensure_class_by_desc("Ljava/util/concurrent/Executor;")
+            .unwrap();
+        assert!(vm.classes[executor as usize].is_interface);
     }
     #[test]
     fn semaphore_counts_permits_and_refuses_extra_releases() {

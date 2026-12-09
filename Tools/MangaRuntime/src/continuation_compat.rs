@@ -7,6 +7,7 @@ type R = Result<JValue, NatErr>;
 const BASE: &str = "Lkotlin/coroutines/jvm/internal/BaseContinuationImpl;";
 const COLLECTOR: &str = "Lapp/animecompanion/CoroutineCompletion;";
 const SAFE: &str = "Lkotlin/coroutines/SafeContinuation;";
+const START: &str = "Lapp/animecompanion/SuspendFunctionStart;";
 fn failure(error: JvmError) -> NatErr {
     match error {
         JvmError::Uncaught(id) => NatErr::Throw(id),
@@ -337,6 +338,86 @@ fn start_coroutine(vm: &mut Vm, args: &[JValue]) -> R {
     )?;
     Ok(JValue::Null)
 }
+/// `createCoroutineUnintercepted`, which bundled copies of kotlinx.coroutines
+/// (VIZ) use to start `launch` and `async` blocks. A compiled suspend lambda
+/// makes its own continuation (`create`), as in Kotlin; any other suspend
+/// function gets a one-shot continuation that calls it on its first resume.
+/// `intercepted` is the identity here, so the coroutine starts on the guest
+/// thread when it is resumed, never on a dispatcher's worker thread.
+fn create_unintercepted(vm: &mut Vm, args: &[JValue]) -> R {
+    let (block, completion) = (args[0], *args.last().unwrap());
+    let class = vm
+        .object_class(block)
+        .ok_or_else(|| NatErr::Throw(vm.err_npe()))?;
+    let base = vm.ensure_class_by_desc(BASE).map_err(NatErr::Fatal)?;
+    if vm.is_assignable(class, base).map_err(NatErr::Fatal)? {
+        return if args.len() == 2 {
+            invoke(
+                vm,
+                block,
+                "create",
+                "(Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;",
+                vec![completion],
+            )
+        } else {
+            invoke(
+                vm,
+                block,
+                "create",
+                "(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;",
+                vec![args[1], completion],
+            )
+        };
+    }
+    let start = vm
+        .alloc_native(START, Native::Opaque)
+        .map_err(NatErr::Fatal)?;
+    // block, receiver (or no receiver), completion, started
+    let receiver = if args.len() == 2 { None } else { Some(args[1]) };
+    vm.arena.objects[start.as_obj() as usize].fields = vec![
+        block,
+        receiver.unwrap_or(JValue::Null),
+        completion,
+        JValue::Int(i32::from(receiver.is_some())),
+        JValue::Int(0),
+    ];
+    Ok(start)
+}
+fn start_resume(vm: &mut Vm, args: &[JValue]) -> R {
+    let fields = vm.arena.objects[args[0].as_obj() as usize].fields.clone();
+    if !fields[4].is_zero() {
+        return Err(NatErr::Throw(vm.throwable_of(
+            "Ljava/lang/IllegalStateException;",
+            "This coroutine had already completed",
+        )));
+    }
+    vm.arena.objects[args[0].as_obj() as usize].fields[4] = JValue::Int(1);
+    let (block, receiver, completion) = (fields[0], fields[1], fields[2]);
+    if matches!(vm.payload_of(args[1]), Some(Native::ResultFailure(_))) {
+        return invoke(
+            vm,
+            completion,
+            "resumeWith",
+            "(Ljava/lang/Object;)V",
+            vec![args[1]],
+        );
+    }
+    if fields[3].is_zero() {
+        start_coroutine(vm, &[block, completion])
+    } else {
+        start_coroutine(vm, &[block, receiver, completion])
+    }
+}
+fn start_context(vm: &mut Vm, args: &[JValue]) -> R {
+    let completion = vm.arena.objects[args[0].as_obj() as usize].fields[2];
+    invoke(
+        vm,
+        completion,
+        "getContext",
+        "()Lkotlin/coroutines/CoroutineContext;",
+        vec![],
+    )
+}
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     for name in ["probeCoroutineSuspended", "probeCoroutineResumed"] {
         vm.register_native(NativeEntry {
@@ -474,6 +555,13 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         ),
         (SAFE, "resumeWith", "(Ljava/lang/Object;)V", safe_resume),
         (SAFE, "getOrThrow", "()Ljava/lang/Object;", safe_result),
+        (START, "resumeWith", "(Ljava/lang/Object;)V", start_resume),
+        (
+            START,
+            "getContext",
+            "()Lkotlin/coroutines/CoroutineContext;",
+            start_context,
+        ),
     ] {
         vm.register_native(NativeEntry {
             class,
@@ -502,6 +590,23 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             f: identity,
         })?;
     }
+    for class in [
+        "Lkotlin/coroutines/intrinsics/IntrinsicsKt;",
+        "Lkotlin/coroutines/intrinsics/IntrinsicsKt__IntrinsicsJvmKt;",
+    ] {
+        for sig in [
+            "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;",
+            "(Lkotlin/jvm/functions/Function2;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;",
+        ] {
+            vm.register_native(NativeEntry {
+                class,
+                name: "createCoroutineUnintercepted",
+                sig,
+                instance: false,
+                f: create_unintercepted,
+            })?;
+        }
+    }
     for sig in [
         "(Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)V",
         "(Lkotlin/jvm/functions/Function2;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)V",
@@ -517,11 +622,71 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     let value = vm.alloc_native("Ljava/lang/Object;", Native::Opaque)?;
     super::multipart_compat::static_value(vm, BASE, "__acSuspended", "Ljava/lang/Object;", value)?;
     let continuation = vm.ensure_class_by_desc("Lkotlin/coroutines/Continuation;")?;
-    for class in [COLLECTOR, SAFE] {
+    for class in [COLLECTOR, SAFE, START] {
         let id = vm.ensure_class_by_desc(class)?;
         vm.classes[id as usize].interfaces.push(continuation);
     }
     // Materialize Unit once; every resume uses the same rooted singleton.
     unit(vm).map_err(|_| JvmError::Fatal("Cannot initialize coroutine Unit".into()))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const BLOCK: &str = "Lapp/TestSuspendFunction;";
+    const DONE: &str = "Lapp/TestCompletion;";
+    fn answer(vm: &mut Vm, args: &[JValue]) -> R {
+        let Some(Native::IntBox(calls)) = &mut vm.arena.objects[args[0].as_obj() as usize].native
+        else {
+            unreachable!()
+        };
+        *calls += 1;
+        Ok(args[1])
+    }
+    fn record(vm: &mut Vm, args: &[JValue]) -> R {
+        vm.arena.objects[args[0].as_obj() as usize].fields = vec![args[1]];
+        Ok(JValue::Null)
+    }
+    #[test]
+    fn a_suspend_function_that_is_not_a_lambda_starts_on_its_first_resume() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        vm.budget = 1_000_000;
+        for (class, name, sig, f) in [
+            (
+                BLOCK,
+                "invoke",
+                "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+                answer as dexvm::vm::NativeFn,
+            ),
+            (DONE, "resumeWith", "(Ljava/lang/Object;)V", record),
+        ] {
+            vm.register_native(NativeEntry {
+                class,
+                name,
+                sig,
+                instance: true,
+                f,
+            })
+            .unwrap();
+        }
+        let block = vm.alloc_native(BLOCK, Native::IntBox(0)).unwrap();
+        let completion = vm.alloc_native(DONE, Native::Opaque).unwrap();
+        let receiver = vm.alloc_string("scope");
+        let start = create_unintercepted(&mut vm, &[block, receiver, completion]).unwrap();
+        assert!(matches!(vm.payload_of(block), Some(Native::IntBox(0))));
+        vm.gc(&[start.as_obj(), block.as_obj(), completion.as_obj()]);
+        let unit = unit(&mut vm).unwrap();
+        start_resume(&mut vm, &[start, unit]).unwrap();
+        assert!(matches!(vm.payload_of(block), Some(Native::IntBox(1))));
+        assert_eq!(
+            vm.arena.objects[completion.as_obj() as usize].fields,
+            vec![receiver]
+        );
+        assert!(
+            start_resume(&mut vm, &[start, unit]).is_err(),
+            "it starts once"
+        );
+    }
 }

@@ -3,9 +3,44 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
-## 0.62.42 / build 197 (string views, JSON equality, strict int)
+## 0.62.43 / build 198 (VIZ: bundled coroutines, body streams, array indices)
 
 IPA: pending.
+
+- `src/coroutine_compat.rs`: `java.util.concurrent.Executor` as a marker
+  interface. VIZ bundles kotlinx.coroutines (R8-minified; `Lg1;` is its
+  CoroutineScheduler, `Lpa;.a` its launch/async builder, `Lk1;.q`
+  resumeCancellableWith). `IntrinsicsKt.intercepted` is the identity in
+  this runtime, so its builders resume the block directly on the guest
+  thread and the scheduler never dispatches.
+- `src/continuation_compat.rs`: `IntrinsicsKt.createCoroutineUnintercepted`
+  (Function1 and Function2). A BaseContinuationImpl block answers
+  `create(...)`; any other block gets
+  `Lapp/animecompanion/SuspendFunctionStart;` (block, receiver, completion,
+  has-receiver, started), which calls it on its first resume through
+  `start_coroutine`.
+- `src/okio_peek_compat.rs`: `inputStream()` on `Lokio/BufferedSource;`,
+  `Lokio/RealBufferedSource;` and the peek source; it consumes what is left
+  into a ByteArrayInputStream (`Lokio/Buffer;` keeps the interpreter's own,
+  non-consuming one). VIZ's `Li4;.intercept` reads the EXIF ImageUniqueID
+  key (`k:k:…`, 64 hex values) from `peek().inputStream()`, then decodes
+  the page from `source().inputStream()`.
+- `src/kotlin_collection_compat.rs`: `ArraysKt.getIndices` and
+  `getLastIndex` for every primitive array and Object[].
+- `src/debug_probe_tests.rs`: `MANGA_DEBUG_SAVE=path` writes the whole
+  result (OK: is cut at 3,000 characters).
+- Offline fixtures (scratch, not committed): series page with
+  `section#series-intro` and `a.o_chapter-container[id^=ch-]` rows
+  (`data-target-url`, locked ones as `javascript:…(id,'/path')`), reader page
+  with `var pages = N;`, `get_manga_url` answer `{"ok":1,"data":{"1":url}}`,
+  and a generated 800 × 1200 JPEG with the key in EXIF.
+- Not changed: `Canvas.drawBitmap` throws for a source rectangle outside
+  the bitmap; Android clips instead. Real VIZ keys stay inside.
+- `runtimeSince = 198`.
+
+## 0.62.42 / build 197 (string views, JSON equality, strict int)
+
+IPA: in 0.62.43 (run 48361783664 was replaced by 0.62.43's build).
 
 - `src/string_view_compat.rs` overrides `String.length`, `charAt`,
   `codePointAt`, `substring` (both), `subSequence` and `indexOf` (char and

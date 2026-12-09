@@ -1,3 +1,44 @@
+## VIZ series, chapters and pages — version 0.62.43 / build 198
+
+VIZ Manga and VIZ Shonen Jump listed Popular and Latest, but every series
+stopped with "Missing support: java.util.concurrent.Executor" (your 0.62.39
+catalog results, AniNext side). Fixed in the runtime and checked offline
+with VIZ Shonen Jump 1.6.31 and saved pages shaped like the site's answers
+(no requests to the site).
+
+- **Why it stopped.** VIZ carries its own copy of Kotlin's coroutine
+  library. Opening a series starts a coroutine, which loads that library's
+  thread scheduler, and the scheduler is a `java.util.concurrent.Executor`,
+  which the runtime did not define. AniNext runs coroutines on one thread,
+  so VIZ's coroutines now start there, as they do for every other source:
+  the scheduler loads but is never asked to run work on threads of its own.
+  That needed Kotlin's `createCoroutineUnintercepted`, which is added.
+- **Further on the same path.** With series fixed, chapter pages and images
+  needed three more runtime calls: reading a response body as a stream
+  (`BufferedSource.inputStream()`, also through a peek, which VIZ uses to
+  read a page's key from the image), and Kotlin's `indices` and `lastIndex`
+  on arrays.
+- **Offline result.** Series details (title, author, cover), the chapter
+  list (locked chapters marked 🔒), a chapter's page list, and a page image:
+  VIZ cuts each page into tiles and shuffles them, and the extension's own
+  code put a test page back together (800 × 1200 in, 710 × 1060 out, as the
+  extension crops it). Reading needs a VIZ account where the site asks for
+  one; "Log in via WebView and subscribe" is the extension's own message.
+
+Still on AniNext's side from the 0.62.39 report: MangaMachina (needs text
+drawn into images).
+
+Tests: Rust `a_suspend_function_that_is_not_a_lambda_starts_on_its_first_resume`,
+`executor_is_an_interface_for_bundled_coroutine_schedulers`,
+`input_streams_read_a_peek_then_the_source_it_came_from` and
+`array_indices_and_last_index_follow_the_array_size`; 406 runtime tests
+pass.
+
+`runtimeSince` is 198, so the catalog check re-checks failures from
+earlier builds.
+
+IPA: pending.
+
 ## Toon Hub, Tailspace and DouDouDoujin — version 0.62.42 / build 197
 
 Three of the AniNext-side failures in the 0.62.39 catalog results, fixed in
@@ -44,7 +85,7 @@ pass.
 `runtimeSince` is 197, so the catalog check re-checks failures from
 earlier builds.
 
-IPA: pending.
+IPA: in 0.62.43 (its own build, run 48361783664, was replaced by 0.62.43's before it finished).
 
 ## Atsumaru search, and a catalog check that puts AniNext's side first — version 0.62.41 / build 196
 
