@@ -8,10 +8,11 @@
 //! such as a genre list a source failed to load this time, keeps the
 //! source's default instead of receiving a value meant for another filter.
 use dexvm::vm::error::JvmError;
-use dexvm::vm::object::Native;
-use dexvm::vm::{NatErr, NativeEntry, Vm};
+use dexvm::vm::object::{ArrayData, Native};
+use dexvm::vm::{NatErr, NativeEntry, NativeFn, Vm};
 use dexvm::JValue;
 use serde_json::{json, Value};
+use std::sync::OnceLock;
 
 const MODEL: &str = "Leu/kanade/tachiyomi/source/model/";
 /// Filter subtypes the sheet can show, checked in this order.
@@ -316,7 +317,117 @@ fn text_set_state(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     Ok(JValue::Null)
 }
 
+const SELECT: &str = "Leu/kanade/tachiyomi/source/model/Filter$Select;";
+const SELECT_INITS: [&str; 3] = [
+    "(Ljava/lang/String;[Ljava/lang/String;)V",
+    "(Ljava/lang/String;[Ljava/lang/Object;I)V",
+    "(Ljava/lang/String;[Ljava/lang/Object;IILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+];
+const SELECT_VALUES: &str = "()[Ljava/lang/Object;";
+/// The base table's own natives, which these wrap.
+static BASE_INITS: [OnceLock<NativeFn>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+static BASE_VALUES: OnceLock<NativeFn> = OnceLock::new();
+
+/// Where a select keeps the array it was built from: the slot after the
+/// fields its class declares, which no dex code reads or writes. Keeping
+/// it in a field also keeps the array, and so every option, alive across
+/// collections.
+fn values_slot(vm: &Vm, object: u32) -> usize {
+    let class = vm.arena.objects[object as usize].class;
+    vm.classes[class as usize].instance_fields.len()
+}
+
+/// `Filter.Select(name, values, state)` keeps `values` itself, so
+/// `values` reads back with the type the source gave it. Kotlin sources
+/// build it with `toTypedArray()` (an `Array<SortOption>`, say) and cast it
+/// back on search, which fails on a plain `Object[]` copy.
+fn select_init(vm: &mut Vm, args: &[JValue], index: usize) -> Result<JValue, NatErr> {
+    let Some(base) = BASE_INITS[index].get().copied() else {
+        return Err(NatErr::Fatal(JvmError::Resolution(
+            "Filter.Select has no constructor".into(),
+        )));
+    };
+    let result = base(vm, args)?;
+    if let (JValue::Obj(this), Some(&JValue::Obj(values))) = (args[0], args.get(2)) {
+        let is_array = matches!(
+            vm.arena.objects.get(values as usize).map(|o| &o.native),
+            Some(Some(Native::Array(ArrayData::Obj(_))))
+        );
+        if is_array {
+            let slot = values_slot(vm, this);
+            let fields = &mut vm.arena.objects[this as usize].fields;
+            fields.resize(fields.len().max(slot + 1), JValue::Null);
+            fields[slot] = JValue::Obj(values);
+        }
+    }
+    Ok(result)
+}
+fn select_init_strings(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    select_init(vm, args, 0)
+}
+fn select_init_values(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    select_init(vm, args, 1)
+}
+fn select_init_default(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    select_init(vm, args, 2)
+}
+
+/// `Filter.Select.values`: the array the source passed in, as Mihon does.
+fn select_values(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    if let JValue::Obj(this) = args[0] {
+        let slot = values_slot(vm, this);
+        if let Some(&JValue::Obj(values)) = vm.arena.objects[this as usize].fields.get(slot) {
+            if matches!(
+                vm.arena.objects.get(values as usize).map(|o| &o.native),
+                Some(Some(Native::Array(ArrayData::Obj(_))))
+            ) {
+                return Ok(JValue::Obj(values));
+            }
+        }
+    }
+    match BASE_VALUES.get().copied() {
+        Some(base) => base(vm, args),
+        None => Err(NatErr::Throw(vm.err_npe())),
+    }
+}
+
+/// Puts `f` in place of an existing native, keeping the old one in `slot`.
+fn wrap(
+    vm: &mut Vm,
+    (name, sig): (&'static str, &'static str),
+    slot: &OnceLock<NativeFn>,
+    f: NativeFn,
+) -> Result<(), JvmError> {
+    let key = (vm.intern(SELECT), vm.intern(name), vm.intern(sig));
+    let Some(current) = vm.natives.get(&key).copied() else {
+        return Ok(());
+    };
+    if current as usize != f as usize {
+        let _ = slot.set(current);
+    }
+    if slot.get().is_none() {
+        return Ok(());
+    }
+    vm.register_native(NativeEntry {
+        class: SELECT,
+        name,
+        sig,
+        instance: true,
+        f,
+    })
+}
+
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    let inits: [NativeFn; 3] = [select_init_strings, select_init_values, select_init_default];
+    for (index, (sig, f)) in SELECT_INITS.into_iter().zip(inits).enumerate() {
+        wrap(vm, ("<init>", sig), &BASE_INITS[index], f)?;
+    }
+    wrap(
+        vm,
+        ("getValues", SELECT_VALUES),
+        &BASE_VALUES,
+        select_values,
+    )?;
     for (class, name, sig, f) in [
         (
             "Leu/kanade/tachiyomi/source/model/Filter$TriState;",
@@ -345,6 +456,56 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn native(vm: &mut Vm, name: &str, sig: &str) -> NativeFn {
+        let key = (vm.intern(SELECT), vm.intern(name), vm.intern(sig));
+        vm.natives[&key]
+    }
+
+    #[test]
+    fn select_values_keep_the_array_type_the_source_gave() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        install(&mut vm).unwrap();
+        let class = vm.ensure_class_by_desc(SELECT).unwrap();
+        let first = vm.alloc_string("Popularity");
+        let second = vm.alloc_string("Trending");
+        let values = vm
+            .alloc_native(
+                "[Ljava/lang/CharSequence;",
+                Native::Array(ArrayData::Obj(vec![first, second])),
+            )
+            .unwrap();
+        let this = JValue::Obj(vm.alloc_instance(class).unwrap());
+        let name = vm.alloc_string("Sort By");
+        let init = native(&mut vm, "<init>", SELECT_INITS[1]);
+        init(&mut vm, &[this, name, values, JValue::Int(1)]).unwrap();
+        vm.gc(&[this.as_obj()]);
+        let get = native(&mut vm, "getValues", SELECT_VALUES);
+        assert_eq!(get(&mut vm, &[this]).unwrap(), values);
+        let array_class = vm.arena.objects[values.as_obj() as usize].class;
+        assert_eq!(
+            vm.str_of(vm.classes[array_class as usize].descriptor),
+            "[Ljava/lang/CharSequence;"
+        );
+        assert!(matches!(
+            vm.payload_of(values),
+            Some(Native::Array(ArrayData::Obj(items))) if items == [first, second]
+        ));
+        assert!(matches!(
+            vm.payload_of(this),
+            Some(Native::SFilter { options, state: 1, .. }) if options == [first, second]
+        ));
+        // A select built without an array still reads back as Object[].
+        let empty = JValue::Obj(vm.alloc_instance(class).unwrap());
+        init(&mut vm, &[empty, name, JValue::Null, JValue::Int(0)]).unwrap();
+        let fallback = get(&mut vm, &[empty]).unwrap();
+        let fallback_class = vm.arena.objects[fallback.as_obj() as usize].class;
+        assert_eq!(
+            vm.str_of(vm.classes[fallback_class as usize].descriptor),
+            "[Ljava/lang/Object;"
+        );
+    }
 
     #[test]
     fn choices_follow_kind_and_name_not_just_position() {
