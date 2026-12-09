@@ -5,6 +5,8 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
 
 ## 0.62.40 / build 195 (topPrivateDomain, verify from the catalog check)
 
+IPA: run 48320946140, artifact 16297880464 (https://github.com/goon-123/AnimeCompanion/actions/runs/48320946140/artifacts/16297880464).
+
 - `Tools/MangaRuntime/src/public_suffix_compat.rs` overrides
   `okhttp3.HttpUrl.topPrivateDomain()` (the interpreter's only stripped
   "www."). Rules from `support/public_suffix_list.dat` (Public Suffix List

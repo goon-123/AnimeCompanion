@@ -44,6 +44,8 @@ also covers the verification key, front page and single-source plan.
 are checked again. The Public Suffix List (MPL 2.0) is bundled unmodified
 as `Tools/MangaRuntime/support/public_suffix_list.dat` and named in NOTICE.txt.
 
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48320946140/artifacts/16297880464) (run 48320946140; every job passed, Swift manga runtime tests 138 of 138).
+
 ## Check the catalog: keep what reads, explain what fails — version 0.62.39 / build 194
 
 Your catalog checks keep reading the same few hundred sources. Now those
