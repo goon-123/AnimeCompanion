@@ -11,7 +11,7 @@ IPA: pending.
   `codePointAt`, `substring` (both), `subSequence` and `indexOf` (char and
   string, with and without a start). Strings of 2 KB or more get a view:
   `Seen::Ascii` (bytes are units) or `Seen::Wide(Rc<[u16]>)`, kept in a
-  thread-local list of 8 (48 MB of units at most). The view is keyed by a
+  thread-local list of 8 (16 MB of units, the newest always kept). The view is keyed by a
   token stored in a hidden field after the String class's declared fields;
   a collection replaces a freed object whole (token gone), and the view
   also checks the payload's address and length. The interpreter's natives

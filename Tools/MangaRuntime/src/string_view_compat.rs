@@ -26,8 +26,9 @@ const STRING: &str = "Ljava/lang/String;";
 /// as looking a view up.
 const LARGE: usize = 2048;
 const VIEWS: usize = 8;
-/// UTF-16 units kept across views of non-ASCII text (48 MB).
-const UNIT_BUDGET: usize = 24 << 20;
+/// UTF-16 units kept across views of non-ASCII text (16 MB); the newest
+/// view stays whatever its size.
+const UNIT_BUDGET: usize = 8 << 20;
 
 /// The UTF-16 units of a String.
 #[derive(Clone)]
