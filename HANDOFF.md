@@ -19,7 +19,7 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
 
 ## 0.62.43 / build 198 (VIZ: bundled coroutines, body streams, array indices)
 
-IPA: pending.
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48365115955/artifacts/16315728836) (run 48365115955; every job passed, Swift manga runtime tests 139 of 139).
 
 - `src/coroutine_compat.rs`: `java.util.concurrent.Executor` as a marker
   interface. VIZ bundles kotlinx.coroutines (R8-minified; `Lg1;` is its
@@ -54,7 +54,7 @@ IPA: pending.
 
 ## 0.62.42 / build 197 (string views, JSON equality, strict int)
 
-IPA: in 0.62.43 (run 48361783664 was replaced by 0.62.43's build).
+IPA: in 0.62.43 (run 48361783664 was cancelled when 0.62.43's started).
 
 - `src/string_view_compat.rs` overrides `String.length`, `charAt`,
   `codePointAt`, `substring` (both), `subSequence` and `indexOf` (char and

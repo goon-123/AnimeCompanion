@@ -37,7 +37,7 @@ pass.
 `runtimeSince` is 198, so the catalog check re-checks failures from
 earlier builds.
 
-IPA: pending.
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48365115955/artifacts/16315728836) (run 48365115955; every job passed, Swift manga runtime tests 139 of 139).
 
 ## Toon Hub, Tailspace and DouDouDoujin — version 0.62.42 / build 197
 
@@ -85,7 +85,7 @@ pass.
 `runtimeSince` is 197, so the catalog check re-checks failures from
 earlier builds.
 
-IPA: in 0.62.43 (its own build, run 48361783664, was replaced by 0.62.43's before it finished).
+IPA: in 0.62.43 (its own build, run 48361783664, was cancelled when 0.62.43's started).
 
 ## Atsumaru search, and a catalog check that puts AniNext's side first — version 0.62.41 / build 196
 
