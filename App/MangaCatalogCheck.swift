@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import CryptoKit
 import AnimeCore
 
 /// A catalog package held only in memory: the reader's own runtime calls,
@@ -43,6 +44,11 @@ struct MangaCatalogCheckEntry: Codable, Equatable, Sendable {
     /// changes; kept without its debug part.
     var previous: MangaSourceCheckRecord?
     var previousBuild: String?
+    /// The key the checked package's requests keep cookies under, and the
+    /// source's front page: what verifying the website needs. Nil for a
+    /// package that did not load and in files saved before 0.62.40.
+    var sessionKey: String?
+    var homeURL: String?
 }
 
 /// Catalog check results, in one file in Application Support so a long run
@@ -56,7 +62,7 @@ struct MangaCatalogCheckHistory {
     /// The first build whose runtime and check behave like this one. Raise
     /// it whenever the runtime or the check changes: failures and
     /// verification requests from before it are checked again.
-    var runtimeSince = 194
+    var runtimeSince = 195
 
     private struct Snapshot: Codable {
         let build: String
@@ -227,6 +233,8 @@ final class MangaCatalogCheck: ObservableObject {
                 continue
             }
             let (installation, apk) = package
+            // The runtime keys a source's cookies by its package's digest.
+            let digest = SHA256.hash(data: apk).map { String(format: "%02x", $0) }.joined()
             let temporary: any MangaSourceChecking = source?(installation, apk) ?? MangaTemporarySource(installation: installation, apk: apk)
             for wanted in sources {
                 if !first {
@@ -248,7 +256,8 @@ final class MangaCatalogCheck: ObservableObject {
                     guard let second = await checkOnce(reference, using: temporary, version: entry.versionName, imageSize: imageSize) else { return }
                     result = Self.merge(first: result, second: second)
                 }
-                record(entry, wanted.id, name: runtime.name, language: runtime.language, result)
+                record(entry, wanted.id, name: runtime.name, language: runtime.language, result,
+                       site: (MangaRuntime.sessionKey(apkSHA256: digest, sourceID: runtime.id), reference.homeURL))
                 done += 1
             }
             // Saved per package so a stopped run resumes after the last one.
@@ -267,7 +276,8 @@ final class MangaCatalogCheck: ObservableObject {
         return check.record(extensionVersion: version)
     }
 
-    private func record(_ entry: MangaExtensionDescriptor, _ sourceID: String, name: String, language: String, _ record: MangaSourceCheckRecord) {
+    private func record(_ entry: MangaExtensionDescriptor, _ sourceID: String, name: String, language: String, _ record: MangaSourceCheckRecord,
+                        site: (key: String, home: String)? = nil) {
         let key = Self.key(entry.id, sourceID)
         let old = entries[key]
         // What it did before, for the report's changes: a check again on the
@@ -277,7 +287,34 @@ final class MangaCatalogCheck: ObservableObject {
         previous?.debug = nil
         entries[key] = MangaCatalogCheckEntry(name: name, language: language, extensionName: entry.name, record: record,
                                               build: history.build, apk: entry.apkURL.lastPathComponent,
-                                              previous: previous, previousBuild: previousBuild)
+                                              previous: previous, previousBuild: previousBuild,
+                                              sessionKey: site?.key, homeURL: site?.home)
+    }
+
+    /// Sources whose website asked for a check, by name.
+    var verificationKeys: [String] {
+        entries.filter { $0.value.record.result == .verification }.keys.sorted {
+            let a = entries[$0]!, b = entries[$1]!
+            let order = a.name.localizedStandardCompare(b.name)
+            return order == .orderedSame ? a.language < b.language : order == .orderedAscending
+        }
+    }
+    /// The run that checks one source again, from the current catalog.
+    static func plan(for key: String, catalog: [MangaExtensionDescriptor]) -> Plan? {
+        guard let slash = key.lastIndex(of: "/") else { return nil }
+        let package = String(key[..<slash]), sourceID = String(key[key.index(after: slash)...])
+        guard let entry = catalog.first(where: { $0.id == package }),
+              let source = entry.sources.first(where: { $0.id == sourceID }) else { return nil }
+        return [(entry, [source])]
+    }
+    /// What the website session needs to verify a source in the check, when
+    /// the check recorded it.
+    func website(for key: String) -> (source: MangaSourceReference, site: MangaWebsiteSite)? {
+        guard let entry = entries[key], let sessionKey = entry.sessionKey, let value = entry.homeURL,
+              let home = URL(string: value), let slash = key.lastIndex(of: "/") else { return nil }
+        let source = MangaSourceReference(extensionID: String(key[..<slash]), sourceID: String(key[key.index(after: slash)...]),
+                                          name: entry.name, language: entry.language, homeURL: value)
+        return (source, MangaWebsiteSite(key: sessionKey, home: home))
     }
 
     func clear() { history.clear(); entries = [:] }
@@ -427,6 +464,13 @@ final class MangaCatalogCheck: ObservableObject {
     }
 }
 
+/// A source whose website the person verifies from the check's results.
+private struct MangaCatalogVerifyTarget: Identifiable {
+    let id: String
+    let source: MangaSourceReference
+    let site: MangaWebsiteSite
+}
+
 /// Checks every catalog source in a language without installing anything.
 struct MangaCatalogCheckView: View {
     @EnvironmentObject private var extensions: MangaExtensionStore
@@ -435,6 +479,7 @@ struct MangaCatalogCheckView: View {
     @AppStorage("manga.catalogCheck.language") private var language = "en"
     @State private var confirming: [(MangaExtensionDescriptor, [MangaSourceDescriptor])]?
     @State private var clearing = false
+    @State private var verifyTarget: MangaCatalogVerifyTarget?
 
     private var appName: String {
         let info = Bundle.main.infoDictionary
@@ -510,6 +555,16 @@ struct MangaCatalogCheckView: View {
                 } header: { Text("Results, all languages") } footer: {
                     Text("Failures are grouped by who can fix them. Save to Files keeps a copy in the Files app under AniNext › Check results. Sharing sends a text list of source names, versions and errors, and for failures the addresses the check used and the requests of the step that failed (no cookies, passwords or page contents), nothing from your library.")
                 }
+                let verify = check.verificationKeys
+                if !verify.isEmpty {
+                    Section {
+                        ForEach(verify, id: \.self) { key in
+                            if let entry = check.entries[key] { verificationRow(key, entry) }
+                        }
+                    } header: { Text("Needs verification") } footer: {
+                        Text("These websites showed a security check, such as Cloudflare or a captcha, while they were checked. The check never solves one itself, so it skipped them. Tap Verify, complete the check on the website, then tap Use session: AniNext checks that source again with your session, which lasts until AniNext closes.")
+                    }
+                }
                 Section("Failed") {
                     ForEach(failedKeys, id: \.self) { key in
                         if let entry = check.entries[key] { row(entry) }
@@ -526,6 +581,13 @@ struct MangaCatalogCheckView: View {
                 let count = confirming.map { $0.reduce(0) { $0 + $1.1.count } } ?? 0
                 Text("This downloads \(confirming?.count ?? 0) extensions and sends about \(count * 5) requests to their websites, one source at a time. It can take a while; you can stop and continue later.")
             }
+            .sheet(item: $verifyTarget) { target in
+                MangaSourceSessionView(source: target.source, verifying: true, site: target.site) {
+                    if let plan = MangaCatalogCheck.plan(for: target.id, catalog: extensions.catalog?.extensions ?? []) {
+                        check.start(plan, store: extensions)
+                    }
+                }
+            }
             .confirmationDialog("Clear catalog check results?", isPresented: $clearing, titleVisibility: .visible) {
                 Button("Clear results", role: .destructive) { check.clear() }
             }
@@ -540,6 +602,26 @@ struct MangaCatalogCheckView: View {
             let oa = origins.firstIndex(of: a.record.origin ?? .unknown) ?? 0, ob = origins.firstIndex(of: b.record.origin ?? .unknown) ?? 0
             if oa != ob { return oa < ob }
             return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
+    }
+    private func verificationRow(_ key: String, _ entry: MangaCatalogCheckEntry) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(entry.name)
+                    Text(entry.language.uppercased()).font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                }
+                Text("Asked at: \(entry.record.stage ?? "Check")").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            if let website = check.website(for: key) {
+                Button("Verify") {
+                    verifyTarget = MangaCatalogVerifyTarget(id: key, source: website.source, site: website.site)
+                }.buttonStyle(.bordered).disabled(check.running || extensions.catalog == nil)
+                    .accessibilityIdentifier("catalog-check-verify")
+            } else {
+                Text("Check again first").font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
     private func row(_ entry: MangaCatalogCheckEntry) -> some View {

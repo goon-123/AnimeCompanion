@@ -1,3 +1,49 @@
+## Atsumaru covers and pages, and verifying sites from Check the catalog — version 0.62.40 / build 195
+
+Atsumaru opened series but showed no covers, and chapters stopped at
+"This page could not load". The 0.62.39 catalog check did catch it: Atsumaru
+was under "Needs verification" at "First page image", because its image
+server answered with a Cloudflare block page ("Attention Required!"). The
+cause was on AniNext's side.
+
+- **Atsumaru (AniNext side).** Before each image request, Atsumaru works
+  out how its own site relates to the image server, the way a browser
+  does: atsu.moe and cdn.atsu.moe are the same site. It asks Android's
+  HTTP library for each address's registrable domain
+  (`HttpUrl.topPrivateDomain()`). AniNext's version only removed a leading
+  "www.", so it answered "cdn.atsu.moe", Atsumaru sent
+  `Sec-Fetch-Site: cross-site`, and the image server's hotlink protection
+  refused every cover and page. The runtime now uses the official Public
+  Suffix List, the data Android's library uses, so `cdn.atsu.moe` gives
+  `atsu.moe`, `www.example.co.uk` gives `example.co.uk`, and `github.io`
+  pages stay separate sites. Checked offline with Atsumaru 1.6.29: the
+  image request now says `same-site`. (It could not be tried against the
+  live site from here; the phone check below confirms it.)
+- **Verify from Check the catalog.** Sources that are not installed had no
+  globe button, so a "Needs verification" result could not be acted on.
+  Results now have a "Needs verification" section: tap Verify, complete
+  the website's check in AniNext's private web view (it opens the page
+  that was challenged), tap Use session, and AniNext checks that source
+  again right away with your session. Nothing is solved automatically.
+  Results from builds before 0.62.40 show "Check again first" until the
+  source is checked again.
+- **Comix "JsonPrimitive.length"**: the screenshot came from 0.62.37
+  (taken at 7:59 PM, before 0.62.38), and that error is what 0.62.38 fixed.
+  Checked again offline: Comix's series page with an Omniscient Reader
+  sized list (900 chapters from several groups, plus a 1,500 chapter list)
+  reads on a fresh and on a kept source. It also reads on a test
+  interpreter that collects memory at every chance and never reuses a
+  slot, so no freed object is touched.
+
+Tests: Rust `public_suffix_compat` (registrable domains, exceptions and
+wildcards, IP addresses, hosts from URLs with credentials and ports); Swift
+`testCatalogRunKeepsEarlierReadsChecksTheRestAndExplainsWhatChanged` now
+also covers the verification key, front page and single-source plan.
+
+`runtimeSince` is 195, so failures and verification requests from 0.62.39
+are checked again. The Public Suffix List (MPL 2.0) is bundled unmodified
+as `Tools/MangaRuntime/support/public_suffix_list.dat` and named in NOTICE.txt.
+
 ## Check the catalog: keep what reads, explain what fails — version 0.62.39 / build 194
 
 Your catalog checks keep reading the same few hundred sources. Now those

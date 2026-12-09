@@ -3,6 +3,29 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.40 / build 195 (topPrivateDomain, verify from the catalog check)
+
+- `Tools/MangaRuntime/src/public_suffix_compat.rs` overrides
+  `okhttp3.HttpUrl.topPrivateDomain()` (the interpreter's only stripped
+  "www."). Rules from `support/public_suffix_list.dat` (Public Suffix List
+  2026-12-07_11-29-04_UTC, commit f28627ad3c98a51859b832beaf45185a3da651ff,
+  MPL 2.0, from the publicsuffixlist 1.1.2.20261208 wheel), parsed once:
+  exceptions, then the longest exact or wildcard rule, else the last label;
+  IP addresses and public suffixes give null. Atsumaru 1.6.29's interceptor
+  (`Lg0;.intercept`, `h0.e`) compares registrable domains for
+  Sec-Fetch-Site; cdn.atsu.moe blocked `cross-site` image requests.
+- `MangaCatalogCheckEntry.sessionKey` (sha256 of the checked APK + ":" +
+  source id, as `MangaRuntime` keys cookies) and `homeURL`.
+  `MangaCatalogCheck.verificationKeys`, `website(for:)`,
+  `plan(for:catalog:)`. `MangaSourceSessionView` takes
+  `site: MangaWebsiteSite?` (key and front page) for sources that are not
+  installed. The catalog view's Needs verification section opens it and
+  re-checks the one source on Use session.
+- Comix `JsonPrimitive.length` screenshot predates 0.62.38; offline checks
+  with realistic data and a stress interpreter (young collection every
+  callback, no slot reuse, use-after-free reporting in `Arena::get`) found
+  nothing. The stress copy was a scratch build only, not committed.
+
 ## 0.62.39 / build 194 (catalog check for debugging)
 
 IPA: run 48237576571, artifact 16254287272 (https://github.com/goon-123/AnimeCompanion/actions/runs/48237576571/artifacts/16254287272).

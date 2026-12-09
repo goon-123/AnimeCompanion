@@ -78,6 +78,7 @@ mod platform_compat;
 mod platform_gap_compat;
 mod property_reference_compat;
 mod proto_encode_compat;
+mod public_suffix_compat;
 mod quickjs_compat;
 mod redirect_compat;
 mod reflection_annotations;
@@ -1378,6 +1379,7 @@ fn prepare(apk: &[u8], command: &Command) -> Result<Keiyoushi, String> {
     json_serializer_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     serialization_elements_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     http_query_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    public_suffix_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     request_body_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     for (name, sig, f) in [
         (

@@ -15,22 +15,33 @@ enum MangaWebsiteProfiles {
     }
 }
 
+/// A website session for a source that is not installed, such as one in a
+/// catalog check: the key its requests use for cookies, and its front page.
+struct MangaWebsiteSite: Equatable, Sendable {
+    let key: String
+    let home: URL
+}
+
 struct MangaSourceSessionView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var extensions: MangaExtensionStore
     let source: MangaSourceReference
     /// Opened because the source hit a captcha or bot check.
     var verifying = false
+    /// Used in place of the installed package's key and front page.
+    var site: MangaWebsiteSite? = nil
     var onContinue: () -> Void
     @State private var saving = false
     @State private var browserID = UUID()
     /// What this web view sent as its user agent; source requests reuse it.
     @State private var agent: String?
     private var key: String? {
+        if let site { return site.key }
         guard let digest = extensions.installed(source.extensionID)?.descriptor.sha256 else { return nil }
         return MangaRuntime.sessionKey(apkSHA256: digest, sourceID: source.sourceID)
     }
     private var home: URL? {
+        if let site { return MangaWebsiteBrowser.allowed(site.home) ? site.home : nil }
         guard let value = extensions.installed(source.extensionID)?.sources.first(where: { $0.id == source.sourceID })?.homeURL,
               let url = URL(string: value), MangaWebsiteBrowser.allowed(url) else { return nil }
         return url

@@ -1,4 +1,5 @@
 import XCTest
+import CryptoKit
 import AnimeCore
 @testable import AnimeCompanion
 
@@ -93,6 +94,17 @@ final class MangaSourceCheckTests: XCTestCase {
         XCTAssertEqual(two.build, "194")
         XCTAssertEqual(two.apk, "owned-v1.0.apk")
         XCTAssertEqual(check.entries["eu.owned/4"]?.record.result, .verification)
+        // Verifying from the results opens the website with the key the
+        // check's requests kept cookies under, then checks that source alone.
+        let digest = SHA256.hash(data: Data()).map { String(format: "%02x", $0) }.joined()
+        XCTAssertEqual(check.verificationKeys, ["eu.owned/4"])
+        let website = try XCTUnwrap(check.website(for: "eu.owned/4"))
+        XCTAssertEqual(website.site, MangaWebsiteSite(key: digest + ":4", home: try XCTUnwrap(URL(string: "https://owned.invalid"))))
+        XCTAssertEqual(website.source.extensionID, "eu.owned")
+        XCTAssertEqual(website.source.sourceID, "4")
+        XCTAssertEqual(MangaCatalogCheck.plan(for: "eu.owned/4", catalog: [descriptor])?.first?.1.map(\.id), ["4"])
+        XCTAssertNil(MangaCatalogCheck.plan(for: "eu.owned/9", catalog: [descriptor]))
+        XCTAssertNil(MangaCatalogCheck(history: MangaCatalogCheckHistory(url: url.appendingPathExtension("none"))).website(for: "eu.owned/4"))
         XCTAssertEqual(store.browsed.filter { $0 == "5" }.count, 2, "A failure is checked once more")
         XCTAssertEqual(store.browsed.filter { $0 == "6" }.count, 1, "Not after the site refused")
         XCTAssertEqual(store.browsed.filter { $0 == "4" }.count, 1, "Not a verification request")
