@@ -379,7 +379,177 @@ fn factory_default(vm: &mut Vm, args: &[JValue]) -> R {
     factory(vm, &[from, args[1]])
 }
 
+/// Kotlin's JsonPrimitive content: the text a literal was written as.
+fn literal_text(value: &JsonVal) -> String {
+    match value {
+        JsonVal::Str(text) => text.clone(),
+        JsonVal::Int(number) => number.to_string(),
+        JsonVal::Double(number) => number.to_string(),
+        JsonVal::Bool(flag) => flag.to_string(),
+        JsonVal::Null => "null".into(),
+        JsonVal::Object(_) | JsonVal::Array(_) => String::new(),
+    }
+}
+
+/// kotlinx JSON elements are equal by content: a JsonLiteral by its text and
+/// whether it is a string, a JsonObject as a map, a JsonArray as a list.
+fn same_json(left: &JsonVal, right: &JsonVal) -> bool {
+    match (left, right) {
+        (JsonVal::Object(a), JsonVal::Object(b)) => {
+            a.len() == b.len()
+                && a.iter().all(|(key, value)| {
+                    b.iter()
+                        .any(|(other, item)| key == other && same_json(value, item))
+                })
+        }
+        (JsonVal::Array(a), JsonVal::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_json(x, y))
+        }
+        (JsonVal::Object(_) | JsonVal::Array(_), _)
+        | (_, JsonVal::Object(_) | JsonVal::Array(_)) => false,
+        (JsonVal::Null, JsonVal::Null) => true,
+        (JsonVal::Null, _) | (_, JsonVal::Null) => false,
+        (JsonVal::Str(a), JsonVal::Str(b)) => a == b,
+        (JsonVal::Str(_), _) | (_, JsonVal::Str(_)) => false,
+        (a, b) => literal_text(a) == literal_text(b),
+    }
+}
+
+fn java_string_hash(text: &str) -> i32 {
+    text.encode_utf16().fold(0i32, |hash, unit| {
+        hash.wrapping_mul(31).wrapping_add(i32::from(unit))
+    })
+}
+
+/// Consistent with `same_json`, as Java's map, list and literal hashes are.
+fn json_hash(value: &JsonVal) -> i32 {
+    match value {
+        JsonVal::Object(members) => members.iter().fold(0i32, |sum, (key, item)| {
+            sum.wrapping_add(java_string_hash(key) ^ json_hash(item))
+        }),
+        JsonVal::Array(items) => items.iter().fold(1i32, |hash, item| {
+            hash.wrapping_mul(31).wrapping_add(json_hash(item))
+        }),
+        JsonVal::Null => 0,
+        other => {
+            let string = matches!(other, JsonVal::Str(_));
+            31i32
+                .wrapping_mul(if string { 1231 } else { 1237 })
+                .wrapping_add(java_string_hash(&literal_text(other)))
+        }
+    }
+}
+
+fn element_equals(vm: &mut Vm, args: &[JValue]) -> R {
+    if args[0] == args[1] {
+        return Ok(JValue::Int(1));
+    }
+    if args[1].is_null_ref() {
+        return Ok(JValue::Int(0));
+    }
+    let (Some(Native::Json(left)), Some(Native::Json(right))) = (
+        vm.arena.objects[args[0].as_obj() as usize].native.as_ref(),
+        vm.arena.objects[args[1].as_obj() as usize].native.as_ref(),
+    ) else {
+        return Ok(JValue::Int(0));
+    };
+    Ok(JValue::Int(i32::from(same_json(left, right))))
+}
+
+fn element_hash(vm: &mut Vm, args: &[JValue]) -> R {
+    match vm.arena.objects[args[0].as_obj() as usize].native.as_ref() {
+        Some(Native::Json(value)) => Ok(JValue::Int(json_hash(value))),
+        _ => Ok(JValue::Int(args[0].as_obj() as i32)),
+    }
+}
+
+fn not_a_number(vm: &mut Vm, text: &str, kind: &str) -> NatErr {
+    NatErr::Throw(vm.throwable_of(
+        "Ljava/lang/NumberFormatException;",
+        format!("{text} is not an {kind}"),
+    ))
+}
+
+/// `JsonPrimitive.long`: Kotlin parses the content as an integer literal
+/// and throws for anything else. Returning 0 sent turbo-stream decoders
+/// (DouDouDoujin, Tailspace) back to the root forever, which surfaced as an
+/// execution limit instead of the extension's own error.
+fn whole_number(vm: &mut Vm, value: JValue, kind: &str) -> Result<i64, NatErr> {
+    if value.is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    let literal = match vm.arena.objects[value.as_obj() as usize].native.as_ref() {
+        Some(Native::Json(literal)) => literal.clone(),
+        _ => return Err(NatErr::Throw(vm.err_npe())),
+    };
+    match literal {
+        JsonVal::Int(number) => Ok(number),
+        JsonVal::Double(number) if number.fract() == 0.0 && number.abs() < 9.2e18 => {
+            Ok(number as i64)
+        }
+        JsonVal::Str(ref text) => match text.trim().parse::<i64>() {
+            Ok(number) => Ok(number),
+            Err(_) => Err(not_a_number(vm, text, kind)),
+        },
+        other => Err(not_a_number(vm, &literal_text(&other), kind)),
+    }
+}
+
+fn primitive_int(vm: &mut Vm, args: &[JValue]) -> R {
+    let number = whole_number(vm, args[0], "Int")?;
+    match i32::try_from(number) {
+        Ok(number) => Ok(JValue::Int(number)),
+        Err(_) => Err(not_a_number(vm, &number.to_string(), "Int")),
+    }
+}
+
+fn primitive_long(vm: &mut Vm, args: &[JValue]) -> R {
+    whole_number(vm, args[0], "Long").map(JValue::Long)
+}
+
 pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    for class in [
+        "Lkotlinx/serialization/json/JsonElement;",
+        "Lkotlinx/serialization/json/JsonPrimitive;",
+        "Lkotlinx/serialization/json/JsonObject;",
+        "Lkotlinx/serialization/json/JsonArray;",
+        NULL,
+    ] {
+        vm.register_native(NativeEntry {
+            class,
+            name: "equals",
+            sig: "(Ljava/lang/Object;)Z",
+            instance: true,
+            f: element_equals,
+        })?;
+        vm.register_native(NativeEntry {
+            class,
+            name: "hashCode",
+            sig: "()I",
+            instance: true,
+            f: element_hash,
+        })?;
+    }
+    for (name, sig, f) in [
+        (
+            "getInt",
+            "(Lkotlinx/serialization/json/JsonPrimitive;)I",
+            primitive_int as dexvm::vm::NativeFn,
+        ),
+        (
+            "getLong",
+            "(Lkotlinx/serialization/json/JsonPrimitive;)J",
+            primitive_long,
+        ),
+    ] {
+        vm.register_native(NativeEntry {
+            class: ELEMENT,
+            name,
+            sig,
+            instance: false,
+            f,
+        })?;
+    }
     for class in [
         "Leu/kanade/tachiyomi/source/model/SManga;",
         "Leu/kanade/tachiyomi/source/model/SChapter;",
@@ -524,6 +694,73 @@ mod tests {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
         install(&mut vm).unwrap();
         vm
+    }
+    #[test]
+    fn elements_are_equal_by_content() {
+        // Tailspace compares a turbo-stream entry's first item with
+        // JsonPrimitive("D"); identity made every date look like a list of
+        // indexes and the decoder ran until the execution limit.
+        let mut vm = vm();
+        let d = vm.alloc_string("D");
+        let marker = string(&mut vm, &[d]).unwrap();
+        let parsed = node(&mut vm, JsonVal::Str("D".into())).unwrap();
+        let number = node(&mut vm, JsonVal::Int(7)).unwrap();
+        let quoted = node(&mut vm, JsonVal::Str("7".into())).unwrap();
+        let same =
+            |vm: &mut Vm, a: JValue, b: JValue| element_equals(vm, &[a, b]).unwrap().as_int();
+        assert_eq!(same(&mut vm, parsed, marker), 1);
+        assert_eq!(same(&mut vm, number, quoted), 0);
+        assert_eq!(same(&mut vm, number, JValue::Null), 0);
+        let hash = |vm: &mut Vm, a: JValue| element_hash(vm, &[a]).unwrap().as_int();
+        assert_eq!(hash(&mut vm, parsed), hash(&mut vm, marker));
+        let object = |pairs: Vec<(&str, JsonVal)>| {
+            JsonVal::Object(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+        };
+        let left = node(
+            &mut vm,
+            object(vec![
+                ("a", JsonVal::Int(1)),
+                ("b", JsonVal::Array(vec![JsonVal::Null])),
+            ]),
+        )
+        .unwrap();
+        let right = node(
+            &mut vm,
+            object(vec![
+                ("b", JsonVal::Array(vec![JsonVal::Null])),
+                ("a", JsonVal::Int(1)),
+            ]),
+        )
+        .unwrap();
+        let other = node(&mut vm, object(vec![("a", JsonVal::Int(2))])).unwrap();
+        assert_eq!(same(&mut vm, left, right), 1);
+        assert_eq!(hash(&mut vm, left), hash(&mut vm, right));
+        assert_eq!(same(&mut vm, left, other), 0);
+    }
+    #[test]
+    fn whole_numbers_throw_for_other_content() {
+        let mut vm = vm();
+        let int = |vm: &mut Vm, value: JsonVal| {
+            let element = node(vm, value).unwrap();
+            primitive_int(vm, &[element]).map(|v| v.as_int())
+        };
+        assert_eq!(int(&mut vm, JsonVal::Int(42)).ok(), Some(42));
+        assert_eq!(int(&mut vm, JsonVal::Str("12".into())).ok(), Some(12));
+        assert_eq!(int(&mut vm, JsonVal::Double(3.0)).ok(), Some(3));
+        // Kotlin throws; 0 sent turbo-stream decoders back to the root.
+        for value in [
+            JsonVal::Str("SingleFetchRedirect".into()),
+            JsonVal::Double(1.5),
+            JsonVal::Bool(true),
+            JsonVal::Int(1 << 40),
+        ] {
+            assert!(matches!(int(&mut vm, value), Err(NatErr::Throw(_))));
+        }
+        let long = node(&mut vm, JsonVal::Int(1 << 40)).unwrap();
+        assert_eq!(
+            primitive_long(&mut vm, &[long]).unwrap(),
+            JValue::Long(1 << 40)
+        );
     }
     #[test]
     fn nullable_primitives_share_the_rooted_json_null_without_coercing_false() {

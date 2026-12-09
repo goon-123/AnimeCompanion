@@ -6,6 +6,7 @@
 //! mask from the wrong argument (a defaulted start searched nothing) and cut
 //! the text at the start index, losing a match that runs past it.
 use super::kotlin_collection_compat::{charge_bytes, invoke};
+use super::string_view_compat::{self, Seen};
 use dexvm::vm::{error::JvmError, NatErr, NativeEntry, NativeFn, Vm};
 use dexvm::JValue;
 
@@ -28,7 +29,6 @@ fn units(vm: &mut Vm, value: JValue) -> Result<Vec<u16>, NatErr> {
             vm.str_of_jvalue(text).ok_or_else(|| npe(vm))?
         }
     };
-    charge_bytes(vm, text.len())?;
     Ok(text.encode_utf16().collect())
 }
 
@@ -74,24 +74,80 @@ fn same_unit(a: u16, b: u16, ignore_case: bool) -> bool {
     a == b || lower(a) == lower(b)
 }
 
-fn matches_at(hay: &[u16], at: usize, needle: &[u16], ignore_case: bool) -> bool {
+/// The text searched: a String's cached view (see string_view_compat), or
+/// the units of any other CharSequence.
+enum Hay {
+    String(Seen),
+    Other(Vec<u16>),
+}
+
+impl Hay {
+    fn len(&self) -> usize {
+        match self {
+            Hay::String(seen) => seen.len(),
+            Hay::Other(units) => units.len(),
+        }
+    }
+}
+
+/// Reads one unit of the text; ASCII Strings read their own bytes.
+struct Units<'a> {
+    wide: &'a [u16],
+    ascii: &'a [u8],
+}
+
+impl Units<'_> {
+    fn len(&self) -> usize {
+        self.wide.len().max(self.ascii.len())
+    }
+    fn at(&self, index: usize) -> u16 {
+        if self.wide.is_empty() {
+            u16::from(self.ascii[index])
+        } else {
+            self.wide[index]
+        }
+    }
+}
+
+fn hay(vm: &mut Vm, value: JValue) -> Result<Hay, NatErr> {
+    if value.is_null_ref() {
+        return Err(npe(vm));
+    }
+    if let Some(seen) = string_view_compat::seen(vm, value)? {
+        return Ok(Hay::String(seen));
+    }
+    units(vm, value).map(Hay::Other)
+}
+
+fn matches_at(hay: &Units, at: usize, needle: &[u16], ignore_case: bool) -> bool {
     hay.len() >= at + needle.len()
-        && hay[at..at + needle.len()]
+        && needle
             .iter()
-            .zip(needle)
-            .all(|(a, b)| same_unit(*a, *b, ignore_case))
+            .enumerate()
+            .all(|(offset, unit)| same_unit(hay.at(at + offset), *unit, ignore_case))
 }
 
 /// `indexOf(needle, startIndex, ignoreCase)`: Java's String.indexOf, so a
 /// negative start is 0 and an empty needle is found at the start (at most
 /// the length).
-fn index_of(hay: &[u16], needle: &[u16], start: i32, ignore_case: bool) -> i32 {
+fn index_of(hay: &Units, needle: &[u16], start: i32, ignore_case: bool) -> i32 {
     let start = start.max(0) as usize;
     if needle.is_empty() {
         return start.min(hay.len()) as i32;
     }
     if start >= hay.len() || needle.len() > hay.len() {
         return -1;
+    }
+    if !ignore_case && hay.wide.is_empty() {
+        // ASCII String: only an ASCII needle can match, byte for byte.
+        if needle.iter().any(|&unit| unit > 0x7F) {
+            return -1;
+        }
+        let first = needle[0] as u8;
+        return (start..=hay.len() - needle.len())
+            .filter(|&at| hay.ascii[at] == first)
+            .find(|&at| matches_at(hay, at, needle, false))
+            .map_or(-1, |at| at as i32);
     }
     (start..=hay.len() - needle.len())
         .find(|&at| matches_at(hay, at, needle, ignore_case))
@@ -100,7 +156,7 @@ fn index_of(hay: &[u16], needle: &[u16], start: i32, ignore_case: bool) -> i32 {
 
 /// `lastIndexOf(needle, startIndex, ignoreCase)`: the last match that begins
 /// at or before the start, which it may run past (Java's lastIndexOf).
-fn last_index_of(hay: &[u16], needle: &[u16], start: i32, ignore_case: bool) -> i32 {
+fn last_index_of(hay: &Units, needle: &[u16], start: i32, ignore_case: bool) -> i32 {
     let Some(right) = hay.len().checked_sub(needle.len()) else {
         return -1;
     };
@@ -120,7 +176,7 @@ fn last_index_of(hay: &[u16], needle: &[u16], start: i32, ignore_case: bool) -> 
 /// Arguments: (receiver, needle, startIndex, ignoreCase[, mask, marker]).
 /// The mask's bit 1 is the start and bit 2 ignoreCase.
 fn search(vm: &mut Vm, args: &[JValue], last: bool, defaulted: bool) -> R {
-    let hay = units(vm, args[0])?;
+    let hay = hay(vm, args[0])?;
     let needle = needle(vm, args[1])?;
     let mask = if defaulted { args[4].as_int() } else { 0 };
     let start = if mask & 2 != 0 {
@@ -133,11 +189,34 @@ fn search(vm: &mut Vm, args: &[JValue], last: bool, defaulted: bool) -> R {
         args[2].as_int()
     };
     let ignore_case = mask & 4 == 0 && args[3].as_int() != 0;
-    Ok(JValue::Int(if last {
-        last_index_of(&hay, &needle, start, ignore_case)
-    } else {
-        index_of(&hay, &needle, start, ignore_case)
-    }))
+    let found = {
+        let units = match &hay {
+            Hay::String(Seen::Ascii { object, .. }) => Units {
+                wide: &[],
+                ascii: string_view_compat::bytes(vm, *object),
+            },
+            Hay::String(Seen::Wide(wide)) => Units { wide, ascii: &[] },
+            Hay::Other(wide) => Units { wide, ascii: &[] },
+        };
+        if last {
+            last_index_of(&units, &needle, start, ignore_case)
+        } else {
+            index_of(&units, &needle, start, ignore_case)
+        }
+    };
+    // Charge for the stretch searched, not the whole text: a parser that
+    // looks for the next ':' from each record on would pay for the page
+    // once per record.
+    let len = hay.len();
+    let begin = start.clamp(0, len as i32) as usize;
+    let scanned = match (last, found) {
+        (false, -1) => len - begin,
+        (false, at) => at as usize - begin.min(at as usize),
+        (true, -1) => begin,
+        (true, at) => begin - begin.min(at as usize),
+    };
+    charge_bytes(vm, scanned)?;
+    Ok(JValue::Int(found))
 }
 fn index_of_plain(vm: &mut Vm, args: &[JValue]) -> R {
     search(vm, args, false, false)

@@ -133,6 +133,7 @@ mod kotlin_helpers_compat;
 #[cfg(test)]
 mod network_extension_tests;
 mod scan_gaps_compat;
+mod string_view_compat;
 mod text_index_compat;
 mod unsafe_compat;
 
@@ -1446,6 +1447,7 @@ fn prepare(apk: &[u8], command: &Command) -> Result<Keiyoushi, String> {
     cancellable_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     unsafe_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     text_index_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    string_view_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     lock_wait_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     extension_gap_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     // Last: wraps whatever HTTP natives the modules above settled on.

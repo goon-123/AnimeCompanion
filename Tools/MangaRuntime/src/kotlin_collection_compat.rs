@@ -255,6 +255,25 @@ fn collect(vm: &mut Vm, value: JValue) -> Result<Vec<JValue>, NatErr> {
     }
     Ok(values)
 }
+/// `filterNotNullTo(destination)`: adds the items that are not null to the
+/// destination and returns it (Tailspace's Popular list).
+fn not_null_to(vm: &mut Vm, values: Vec<JValue>, destination: JValue) -> R {
+    if destination.is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    for value in values.into_iter().filter(|value| !value.is_null_ref()) {
+        invoke(vm, destination, "add", "(Ljava/lang/Object;)Z", vec![value])?;
+    }
+    Ok(destination)
+}
+fn iterable_not_null_to(vm: &mut Vm, args: &[JValue]) -> R {
+    let values = collect(vm, args[0])?;
+    not_null_to(vm, values, args[1])
+}
+fn array_not_null_to(vm: &mut Vm, args: &[JValue]) -> R {
+    let values = array(vm, args[0])?;
+    not_null_to(vm, values, args[1])
+}
 fn list_equals(vm: &mut Vm, args: &[JValue]) -> R {
     if args[0] == args[1] {
         return Ok(JValue::Int(1));
@@ -477,6 +496,26 @@ fn deque_iterator(vm: &mut Vm, args: &[JValue]) -> R {
     .map_err(NatErr::Fatal)
 }
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    for (class, sig, f) in [
+        (
+            "Lkotlin/collections/CollectionsKt;",
+            "(Ljava/lang/Iterable;Ljava/util/Collection;)Ljava/util/Collection;",
+            iterable_not_null_to as dexvm::vm::NativeFn,
+        ),
+        (
+            "Lkotlin/collections/ArraysKt;",
+            "([Ljava/lang/Object;Ljava/util/Collection;)Ljava/util/Collection;",
+            array_not_null_to,
+        ),
+    ] {
+        vm.register_native(NativeEntry {
+            class,
+            name: "filterNotNullTo",
+            sig,
+            instance: false,
+            f,
+        })?;
+    }
     vm.register_native(NativeEntry {
         class: "Lkotlin/collections/MapsKt;",
         name: "toList",
@@ -692,4 +731,31 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         f: super::abstract_function,
     })?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filter_not_null_to_adds_the_items_that_are_not_null() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.budget = 1_000_000;
+        let a = vm.alloc_string("a");
+        let b = vm.alloc_string("b");
+        let source = vm
+            .alloc_native(
+                "Ljava/util/ArrayList;",
+                Native::List(vec![a, JValue::Null, b]),
+            )
+            .unwrap();
+        let destination = vm
+            .alloc_native("Ljava/util/ArrayList;", Native::List(vec![]))
+            .unwrap();
+        assert_eq!(
+            iterable_not_null_to(&mut vm, &[source, destination]).unwrap(),
+            destination
+        );
+        assert!(matches!(vm.payload_of(destination), Some(Native::List(v)) if v == vec![a, b]));
+    }
 }
