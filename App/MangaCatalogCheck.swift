@@ -62,7 +62,7 @@ struct MangaCatalogCheckHistory {
     /// The first build whose runtime and check behave like this one. Raise
     /// it whenever the runtime or the check changes: failures and
     /// verification requests from before it are checked again.
-    var runtimeSince = 196
+    var runtimeSince = 197
 
     private struct Snapshot: Codable {
         let build: String

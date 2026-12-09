@@ -1,3 +1,51 @@
+## Toon Hub, Tailspace and DouDouDoujin — version 0.62.42 / build 197
+
+Three of the AniNext-side failures in the 0.62.39 catalog results, fixed in
+the runtime and checked offline with the current packages and saved pages
+shaped like the sites' answers (no requests to the sites).
+
+- **Toon Hub (took longer than 120 seconds).** Toon Hub reads its 850 KB
+  popular page one character at a time. AniNext's runtime converted the
+  whole page on every character it read, so the work grew with the square
+  of the page's size. Large strings now keep a character view and each read
+  is immediate. Offline, a page of the same size parses in 1.6 seconds; a
+  70 KB one took 8.6 seconds before (the 850 KB page would have taken about
+  20 minutes). Every source that walks a big page or JSON text by character
+  gets the same speedup.
+- **Tailspace (execution limit).** Tailspace decodes the site's Remix
+  "turbo-stream" data, which marks dates as `["D", …]`. It recognises the
+  marker by comparing a JSON value with `JsonPrimitive("D")`. AniNext's
+  runtime compared JSON values by identity rather than content, so the
+  marker never matched, the decoder took the date for a list of positions
+  and went round in circles until the execution limit. JSON values now
+  compare (and hash) by content, as in Kotlin. Offline: 4.8 seconds then
+  the limit before; 31 ms and the list now. Its Popular list also needed
+  `filterNotNullTo`, which is added.
+- **DouDouDoujin (execution limit).** Its decoder reads positions with
+  `JsonPrimitive.int`. AniNext answered 0 for text that is not a number,
+  where Kotlin throws, and 0 sent the decoder back to the start forever.
+  On your phone the site's second page answered HTTP 202 with 137 bytes
+  rather than a page of series (Remix answers that way when it redirects),
+  and that is where the loop started. `int` and `long` now throw like
+  Kotlin, so a reply like that ends with the extension's own error instead
+  of an execution limit. With a normal second page the list loads both
+  pages.
+
+Still on AniNext's side from that report: MangaMachina (needs text drawn
+into images) and VIZ (needs a background task executor).
+
+Tests: Rust `a_character_walk_over_a_large_page_is_linear`,
+`positions_count_utf16_units`, `ascii_pages_read_from_their_bytes`,
+`a_reused_slot_never_reads_the_old_view`, `elements_are_equal_by_content`,
+`whole_numbers_throw_for_other_content` and
+`filter_not_null_to_adds_the_items_that_are_not_null`; 402 runtime tests
+pass.
+
+`runtimeSince` is 197, so the catalog check re-checks failures from
+earlier builds.
+
+IPA: pending.
+
 ## Atsumaru search, and a catalog check that puts AniNext's side first — version 0.62.41 / build 196
 
 Atsumaru read in 0.62.40, but search stopped with "java.lang.Object[] cannot

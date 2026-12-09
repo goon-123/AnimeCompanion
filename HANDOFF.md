@@ -3,6 +3,35 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.42 / build 197 (string views, JSON equality, strict int)
+
+IPA: pending.
+
+- `src/string_view_compat.rs` overrides `String.length`, `charAt`,
+  `codePointAt`, `substring` (both), `subSequence` and `indexOf` (char and
+  string, with and without a start). Strings of 2 KB or more get a view:
+  `Seen::Ascii` (bytes are units) or `Seen::Wide(Rc<[u16]>)`, kept in a
+  thread-local list of 8 (48 MB of units at most). The view is keyed by a
+  token stored in a hidden field after the String class's declared fields;
+  a collection replaces a freed object whole (token gone), and the view
+  also checks the payload's address and length. The interpreter's natives
+  converted the whole string per call (`u16(s)`), which made Toon Hub's
+  flight-data parser (`Lc1;.a`) quadratic.
+- `src/text_index_compat.rs` searches a String's view (ASCII byte search
+  when case matters) and charges only the scanned stretch.
+- `src/json_compat.rs`: `equals`/`hashCode` on JsonElement, JsonPrimitive,
+  JsonObject, JsonArray and JsonNull compare content (objects as maps).
+  `JsonElementKt.getInt/getLong` throw NumberFormatException for content
+  that is not a whole number (interpreter returned 0). Tailspace `Ls2;.d`
+  and DouDouDoujin `Generated.c` are turbo-stream resolvers.
+- `src/kotlin_collection_compat.rs`: `CollectionsKt.filterNotNullTo`
+  (Iterable) and `ArraysKt.filterNotNullTo` (array).
+- Offline fixtures (scratch, not committed): Toon Hub page with
+  `self.__next_f.push` chunks; Tailspace `browse.data` turbo-stream with and
+  without `["D", ms]`; DouDouDoujin `series.data` pages (`{"series":
+  {"items", "next"}}`) and a guessed single-fetch redirect body.
+- `runtimeSince = 197`.
+
 ## 0.62.41 / build 196 (Filter.Select values, search step, AniNext-first catalog results)
 
 IPA: pending.
