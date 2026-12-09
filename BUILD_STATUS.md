@@ -72,7 +72,7 @@ outside the bitmap, as Android does, instead of failing.
 `runtimeSince` is 199, so the catalog check re-checks failures from
 earlier builds.
 
-IPA: pending.
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48393676132/artifacts/16333325832) (run 48393676132; every job passed, Swift manga runtime tests 141 of 141; one browser test failed its first try during simulator start-up, 18 s against its 5 s budget, and passed on the automatic retry).
 
 ## VIZ series, chapters and pages — version 0.62.43 / build 198
 

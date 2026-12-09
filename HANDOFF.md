@@ -5,7 +5,7 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
 
 ## 0.62.44 / build 199 (MangaMachina page drawing; verification queue)
 
-IPA: pending.
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48393676132/artifacts/16333325832) (run 48393676132; every job passed, Swift manga runtime tests 141 of 141; one browser test failed its first try during simulator start-up, 18 s against its 5 s budget, and passed on the automatic retry).
 
 - `src/graphics_compat.rs`: `Canvas.drawBitmap(Bitmap, Rect, Rect, Paint)`
   clips a source rectangle outside the bitmap and shrinks the destination
