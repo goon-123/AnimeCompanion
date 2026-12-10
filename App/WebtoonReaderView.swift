@@ -173,7 +173,7 @@ struct WebtoonReaderView: View {
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var links: MangaSourceLinkStore
-    @Environment(\.dismiss) private var dismiss
+    private let dismissReader: () -> Void
     @Environment(\.scenePhase) private var scene
     @StateObject private var model: WebtoonReaderModel
     @StateObject private var progressSync = MangaProgressSyncModel()
@@ -196,7 +196,10 @@ struct WebtoonReaderView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var originalIdleTimer = false
     @State private var capturedIdleTimer = false
-    init(route: MangaReaderRoute) { _model = StateObject(wrappedValue: WebtoonReaderModel(route)) }
+    init(route: MangaReaderRoute, dismiss: @escaping () -> Void) {
+        _model = StateObject(wrappedValue: WebtoonReaderModel(route))
+        dismissReader = dismiss
+    }
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -231,7 +234,7 @@ struct WebtoonReaderView: View {
             }
         }.environment(\.colorScheme, .dark).tint(MangaStyle.accent).statusBarHidden(!model.controls && !model.pages.isEmpty)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.controls)
-            .backSwipe(enabled: !closing && !settings && !chapters && !website && !pageJump && !restarting && !progressSettings) { close() }
+            .accessibilityAction(.escape) { close() }
             .persistentSystemOverlays(model.controls ? .visible : .hidden)
             .task(id: model.chapter.url) {
                 await reading.load()
@@ -299,10 +302,12 @@ struct WebtoonReaderView: View {
             chapterKey: model.chapter.url, pages: model.pages, initial: model.initial, jump: model.jump,
             preferences: preferences, autoScroll: model.autoScroll,
             scrollingAllowed: readerInteractionAllowed && !scrubbing,
+            scrubbing: scrubbing,
+            preloadingAllowed: readerInteractionAllowed,
             hasNext: model.hasNext,
             loader: { try await store.imageData(source, image: $0) },
             onPosition: { page, fraction, complete, pixelWidth in
-                guard !closing, model.chapter.url == chapterURL else { return }
+                guard !closing, !scrubbing, model.chapter.url == chapterURL else { return }
                 model.position(page: page, fraction: fraction, complete: complete)
                 if readerInteractionAllowed { model.prefetchNext(extensions: extensions, pixelWidth: pixelWidth) }
             },
@@ -385,10 +390,10 @@ struct WebtoonReaderView: View {
             }
             Slider(value: Binding(get: { scrubbing ? scrubPage : Double(model.currentPage) }, set: {
                 scrubPage = $0
-                if !scrubbing { model.goToPage(Int($0.rounded())) }
+                model.goToPage(Int($0.rounded()))
             }), in: 0...Double(max(1, model.pages.count - 1)), step: 1, onEditingChanged: { editing in
                 if editing { scrubPage = Double(model.currentPage); scrubbing = true; model.autoScroll = false }
-                else { let target = Int(scrubPage.rounded()); scrubbing = false; model.goToPage(target) }
+                else { scrubbing = false }
             }).disabled(model.pages.count == 1).accessibilityLabel("Page")
                 .accessibilityValue("Page \(controlPage + 1) of \(model.pages.count)").accessibilityIdentifier("webtoon-page-scrubber")
             Divider().overlay(.white.opacity(0.08))
@@ -466,7 +471,7 @@ struct WebtoonReaderView: View {
         guard !closing else { return }
         closing = true
         model.leave()
-        dismiss()
+        dismissReader()
     }
 }
 

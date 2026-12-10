@@ -183,7 +183,6 @@ struct UnifiedExploreView: View {
                 } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
                     .accessibilityLabel("Explore options").accessibilityIdentifier("explore-customize")
             }.buttonStyle(.plain)
-            CompanionSearchLink().accessibilityIdentifier("unified-explore-search")
         }
     }
     private var notices: some View {

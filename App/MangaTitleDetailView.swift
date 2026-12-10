@@ -122,7 +122,7 @@ struct MangaTitleDetailView: View {
             .onChange(of: refreshID) { _, _ in
                 if chaptersOnly { Task { await loadChapters(force: true) } }
             }
-            .fullScreenCover(item: $reader) { WebtoonReaderView(route: $0) }
+            .background { MangaReaderPresentation(route: $reader).allowsHitTesting(false) }
             .sheet(isPresented: $showWebsite) {
                 MangaSourceSessionView(source: source, verifying: model.needsVerification) {
                     Task { await loadChapters(force: true) }

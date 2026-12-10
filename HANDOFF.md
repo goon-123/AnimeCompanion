@@ -1,3 +1,15 @@
+## Live scrubbing, reader exit and search entry points — 0.62.48 (203)
+
+The reader canvas jumps during slider updates and suppresses progress reports
+during dragging. Its bounded preview cache uses the full-image download cache
+and a small decode budget. Foreground rendering takes priority over speculative
+preview work. The UIKit reader presentation provides a driven horizontal
+exit and restores the reader on cancellation.
+
+Explore routes carry a catalog scope and activate the native search field
+once per presentation. Bulk sources have four slots and a 12-second runtime
+budget after queuing. Challenges surface as per-source verification status.
+
 ## Linked story routing and progressive episode details — 0.62.47 (202)
 
 Saved Stories resolves source links by the active MangaBaka account and

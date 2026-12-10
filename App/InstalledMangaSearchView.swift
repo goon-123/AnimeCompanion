@@ -48,8 +48,10 @@ final class InstalledMangaSearchModel: ObservableObject {
         let revisions = Dictionary(sources.map { ($0.id, extensions.searchRevision($0)) }, uniquingKeysWith: { first, _ in first })
         await MangaBulkSearch.run(query: query, sources: sources, search: { source, text in
             do {
-                return try await MangaRuntime.$quietSourceLoad.withValue(true) {
-                    try await extensions.browse(extensionID: source.extensionID, sourceID: source.sourceID, mode: "search", query: text, page: 1)
+                return try await MangaRuntime.$bulkSearch.withValue(true) {
+                    try await MangaRuntime.$quietSourceLoad.withValue(true) {
+                        try await extensions.browse(extensionID: source.extensionID, sourceID: source.sourceID, mode: "search", query: text, page: 1)
+                    }
                 }
             } catch where MangaExtensionError.needsWebsiteVerification(error) {
                 throw ServiceError.message("Open this source to complete its verification.")

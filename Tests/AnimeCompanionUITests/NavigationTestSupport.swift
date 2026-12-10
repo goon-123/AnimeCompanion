@@ -47,18 +47,15 @@ extension XCUIApplication {
         options.tap(); buttons[title].firstMatch.tap()
     }
     /// Explore is on screen: its options button ("…") is in every Explore
-    /// design's header. Search sits inside that menu in the classic design.
+    /// design's header.
     @MainActor func waitForExplore(timeout: TimeInterval = 15) -> Bool {
         buttons["explore-customize"].waitForExistence(timeout: timeout)
     }
-    /// Opens Explore's search: the unified design's search field, or Search
-    /// in the classic design's options menu.
+    /// Opens the floating catalog search or the Manga toolbar search.
     @MainActor func openExploreSearch() {
         let unified = buttons["unified-explore-search"]
         if unified.exists && unified.isHittable { unified.tap(); return }
-        let options = buttons["explore-customize"]
-        XCTAssertTrue(options.waitForExistence(timeout: 15)); options.tap()
-        let search = buttons["explore-search"].exists ? buttons["explore-search"].firstMatch : buttons["Search"].firstMatch
+        let search = buttons["explore-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 10)); search.tap()
     }
     /// Explore's header keeps an options menu ("…"); advanced options live
