@@ -1,3 +1,14 @@
+## Directional reader caching — 0.62.50 (205)
+
+Speculative image cache inserts preserve up to three recently displayed page
+keys within the existing byte and bitmap budgets. The canvas uses page
+movement to order window requests and nearby full-quality prefetch. It keeps
+download-only prefetch for sampled targets farther away.
+
+Next chapter metadata prepares early. Within one and a half screens of the
+end, the canvas yields speculative work to the next chapter's opening
+images. Opening requests are shared with the new chapter when it takes over.
+
 ## Scrubber image quality and scroll pagination — 0.62.49 (204)
 
 The canvas uses one display-quality decode per width bucket. The download
