@@ -112,9 +112,11 @@ struct CommunityFeedView: View {
             }
             if loading { ProgressView("Loading discussions…").frame(maxWidth: .infinity).padding() }
             else if visibleThreads.isEmpty && error == nil {
-                Text("No discussions found for these shows yet. Choose a show or load more discussions.").foregroundStyle(.secondary).companionPanel()
+                Text("No discussions found for these shows yet. Choose a show or keep scrolling.").foregroundStyle(.secondary).companionPanel()
             }
-            if hasMore && !loading { Button("Load more discussions") { Task { await load(reset: false) } }.buttonStyle(.bordered).frame(maxWidth: .infinity) }
+            AutomaticPageFooter(cursor: pagesByGroup, ready: loadedScope == scopeKey && hasMore && !loading && error == nil) {
+                await load(reset: false)
+            }.id(loadKey)
         }
     }
     @MainActor private func loadShows(replace: Bool = false) async {

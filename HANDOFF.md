@@ -1,3 +1,19 @@
+## Scrubber image quality and scroll pagination — 0.62.49 (204)
+
+The canvas uses one display-quality decode per width bucket. The download
+cache serves both foreground loads and idle prefetch. Prefetch decodes nearby
+pages and warms original bytes throughout the chapter within the existing
+cache limits. Scrubber changes prioritize the latest page.
+
+List footers reuse the discovery scroll observer and request each page
+cursor once near the end. Retry actions remain available for failed pages.
+The updated search fixture scrolls to results from both catalog providers.
+
+Bulk search reports verification as a per-source state. The Verify action
+opens the visible session sheet where the website can show a check. The
+session revision causes a new search after saving. Successful results from
+other sources come from the existing cache.
+
 ## Live scrubbing, reader exit and search entry points — 0.62.48 (203)
 
 The reader canvas jumps during slider updates and suppresses progress reports

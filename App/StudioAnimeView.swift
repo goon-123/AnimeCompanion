@@ -12,6 +12,8 @@ struct StudioAnimeView: View {
     @State private var loading = false
     @State private var error: String?
     @State private var requestID = UUID()
+    private var loadKey: String { "\(studio.id)-\(sort.rawValue)-\(store.includeAdult)" }
+    @State private var loadedKey: String?
     private var visible: [Anime] { items.filter { store.isVisible($0) } }
     var body: some View {
         ScrollView {
@@ -30,21 +32,23 @@ struct StudioAnimeView: View {
                 }
                 if let error { NoticeView(message: error) { Task { await load(reset: page == 0, refresh: true) } } }
                 if loading { ProgressView("Loading studio anime…").frame(maxWidth: .infinity, minHeight: 60) }
-                else if hasMore { Button("Load more anime") { Task { await load(reset: false) } }.buttonStyle(.bordered).frame(maxWidth: .infinity) }
-                else if visible.isEmpty && error == nil {
+                else if visible.isEmpty && error == nil && !hasMore {
                     ContentUnavailableView("No anime to show", systemImage: "film", description: Text("No titles match your content preferences."))
                 }
+                AutomaticPageFooter(cursor: page, ready: loadedKey == loadKey && hasMore && !loading && error == nil) {
+                    await load(reset: false)
+                }.id(loadKey)
             }.padding(16).frame(maxWidth: 1100).frame(maxWidth: .infinity)
         }.background(Theme.background).navigationTitle(studio.name).navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar).companionDockHidden().animeNavigation()
-            .task(id: "\(studio.id)-\(sort.rawValue)-\(store.includeAdult)") { await load(reset: true) }
+            .task(id: loadKey) { await load(reset: true) }
             .refreshable { await load(reset: true, refresh: true) }
             .accessibilityIdentifier("studio-anime-page")
     }
     @MainActor private func load(reset: Bool, refresh: Bool = false) async {
-        guard reset || (!loading && hasMore) else { return }
+        guard reset || (loadedKey == loadKey && !loading && hasMore) else { return }
         let attempt = UUID(); requestID = attempt; loading = true; error = nil
-        if reset { items = []; page = 0; hasMore = false }
+        if reset { loadedKey = loadKey; items = []; page = 0; hasMore = false }
         let nextPage = reset ? 1 : page + 1
         defer { if requestID == attempt { loading = false } }
         do {
@@ -52,7 +56,11 @@ struct StudioAnimeView: View {
             try Task.checkCancellation()
             guard requestID == attempt else { return }
             var seen = Set(items.map(\.id))
-            items += (result.media ?? []).filter { seen.insert($0.id).inserted }
+            let additions = (result.media ?? []).filter { seen.insert($0.id).inserted }
+            if !reset && additions.isEmpty && result.pageInfo?.hasNextPage == true {
+                throw ServiceError.message("This page repeated the same titles. Try again.")
+            }
+            items += additions
             page = nextPage; hasMore = result.pageInfo?.hasNextPage == true
         } catch is CancellationError {} catch { if requestID == attempt, !Task.isCancelled { self.error = error.localizedDescription } }
     }

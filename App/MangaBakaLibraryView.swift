@@ -93,7 +93,7 @@ struct MangaBakaLibraryView: View {
                 if let notice = account.notice { Text(notice).font(.caption).foregroundStyle(.mint) }
                 if entries.isEmpty && !account.loadingLibrary && account.libraryError == nil {
                     ContentUnavailableView("No visible titles", systemImage: "book.closed",
-                        description: Text(account.hasMoreLibrary ? "Load more entries, or adjust your filters." : "Add a series from Explore, or choose another reading status."))
+                        description: Text(account.hasMoreLibrary ? "More entries are available as you scroll." : "Add a series from Explore, or choose another reading status."))
                 }
                 if layout == "grid" {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: CGFloat(LibraryArtworkSizing.gridMinimum(preferred: posters.libraryGridMinimum, accessible: textSize.isAccessibilitySize))), spacing: 14)], alignment: .leading, spacing: 22) {
@@ -118,10 +118,9 @@ struct MangaBakaLibraryView: View {
                     }
                 }
                 if account.loadingLibrary { ProgressView("Loading your library…").frame(maxWidth: .infinity).padding() }
-                else if account.hasMoreLibrary {
-                    Button("Continue syncing My Library") { Task { await account.loadCompleteLibrary(state: selectedState) } }
-                        .buttonStyle(.bordered).frame(maxWidth: .infinity)
-                }
+                AutomaticPageFooter(cursor: account.library.count, ready: account.hasMoreLibrary && !account.loadingLibrary && account.libraryError == nil) {
+                    await account.loadCompleteLibrary(state: selectedState)
+                }.id("\(account.connectionID)-\(selectedState ?? "")")
                 MangaBakaAttribution().padding(.top, 12)
             }.padding(20).frame(maxWidth: layout == "grid" ? 1180 : 1000).frame(maxWidth: .infinity)
         }.refreshable { await account.loadCompleteLibrary(state: selectedState, refresh: true) }

@@ -26,9 +26,7 @@ actor MangaImagePipeline {
     private struct Variant: Hashable, Sendable {
         let key: MangaImageKey
         let width: Int
-        var preview = false
     }
-    private var previews = BoundedCache<MangaImageKey, MangaBitmap>(maximumCount: 36, maximumCost: 24_000_000)
     private var bytes: BoundedCache<MangaImageKey, Data>
     private var images: BoundedCache<Variant, MangaBitmap>
     private let downloads = RequestCoalescer<MangaImageKey, Data>()
@@ -44,23 +42,17 @@ actor MangaImagePipeline {
                loader: @escaping @Sendable () async throws -> Data) async throws -> MangaBitmap {
         let variant = Variant(key: key, width: [256, 512, 800, 1200, 1600].first { $0 >= width } ?? 1600)
         if refresh {
-            generation &+= 1; bytes.remove(key); previews.remove(key); images.remove { $0.key == key }
+            generation &+= 1; bytes.remove(key); images.remove { $0.key == key }
         } else if let value = images.value(for: variant) { return value }
         let started = generation
         let data = try await sourceBytes(for: key, loader: loader)
         return try await decodes.value(for: variant) { try await self.decode(data, variant: variant, generation: started) }
     }
 
-    func cachedPreview(for key: MangaImageKey) -> MangaBitmap? {
-        previews.value(for: key)
-    }
-
-    func warmPreview(for key: MangaImageKey, loader: @escaping @Sendable () async throws -> Data) async throws {
-        guard previews.value(for: key) == nil else { return }
-        let variant = Variant(key: key, width: 240, preview: true)
-        let started = generation
-        let data = try await sourceBytes(for: key, loader: loader)
-        _ = try await decodes.value(for: variant) { try await self.decode(data, variant: variant, generation: started) }
+    /// Keep nearby pages decoded and more distant pages ready in the download
+    /// cache. Both use the same download as a foreground reader request.
+    func prefetchBytes(for key: MangaImageKey, loader: @escaping @Sendable () async throws -> Data) async throws {
+        _ = try await sourceBytes(for: key, loader: loader)
     }
 
     private func sourceBytes(for key: MangaImageKey, loader: @escaping @Sendable () async throws -> Data) async throws -> Data {
@@ -82,8 +74,7 @@ actor MangaImagePipeline {
               width > 0, height > 0, width * height <= 100_000_000 else { throw ArtworkError.invalidData }
         // A tall strip must retain its aspect ratio. Bound bitmap area, rather
         // than shrinking its longest edge to a cover-sized thumbnail.
-        let area = variant.preview ? 165_000.0 : 8_000_000.0
-        let scale = min(1, Double(variant.width) / width, sqrt(area / (width * height)))
+        let scale = min(1, Double(variant.width) / width, sqrt(8_000_000 / (width * height)))
         let maxPixelSize = max(1, Int(ceil(max(width, height) * scale)))
         let thumbnail: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
@@ -104,16 +95,14 @@ actor MangaImagePipeline {
             tiles.append(tile)
         }
         // Later frames decode on demand at the same size as frame 0.
-        let animation = variant.preview ? nil : MangaAnimation(source: source, maxPixelSize: maxPixelSize, first: image)
+        let animation = MangaAnimation(source: source, maxPixelSize: maxPixelSize, first: image)
         let value = MangaBitmap(image: image, tiles: tiles, animation: animation)
         if generation == started {
-            let expires = Date().addingTimeInterval(lifetime)
-            if variant.preview { previews.insert(value, for: variant.key, cost: value.cost, expiresAt: expires) }
-            else { images.insert(value, for: variant, cost: value.cost, expiresAt: expires) }
+            images.insert(value, for: variant, cost: value.cost, expiresAt: Date().addingTimeInterval(lifetime))
         }
         return value
     }
-    func clearMemory() { generation &+= 1; bytes.removeAll(); images.removeAll(); previews.removeAll() }
+    func clearMemory() { generation &+= 1; bytes.removeAll(); images.removeAll() }
 }
 
 @MainActor

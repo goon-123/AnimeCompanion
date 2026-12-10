@@ -29,17 +29,16 @@ final class WebtoonImageTests: XCTestCase {
         XCTAssertTrue(cover.image === revisited.image)
     }
     @MainActor
-    func testScrubberPreviewSharesDownloadedBytesWithFullPage() async throws {
+    func testPrefetchedPageBytesDecodeAtReaderResolutionAndRemainSharpOnReturn() async throws {
         let pipeline = MangaImagePipeline()
         let key = MangaImageKey(source: "owned", version: "one", page: .init(index: 12, imageURL: "https://example.invalid/12"))
         let data = drawing(width: 500, height: 1000)
-        try await pipeline.warmPreview(for: key) { data }
-        let cached = await pipeline.cachedPreview(for: key)
-        let preview = try XCTUnwrap(cached)
-        XCTAssertLessThan(preview.image.width, 256)
+        try await pipeline.prefetchBytes(for: key) { data }
         let full = try await pipeline.image(key: key, width: 512) { throw URLError(.notConnectedToInternet) }
         XCTAssertEqual(full.image.width, 500)
-        XCTAssertEqual(full.ratio, preview.ratio, accuracy: 0.02)
+        let revisited = try await pipeline.image(key: key, width: 512) { throw URLError(.notConnectedToInternet) }
+        XCTAssertTrue(revisited.image === full.image)
+        XCTAssertEqual(revisited.image.height, 1000)
     }
     @MainActor
     func testLongStripKeepsItsAspectRatioWithinDecodedMemoryBudget() async throws {
