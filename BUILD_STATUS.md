@@ -1,3 +1,66 @@
+## jsoup text selectors, webcomics without search, and six more fixes — version 0.62.45 / build 200
+
+From your 0.62.44 catalog check (500 of 714 read; 9 on AniNext's side).
+Every fix was checked offline with the extension packages from Keiyoushi
+and stand-in pages (no requests to the sites).
+
+**All 9 AniNext-side failures**
+
+- **Six webcomics' search** (Aurora, Dark Science, Darths & Droids,
+  Grrl Power Comic, I Roved Out, The Property of Hate). These extensions
+  have one series and no text search: their own code throws "not
+  supported" when asked to search, in Mihon too. AniNext no longer reports
+  that as its own gap. It reads "This source doesn't offer this", counts
+  as the source's side, and the check passes the search step with "The
+  source doesn't offer search". A source that says so in words ("Search
+  not available for this source", "No search") passes the same way; "Log
+  in to search" still fails.
+- **Hentai1.io**: the page reader stopped on text that starts with a
+  character wider than one byte (a curly quote, an accent, Japanese).
+- **Toonsutra**: kotlinx `Pair` serializer (its search filters are a list
+  of pairs).
+- **Toonkotsu**: its 292 KB series page ran out of the instruction
+  budget. Keiyoushi's shared reader for Next.js pages expands every shared
+  row again, so it needs more work per byte than other pages. AniNext now
+  grants 160 instructions per received byte instead of 12 (2.3 times what
+  this page had in total). **Not confirmed against the real page**: the
+  page's shape is unknown, and a page that shares rows very heavily can
+  still run out.
+
+**Misfiled as "Not AniNext's" but ours**
+
+- **jsoup text selectors** (the big one). jsoup's `:containsOwn`,
+  `:matches`, `:matchesOwn` and their "whole text" forms, plus `:eq`,
+  `:lt` and `:gt`, were missing: a selector using one found nothing at
+  all. 119 Keiyoushi extensions use `:containsOwn`, 49 `:matchesOwn`, 13
+  `:matches`. In your results this explains at least:
+  - Hentai.name and NHentai.website "For input string: """ (the page
+    count; both now list their pages offline);
+  - Kewn Scans, Eris Scans, Writer Scans, Nyanu Kafe "None of the first
+    3 titles listed any chapters" (their chapter list skips
+    "Upcoming" chapters with `:matches`);
+  - Existential Comics "None of the first 1 titles listed any chapters"
+    (its chapter list uses `:eq(0)`);
+  - likely Art Lapsa, Kitsune Dawn, RitharScans, HentaiDad, HentaiFull,
+    Niadd ("listed no titles"), Naisho (NullPointerException) and
+    Rule34 ("no readable image"), which use them on the failing step.
+  `Element.ownText()` also now collapses whitespace and trims, as jsoup
+  does (Hentai.name reads "24 pages" and cuts at the first space).
+- **J-Novel**: its own BLAKE2b `MessageDigest` (for page images) kept the
+  built-in algorithm name and checks; it now runs its own code.
+- **Pixiv**: filters were empty and search stopped, because its filter
+  list is its own `List` class. AniNext now reads the items from it.
+
+**Checked and left as not AniNext's**
+
+- "Read Chainsaw Man / Jujutsu Kaisen / Sakamoto Days / Tokyo Ghoul /
+  Attack on Titan Manga Online" (NullPointerException in Generated.b):
+  with ordinary markup the series page reads fine offline, so the site's
+  page no longer has the title where the extension looks.
+
+Build 200 re-checks everything that failed or asked for verification on
+earlier builds, so the next export reflects these fixes.
+
 ## MangaMachina page images; faster Needs verification — version 0.62.44 / build 199
 
 **MangaMachina** (the last AniNext-side failure in your build 198 results:

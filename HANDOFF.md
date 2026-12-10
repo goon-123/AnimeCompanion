@@ -3,6 +3,41 @@
 Written 2026-12-05 so another assistant can continue. Everything listed under
 "Done" is committed and pushed on `claude/0.62.6`.
 
+## 0.62.45 / build 200 (jsoup text selectors, notOffered, 0.62.44 catalog fixes)
+
+IPA: pending (CI run not yet dispatched when this was written).
+
+- `src/jsoup_compat.rs`: jsoup's `:containsOwn`, `:containsWholeText`,
+  `:containsWholeOwnText`, `:matches`, `:matchesOwn`, `:matchesWholeText`,
+  `:matchesWholeOwnText` become per-predicate marker attributes (the same
+  mechanism as `[attr~=regex]` and `:containsData`); `:eq/:lt/:gt` become
+  `:nth-child`. dom_query could not parse them, and an unparseable
+  selector selected nothing (silently). `:contains` itself is still
+  dom_query's (case-sensitive, unlike jsoup). `closest`, `is` and
+  `Elements.not` go through the same rewrite. `Element.ownText` now
+  follows jsoup (collapsed whitespace, `<br>` as a space, trimmed, `pre`
+  kept). Text tests read at most 32 MB per selector and charge the budget.
+  Tests `jsoup_text_selectors_match_own_whole_and_regex_text`,
+  `own_text_collapses_whitespace_like_jsoup`.
+- `src/diagnostics.rs` + `lib.rs`: `refused_by_extension`: an uncaught
+  `UnsupportedOperationException`/`NotImplementedError` thrown by the
+  extension's own source method (no " via " native, not a platform class)
+  is kind `notOffered`. Swift: `MangaRuntimeIssue.searchNotOffered`, origin
+  `.source`; the check's search step passes "The source doesn't offer
+  search".
+- `src/jsoup_xml_compat.rs`: text runs starting with a multibyte character
+  (Hentai1.io panic at line 178).
+- `src/json_serializer_compat.rs`: `PairSerializer` (Toonsutra filters).
+- `src/message_digest_compat.rs` (new): `MessageDigest` subclasses keep
+  their name and run their own `engine*` methods (J-Novel's BLAKE2b).
+- `src/source_framework_compat.rs`: `FilterList(List)` given the
+  extension's own `List` class reads it through `size()/get()` (Pixiv).
+- `src/response_budget_compat.rs`: `PER_BYTE` 12 → 160 (Toonkotsu's
+  292 KB Next.js page; unverified against the real page).
+- Checked, not ours: "Read … Manga Online" NPE at `Generated.b` (reads fine
+  with ordinary markup offline).
+- `runtimeSince = 200`.
+
 ## 0.62.44 / build 199 (MangaMachina page drawing; verification queue)
 
 IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48393676132/artifacts/16333325832) (run 48393676132; every job passed, Swift manga runtime tests 141 of 141; one browser test failed its first try during simulator start-up, 18 s against its 5 s budget, and passed on the automatic retry).
