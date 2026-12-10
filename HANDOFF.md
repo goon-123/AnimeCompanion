@@ -11,6 +11,12 @@ Ordinary settings reads no longer restart search. Only the affected source's
 VM is released on extension update, removal or website session change. Catalog checks
 continue to use fresh VMs.
 
+Cover thumbnails use a separate bounded cache keyed by source, package,
+settings and website session. The reader prefetches the next chapter and up
+to two page images at the canvas width. A prepared page list is installed
+in place. Dismissal starts immediately and saves from the disappearance
+handler.
+
 Verify live MangaCloud title search, verification frequency and search latency
 on a phone. Offline fixtures cannot establish the site's response or timings.
 

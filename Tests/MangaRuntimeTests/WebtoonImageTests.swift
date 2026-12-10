@@ -17,6 +17,18 @@ final class WebtoonImageTests: XCTestCase {
         XCTAssertTrue(first.image === second.image)
     }
     @MainActor
+    func testCoverCacheSurvivesReaderCacheClearAndReusesDecodedArtwork() async throws {
+        let covers = MangaImagePipeline(coverArtwork: true), reader = MangaImagePipeline()
+        let page = SourceMangaImage(index: 0, imageURL: "https://example.invalid/art")
+        let key = MangaImageKey(source: "owned", version: "one", page: page)
+        let data = drawing(width: 100, height: 150)
+        let cover = try await covers.image(key: key, width: 300) { data }
+        _ = try await reader.image(key: key, width: 300) { data }
+        await reader.clearMemory()
+        let revisited = try await covers.image(key: key, width: 300) { throw URLError(.notConnectedToInternet) }
+        XCTAssertTrue(cover.image === revisited.image)
+    }
+    @MainActor
     func testLongStripKeepsItsAspectRatioWithinDecodedMemoryBudget() async throws {
         let data = drawing(width: 1000, height: 12000)
         let key = MangaImageKey(source: "owned", version: "one", page: SourceMangaImage(index: 0, imageURL: "https://example.invalid/strip"))

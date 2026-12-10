@@ -1,4 +1,4 @@
-## MangaCloud search and fewer site checks — 0.62.46 (201)
+## Manga search, cover caching and reader transitions — 0.62.46 (201)
 
 MangaCloud 1.6.2 now sends a title and page for ordinary searches. The old
 request included five unused filter fields. The published extension returns
@@ -10,10 +10,17 @@ continue to arrive. Bulk searches can use a session you completed earlier
 without evicting sources you opened. Updating an unrelated extension or
 changing its website session also preserves your active source.
 
+Cover artwork has its own bounded cache so reading pages does not displace
+recent covers. The reader prepares the next chapter and up to two of its
+images once the current chapter is underway. The back button and swipe
+dismiss immediately, with reading progress saved as you leave.
+
 On a phone, search MangaCloud for a known title of at least three characters.
 Try the same title across installed sources, open a source that asks for
 verification, then search again. A site can request another check when its
-session expires. Live HTTP 400 behavior and device timings need a phone check.
+session expires. Live HTTP 400 behavior and device timings need a phone check. Scroll back to
+recent covers, continue to the next chapter, and close and reopen the reader
+to confirm your progress was saved.
 
 ## jsoup text selectors, webcomics without search, and six more fixes — version 0.62.45 / build 200
 

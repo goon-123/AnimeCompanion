@@ -15,7 +15,7 @@ enum MangaRuntime {
     /// Whether someone is watching these calls. Check runs over many sources
     /// clear it, so a source's own site check never interrupts them.
     @TaskLocal static var attended = true
-    @TaskLocal static var bulkSearch = false
+    @TaskLocal static var quietSourceLoad = false
     /// Where a check notes each website request, for its report's debug part.
     @TaskLocal static var trail: MangaRequestTrail?
     static func sessionKey(apkSHA256: String, sourceID: String) -> String { apkSHA256 + ":" + sourceID }
@@ -33,7 +33,7 @@ enum MangaRuntime {
         guard let folder = cacheDirectory(sourceID: sourceID) else { return }
         try? FileManager.default.removeItem(at: folder)
     }
-    // Only bulk searches overlap. Other calls are barriers, preserving ordering
+    // Only quiet source loads overlap. Other calls are barriers, preserving ordering
     // for foreground checks, cache files and changes to website sessions.
     private static let queue: OperationQueue = {
         let queue = OperationQueue()
@@ -130,18 +130,18 @@ enum MangaRuntime {
             command["settings"] = object["values"]
             if let folder = cacheDirectory(sourceID: sourceID) { command["cacheDirectory"] = folder.path }
             // Check runs over many sources start each one fresh and keep none.
-            if bulkSearch { command["bulkSearch"] = true }
+            if quietSourceLoad { command["bulkSearch"] = true }
             else if networking && attended { command["keepSession"] = true }
         }
         let input = try JSONSerialization.data(withJSONObject: command)
         guard let json = String(data: input, encoding: .utf8) else { throw MangaExtensionError.runtimeFailure }
         let digest = SHA256.hash(data: apk).map { String(format: "%02x", $0) }.joined()
-        let searchingSources = bulkSearch
+        let defersChecks = quietSourceLoad
         let host = MangaRuntimeHTTP(networking: networking, sourceKey: sessionKey(apkSHA256: digest, sourceID: sourceID ?? "inspection"),
-                                    showsChecks: attended && !bulkSearch, trail: trail)
+                                    showsChecks: attended && !defersChecks, trail: trail)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                schedule(bulkSource: searchingSources ? sourceID : nil) {
+                schedule(bulkSource: defersChecks ? sourceID : nil) {
                     defer { host.finish() }
                     do {
                         try host.checkCancellation()
@@ -155,7 +155,7 @@ enum MangaRuntime {
                             }
                         }
                         try host.checkCancellation()
-                        if searchingSources && host.deferredSiteCheck { throw MangaExtensionError.websiteVerification }
+                        if defersChecks && host.deferredSiteCheck { throw MangaExtensionError.websiteVerification }
                         let envelope = try JSONDecoder().decode(MangaRuntimeEnvelope<T>.self, from: response)
                         guard envelope.ok, let value = envelope.data else {
                             // Raw VM errors can contain credentials. The diagnostic

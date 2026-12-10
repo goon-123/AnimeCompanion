@@ -63,7 +63,10 @@ struct AppSessionView: View {
                 .environmentObject(deviceSync)
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                     Task { await ArtworkPipeline.shared.clearMemory() }
-                    Task { await MangaImagePipeline.shared.clearMemory() }
+                    Task {
+                        await MangaImagePipeline.shared.clearMemory()
+                        await MangaImagePipeline.covers.clearMemory()
+                    }
                     MangaRuntime.releaseKeptSources()
                 }
                 .onChange(of: themeSaved) { _, _ in ThemeSelection.shared.reload() }
