@@ -59,7 +59,7 @@ final class MangaBrowsingUITests: XCTestCase {
     func testUnifiedSearchShowsSourceGroupsAndOpensTheNativeSeries() {
         let app = launch()
         app.openMangaExplore()
-        app.buttons["explore-search"].tap()
+        app.openExploreSearch()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText("Glass\n")
         app.buttons["search-scope-sources"].tap()
@@ -86,13 +86,86 @@ final class MangaBrowsingUITests: XCTestCase {
         XCTAssertTrue(icon.waitForExistence(timeout: 10))
         capture("Extension-Install-Icon", app)
     }
+    @MainActor
+    func testSourceFiltersSortTheCatalogAndClearBackToPopular() {
+        let app = launch()
+        openSource(app)
+        XCTAssertTrue(app.buttons["manga-title-0"].label.contains("The Glass Harbor"))
+        app.buttons["manga-source-filters"].tap()
+        let apply = app.buttons["source-filters-apply"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Filters apply to Glass House titles"].waitForExistence(timeout: 10))
+        // Sort by title: the first pick is descending, the second flips it.
+        app.buttons["source-filter-Sort"].tap()
+        let byTitle = app.buttons["source-filter-Sort-Title"]
+        XCTAssertTrue(byTitle.waitForExistence(timeout: 10))
+        byTitle.tap(); byTitle.tap()
+        XCTAssertEqual(byTitle.value as? String, "Ascending")
+        // Genres cycle through included and excluded.
+        app.buttons["source-filter-Genres"].tap()
+        let fantasy = app.buttons["source-filter-Fantasy"]
+        XCTAssertTrue(fantasy.waitForExistence(timeout: 10))
+        fantasy.tap()
+        XCTAssertEqual(fantasy.value as? String, "Included")
+        fantasy.tap()
+        XCTAssertEqual(fantasy.value as? String, "Excluded")
+        capture("Filters-Sheet", app)
+        apply.tap()
+        XCTAssertTrue(app.buttons["manga-source-clear-filters"].waitForExistence(timeout: 10))
+        let first = app.buttons["manga-title-0"]
+        XCTAssertTrue(first.waitForExistence(timeout: 15))
+        XCTAssertTrue(first.label.contains("A Map of Tomorrow"), first.label)
+        capture("Filters-Applied", app)
+        // Reopening keeps the choices; clearing returns to Popular.
+        app.buttons["manga-source-filters"].tap()
+        XCTAssertTrue(apply.waitForExistence(timeout: 10))
+        app.buttons["source-filter-Genres"].tap()
+        XCTAssertEqual(app.buttons["source-filter-Fantasy"].value as? String, "Excluded")
+        app.buttons["source-filters-cancel"].tap()
+        app.buttons["manga-source-clear-filters"].tap()
+        XCTAssertFalse(app.buttons["manga-source-clear-filters"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["manga-title-0"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["manga-title-0"].label.contains("The Glass Harbor"))
+    }
+    @MainActor
+    func testSourceCheckReadsOneSeriesThroughEveryStep() {
+        let app = launch()
+        openSource(app)
+        app.buttons["manga-source-settings"].tap()
+        let open = app.buttons["source-check-open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 15)); open.tap()
+        let run = app.buttons["source-check-run"]
+        XCTAssertTrue(run.waitForExistence(timeout: 10)); run.tap()
+        XCTAssertTrue(app.staticTexts["source-check-passed"].waitForExistence(timeout: 30))
+        for stage in ["catalog", "series", "pages", "image", "search"] {
+            let row = app.descendants(matching: .any)["source-check-\(stage)"].firstMatch
+            XCTAssertEqual(row.value as? String, "Passed", stage)
+        }
+        XCTAssertTrue(app.buttons["Check again"].exists)
+        capture("Source-Check", app)
+    }
+    @MainActor
+    func testCheckSourcesReadsEachListedSourceAndOffersAShareableReport() {
+        let app = launch()
+        let card = app.buttons["manga-check-sources"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10)); app.revealInContent(card); card.tap()
+        let run = app.buttons["source-check-all-run"]
+        XCTAssertTrue(run.waitForExistence(timeout: 10)); run.tap()
+        let row = app.descendants(matching: .any)["source-check-all-preview-en"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        let read = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Read"), object: row)
+        XCTAssertEqual(XCTWaiter.wait(for: [read], timeout: 30), .completed, String(describing: row.value))
+        XCTAssertTrue(app.buttons["source-check-all-share"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["source-check-all-run"].exists, "The run button returns when the check ends")
+        capture("Check-Sources", app)
+    }
     @MainActor private func launch(_ extra: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launchArguments = ["--ui-phase2-preview", "--ui-reset-content-preferences", "--ui-webtoon-preview", "--ui-webtoon-session", UUID().uuidString] + extra
         app.launch()
-        XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.waitForExplore(timeout: 15))
         app.openMangaCollection("sources")
         XCTAssertTrue(app.buttons["manga-source-preview-en"].waitForExistence(timeout: 15))
         return app

@@ -7,7 +7,7 @@ final class MangaExtensionsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-phase2-preview", "--ui-reset-content-preferences", "--ui-manga-extensions"]
         app.launch()
-        XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.waitForExplore(timeout: 15))
         app.appTab("My Library").tap()
         app.buttons["Account and settings"].firstMatch.tap()
         app.revealSettingsDestination("settings-manga-extensions")

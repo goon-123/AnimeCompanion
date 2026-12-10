@@ -14,6 +14,8 @@ const OFFSET: usize = 4;
 const WRITE: usize = 5;
 const ORIGIN: usize = 6;
 const LIMIT: usize = 16_000_000;
+/// In-memory sources the VM builds already decrypted or inflated.
+const TRANSFORMED: [&str; 2] = ["Lokio/CipherSource;", "Lokio/InflaterSource;"];
 
 fn object_initialize(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     let buffer = vm.intern("Lokio/Buffer;");
@@ -184,7 +186,24 @@ fn buffered_source(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
             .map_err(NatErr::Fatal)?,
         Target::Native(_)
     ) {
-        return Ok(source);
+        // Cipher and inflater sources only implement `read`; the buffered view
+        // has to answer every BufferedSource call, so it gets its own copy.
+        let descriptor = vm.str_of(vm.classes[class as usize].descriptor);
+        if !TRANSFORMED.contains(&descriptor) {
+            return Ok(source);
+        }
+        let bytes = match &vm.arena.objects[source.as_obj() as usize].native {
+            Some(Native::OkioBuf { bytes, pos }) if *pos <= bytes.len() => bytes[*pos..].to_vec(),
+            _ => return Err(error(vm, "Invalid source buffer")),
+        };
+        if let Some(Native::OkioBuf { bytes, pos }) =
+            vm.arena.objects[source.as_obj() as usize].native.as_mut()
+        {
+            *pos = bytes.len();
+        }
+        return vm
+            .alloc_native("Lokio/Buffer;", Native::OkioBuf { bytes, pos: 0 })
+            .map_err(NatErr::Fatal);
     }
     let buffer = vm
         .alloc_native(
@@ -233,7 +252,85 @@ fn buffered_source(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     result
 }
 
+/// Sources read from memory; closing one releases nothing. Without this,
+/// `file.source().buffer().use { }` and `body.source().use { }` stop on the
+/// abstract `Closeable.close`.
+fn close_source(_vm: &mut Vm, _args: &[JValue]) -> Result<JValue, NatErr> {
+    Ok(JValue::Null)
+}
+static ORIGINAL_CIPHER_SOURCE: std::sync::OnceLock<dexvm::vm::NativeFn> =
+    std::sync::OnceLock::new();
+/// `Okio.cipherSource(source, cipher)`. The interpreter's own version runs
+/// the bytes through its block-mode AES directly, which skips the runtime's
+/// stream modes (AES/CTR), so those go through the registered `doFinal`.
+fn cipher_source(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let stream = matches!(
+        vm.payload_of(args[1]),
+        Some(Native::CipherState { transformation, .. })
+            if transformation.to_ascii_uppercase().starts_with("AES/CTR/")
+    );
+    if !stream {
+        let original = ORIGINAL_CIPHER_SOURCE
+            .get()
+            .ok_or_else(|| error(vm, "Missing cipher source"))?;
+        return original(vm, args);
+    }
+    let buffered = vm
+        .invoke_static(
+            "Lokio/Okio;",
+            "buffer",
+            "(Lokio/Source;)Lokio/BufferedSource;",
+            vec![args[0]],
+        )
+        .map_err(NatErr::Fatal)?;
+    let input = vm
+        .invoke_virtual(buffered, "readByteArray", "()[B")
+        .map_err(NatErr::Fatal)?;
+    let output = vm
+        .invoke_virtual_args(args[1], "doFinal", "([B)[B", vec![input])
+        .map_err(|e| match e {
+            JvmError::Uncaught(id) => NatErr::Throw(id),
+            e => NatErr::Fatal(e),
+        })?;
+    let bytes = match vm.payload_of(output) {
+        Some(Native::Array(ArrayData::Byte(bytes))) => bytes.iter().map(|&b| b as u8).collect(),
+        _ => return Err(error(vm, "Cipher returned no bytes")),
+    };
+    vm.alloc_native("Lokio/CipherSource;", Native::OkioBuf { bytes, pos: 0 })
+        .map_err(NatErr::Fatal)
+}
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    const CIPHER_SOURCE: &str = "(Lokio/Source;Ljavax/crypto/Cipher;)Lokio/CipherSource;";
+    let key = (
+        vm.intern("Lokio/Okio;"),
+        vm.intern("cipherSource"),
+        vm.intern(CIPHER_SOURCE),
+    );
+    if let Some(original) = vm.natives.get(&key).copied() {
+        if original as usize != cipher_source as dexvm::vm::NativeFn as usize {
+            let _ = ORIGINAL_CIPHER_SOURCE.set(original);
+        }
+        vm.register_native(NativeEntry {
+            class: "Lokio/Okio;",
+            name: "cipherSource",
+            sig: CIPHER_SOURCE,
+            instance: false,
+            f: cipher_source,
+        })?;
+    }
+    for class in [
+        "Lokio/BufferedSource;",
+        "Lokio/InflaterSource;",
+        "Lokio/CipherSource;",
+    ] {
+        vm.register_native(NativeEntry {
+            class,
+            name: "close",
+            sig: "()V",
+            instance: true,
+            f: close_source,
+        })?;
+    }
     vm.register_native(NativeEntry {
         class: "Ljava/lang/Object;",
         name: "<init>",
@@ -241,7 +338,10 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         instance: true,
         f: object_initialize,
     })?;
-    for class in ["Lokio/Source;", "Lokio/BufferedSource;", "Lokio/Buffer;"] {
+    for class in ["Lokio/Source;", "Lokio/BufferedSource;", "Lokio/Buffer;"]
+        .into_iter()
+        .chain(TRANSFORMED)
+    {
         vm.register_native(NativeEntry {
             class,
             name: "read",
@@ -425,6 +525,89 @@ mod tests {
         );
     }
     #[test]
+    fn aes_ctr_cipher_sources_decrypt_lengths_that_are_not_whole_blocks() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        crate::security_compat::install(&mut vm).unwrap();
+        install(&mut vm).unwrap();
+        let hex = |text: &str| -> Vec<u8> {
+            (0..text.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+                .collect()
+        };
+        // NIST SP 800-38A F.5.1 (CTR-AES128), first five bytes only.
+        let cipher = vm
+            .alloc_native(
+                "Ljavax/crypto/Cipher;",
+                Native::CipherState {
+                    transformation: "AES/CTR/NOPADDING".into(),
+                    mode: 2,
+                    key: hex("2b7e151628aed2a6abf7158809cf4f3c"),
+                    iv: hex("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"),
+                    tag_bits: 0,
+                    aad: vec![],
+                },
+            )
+            .unwrap();
+        let source = vm
+            .alloc_native(
+                "Lokio/Buffer;",
+                Native::OkioBuf {
+                    bytes: hex("874d6191b6"),
+                    pos: 0,
+                },
+            )
+            .unwrap();
+        let decrypted = cipher_source(&mut vm, &[source, cipher]).unwrap();
+        assert!(
+            matches!(vm.payload_of(decrypted), Some(Native::OkioBuf { bytes, pos: 0 }) if bytes == hex("6bc1bee22e"))
+        );
+    }
+
+    #[test]
+    fn decrypted_cipher_source_reads_and_buffers_into_a_full_buffer() {
+        let (mut vm, _, _) = context();
+        let cipher = vm
+            .alloc_native(
+                "Lokio/CipherSource;",
+                Native::OkioBuf {
+                    bytes: vec![1, 2, 3],
+                    pos: 1,
+                },
+            )
+            .unwrap();
+        let buffered = buffered_source(&mut vm, &[cipher]).unwrap();
+        assert_ne!(buffered, cipher);
+        let class = vm.object_class(buffered).unwrap();
+        assert_eq!(
+            vm.str_of(vm.classes[class as usize].descriptor),
+            "Lokio/Buffer;"
+        );
+        assert!(
+            matches!(vm.payload_of(buffered), Some(Native::OkioBuf { bytes, pos: 0 }) if bytes == vec![2, 3])
+        );
+        let sink = vm
+            .alloc_native(
+                "Lokio/Buffer;",
+                Native::OkioBuf {
+                    bytes: vec![],
+                    pos: 0,
+                },
+            )
+            .unwrap();
+        let read = vm
+            .invoke_virtual_args(
+                cipher,
+                "read",
+                "(Lokio/Buffer;J)J",
+                vec![sink, JValue::Long(8)],
+            )
+            .unwrap();
+        assert_eq!(read.as_long(), -1);
+    }
+
+    #[test]
     fn buffered_source_inherits_bounded_read_with_correct_zero_and_eof_semantics() {
         let (mut vm, _, source) = context();
         let target = vm
@@ -465,5 +648,70 @@ mod tests {
         assert!(
             matches!(vm.payload_of(target), Some(Native::OkioBuf { bytes, pos: 0 }) if bytes == vec![20,30,40])
         );
+    }
+
+    /// Comix decodes its API responses with `new Buffer().write(bytes)`,
+    /// a raw `InflaterSource`, and `new Buffer().writeAll(source)`. Buffer
+    /// has no constructor of its own here, so `<init>` must reach Object's.
+    #[test]
+    fn new_buffers_carry_a_raw_inflate_round_trip() {
+        use std::io::Write as _;
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        fn construct(vm: &mut Vm, class: &str, sig: &str, args: Vec<JValue>) -> JValue {
+            let id = vm.ensure_class_by_desc(class).unwrap();
+            let object = JValue::Obj(vm.alloc_instance(id).unwrap());
+            let method = MethodRef {
+                class_desc: vm.intern(class),
+                name: vm.intern("<init>"),
+                sig: vm.intern(sig),
+                ret: vm.intern("V"),
+                args: Vec::new(),
+            };
+            let target = vm
+                .resolve_target(InvokeKind::Direct, &method, Some(object.as_obj()), id)
+                .unwrap();
+            let mut all = vec![object];
+            all.extend(args);
+            vm.call_target(target, all).unwrap();
+            object
+        }
+        let text = "{\"result\":{\"items\":[1,2,3]}}";
+        let mut encoder =
+            flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(text.as_bytes()).unwrap();
+        let compressed = encoder.finish().unwrap();
+        let array = vm
+            .alloc_native(
+                "[B",
+                Native::Array(ArrayData::Byte(
+                    compressed.iter().map(|&b| b as i8).collect(),
+                )),
+            )
+            .unwrap();
+        let input = construct(&mut vm, "Lokio/Buffer;", "()V", vec![]);
+        vm.invoke_virtual_args(input, "write", "([B)Lokio/Buffer;", vec![array])
+            .unwrap();
+        let inflater = construct(
+            &mut vm,
+            "Ljava/util/zip/Inflater;",
+            "(Z)V",
+            vec![JValue::Int(1)],
+        );
+        let source = construct(
+            &mut vm,
+            "Lokio/InflaterSource;",
+            "(Lokio/Source;Ljava/util/zip/Inflater;)V",
+            vec![input, inflater],
+        );
+        let output = construct(&mut vm, "Lokio/Buffer;", "()V", vec![]);
+        vm.invoke_virtual_args(output, "writeAll", "(Lokio/Source;)J", vec![source])
+            .unwrap();
+        let bytes = vm.invoke_virtual(output, "readByteArray", "()[B").unwrap();
+        let Some(Native::Array(ArrayData::Byte(bytes))) = vm.payload_of(bytes) else {
+            panic!("readByteArray returned no bytes");
+        };
+        let decoded: Vec<u8> = bytes.iter().map(|&b| b as u8).collect();
+        assert_eq!(String::from_utf8(decoded).unwrap(), text);
     }
 }

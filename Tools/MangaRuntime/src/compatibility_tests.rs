@@ -299,7 +299,7 @@ fn dalvik_float_comparisons_read_raw_constant_bits_and_preserve_nan_bias() {
 #[test]
 fn namicomi_catalog_uses_configured_serializers_and_unknown_relationships() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-all.namicomi-v1.6.0.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-all.namicomi-v1.6.3.apk")).unwrap();
     let catalog = execute(
         &apk,
         serde_json::from_value(json!({"op":"popular","modern":true})).unwrap(),
@@ -323,18 +323,18 @@ fn namicomi_catalog_uses_configured_serializers_and_unknown_relationships() {
 #[test]
 fn hiper_catalog_uses_nullable_filters_and_guest_serializers() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.89.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.92.apk")).unwrap();
     for op in ["popular", "latest", "search"] {
         let command = serde_json::from_value(json!({"op":op,"modern":true,"query":"Owned", "settingsSourceID":"3064755045370217842", "settings":{"MAX_RATING":{"type":"string","value":"safe"}}})).unwrap();
         let result = execute(&apk, command, move |request| {
             assert!(request.url.contains("/api/trpc/search.query?"));
             assert_eq!(request.method, "GET");
             let input: Value = serde_json::from_str(&http_query_compat::decode(
-                request.url.split("&input=").nth(1).unwrap(),
+                request.url.split("?input=").nth(1).unwrap(),
             ))
             .unwrap();
-            assert_eq!(input["0"]["json"]["maxRating"], "safe");
-            assert_eq!(input["0"]["json"]["filters"]["type"], Value::Null);
+            assert_eq!(input["json"]["maxRating"], "safe");
+            assert_eq!(input["json"]["filters"]["type"], Value::Null);
             HttpResp::ok(include_str!(
                 "../../../Tests/MangaRuntimeTests/OwnedFixtures/hiper-catalog.json"
             ))
@@ -352,7 +352,7 @@ fn hiper_catalog_uses_nullable_filters_and_guest_serializers() {
 #[test]
 fn hiper_book_and_pages_use_real_dto_serializers() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.89.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.92.apk")).unwrap();
     let book = execute(
         &apk,
         serde_json::from_value(
@@ -367,10 +367,10 @@ fn hiper_book_and_pages_use_real_dto_serializers() {
             } else {
                 assert!(request.url.contains("series.chapters?"), "{}", request.url);
                 let input: Value = serde_json::from_str(&http_query_compat::decode(
-                    request.url.split("&input=").nth(1).unwrap(),
+                    request.url.split("?input=").nth(1).unwrap(),
                 ))
                 .unwrap();
-                assert_eq!(input["1"]["json"]["seriesId"], 1234567890123_i64);
+                assert_eq!(input["json"]["seriesId"], 1234567890123_i64);
                 HttpResp::ok(include_str!(
                     "../../../Tests/MangaRuntimeTests/OwnedFixtures/hiper-chapters.json"
                 ))
@@ -390,11 +390,11 @@ fn hiper_book_and_pages_use_real_dto_serializers() {
         |request| {
             assert!(request.url.contains("reader.chapterPages?"));
             let input: Value = serde_json::from_str(&http_query_compat::decode(
-                request.url.split("&input=").nth(1).unwrap(),
+                request.url.split("?input=").nth(1).unwrap(),
             ))
             .unwrap();
-            assert_eq!(input["2"]["json"]["chapterNumber"], 2.5);
-            assert_eq!(input["2"]["json"]["chapterId"], 9000000000002_i64);
+            assert_eq!(input["json"]["chapterNumber"], 2.5);
+            assert_eq!(input["json"]["chapterId"], 9000000000002_i64);
             HttpResp::ok(include_str!(
                 "../../../Tests/MangaRuntimeTests/OwnedFixtures/hiper-pages.json"
             ))
@@ -411,7 +411,7 @@ fn hiper_reader_retries_with_headers_captured_by_its_browser_callback() {
     use std::collections::VecDeque;
     use std::rc::Rc;
     let dir = std::env::var("MANGA_TEST_APK_DIR").unwrap();
-    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.89.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.92.apk")).unwrap();
     let count = Rc::new(Cell::new(0));
     let calls = count.clone();
     let events = RefCell::new(VecDeque::new());
@@ -433,7 +433,7 @@ fn hiper_reader_retries_with_headers_captured_by_its_browser_callback() {
         }
         if request.url.contains("reader.chapterPages?") {
             calls.set(calls.get() + 1);
-            if calls.get() == 1 { return HttpResp::ok(r#"[{"error":{"message":"Owned session refresh required"}}]"#); }
+            if calls.get() == 1 { return HttpResp::ok(r#"{"error":{"message":"Owned session refresh required"}}"#); }
             assert!(request.headers.iter().any(|(k,v)| k.eq_ignore_ascii_case("X-Owned-Session") && v == "owned-session"));
             return HttpResp::ok(include_str!("../../../Tests/MangaRuntimeTests/OwnedFixtures/hiper-pages.json"));
         }
@@ -449,7 +449,7 @@ fn hiper_catalog_401_follows_the_guest_homepage_refresh_and_retry() {
     use std::cell::Cell;
     use std::rc::Rc;
     let dir = std::env::var("MANGA_TEST_APK_DIR").unwrap();
-    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.89.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.92.apk")).unwrap();
     let count = Rc::new(Cell::new(0));
     let calls = count.clone();
     let result = execute(
@@ -484,10 +484,10 @@ fn hiper_catalog_401_follows_the_guest_homepage_refresh_and_retry() {
 #[test]
 fn hiper_fractional_reader_request_does_not_expand_float_rounding_error() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").unwrap();
-    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.89.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.92.apk")).unwrap();
     let result = execute(&apk, serde_json::from_value(json!({"op":"pages","modern":true,"chapter":{"url":"/manga/owned/1.1","name":"Chapter 1.1","chapterNumber":1.1}})).unwrap(), |request| {
-        let input: Value = serde_json::from_str(&http_query_compat::decode(request.url.split("&input=").nth(1).unwrap())).unwrap();
-        assert_eq!(input["2"]["json"]["chapterNumber"],1.1);
+        let input: Value = serde_json::from_str(&http_query_compat::decode(request.url.split("?input=").nth(1).unwrap())).unwrap();
+        assert_eq!(input["json"]["chapterNumber"],1.1);
         HttpResp::ok(include_str!("../../../Tests/MangaRuntimeTests/OwnedFixtures/hiper-pages.json"))
     }).unwrap();
     assert_eq!(result.as_array().unwrap().len(), 2);
@@ -496,7 +496,7 @@ fn hiper_fractional_reader_request_does_not_expand_float_rounding_error() {
 #[test]
 fn malformed_or_oversized_chapter_metadata_is_rejected_before_networking() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").unwrap();
-    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.89.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-en.hiperdex-v1.6.92.apk")).unwrap();
     for memo in [
         "[]".into(),
         "{bad}".into(),
@@ -522,9 +522,9 @@ fn browser_sources_use_real_callbacks_to_decode_owned_catalogs() {
     use std::rc::Rc;
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
     for name in [
-        "tachiyomi-all.cubari-v1.6.0.apk",
+        "tachiyomi-all.cubari-v1.6.3.apk",
         "tachiyomi-en.comix-v1.6.54.apk",
-        "tachiyomi-all.mangaup-v1.6.3.apk",
+        "tachiyomi-all.mangaup-v1.6.4.apk",
     ] {
         let apk = std::fs::read(format!("{dir}/{name}")).unwrap();
         let command = serde_json::from_value(json!({"op":"popular","modern":true})).unwrap();
@@ -580,7 +580,7 @@ fn browser_sources_use_real_callbacks_to_decode_owned_catalogs() {
                     if script.contains("__comixBrowsePayload") && !delivered.replace(true) {
                         events.borrow_mut().push_back(json!({"type":"message","name":bridges.borrow()[0],"method":"post","message":include_str!("../../../Tests/MangaRuntimeTests/OwnedFixtures/comix-catalog.json")}));
                     } else if script.contains("globalHistoryHandler") && !delivered.replace(true) {
-                        events.borrow_mut().push_back(json!({"type":"message","name":"android","method":"post","message":include_str!("../../../Tests/MangaRuntimeTests/OwnedFixtures/cubari-history.json")}));
+                        events.borrow_mut().push_back(json!({"type":"message","name":"android","method":"postMessage","message":include_str!("../../../Tests/MangaRuntimeTests/OwnedFixtures/cubari-history.json")}));
                     }
                     json!({"value":"null"})
                 }
@@ -607,7 +607,7 @@ fn shared_runtime_loads_owned_catalog_entries_from_independent_current_families(
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
     let fixtures = [
         (
-            "tachiyomi-en.manhuaus-v1.6.60.apk",
+            "tachiyomi-en.manhuaus-v1.6.67.apk",
             0,
             "/wp-admin/admin-ajax.php",
             "POST",
@@ -615,7 +615,7 @@ fn shared_runtime_loads_owned_catalog_entries_from_independent_current_families(
                 .as_slice(),
         ),
         (
-            "tachiyomi-all.mangafire-v1.6.34.apk",
+            "tachiyomi-all.mangafire-v1.6.41.apk",
             0,
             "/api/titles?",
             "GET",
@@ -623,7 +623,7 @@ fn shared_runtime_loads_owned_catalog_entries_from_independent_current_families(
                 .as_slice(),
         ),
         (
-            "tachiyomi-all.mangadex-v1.6.0.apk",
+            "tachiyomi-all.mangadex-v1.6.6.apk",
             17,
             "/manga?",
             "GET",
@@ -690,9 +690,51 @@ fn proto_int(field: u32, mut value: u32) -> Vec<u8> {
 }
 
 #[test]
+fn bundled_protobuf_reads_absent_nullable_members_as_null() {
+    // Manga UP! ships kotlinx-protobuf, which asks each member's descriptor
+    // whether it is nullable: proto3 omits empty strings and lists, and the
+    // model's `String?` and `List` members then decode as null and empty.
+    let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
+    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaup-v1.6.4.apk")).unwrap();
+    let command = serde_json::from_value(
+        json!({"op":"book","modern":true,"manga":{"url":"123","title":"One"}}),
+    )
+    .unwrap();
+    let events = std::cell::RefCell::new(std::collections::VecDeque::<Value>::new());
+    let result = execute(&apk, command, move |request| {
+        if request.method != "AC_BROWSER" {
+            assert!(request.url.contains("/api/manga/detail_v2"), "{}", request.url);
+            return HttpResp::ok_bytes(proto(3, b"Owned story"));
+        }
+        let value: Value = serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
+        let response = match value["op"].as_str().unwrap() {
+            "load" => {
+                events.borrow_mut().extend([
+                    json!({"type":"request","requestID":1,"url":value["url"],"method":"GET","headers":[],"mainFrame":true}),
+                    json!({"type":"started","url":value["url"]}),
+                    json!({"type":"finished","url":value["url"]}),
+                ]);
+                json!({})
+            }
+            "next" => events
+                .borrow_mut()
+                .pop_front()
+                .unwrap_or_else(|| json!({"type":"idle"})),
+            "evaluate" => json!({"value":"null"}),
+            _ => json!({}),
+        };
+        HttpResp::ok(response.to_string())
+    })
+    .unwrap();
+    assert_eq!(result["manga"]["title"], "Owned story");
+    assert_eq!(result["manga"]["description"], "");
+    assert_eq!(result["chapters"].as_array().unwrap().len(), 0);
+}
+
+#[test]
 fn mangaplus_catalog_details_and_dated_chapters_use_real_serializers() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.67.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.69.apk")).unwrap();
     let mut title = proto_int(1, 123);
     title.extend(proto(2, b"Owned story"));
     title.extend(proto(3, b"Owned author"));
@@ -750,7 +792,7 @@ fn mangaplus_catalog_details_and_dated_chapters_use_real_serializers() {
 #[test]
 fn mangaplus_protobuf_reader_preserves_pages_and_view_token() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.67.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.69.apk")).unwrap();
     let mut first_image = proto(1, b"https://images.example/owned-2.webp");
     first_image.extend(proto(5, b"0f10aa"));
     let mut viewer = proto(1, &proto(1, &first_image));
@@ -811,7 +853,7 @@ fn mangaplus_protobuf_reader_preserves_pages_and_view_token() {
 #[test]
 fn mangaplus_truncated_protobuf_returns_an_error() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.67.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.69.apk")).unwrap();
     let command = serde_json::from_value(json!({"op":"pages","modern":true,
         "chapter":{"url":"#/viewer/12345","name":"Chapter 1"}}))
     .unwrap();
@@ -827,7 +869,7 @@ fn mangaplus_truncated_protobuf_returns_an_error() {
 #[test]
 fn source_preferences_are_declared_by_the_apk_and_change_its_requests() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.67.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.69.apk")).unwrap();
     let command = serde_json::from_value(json!({"op":"settings","modern":true})).unwrap();
     let schema = execute(&apk, command, |_| {
         panic!("Source settings must not use HTTP")
@@ -908,7 +950,7 @@ fn source_preferences_are_declared_by_the_apk_and_change_its_requests() {
 #[test]
 fn mangaplus_source_image_interceptor_decodes_owned_bytes() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.67.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.69.apk")).unwrap();
     let command = serde_json::from_value(json!({"op":"image","modern":true,
         "image":{"url":"owned-view-token","imageURL":"https://images.example/owned.webp#0f10"}}))
     .unwrap();
@@ -933,7 +975,7 @@ fn mangaplus_source_image_interceptor_decodes_owned_bytes() {
 #[test]
 fn mangaplus_source_transform_preserves_key_position_across_read_chunks() {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.67.apk")).unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-all.mangaplus-v1.6.69.apk")).unwrap();
     let plain: Vec<u8> = (0..1_048_579).map(|i| (i % 251) as u8).collect();
     let key = [0x0f, 0x10, 0xaa];
     let encrypted: Vec<u8> = plain
@@ -1047,11 +1089,107 @@ fn mangapill_classic_reader_parses_lazy_images_in_document_order() {
 #[test]
 fn cuutruyen_modern_reader_parses_lazy_images_in_document_order() {
     let result = pages(
-        "tachiyomi-vi.cuutruyenmoe-v1.6.3.apk",
+        "tachiyomi-vi.cuutruyenmoe-v1.6.4.apk",
         true,
         r#"<html><body><div class="text-center"><img class="max-w-full" data-src="https://images.example/second.webp"><img class="max-w-full" src="https://images.example/first.webp"></div><img src="https://images.example/advert.webp"></body></html>"#,
     );
     assert_eq!(result.as_array().unwrap().len(), 2);
     assert_eq!(result[0]["imageURL"], "https://images.example/second.webp");
     assert_eq!(result[1]["imageURL"], "https://images.example/first.webp");
+}
+
+/// Keiyoushi's `runWebViewBlocking` waits with `withTimeoutOrNull { join() }`
+/// in a loop. A join that does not suspend spins until the execution limit;
+/// a timed block that suspends must resume its caller with null at its own
+/// deadline, and the whole run must still end at the extension's timeout.
+#[test]
+fn infinityscans_webview_check_passes_then_retries_and_an_idle_browser_times_out() {
+    use std::cell::{Cell, RefCell};
+    use std::collections::VecDeque;
+    use std::rc::Rc;
+    let dir = std::env::var("MANGA_TEST_APK_DIR").unwrap();
+    let apk = std::fs::read(format!("{dir}/tachiyomi-en.infinityscans-v1.6.18.apk")).unwrap();
+    let catalog = r#"{"titles":[{"id":"1","name":"Owned story","uri":"comic/1/owned-story","cover":"owned.webp","authors":null,"genres":null,"status":null}]}"#;
+    for passes in [true, false] {
+        let requests = Rc::new(Cell::new(0));
+        let calls = requests.clone();
+        let operations = Rc::new(RefCell::new(Vec::<String>::new()));
+        let seen = operations.clone();
+        let events = RefCell::new(VecDeque::<Value>::new());
+        let started = std::time::Instant::now();
+        let result = execute(
+            &apk,
+            serde_json::from_value(json!({"op":"popular","modern":true})).unwrap(),
+            move |request| {
+                if request.method == "AC_BROWSER" {
+                    let body: Value =
+                        serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
+                    let op = body["op"].as_str().unwrap().to_owned();
+                    if op != "next" {
+                        seen.borrow_mut().push(op.clone());
+                    }
+                    let response = match op.as_str() {
+                        "load" => {
+                            assert_eq!(body["url"], "https://infinityscans.org/");
+                            assert_eq!(body["javaScriptEnabled"], true);
+                            if passes {
+                                events.borrow_mut().extend([
+                                    json!({"type":"started","url":body["url"]}),
+                                    json!({"type":"request","requestID":1,"url":"https://infinityscans.org/api/validate","method":"POST","headers":[],"mainFrame":false}),
+                                    json!({"type":"request","requestID":2,"url":"https://infinityscans.org/","method":"GET","headers":[],"mainFrame":true}),
+                                ]);
+                            }
+                            json!({})
+                        }
+                        "next" => events
+                            .borrow_mut()
+                            .pop_front()
+                            .unwrap_or_else(|| json!({"type":"idle"})),
+                        "decision" | "stop" | "close" => json!({}),
+                        other => panic!("Unexpected browser operation {other}"),
+                    };
+                    return HttpResp::ok(response.to_string());
+                }
+                assert_eq!(
+                    request.url,
+                    "https://infinityscans.org/api/comics?page=1&sort=2"
+                );
+                calls.set(calls.get() + 1);
+                let mut response = HttpResp::ok(catalog);
+                if calls.get() == 1 {
+                    response.headers.push((
+                        "Set-Cookie".into(),
+                        "__Secure-infinityscans.data=; Path=/; Secure".into(),
+                    ));
+                }
+                response
+            },
+        );
+        let expected: &[&str] = if passes {
+            &["load", "decision", "decision", "stop", "close"]
+        } else {
+            &["load", "stop", "close"]
+        };
+        assert_eq!(operations.borrow().as_slice(), expected);
+        if passes {
+            let result = result.unwrap();
+            assert_eq!(result["mangas"][0]["title"], "Owned story");
+            assert_eq!(
+                requests.get(),
+                2,
+                "The source retries once its check passes"
+            );
+            assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        } else {
+            let error = result.unwrap_err().to_string();
+            assert!(
+                error.contains("Timed out waiting for WebView after 15s"),
+                "{error}"
+            );
+            assert_eq!(requests.get(), 1);
+            let elapsed = started.elapsed();
+            assert!(elapsed >= std::time::Duration::from_secs(15), "{elapsed:?}");
+            assert!(elapsed < std::time::Duration::from_secs(30), "{elapsed:?}");
+        }
+    }
 }

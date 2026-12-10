@@ -5,8 +5,10 @@ import AnimeCore
 struct MangaBitmap: @unchecked Sendable {
     let image: CGImage
     let tiles: [CGImage]
+    /// Set for GIF, animated WebP, APNG and HEIC sequences; `image` is frame 0.
+    var animation: MangaAnimation? = nil
     var ratio: Double { Double(image.height) / Double(image.width) }
-    var cost: Int { image.bytesPerRow * image.height }
+    var cost: Int { image.bytesPerRow * image.height + (animation?.memoryCost ?? 0) }
 }
 
 struct MangaImageKey: Hashable, Sendable {
@@ -53,10 +55,11 @@ actor MangaImagePipeline {
         // A tall strip must retain its aspect ratio. Bound bitmap area, rather
         // than shrinking its longest edge to a cover-sized thumbnail.
         let scale = min(1, Double(variant.width) / width, sqrt(8_000_000 / (width * height)))
+        let maxPixelSize = max(1, Int(ceil(max(width, height) * scale)))
         let thumbnail: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: max(1, Int(ceil(max(width, height) * scale)))
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnail as CFDictionary) else { throw ArtworkError.invalidData }
         try Task.checkCancellation()
@@ -71,7 +74,9 @@ actor MangaImagePipeline {
             }
             tiles.append(tile)
         }
-        let value = MangaBitmap(image: image, tiles: tiles)
+        // Later frames decode on demand at the same size as frame 0.
+        let animation = MangaAnimation(source: source, maxPixelSize: maxPixelSize, first: image)
+        let value = MangaBitmap(image: image, tiles: tiles, animation: animation)
         if generation == started { images.insert(value, for: variant, cost: value.cost, expiresAt: Date().addingTimeInterval(300)) }
         return value
     }
@@ -85,6 +90,7 @@ struct MangaCover: View {
     var width: CGFloat = 180
     @Environment(\.displayScale) private var scale
     @State private var bitmap: MangaBitmap?
+    @AppStorage(MangaAnimation.enabledKey) private var animatedImages = true
     private var image: SourceMangaImage {
         let raw = title.manga.thumbnailURL
         let url = URL(string: raw, relativeTo: URL(string: title.source.homeURL))?.absoluteURL.absoluteString ?? ""
@@ -94,7 +100,9 @@ struct MangaCover: View {
     var body: some View {
         GeometryReader { geometry in
             Group {
-                if let bitmap { Image(decorative: bitmap.image, scale: scale).resizable().scaledToFill() }
+                if let bitmap, let animation = bitmap.animation, animatedImages {
+                    MangaAnimatedImage(still: bitmap.image, animation: animation)
+                } else if let bitmap { Image(decorative: bitmap.image, scale: scale).resizable().scaledToFill() }
                 else {
                     LinearGradient(colors: [Color(red: 0.19, green: 0.23, blue: 0.37), .black], startPoint: .topLeading, endPoint: .bottomTrailing)
                         .overlay { Image(systemName: "book.closed").font(.system(size: max(18, geometry.size.width * 0.18))).foregroundStyle(.white.opacity(0.35)) }

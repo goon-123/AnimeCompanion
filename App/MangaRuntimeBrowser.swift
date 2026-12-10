@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import WebKit
 import AnimeCore
 
@@ -28,11 +29,18 @@ final class MangaRuntimeBrowser: @unchecked Sendable {
     private let owner = UUID()
     private let sourceKey: String
     private let documentLoader: (@MainActor (WKWebView, URL) -> Void)?
+    /// Whether a site check may go on screen: someone is watching this call.
+    private let showsChecks: Bool
+    /// Told when a site check appears (true) and goes away (false).
+    private let onCheck: (@Sendable (Bool) -> Void)?
     private let lock = NSLock()
     private var stopped = false
     private var calls = 0
     @MainActor private static var sessions: [UUID: [Int: MangaBrowserSession]] = [:]
-    init(sourceKey: String, documentLoader: (@MainActor (WKWebView, URL) -> Void)? = nil) { self.sourceKey = sourceKey; self.documentLoader = documentLoader }
+    init(sourceKey: String, documentLoader: (@MainActor (WKWebView, URL) -> Void)? = nil,
+         showsChecks: Bool = false, onCheck: (@Sendable (Bool) -> Void)? = nil) {
+        self.sourceKey = sourceKey; self.showsChecks = showsChecks; self.onCheck = onCheck; self.documentLoader = documentLoader
+    }
     func finish() {
         lock.lock(); stopped = true; lock.unlock()
         let owner = owner
@@ -62,6 +70,11 @@ final class MangaRuntimeBrowser: @unchecked Sendable {
                           Self.sessions[owner]?[command.id] == nil else { throw MangaExtensionError.sourceUnavailable }
                     let session = try MangaBrowserSession(sourceKey: sourceKey, command: command, url: url)
                     session.documentLoader = documentLoader
+                    if command.check == true {
+                        // A page that draws a captcha only ever runs where the person sees it.
+                        guard showsChecks else { throw MangaExtensionError.websiteVerification }
+                        try session.presentCheck(onCheck: onCheck)
+                    }
                     Self.sessions[owner, default: [:]][command.id] = session
                     result.set(.success([:]))
                 } else if command.op == "close" {
@@ -81,7 +94,7 @@ final class MangaRuntimeBrowser: @unchecked Sendable {
             } catch { result.set(.failure(error)) }
         }
         guard result.semaphore.wait(timeout: .now() + max(0.1, min(5, remaining))) == .success else {
-            finish(); throw URLError(.timedOut)
+            finish(); throw remaining <= 5 ? MangaExtensionError.timeLimit : URLError(.timedOut)
         }
         guard !cancelled else { throw CancellationError() }
         return try JSONSerialization.data(withJSONObject: result.get())
@@ -103,6 +116,8 @@ struct MangaBrowserCommand: Decodable {
     var javaScriptEnabled: Bool?
     var domStorageEnabled: Bool?
     var blockImages: Bool?
+    /// The page draws the source's own captcha: show it to the person.
+    var check: Bool?
 }
 
 struct MangaBrowserResponse: Codable {
@@ -140,6 +155,8 @@ final class MangaBrowserSession: NSObject, WKNavigationDelegate, WKScriptMessage
     private var overflow = false
     private var eventBytes = 0
     private var initialCookies: [HTTPCookie]?
+    private var checkSheet: UIViewController?
+    private var onCheck: (@Sendable (Bool) -> Void)?
     // Native tests may load an owned document while retaining the real source origin.
     var documentLoader: (@MainActor (WKWebView, URL) -> Void)?
     private var currentProfile: Bool { MangaWebsiteProfiles.stores[sourceKey] === web.configuration.websiteDataStore }
@@ -298,7 +315,28 @@ final class MangaBrowserSession: NSObject, WKNavigationDelegate, WKScriptMessage
         guard encoded.count <= 1_000_000 else { throw MangaExtensionError.oversized }
         return ["value": String(decoding: encoded, as: UTF8.self)]
     }
+    /// Puts this page on screen as a site check (see MangaSiteCheckSheet).
+    func presentCheck(onCheck: (@Sendable (Bool) -> Void)?) throws {
+        checkSheet = try MangaSiteCheckSheet.present(web) { [weak self] in self?.personClosedCheck() }
+        self.onCheck = onCheck
+        onCheck?(true)
+    }
+    /// Cancel: the source hears that the check was closed, then the sheet goes.
+    private func personClosedCheck() {
+        guard !closed, currentProfile else { dismissCheck(); return }
+        let event: [String: Any] = ["type": "cancelled"]
+        eventBytes += (try? JSONSerialization.data(withJSONObject: event).count) ?? 0
+        events.insert(event, at: 0)
+        dismissCheck()
+    }
+    private func dismissCheck() {
+        guard let sheet = checkSheet else { return }
+        checkSheet = nil
+        sheet.dismiss(animated: true)
+        onCheck?(false); onCheck = nil
+    }
     func close() async {
+        dismissCheck()
         guard !closed else { return }; closed = true
         web.stopLoading(); web.navigationDelegate = nil
         web.configuration.userContentController.removeScriptMessageHandler(forName: handlerName)
@@ -343,7 +381,16 @@ final class MangaBrowserSession: NSObject, WKNavigationDelegate, WKScriptMessage
     }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let url = action.request.url, MangaBrowserPolicy.allowed(url) else { decisionHandler(.cancel); return }
+        guard let url = action.request.url else { decisionHandler(.cancel); return }
+        // Frames inside a page (Cloudflare's check widget among them) build
+        // about:blank, about:srcdoc, data: and blob: documents; cancelling
+        // them leaves the check spinning. Top-level pages stay HTTPS-only.
+        if let frame = action.targetFrame, !frame.isMainFrame {
+            let scheme = url.scheme?.lowercased() ?? ""
+            decisionHandler(["about", "data", "blob"].contains(scheme) || MangaBrowserPolicy.allowed(url) ? .allow : .cancel)
+            return
+        }
+        guard MangaBrowserPolicy.allowed(url) else { decisionHandler(.cancel); return }
         if action.targetFrame == nil { webView.load(action.request); decisionHandler(.cancel) }
         else { decisionHandler(.allow) }
     }

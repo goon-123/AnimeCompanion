@@ -11,7 +11,7 @@ const PAGES: &str =
 
 fn apk() -> Vec<u8> {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-    std::fs::read(format!("{dir}/tachiyomi-en.weebcentral-v1.6.25.apk")).unwrap()
+    std::fs::read(format!("{dir}/tachiyomi-en.weebcentral-v1.6.27.apk")).unwrap()
 }
 
 fn book_command() -> Command {
@@ -54,22 +54,21 @@ fn weebcentral_details_chapters_pages_and_source_images() {
     assert_eq!(pages[1]["imageURL"], "https://images.example/owned-2.webp");
     let command =
         serde_json::from_value(json!({"op":"image","modern":true,"image":pages[0]})).unwrap();
-    let image =
-        execute(&apk, command, |request| {
-            assert_eq!(request.url, "https://images.example/owned-1.webp");
-            assert!(request
-                .headers
-                .iter()
-                .any(|(key, value)| key.eq_ignore_ascii_case("accept")
-                    && value.contains("image/webp")));
-            HttpResp {
-                code: 200,
-                message: "OK".into(),
-                headers: vec![],
-                body: Some(vec![0, 255, 23, 128]),
-            }
-        })
-        .unwrap();
+    let image = execute(&apk, command, |request| {
+        assert_eq!(request.url, "https://images.example/owned-1.webp");
+        // The source names the image host itself.
+        assert!(request
+            .headers
+            .iter()
+            .any(|(key, value)| key.eq_ignore_ascii_case("host") && value == "images.example"));
+        HttpResp {
+            code: 200,
+            message: "OK".into(),
+            headers: vec![],
+            body: Some(vec![0, 255, 23, 128]),
+        }
+    })
+    .unwrap();
     assert_eq!(
         STANDARD
             .decode(image["bodyBase64"].as_str().unwrap())

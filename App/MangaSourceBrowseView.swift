@@ -3,7 +3,7 @@ import AnimeCore
 
 @MainActor
 protocol MangaCatalogLoading {
-    func browse(extensionID: String, sourceID: String, mode: String, query: String, page: Int) async throws -> SourceMangaPage
+    func browse(extensionID: String, sourceID: String, mode: String, query: String, page: Int, filters: [MangaSourceFilter]) async throws -> SourceMangaPage
 }
 
 @MainActor
@@ -11,33 +11,41 @@ final class MangaBrowseModel: ObservableObject {
     @Published private(set) var pagination = MangaCatalogPagination()
     @Published private(set) var loading = false
     @Published private(set) var error: String?
+    /// The last failure was a captcha or bot check that the website wants solved.
+    @Published private(set) var needsVerification = false
     var mangas: [SourceManga] { pagination.mangas }
     var hasNext: Bool { pagination.continuation == .more }
     var stalled: Bool { pagination.continuation == .stalled }
     var paginationID: String { generation.uuidString + ":\(pagination.page)" }
     private var generation = UUID()
     private var selection = ""
-    private func key(_ source: MangaSourceReference, _ mode: String, _ query: String) -> String {
-        source.id + "\u{1f}" + mode + "\u{1f}" + query
+    /// Filters only shape searches, so they key only those.
+    private func key(_ source: MangaSourceReference, _ mode: String, _ query: String, _ filters: [MangaSourceFilter]) -> String {
+        source.id + "\u{1f}" + mode + "\u{1f}" + query + (mode == "search" ? "\u{1f}" + MangaSourceFilter.fingerprint(filters) : "")
     }
-    func loadIfNeeded(_ source: MangaSourceReference, extensions: any MangaCatalogLoading, mode: String, query: String) async {
-        guard selection != key(source, mode, query) || (pagination.page == 0 && !loading && error == nil) else { return }
-        await load(source, extensions: extensions, mode: mode, query: query, reset: true)
+    func loadIfNeeded(_ source: MangaSourceReference, extensions: any MangaCatalogLoading, mode: String, query: String, filters: [MangaSourceFilter] = []) async {
+        guard selection != key(source, mode, query, filters) || (pagination.page == 0 && !loading && error == nil) else { return }
+        await load(source, extensions: extensions, mode: mode, query: query, filters: filters, reset: true)
     }
-    func load(_ source: MangaSourceReference, extensions: any MangaCatalogLoading, mode: String, query: String, reset: Bool, automatic: Bool = false) async {
-        if reset { generation = UUID(); selection = key(source, mode, query); pagination = MangaCatalogPagination() }
-        else if loading || selection != key(source, mode, query) || pagination.continuation == .end || (automatic && (stalled || error != nil)) { return }
+    func load(_ source: MangaSourceReference, extensions: any MangaCatalogLoading, mode: String, query: String, filters: [MangaSourceFilter] = [],
+              reset: Bool, automatic: Bool = false) async {
+        let filters = mode == "search" ? filters : []
+        if reset { generation = UUID(); selection = key(source, mode, query, filters); pagination = MangaCatalogPagination() }
+        else if loading || selection != key(source, mode, query, filters) || pagination.continuation == .end || (automatic && (stalled || error != nil)) { return }
         let token = generation, next = pagination.page + 1
-        loading = true; error = nil
+        loading = true; error = nil; needsVerification = false
         defer { if token == generation { loading = false } }
         do {
             let result = try await extensions.browse(extensionID: source.extensionID, sourceID: source.sourceID,
-                mode: mode, query: query, page: next)
+                mode: mode, query: query, page: next, filters: filters)
             try Task.checkCancellation()
             guard token == generation else { return }
             pagination.append(result)
         } catch is CancellationError {} catch {
-            if token == generation && !Task.isCancelled { self.error = error.localizedDescription }
+            if token == generation && !Task.isCancelled {
+                self.error = error.localizedDescription
+                needsVerification = MangaExtensionError.needsWebsiteVerification(error)
+            }
         }
     }
 }
@@ -55,13 +63,21 @@ struct MangaSourceBrowseView: View {
     @State private var submitted = ""
     @State private var showSettings = false
     @State private var showWebsite = false
+    @State private var showFilters = false
+    /// The source's own filter sheet, loaded once per screen (Reset reloads it).
+    @State private var filterDefaults: [MangaSourceFilter]?
+    /// Choices that differ from the defaults; empty means no filter.
+    @State private var filters: [MangaSourceFilter] = []
+    /// Opens the website on its own once per screen, so cancelling it does not loop.
+    @State private var autoVerified = false
     init(source: MangaSourceReference, initialQuery: String = "", linkingTo: MangaSourceLinkTarget? = nil) {
         self.source = source; self.linkingTo = linkingTo
         let text = initialQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         _query = State(initialValue: text); _submitted = State(initialValue: text)
         _mode = State(initialValue: text.isEmpty ? "popular" : "search")
     }
-    private var key: String { mode + "\u{1f}" + submitted }
+    private var key: String { mode + "\u{1f}" + submitted + "\u{1f}" + MangaSourceFilter.fingerprint(filters) }
+    private var activeFilters: Int { filters.isEmpty ? 0 : max(1, MangaSourceFilter.changes(filters, from: filterDefaults ?? [])) }
     private var latest: Bool { extensions.installed(source.extensionID)?.sources.first { $0.id == source.sourceID }?.supportsLatest == true }
     var body: some View {
         Group {
@@ -73,10 +89,21 @@ struct MangaSourceBrowseView: View {
             .searchable(text: $query, prompt: "Search this source")
             .onSubmit(of: .search) {
                 submitted = query.trimmingCharacters(in: .whitespacesAndNewlines)
-                mode = submitted.isEmpty ? "popular" : "search"
+                mode = submitted.isEmpty && filters.isEmpty ? "popular" : "search"
             }
-            .onChange(of: query) { _, value in if value.isEmpty && mode == "search" { submitted = ""; mode = "popular" } }
+            .onChange(of: query) { _, value in
+                guard value.isEmpty && mode == "search" else { return }
+                submitted = ""
+                if filters.isEmpty { mode = "popular" }
+            }
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showFilters = true } label: {
+                        Image(systemName: filters.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                    }.accessibilityLabel(filters.isEmpty ? "Filters" : "Filters, \(activeFilters) active")
+                        .accessibilityIdentifier("manga-source-filters")
+                        .disabled(source.adult && !showMature)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showWebsite = true } label: { Image(systemName: "globe") }
                         .accessibilityLabel("Source website session").accessibilityIdentifier("manga-source-website")
@@ -89,19 +116,32 @@ struct MangaSourceBrowseView: View {
             }
             .sheet(isPresented: $showSettings) {
                 MangaSourceSettingsView(source: source) {
-                    Task { await model.load(source, extensions: extensions, mode: mode, query: submitted, reset: true) }
+                    // Settings can change what a source offers, filters included.
+                    filterDefaults = nil
+                    Task { await model.load(source, extensions: extensions, mode: mode, query: submitted, filters: filters, reset: true) }
+                }
+            }
+            .sheet(isPresented: $showFilters) {
+                MangaSourceFilterView(source: source, defaults: $filterDefaults, applied: filters) { chosen in
+                    filters = chosen
+                    mode = submitted.isEmpty && chosen.isEmpty ? "popular" : "search"
                 }
             }
             .sheet(isPresented: $showWebsite) {
-                MangaSourceSessionView(source: source) {
-                    Task { await model.load(source, extensions: extensions, mode: mode, query: submitted, reset: true) }
+                MangaSourceSessionView(source: source, verifying: model.needsVerification) {
+                    Task { await model.load(source, extensions: extensions, mode: mode, query: submitted, filters: filters, reset: true) }
                 }
+            }
+            .onChange(of: model.needsVerification) { _, needed in
+                guard needed, !autoVerified, !showSettings else { return }
+                autoVerified = true
+                showWebsite = true
             }
             .task(id: key) {
                 guard showMature || !source.adult else { return }
                 await reading.load()
                 await reading.visit(source)
-                await model.loadIfNeeded(source, extensions: extensions, mode: mode, query: submitted)
+                await model.loadIfNeeded(source, extensions: extensions, mode: mode, query: submitted, filters: filters)
             }
     }
     private var catalog: some View {
@@ -110,8 +150,16 @@ struct MangaSourceBrowseView: View {
                 HStack(spacing: 8) {
                     modeButton("Popular", icon: "sparkles", value: "popular")
                     if latest { modeButton("Latest", icon: "clock", value: "latest") }
-                    if !submitted.isEmpty { modeButton("Search", icon: "magnifyingglass", value: "search") }
+                    if !submitted.isEmpty || !filters.isEmpty {
+                        modeButton(submitted.isEmpty ? "Filtered" : "Search", icon: filters.isEmpty ? "magnifyingglass" : "line.3.horizontal.decrease", value: "search")
+                    }
                     Spacer(minLength: 0)
+                    if !filters.isEmpty {
+                        Button("Clear filters") {
+                            filters = []
+                            mode = submitted.isEmpty ? "popular" : "search"
+                        }.font(.subheadline).accessibilityIdentifier("manga-source-clear-filters")
+                    }
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 12)], spacing: 12) {
                     ForEach(Array(model.mangas.enumerated()), id: \.element.id) { index, manga in
@@ -124,7 +172,7 @@ struct MangaSourceBrowseView: View {
                 paginationFooter
             }.padding(16)
         }.accessibilityIdentifier("manga-source-catalog")
-            .refreshable { await model.load(source, extensions: extensions, mode: mode, query: submitted, reset: true) }
+            .refreshable { await model.load(source, extensions: extensions, mode: mode, query: submitted, filters: filters, reset: true) }
     }
     /// The task belongs to a stable footer, not to the button that disappears
     /// when loading becomes true (which used to cancel every next-page request).
@@ -135,16 +183,18 @@ struct MangaSourceBrowseView: View {
                     .accessibilityIdentifier("manga-catalog-loading")
             } else if let error = model.error {
                 Text(error).font(.subheadline).foregroundStyle(.secondary)
-                Button("Try again") { Task { await model.load(source, extensions: extensions, mode: mode, query: submitted, reset: model.pagination.page == 0) } }
+                MangaSourceUpdateButton(source: source) { await model.load(source, extensions: extensions, mode: mode, query: submitted, filters: filters, reset: model.pagination.page == 0) }
+                Button("Try again") { Task { await model.load(source, extensions: extensions, mode: mode, query: submitted, filters: filters, reset: model.pagination.page == 0) } }
                     .buttonStyle(.bordered).accessibilityIdentifier("manga-catalog-retry")
-                Button("Open website / verify") { showWebsite = true }.font(.subheadline)
+                Button(model.needsVerification ? "Verify on website" : "Open website / verify") { showWebsite = true }
+                    .font(.subheadline).accessibilityIdentifier("manga-catalog-verify")
             } else if model.stalled {
                 Text("This source returned no new titles. Automatic loading is paused.")
                     .font(.subheadline).foregroundStyle(.secondary).accessibilityIdentifier("manga-catalog-stalled")
                 Button("Try next page") { Task { await more() } }.buttonStyle(.bordered)
                     .accessibilityIdentifier("manga-catalog-next-page")
             } else if model.mangas.isEmpty && model.pagination.page > 0 {
-                ContentUnavailableView("No titles found", systemImage: "magnifyingglass", description: Text("Try another search or browse Popular."))
+                ContentUnavailableView("No titles found", systemImage: "magnifyingglass", description: Text(filters.isEmpty ? "Try another search or browse Popular." : "Try fewer filters, or clear them to browse Popular."))
             } else if model.hasNext && model.pagination.page > 0 {
                 Button("Load more") { Task { await more() } }.accessibilityIdentifier("manga-catalog-load-more")
             } else if !model.mangas.isEmpty {
@@ -164,6 +214,6 @@ struct MangaSourceBrowseView: View {
         }.buttonStyle(.plain)
     }
     private func more(automatic: Bool = false) async {
-        await model.load(source, extensions: extensions, mode: mode, query: submitted, reset: false, automatic: automatic)
+        await model.load(source, extensions: extensions, mode: mode, query: submitted, filters: filters, reset: false, automatic: automatic)
     }
 }

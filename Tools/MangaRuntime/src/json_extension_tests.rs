@@ -14,7 +14,7 @@ fn run(apk: &[u8], command: Value, http: impl Fn(&HttpData) -> HttpResp + 'stati
 }
 fn flame_http(request: &HttpData) -> HttpResp {
     assert_eq!(request.method, "GET");
-    if request.url == "https://flamecomics.xyz" || request.url == "https://flamecomics.xyz/" {
+    if request.url == "https://flamecomics.xyz/" {
         return HttpResp::ok(include_str!(
             "../../../Tests/MangaRuntimeTests/OwnedFixtures/flame-home.html"
         ));
@@ -36,7 +36,7 @@ fn flame_http(request: &HttpData) -> HttpResp {
 
 #[test]
 fn flame_generic_dtos_catalog_book_ordered_pages_and_image_transport() {
-    let apk = apk("tachiyomi-en.flamecomics-v1.6.1.apk");
+    let apk = apk("tachiyomi-en.flamecomics-v1.6.3.apk");
     let catalog = run(&apk, json!({"op":"popular","modern":true}), flame_http);
     assert_eq!(catalog["mangas"][0]["title"], "Owned story");
     assert_eq!(catalog["mangas"][0]["url"], "/series/42");
@@ -89,7 +89,7 @@ fn flame_generic_dtos_catalog_book_ordered_pages_and_image_transport() {
 
 #[test]
 fn allmanga_encodes_graphql_variables_and_decodes_generic_json_elements() {
-    let apk = apk("tachiyomi-en.allanime-v1.6.29.apk");
+    let apk = apk("tachiyomi-en.allanime-v1.6.32.apk");
     let catalog = run(&apk, json!({"op":"popular","modern":true}), |request| {
         assert_eq!(request.method, "POST");
         let body: Value = serde_json::from_str(request.body.as_deref().unwrap()).unwrap();

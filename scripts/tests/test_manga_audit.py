@@ -92,7 +92,7 @@ class DexInventoryTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("MANGA_TEST_APK_DIR"), "Pinned APK directory required")
     def test_actual_pinned_hentainexus_references_the_slice_api(self):
         root = Path(os.environ["MANGA_TEST_APK_DIR"])
-        value = apk_inventory((root / "tachiyomi-en.hentainexus-v1.6.20.apk").read_bytes())
+        value = apk_inventory((root / "tachiyomi-en.hentainexus-v1.6.22.apk").read_bytes())
         self.assertIn(("Lkotlin/collections/ArraysKt;", "slice",
                        "([BLkotlin/ranges/IntRange;)Ljava/util/List;"), value["references"])
 
@@ -167,14 +167,49 @@ class EvidenceTests(unittest.TestCase):
     def test_release_lookup_failure_and_wrong_digest_cannot_supply_apk_bytes(self):
         url = "https://github.com/keiyoushi/extensions/releases/download/frozen/tachiyomi-test.apk"
         entry = {"url": url}
-        with patch.object(catalog, "fetch", side_effect=OSError), tempfile.TemporaryDirectory() as tmp:
+        with patch.object(catalog, "fetch", side_effect=OSError) as fetch, \
+                patch.object(catalog, "RELEASE_RETRY_DELAYS", (0, 0)), tempfile.TemporaryDirectory() as tmp:
             catalog.resolve_apk_digests([entry])
+            self.assertEqual(fetch.call_count, 3)
             with self.assertRaisesRegex(ValueError, "checksum unavailable"):
                 catalog.verified_apk(entry, Path(tmp))
         with patch.object(catalog, "fetch", return_value=b"wrong APK"), tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ValueError, "checksum mismatch"):
                 catalog.verified_apk({**entry, "sha256": "a" * 64}, Path(tmp))
             self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_release_lookups_are_reused_from_the_cache_and_failures_name_the_status(self):
+        import urllib.error
+        url = "https://github.com/keiyoushi/extensions/releases/download/frozen/tachiyomi-test.apk"
+        release = {"tag_name": "frozen", "draft": False, "assets": [
+            {"state": "uploaded", "name": "tachiyomi-test.apk", "browser_download_url": url, "digest": "sha256:" + "a" * 64}]}
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(catalog, "fetch", return_value=json.dumps(release).encode()) as fetch:
+            first = [{"url": url}]
+            catalog.resolve_apk_digests(first, Path(tmp))
+            again = [{"url": url}]
+            catalog.resolve_apk_digests(again, Path(tmp))
+            self.assertEqual(fetch.call_count, 1)
+            self.assertEqual(first, again)
+            self.assertEqual(again[0]["sha256"], "a" * 64)
+        limited = urllib.error.HTTPError("https://api.github.com", 403, "rate limited", {}, None)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(catalog, "fetch", side_effect=limited), \
+                patch.object(catalog, "RELEASE_RETRY_DELAYS", (0, 0)), patch("sys.stderr") as err:
+            entry = {"url": url}
+            catalog.resolve_apk_digests([entry], Path(tmp))
+            self.assertEqual(entry["sha256"], "")
+            self.assertIn("HTTPError 403", "".join(c.args[0] for c in err.write.call_args_list))
+            self.assertFalse((Path(tmp) / "releases").exists(), "Failed lookups are not cached")
+
+    def test_latest_catalog_resolves_to_one_pinned_commit(self):
+        sha = "84bc090b9e55ab397dcf865ceb068be6df409e5f"
+        with patch.object(catalog, "fetch", return_value=json.dumps({"sha": sha}).encode()) as fetch:
+            self.assertEqual(catalog.latest_ref(), sha)
+            fetch.assert_called_once_with("https://api.github.com/repos/keiyoushi/extensions/commits/repo", 2 * 1024 * 1024)
+        for bad in ({"sha": "repo"}, {"sha": None}, {}):
+            with patch.object(catalog, "fetch", return_value=json.dumps(bad).encode()):
+                with self.assertRaisesRegex(ValueError, "catalog commit"):
+                    catalog.latest_ref()
 
     def test_verified_apk_is_cached_by_its_exact_digest(self):
         body = b"owned APK fixture"
@@ -302,6 +337,42 @@ class MatrixTests(unittest.TestCase):
             text = (root / "probe.jsonl").read_text()
             self.assertNotIn(secret, text)
             self.assertEqual(cli.read_probe(root / "probe.jsonl")["sourceMetadata"], [{"index": 0, "id": "42", "language": "en"}])
+
+    def test_filter_lists_run_after_every_reading_probe_and_never_count_as_reading_cells(self):
+        from manga_audit.runtime import probe
+        commands = []
+        class FakeRuntime:
+            def __init__(self, _path): pass
+            def execute(self, _apk, command):
+                commands.append(command)
+                if command["op"] == "inspect":
+                    return {"ok": True, "data": {"sources": [{"index": 0, "id": "42", "language": "en"},
+                                                             {"index": 1, "id": "43", "language": "fr"}]}}, 0, 0
+                if command["op"] == "filters":
+                    return {"ok": True, "data": {"filters": [
+                        {"type": "header", "name": "Owned"}, {"type": "unsupported", "name": "Range"},
+                        {"type": "group", "name": "Genres", "filters": [{"type": "unsupported", "name": "Slider"}]}]}}, 0, 0
+                return {"ok": True, "data": {"mangas": []}}, 0, 0
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); (root / "owned.apk").write_bytes(b"owned")
+            with patch("manga_audit.runtime.OfflineRuntime", FakeRuntime):
+                probe("unused", root / "owned.apk", root / "probe.jsonl", True, seconds=30)
+            ops = [command["op"] for command in commands]
+            self.assertEqual(ops[-2:], ["filters", "filters"], "Filter lists come after every source's reading probes")
+            self.assertTrue(all(command.get("cacheDirectory") for command in commands if command["op"] == "filters"))
+            result = cli.read_probe(root / "probe.jsonl")
+            filters = [op for op in result["operations"] if op["op"] == "filters"]
+            self.assertEqual([op["unsupportedFilters"] for op in filters], [2, 2])
+        from manga_audit.report import filter_summary
+        self.assertEqual(filter_summary([{"probe": result}]),
+                         {"probed": 2, "listed": 2, "withUnsupportedKinds": 2, "runtimeAPIErrors": 0})
+        # A filter probe never stands in for a reading probe that did not run.
+        result["operations"] = [op for op in result["operations"] if op["op"] != "image"]
+        with patch.object(cli, "read_probe", return_value=result), patch("subprocess.run") as run:
+            run.return_value.returncode = 0
+            counted = cli.run_probe("unused", root / "owned.apk", True, 5, Path(tempfile.gettempdir()))
+        self.assertEqual(counted["expectedOperationCells"], 14)
+        self.assertEqual(counted["unexecutedOperationCells"], 2)
 
 
 if __name__ == "__main__":

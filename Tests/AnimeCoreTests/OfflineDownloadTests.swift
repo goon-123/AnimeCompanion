@@ -64,6 +64,31 @@ final class OfflineDownloadTests: XCTestCase {
         XCTAssertFalse(OfflineDownloadRecovery.isStalled(lastActivity: start, foregroundSince: start, now: now, connection: .wifi, retryAt: now.addingTimeInterval(10)))
         XCTAssertFalse(OfflineDownloadRecovery.isStalled(lastActivity: now.addingTimeInterval(-2), foregroundSince: start, now: now, connection: .wifi))
     }
+    func testCellularDownloadsFollowTheSettingAndEachRequestKeepsItsRule() throws {
+        XCTAssertEqual(OfflineDownloadConnection.current(satisfied: false, wifi: true, cellularAllowed: true), .offline)
+        XCTAssertEqual(OfflineDownloadConnection.current(satisfied: true, wifi: true, cellularAllowed: false), .wifi)
+        XCTAssertEqual(OfflineDownloadConnection.current(satisfied: true, wifi: false, cellularAllowed: false), .cellular)
+        XCTAssertEqual(OfflineDownloadConnection.current(satisfied: true, wifi: false, cellularAllowed: true), .cellularAllowed)
+        XCTAssertTrue(OfflineDownloadConnection.cellularAllowed.allowsTransfer)
+        XCTAssertFalse(OfflineDownloadConnection.cellular.allowsTransfer)
+        // A request from before the setting, or made with it off, stays Wi-Fi only.
+        XCTAssertEqual(OfflineDownloadConnection.cellularAllowed.forTransfer(allowsCellular: nil), .cellular)
+        XCTAssertEqual(OfflineDownloadConnection.cellularAllowed.forTransfer(allowsCellular: false), .cellular)
+        XCTAssertEqual(OfflineDownloadConnection.cellular.forTransfer(allowsCellular: true), .cellularAllowed)
+        for connection in [OfflineDownloadConnection.wifi, .offline, .checking] {
+            XCTAssertEqual(connection.forTransfer(allowsCellular: true), connection)
+            XCTAssertEqual(connection.forTransfer(allowsCellular: nil), connection)
+        }
+        let start = Date(timeIntervalSince1970: 1000), now = start.addingTimeInterval(120)
+        XCTAssertTrue(OfflineDownloadRecovery.isStalled(lastActivity: start, foregroundSince: start, now: now, connection: .cellularAllowed))
+        // The setting is saved with each download and older records decode without it.
+        var item = try OfflineDownload(url: URL(string: "https://example.com/a.mp4")!, title: "A", filename: "a.mp4", provider: "Test")
+        item.allowsCellular = true
+        XCTAssertEqual(try JSONDecoder().decode(OfflineDownload.self, from: JSONEncoder().encode(item)).allowsCellular, true)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(item)) as? [String: Any])
+        object.removeValue(forKey: "allowsCellular")
+        XCTAssertNil(try JSONDecoder().decode(OfflineDownload.self, from: JSONSerialization.data(withJSONObject: object)).allowsCellular)
+    }
     func testRetryBackoffHonorsServerDelayAndClassifiesTerminalErrors() {
         XCTAssertEqual((1...3).map { OfflineDownloadRecovery.retryDelay(attempt: $0) }, [2, 5, 15])
         XCTAssertEqual(OfflineDownloadRecovery.retryDelay(attempt: 1, retryAfter: 120), 120)

@@ -3,9 +3,12 @@ import gzip
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
+import sys
 import tempfile
+import time
 import urllib.parse
 import urllib.request
 
@@ -20,7 +23,10 @@ APK_PATH = re.compile(r"/keiyoushi/extensions/releases/download/([A-Za-z0-9_-]+)
 class HTTPSRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, fp, code, message, headers, newurl):
         validate_url(newurl)
-        return super().redirect_request(request, fp, code, message, headers, newurl)
+        redirected = super().redirect_request(request, fp, code, message, headers, newurl)
+        if redirected is not None and urllib.parse.urlsplit(newurl).hostname != "api.github.com":
+            redirected.remove_header("Authorization")
+        return redirected
 
 
 def validate_url(url):
@@ -36,6 +42,11 @@ def fetch(url, limit):
     request = urllib.request.Request(url)
     if urllib.parse.urlsplit(url).hostname == "api.github.com":
         request.add_header("Accept", "application/vnd.github+json")
+        # CI passes its read-only job token; anonymous calls share a small
+        # per-IP rate limit. Only api.github.com receives it, never redirects.
+        token = os.environ.get("GITHUB_TOKEN", "")
+        if re.fullmatch(r"[A-Za-z0-9_]{20,255}", token):
+            request.add_header("Authorization", "Bearer " + token)
     with opener.open(request, timeout=30) as response:
         data = response.read(limit + 1)
     if len(data) > limit:
@@ -76,6 +87,19 @@ def protobuf(data):
             raise ValueError("Unsupported protobuf wire type")
         fields.setdefault(key >> 3, []).append(value)
     return fields
+
+
+def latest_ref():
+    """The commit Keiyoushi's published catalog (the `repo` branch) is at now.
+
+    A run that follows the latest catalog still pins this one commit, so its
+    report names exactly what it audited.
+    """
+    url = "https://api.github.com/repos/keiyoushi/extensions/commits/repo"
+    sha = json.loads(fetch(url, 2 * 1024 * 1024)).get("sha", "")
+    if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError("Unexpected catalog commit metadata")
+    return sha
 
 
 def catalog(ref, *, allow_moving_ref=False):
@@ -146,7 +170,51 @@ def release_assets(tag):
     return assets
 
 
-def resolve_apk_digests(entries):
+# Pauses before retrying a release lookup that failed on the network. One
+# transient API error otherwise leaves every APK of that release unchecked.
+RELEASE_RETRY_DELAYS = (2.0, 6.0)
+
+
+def release_assets_with_retry(tag):
+    for delay in (*RELEASE_RETRY_DELAYS, None):
+        try:
+            return release_assets(tag)
+        except OSError:
+            if delay is None:
+                raise
+            time.sleep(delay)
+    raise OSError("unreachable")
+
+
+def cached_release_assets(tag, cache):
+    """A release's asset digests, kept in the APK cache between runs.
+
+    Keiyoushi publishes a new tag for each build, so a tag's assets do not
+    change; a full audit otherwise spends one API call per release (about
+    650) and two audits within an hour exhaust the job token's rate limit.
+    A digest that did change still cannot supply bytes: the download is
+    checked against it and fails. Only complete lookups are kept.
+    """
+    path = cache / "releases" / (tag + ".json") if cache else None
+    if path is not None and path.is_file():
+        try:
+            stored = json.loads(path.read_text())
+            return {(name, url): digest for name, url, digest in stored}
+        except (OSError, ValueError, TypeError):
+            pass
+    assets = release_assets_with_retry(tag)
+    if path is not None and assets and all(isinstance(d, str) for d in assets.values()):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(sorted([name, url, digest] for (name, url), digest in assets.items())))
+    return assets
+
+
+def lookup_error(error):
+    status = getattr(error, "code", None)
+    return f"{type(error).__name__} {status}" if isinstance(status, int) else type(error).__name__
+
+
+def resolve_apk_digests(entries, cache=None):
     """Query each release once and hash the exact URL/digest pairs used by the audit."""
     releases = {}
     digests = {}
@@ -154,9 +222,12 @@ def resolve_apk_digests(entries):
         url = entry["url"]
         tag, name = apk_location(url)
         if tag not in releases:
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", tag):
+                raise ValueError("Unexpected release tag")
             try:
-                releases[tag] = release_assets(tag)
-            except (OSError, ValueError, KeyError, TypeError):
+                releases[tag] = cached_release_assets(tag, cache)
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                print(json.dumps({"releaseLookupFailed": tag, "error": lookup_error(error)}), file=sys.stderr, flush=True)
                 releases[tag] = {}
         digest = releases[tag].get((name, url))
         match = re.fullmatch(r"sha256:([a-fA-F0-9]{64})", digest) if isinstance(digest, str) else None

@@ -11,7 +11,7 @@ final class SharedJVMRuntimeTests: XCTestCase {
     private let bytes = Data([0, 255, 23, 128])
 
     func testSenkuroAndSenkognitoISODatesAndCompleteReaderThroughNativeBridge() throws {
-        for apk in ["tachiyomi-ru.senkuro-v1.6.0.apk", "tachiyomi-ru.senkognito-v1.6.0.apk"] {
+        for apk in ["tachiyomi-ru.senkuro-v1.6.2.apk", "tachiyomi-ru.senkognito-v1.6.2.apk"] {
             let host = try OwnedExtensionFixtureHTTP(apkName: apk, responses: ["https://images.example/owned-page-2.webp": bytes], graphQLResponses: [
                 "searchTachiyomiManga": try fixture("senkuro-catalog.json"),
                 "fetchTachiyomiManga": try fixture("senkuro-book.json"),
@@ -34,7 +34,7 @@ final class SharedJVMRuntimeTests: XCTestCase {
     }
 
     func testWaMangaLazyLinesAndCompleteReaderThroughNativeBridge() throws {
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-ru.wamanga-v1.6.2.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-ru.wamanga-v1.6.3.apk", responses: [
             "https://wamanga.ru/catalog/__data.json": try fixture("wamanga-catalog.jsonl"),
             "https://wamanga.ru/manga/owned/__data.json": try fixture("wamanga-book.jsonl"),
             "https://wamanga.ru/manga/owned/glava-2/__data.json": try fixture("wamanga-pages.jsonl"),
@@ -52,7 +52,7 @@ final class SharedJVMRuntimeTests: XCTestCase {
     }
 
     func testCharacterRangeFiltersAndCompleteReaderThroughNativeBridge() throws {
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.hentaihere-v1.6.1.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.hentaihere-v1.6.2.apk", responses: [
             "https://hentaihere.com/category/34/most-viewed": try fixture("hentaihere-catalog.html"),
             "https://hentaihere.com/original/owned": try fixture("hentaihere-book.html"),
             "https://hentaihere.com/read/owned-2": try fixture("hentaihere-pages.html"),
@@ -70,7 +70,7 @@ final class SharedJVMRuntimeTests: XCTestCase {
     }
 
     func testInMangaAsyncDetailsFractionalDatesAndCompleteReaderThroughNativeBridge() throws {
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-es.inmanga-v1.6.1.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-es.inmanga-v1.6.3.apk", responses: [
             "https://inmanga.com/manga/getMangasConsultResult": try fixture("inmanga-catalog.html"),
             "https://inmanga.com/ver/manga/owned/1": try fixture("inmanga-book.html"),
             "https://inmanga.com/chapter/getall?mangaIdentification=1": try fixture("inmanga-chapters.json"),
@@ -91,7 +91,7 @@ final class SharedJVMRuntimeTests: XCTestCase {
     }
 
     func testArabManhwaJavaDurationsAndCompleteReaderThroughNativeBridge() throws {
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-ar.arabmanhwa-v1.6.57.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-ar.arabmanhwa-v1.6.58.apk", responses: [
             "https://arabmanhwa.com/manga/": try fixture("arabmanhwa-catalog.html"),
             "https://arabmanhwa.com/manga/owned/": try fixture("arabmanhwa-book.html"),
             "https://arabmanhwa.com/chapter/owned-2/": try fixture("arabmanhwa-pages.html"),
@@ -110,9 +110,9 @@ final class SharedJVMRuntimeTests: XCTestCase {
     }
 
     func testProComicMutablePropertyCursorSkipsUnreadablePageThroughNativeBridge() throws {
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-ar.procomic-v1.6.0.apk", responses: [
-            "https://procomic.pro/api/public/content?sort=popular&limit=50&page=1": try fixture("procomic-catalog-1.json"),
-            "https://procomic.pro/api/public/content?sort=popular&limit=50&page=2": try fixture("procomic-catalog-2.json")
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-ar.procomic-v1.6.12.apk", responses: [
+            "https://procomic.pro/api/public/content?sort=popular&limit=12&page=1": try fixture("procomic-catalog-1.json"),
+            "https://procomic.pro/api/public/content?sort=popular&limit=12&page=2": try fixture("procomic-catalog-2.json")
         ])
         let catalog: SourceMangaPage = try host.execute(["op": "popular"])
         XCTAssertEqual(catalog.mangas.map(\.title), ["Owned story"])
@@ -120,7 +120,7 @@ final class SharedJVMRuntimeTests: XCTestCase {
     }
 
     func testCodeArcBoundPropertyReferencesRefreshAnExpiredImageThroughNativeBridge() throws {
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-es.codearc-v1.6.2.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-es.codearc-v1.6.4.apk", responses: [
             "https://mangas.codearctraducciones.com/api/mangas/reader-access": try fixture("codearc-reader-access.json"),
             "https://mangas.codearctraducciones.com/api/mangas/reader-pages": try fixture("codearc-reader-pages.json"),
             "https://images.example/owned-refreshed.webp": bytes

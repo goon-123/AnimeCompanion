@@ -74,7 +74,15 @@ fn copy_array(vm: &mut Vm, args: &[JValue], range: bool) -> R {
         return Err(NatErr::Throw(vm.err_aioobe(from, source.len() as i32)));
     }
     let length = (i64::from(to) - i64::from(from)) as usize;
-    charge(vm, length)?;
+    if matches!(source, ArrayData::Obj(_)) {
+        charge(vm, length)?;
+    } else if length > 64 * 1024 * 1024 {
+        // A primitive copy is one memcpy: a 3 MB page image is no 3 million
+        // steps, and the element cap stopped it outright.
+        return Err(NatErr::Fatal(JvmError::BudgetExceeded));
+    } else {
+        charge(vm, length / 1024)?;
+    }
     let desc = if let Some(class) = args.get(type_index) {
         if class.is_null_ref() {
             return Err(NatErr::Throw(vm.err_npe()));
@@ -340,7 +348,27 @@ fn array_store_init(vm: &mut Vm, args: &[JValue]) -> R {
     Ok(JValue::Null)
 }
 
+/// `ConcurrentHashMap.newKeySet()` and `Collections.newSetFromMap(map)`: an empty
+/// mutable set. Guest code runs on one interpreter thread, so a plain set suffices.
+fn new_key_set(vm: &mut Vm, _args: &[JValue]) -> R {
+    vm.alloc_native("Ljava/util/LinkedHashSet;", Native::Set(vec![]))
+        .map_err(NatErr::Fatal)
+}
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    vm.register_native(NativeEntry {
+        class: "Ljava/util/concurrent/ConcurrentHashMap;",
+        name: "newKeySet",
+        sig: "()Ljava/util/concurrent/ConcurrentHashMap$KeySetView;",
+        instance: false,
+        f: new_key_set,
+    })?;
+    vm.register_native(NativeEntry {
+        class: "Ljava/util/Collections;",
+        name: "newSetFromMap",
+        sig: "(Ljava/util/Map;)Ljava/util/Set;",
+        instance: false,
+        f: new_key_set,
+    })?;
     for (name, sig, f) in [
         (
             "<init>",
@@ -547,6 +575,22 @@ mod tests {
             copy_of(&mut vm, &[array, JValue::Int(i32::MAX)]),
             Err(NatErr::Fatal(JvmError::BudgetExceeded))
         ));
+    }
+
+    #[test]
+    fn a_page_sized_byte_array_copies_within_the_budget() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        vm.budget = 30_000_000;
+        let bytes = vm
+            .alloc_native("[B", Native::Array(ArrayData::Byte(vec![7; 3 << 20])))
+            .unwrap();
+        let copy = copy_range(&mut vm, &[bytes, JValue::Int(1), JValue::Int(3 << 20)]).unwrap();
+        let Some(Native::Array(ArrayData::Byte(copied))) = vm.payload_of(copy) else {
+            panic!("expected a byte array");
+        };
+        assert_eq!(copied.len(), (3 << 20) - 1);
+        assert!(vm.budget > 29_990_000, "a memcpy is not millions of steps");
     }
 
     #[test]

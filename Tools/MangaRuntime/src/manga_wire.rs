@@ -34,6 +34,42 @@ pub(super) fn title(ext: &mut Keiyoushi, value: JValue) -> Result<Value, String>
         "memo":chapter_wire::memo(ext.ctx().vm(),memo)?}),
     )
 }
+/// Mihon searches with the source's own default filters
+/// (`source.getFilterList()`), never an empty list: sources such as
+/// MangaKatana read their "search by" filter with `firstInstance<T>()`,
+/// which throws on an empty list. Falls back to an empty list only when the
+/// source has no filter list of its own.
+fn default_filters(ext: &mut Keiyoushi, src: &Source) -> Result<JValue, String> {
+    const LIST: &str = "Leu/kanade/tachiyomi/source/model/FilterList;";
+    let attempts: [(&str, Vec<JValue>); 2] = [
+        ("()Leu/kanade/tachiyomi/source/model/FilterList;", vec![]),
+        (
+            "(Lkotlinx/serialization/json/JsonElement;)Leu/kanade/tachiyomi/source/model/FilterList;",
+            vec![JValue::Null],
+        ),
+    ];
+    for (sig, args) in attempts {
+        if let Ok(list @ JValue::Obj(_)) =
+            ext.ctx().invoke_on(src.inst(), "getFilterList", sig, &args)
+        {
+            if matches!(
+                ext.ctx().vm().payload_of(list),
+                Some(Native::SFilterList(_))
+            ) {
+                return Ok(list);
+            }
+        }
+    }
+    ext.ctx()
+        .vm()
+        .alloc_native(LIST, Native::SFilterList(vec![]))
+        .map_err(|e| e.to_string())
+}
+/// The source's own filter sheet, with its default choices.
+pub(super) fn filters(ext: &mut Keiyoushi, src: &Source) -> Result<Value, String> {
+    let list = default_filters(ext, src)?;
+    Ok(filter_wire::describe_list(ext.ctx().vm(), list))
+}
 pub(super) fn browse(
     ext: &mut Keiyoushi,
     src: &Source,
@@ -52,14 +88,11 @@ pub(super) fn browse(
             vec![JValue::Int(command.page), cont],
         ),
         _ => {
-            let vm = ext.ctx().vm();
-            let query = vm.alloc_string(&command.query);
-            let filters = vm
-                .alloc_native(
-                    "Leu/kanade/tachiyomi/source/model/FilterList;",
-                    Native::SFilterList(vec![]),
-                )
-                .map_err(|e| e.to_string())?;
+            let filters = default_filters(ext, src)?;
+            if let Some(wanted) = &command.filters {
+                filter_wire::apply_list(ext.ctx().vm(), filters, wanted);
+            }
+            let query = ext.ctx().vm().alloc_string(&command.query);
             ("getSearchManga", "(ILjava/lang/String;Leu/kanade/tachiyomi/source/model/FilterList;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", vec![JValue::Int(command.page),query,filters,cont])
         }
     };

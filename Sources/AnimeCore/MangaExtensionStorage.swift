@@ -81,6 +81,15 @@ public actor MangaExtensionStorage {
             updated.installations[index].enabled = enabled; return try save(updated)
         }
     }
+    public func setLanguages(_ id: String, languages: Set<String>?) throws -> MangaExtensionState {
+        return try persistence.perform {
+            var updated = try load()
+            guard let index = updated.installations.firstIndex(where: { $0.id == id }) else { throw MangaExtensionError.sourceUnavailable }
+            let entry = updated.installations[index]
+            updated.installations[index].languages = InstalledMangaExtension.normalized(languages, available: entry.availableLanguages)
+            return try save(updated)
+        }
+    }
     public func remove(_ id: String) throws -> MangaExtensionState {
         return try persistence.perform {
             var updated = try load()

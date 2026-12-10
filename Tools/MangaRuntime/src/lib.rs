@@ -13,10 +13,15 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 const MAX_APK: usize = 32 * 1024 * 1024;
 const MAX_EXPANDED: u64 = 96 * 1024 * 1024;
 
+mod android_data_compat;
 mod array_compat;
 mod authenticator_compat;
 mod browser_compat;
+mod cancellable_compat;
+mod canvas_text_compat;
+mod catalog_gap_compat;
 mod chapter_wire;
+mod charset_compat;
 mod collection_compat;
 #[cfg(test)]
 mod collection_extension_tests;
@@ -26,51 +31,87 @@ mod coroutine_event_compat;
 mod date_amount_compat;
 mod date_compat;
 mod date_fields_compat;
+mod date_parts_compat;
 mod date_zone_compat;
+#[cfg(test)]
+mod debug_probe_tests;
 mod diagnostics;
+mod encoder_compat;
 mod executable_reflection_compat;
+mod extension_gap_compat;
+mod file_compat;
+#[cfg(test)]
+mod filter_tests;
+mod filter_wire;
 mod graphics_compat;
 mod headers_compat;
 mod http_query_compat;
 mod http_wire;
+mod image_filter_compat;
 mod image_io_compat;
 mod iso_date_compat;
 mod java_compat;
 #[cfg(test)]
 mod java_kotlin_extension_tests;
+mod java_math_compat;
 mod json_compat;
 mod json_serializer_compat;
 mod jsoup_compat;
+mod jsoup_xml_compat;
 mod kotlin_collection_compat;
 mod kotlin_runtime_compat;
 mod kotlin_text_compat;
 mod kotlin_type_compat;
+#[cfg(test)]
+mod live_probe_tests;
 mod local_date_compat;
 mod locale_compat;
+mod lock_wait_compat;
+mod lru_cache_compat;
 mod manga_wire;
+#[cfg(test)]
+mod mangafire_tests;
+mod message_digest_compat;
 mod method_reflection_compat;
 mod multipart_compat;
+mod okio_binary_compat;
 mod okio_compat;
 mod okio_peek_compat;
+mod platform_compat;
+mod platform_gap_compat;
 mod property_reference_compat;
+mod proto_encode_compat;
+mod public_suffix_compat;
+mod quickjs_compat;
+mod redirect_compat;
 mod reflection_annotations;
 mod reflection_compat;
 mod regex_compat;
 mod request_body_compat;
+mod request_tag_compat;
 #[cfg(test)]
 mod requested_source_tests;
+mod response_body_compat;
+mod response_budget_compat;
+#[cfg(test)]
+mod search_regression_tests;
+mod security_compat;
 mod sequence_compat;
 mod serialization_compat;
 mod serialization_elements_compat;
+mod session_cache;
 #[cfg(test)]
 mod shared_jvm_extension_tests;
 #[cfg(test)]
 mod shared_jvm_probe_tests;
+mod site_check_compat;
 mod source_framework_compat;
 mod source_settings;
 mod time_source_compat;
 mod time_unit_compat;
 mod uri_compat;
+mod url_resolve_compat;
+mod vararg_null_compat;
 use serialization_compat::*;
 
 #[cfg(test)]
@@ -91,8 +132,13 @@ mod http_body_tests;
 mod json_extension_tests;
 #[cfg(test)]
 mod kotlin_extension_tests;
+mod kotlin_helpers_compat;
 #[cfg(test)]
 mod network_extension_tests;
+mod scan_gaps_compat;
+mod string_view_compat;
+mod text_index_compat;
+mod unsafe_compat;
 
 // The extension supplies these functional-interface implementations itself.
 // Register the host type so DEX lambdas can resolve their Java 8 interfaces;
@@ -167,7 +213,7 @@ fn descriptor_kind(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
         .invoke_virtual(args[0], "getSerialName", "()Ljava/lang/String;")
         .map_err(NatErr::Fatal)?;
     let name = vm.str_of_jvalue(name).unwrap_or_default();
-    let class = match name.as_str() {
+    let class = match serialization_compat::base_name(&name) {
         "kotlin.String"
         | "kotlinx.serialization.json.JsonPrimitive"
         | "kotlinx.serialization.json.JsonLiteral" => {
@@ -180,6 +226,7 @@ fn descriptor_kind(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
         "kotlin.Double" => "Lkotlinx/serialization/descriptors/PrimitiveKind$DOUBLE;",
         "kotlin.collections.ArrayList"
         | "kotlin.collections.LinkedHashSet"
+        | "kotlin.ByteArray"
         | "kotlinx.serialization.json.JsonArray" => {
             "Lkotlinx/serialization/descriptors/StructureKind$LIST;"
         }
@@ -312,6 +359,11 @@ fn integer_iterator_boxed(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr
 // The pinned host maps Regex.findAll$default to a single MatchResult. Sequence
 // operations need every match. Materialize the host's collection representation
 // with an aggregate bound instead of returning a malformed sequence.
+//
+// Each match keeps only its own span of the text (from its first group to its
+// last), with the span's UTF-16 offset and the following match in its fields
+// (see `regex_compat::span_base`). A copy of the whole text per match stopped
+// Infinite-Scan after a few matches in its multi-megabyte script.
 fn regex_find_all(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     use dexvm::vm::object::{MatcherState, Native};
     let invalid = || {
@@ -319,14 +371,16 @@ fn regex_find_all(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
             "Invalid regex sequence".into(),
         ))
     };
-    let Some(Native::Pattern { re, .. }) = vm.payload_of(args[0]) else {
-        return Err(invalid());
+    let re = match vm.arena.objects[args[0].as_obj() as usize].native.as_ref() {
+        Some(Native::Pattern { re, .. }) => re.clone(),
+        _ => return Err(invalid()),
     };
     let text = vm.str_of_jvalue(args[1]).ok_or_else(invalid)?;
     let start = args[2].as_int();
     if start < 0 || start as usize > text.encode_utf16().count() {
         return Err(invalid());
     }
+    vm.budget -= text.len() as i64;
     let mut utf16 = 0;
     let byte_start = text
         .char_indices()
@@ -336,29 +390,60 @@ fn regex_find_all(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
             hit.then_some(byte)
         })
         .unwrap_or(text.len());
-    let mut items = Vec::new();
+    let mut items: Vec<JValue> = Vec::new();
+    let mut kept = 0usize;
+    // UTF-16 length of text[..cursor.0], counted forward as matches advance.
+    let mut cursor = (0usize, 0usize);
     for matched in re.captures_iter(&text) {
         let matched = matched.map_err(|_| invalid())?;
         let range = matched.get(0).ok_or_else(invalid)?;
         if range.start() < byte_start {
             continue;
         }
-        if items.len() >= 10000 || (items.len() + 1) * text.len() > 32_000_000 {
+        let groups: Vec<Option<(usize, usize)>> = (0..matched.len())
+            .map(|i| matched.get(i).map(|m| (m.start(), m.end())))
+            .collect();
+        let lo = groups
+            .iter()
+            .flatten()
+            .map(|g| g.0)
+            .min()
+            .unwrap_or(range.start());
+        let hi = groups
+            .iter()
+            .flatten()
+            .map(|g| g.1)
+            .max()
+            .unwrap_or(range.end());
+        kept += hi - lo;
+        if items.len() >= 10000 || kept > 32_000_000 {
             return Err(invalid());
         }
+        if lo < cursor.0 {
+            cursor = (0, 0);
+        }
+        cursor = (lo, cursor.1 + text[cursor.0..lo].encode_utf16().count());
+        vm.budget -= (hi - lo) as i64 + 16;
+        if vm.budget <= 0 {
+            return Err(NatErr::Fatal(dexvm::vm::error::JvmError::BudgetExceeded));
+        }
+        let shift = |g: (usize, usize)| (g.0 - lo, g.1 - lo);
         let state = MatcherState {
             pattern: re.clone(),
-            text: text.clone(),
-            pos: range.end(),
-            last: Some((range.start(), range.end())),
-            groups: (0..matched.len())
-                .map(|i| matched.get(i).map(|m| (m.start(), m.end())))
-                .collect(),
+            text: text[lo..hi].to_string(),
+            pos: range.end() - lo,
+            last: Some(shift((range.start(), range.end()))),
+            groups: groups.iter().map(|g| g.map(shift)).collect(),
         };
-        items.push(
-            vm.alloc_native("Lkotlin/text/MatcherMatchResult;", Native::Matcher(state))
-                .map_err(NatErr::Fatal)?,
-        );
+        let item = vm
+            .alloc_native("Lkotlin/text/MatcherMatchResult;", Native::Matcher(state))
+            .map_err(NatErr::Fatal)?;
+        vm.arena.objects[item.as_obj() as usize].fields =
+            vec![JValue::Int(cursor.1 as i32), JValue::Null];
+        if let Some(JValue::Obj(previous)) = items.last() {
+            vm.arena.objects[*previous as usize].fields[1] = item;
+        }
+        items.push(item);
     }
     vm.alloc_native("Ljava/util/ArrayList;", Native::List(items))
         .map_err(NatErr::Fatal)
@@ -426,6 +511,13 @@ static FUNCTION_INTERFACES: &[NativeEntry] = &[
     },
     NativeEntry {
         class: "Lkotlinx/serialization/internal/ByteArraySerializer;",
+        name: "getDescriptor",
+        sig: "()Lkotlinx/serialization/descriptors/SerialDescriptor;",
+        instance: true,
+        f: serialization_compat::byte_array_descriptor,
+    },
+    NativeEntry {
+        class: "Lkotlinx/serialization/internal/ByteArraySerializer;",
         name: "deserialize",
         sig: "(Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;",
         instance: true,
@@ -464,7 +556,7 @@ static FUNCTION_INTERFACES: &[NativeEntry] = &[
         name: "isNullable",
         sig: "()Z",
         instance: true,
-        f: descriptor_not_nullable,
+        f: serialization_compat::descriptor_nullable,
     },
     NativeEntry {
         class: "Lkotlinx/serialization/internal/PluginGeneratedSerialDescriptor;",
@@ -479,6 +571,27 @@ static FUNCTION_INTERFACES: &[NativeEntry] = &[
         sig: "(I)Lkotlinx/serialization/descriptors/SerialDescriptor;",
         instance: true,
         f: element_descriptor,
+    },
+    NativeEntry {
+        class: "Lkotlinx/serialization/builtins/BuiltinSerializersKt;",
+        name: "getNullable",
+        sig: "(Lkotlinx/serialization/KSerializer;)Lkotlinx/serialization/KSerializer;",
+        instance: false,
+        f: serialization_compat::nullable_serializer,
+    },
+    NativeEntry {
+        class: "Lkotlinx/serialization/internal/PluginExceptionsKt;",
+        name: "throwMissingFieldException",
+        sig: "(IILkotlinx/serialization/descriptors/SerialDescriptor;)V",
+        instance: false,
+        f: serialization_compat::throw_missing_field,
+    },
+    NativeEntry {
+        class: "Lkotlinx/serialization/internal/PluginExceptionsKt;",
+        name: "throwArrayMissingFieldException",
+        sig: "([I[ILkotlinx/serialization/descriptors/SerialDescriptor;)V",
+        instance: false,
+        f: serialization_compat::throw_array_missing_field,
     },
     NativeEntry {
         class: "Lkotlinx/coroutines/BuildersKt;",
@@ -621,10 +734,12 @@ static FUNCTION_INTERFACES: &[NativeEntry] = &[
         f: abstract_function,
     },
 ];
+/// Instructions one operation may run.
+const BUDGET: i64 = 30_000_000;
 type HttpCallback = unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_char;
 type ReleaseCallback = unsafe extern "C" fn(*mut c_char);
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct Command {
     op: String,
@@ -638,6 +753,8 @@ struct Command {
     modern: bool,
     #[serde(default = "default_time_zone", rename = "timeZoneID")]
     time_zone_id: String,
+    #[serde(default = "default_locale", rename = "localeID")]
+    locale_id: String,
     #[serde(default = "default_http_agent")]
     http_user_agent: String,
     #[serde(default)]
@@ -650,6 +767,32 @@ struct Command {
     settings_source_id: Option<String>,
     #[serde(default)]
     settings: std::collections::HashMap<String, source_settings::SettingValue>,
+    /// A folder the host keeps for this source; `Context.getCacheDir()`
+    /// points there and file access is granted inside it only.
+    #[serde(default, rename = "cacheDirectory")]
+    cache_directory: Option<String>,
+    /// The reader's filter choices for a search, shaped as `filters`
+    /// described them; absent means the source's own defaults.
+    #[serde(default)]
+    filters: Option<Vec<Value>>,
+}
+
+/// `"keepSession": true` asks to keep the source loaded for the next
+/// operation (`session_cache`); someone is reading, not a batch check.
+#[derive(Deserialize)]
+struct KeepFlag {
+    #[serde(default, rename = "keepSession")]
+    keep: bool,
+}
+
+/// Trims a source's cache folder once its operation ends, however it ends.
+struct CacheFolderTrim(Option<String>);
+impl Drop for CacheFolderTrim {
+    fn drop(&mut self) {
+        if let Some(folder) = &self.0 {
+            file_compat::trim_folder(folder, file_compat::FOLDER_BUDGET);
+        }
+    }
 }
 fn first_page() -> i32 {
     1
@@ -657,11 +800,14 @@ fn first_page() -> i32 {
 fn default_time_zone() -> String {
     "UTC".into()
 }
+fn default_locale() -> String {
+    "en_US".into()
+}
 fn default_http_agent() -> String {
     "AnimeCompanion/MangaRuntime".into()
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, Clone)]
 #[serde(default, rename_all = "camelCase")]
 struct MangaInput {
     url: String,
@@ -675,7 +821,7 @@ struct MangaInput {
     thumbnail_url: String,
     memo: Option<String>,
 }
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, Clone)]
 #[serde(default, rename_all = "camelCase")]
 struct ChapterInput {
     url: String,
@@ -686,7 +832,7 @@ struct ChapterInput {
     memo: Option<String>,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, Clone)]
 #[serde(default, rename_all = "camelCase")]
 struct ImageInput {
     index: i32,
@@ -765,7 +911,12 @@ fn modern_book(
         )
         .map_err(|e| ext.describe_error(&e))?;
     let data = if details {
-        manga_wire::title(ext, m)?
+        let mut data = manga_wire::title(ext, m)?;
+        // Mihon keeps its own URL for a title; sources may leave it unset.
+        if data["url"].as_str().is_some_and(str::is_empty) {
+            data["url"] = json!(manga.url);
+        }
+        data
     } else {
         Value::Null
     };
@@ -796,6 +947,20 @@ fn modern_book(
 
 /// Keep the source Page, imageRequest, headers and OkHttp interceptors together.
 /// URL resolution is lazy; source image bytes can be decrypted by its own client.
+/// Sources that set every image in their page list refuse to resolve one
+/// later (`imageUrlParse` throws "Not used", or there is none and Mihon's
+/// default throws): that page had no image.
+fn unresolved_image(error: String) -> String {
+    if error.starts_with("uncaught java.lang.UnsupportedOperationException")
+        || error.starts_with("resolution error: no method getImageUrl ")
+        || error.starts_with("resolution error: no method imageUrlParse ")
+    {
+        dexvm::keiyoushi::take_last_throw_site();
+        diagnostics::NO_PAGE_IMAGE.into()
+    } else {
+        error
+    }
+}
 fn source_image(
     ext: &mut Keiyoushi,
     src: &Source,
@@ -803,6 +968,11 @@ fn source_image(
     modern: bool,
 ) -> Result<Vec<u8>, String> {
     use dexvm::vm::object::Native;
+    // A page with no image and no page address carries nothing to resolve:
+    // the extension found no image in what the site sent.
+    if input.image_url.is_empty() && input.url.trim().is_empty() {
+        return Err(diagnostics::NO_PAGE_IMAGE.into());
+    }
     let page = ext
         .ctx()
         .vm()
@@ -831,7 +1001,7 @@ fn source_image(
             );
             ext.ctx().invoke_on(src.inst(), "getImageUrl",
                 "(Leu/kanade/tachiyomi/source/model/Page;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;", &[page, continuation])
-                .map_err(|e| ext.describe_error(&e))?
+                .map_err(|e| unresolved_image(ext.describe_error(&e)))?
         } else {
             let observable = ext
                 .ctx()
@@ -841,7 +1011,7 @@ fn source_image(
                     "(Leu/kanade/tachiyomi/source/model/Page;)Lrx/Observable;",
                     &[page],
                 )
-                .map_err(|e| ext.describe_error(&e))?;
+                .map_err(|e| unresolved_image(ext.describe_error(&e)))?;
             let blocking = ext
                 .ctx()
                 .invoke_on(
@@ -853,13 +1023,13 @@ fn source_image(
                 .map_err(|e| ext.describe_error(&e))?;
             ext.ctx()
                 .invoke_on(blocking.as_obj(), "first", "()Ljava/lang/Object;", &[])
-                .map_err(|e| ext.describe_error(&e))?
+                .map_err(|e| unresolved_image(ext.describe_error(&e)))?
         };
         let url = ext
             .ctx()
             .string_of(resolved.as_obj())
             .filter(|s| !s.is_empty())
-            .ok_or("The source did not resolve an image.")?;
+            .ok_or(diagnostics::NO_PAGE_IMAGE)?;
         if let Some(Native::SPPage { image_url, .. }) = ext.ctx().vm().arena.objects
             [page.as_obj() as usize]
             .native
@@ -979,6 +1149,9 @@ mod image_header_contract_tests {
 #[serde(rename_all = "camelCase")]
 struct HostResponse {
     code: i32,
+    /// Where the host's redirect chain ended, when it followed any.
+    #[serde(default)]
+    url: Option<String>,
     #[serde(default)]
     headers: Vec<(String, String)>,
     #[serde(default)]
@@ -1041,14 +1214,67 @@ fn source_json(ext: &mut Keiyoushi, source: &Source, index: usize) -> Result<Val
     )
 }
 
+/// The URL a request is sent to, as OkHttp writes it: without a fragment,
+/// and with "/" as the path of a bare `scheme://host`.
+fn network_url(url: &str) -> String {
+    let url = url.split_once('#').map_or(url, |(url, _)| url);
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_owned();
+    };
+    if !matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https") {
+        return url.to_owned();
+    }
+    let end = rest.find(['/', '?']).unwrap_or(rest.len());
+    if rest[end..].starts_with('/') {
+        url.to_owned()
+    } else {
+        format!("{scheme}://{}/{}", &rest[..end], &rest[end..])
+    }
+}
+#[cfg(test)]
+thread_local! {
+    /// Lets a test replace a native after every compat module is installed.
+    static TEST_VM_HOOK: std::cell::Cell<Option<fn(&mut dexvm::vm::Vm)>> =
+        const { std::cell::Cell::new(None) };
+}
 fn execute<F>(apk: &[u8], command: Command, http: F) -> Result<Value, String>
 where
     F: Fn(&HttpData) -> HttpResp + 'static,
 {
-    validate_apk(apk)?;
+    check_command(&command)?;
+    let _trim = cache_trim(&command)?;
+    let mut ext = prepare(apk, &command)?;
+    connect(&mut ext, http);
+    #[cfg(test)]
+    if command.op == "auditRuntimeInventory" {
+        return Ok(compatibility_inventory::inventory(ext.ctx().vm()));
+    }
+    let opened = open(&mut ext, &command)?;
+    perform(&mut ext, &opened, command)
+}
+
+/// Limits every operation's request, kept session or not.
+fn check_command(command: &Command) -> Result<(), String> {
     if command.page < 1 || command.page > 10000 || command.query.len() > 4096 {
         return Err("Invalid source request.".into());
     }
+    Ok(())
+}
+
+/// Trims the source's cache folder when the operation ends.
+fn cache_trim(command: &Command) -> Result<CacheFolderTrim, String> {
+    let folder = command
+        .cache_directory
+        .as_deref()
+        .map(file_compat::cache_folder)
+        .transpose()?;
+    Ok(CacheFolderTrim(folder))
+}
+
+/// A VM for the extension with every compatibility module installed and the
+/// source's settings seeded; no extension code has run yet.
+fn prepare(apk: &[u8], command: &Command) -> Result<Keiyoushi, String> {
+    validate_apk(apk)?;
     let mut ext = Keiyoushi::new_with_libraries(
         apk,
         &[include_bytes!("../support/serialization-decoder.dex")],
@@ -1065,7 +1291,17 @@ where
         ext.ctx().revoke(&permission);
     }
     ext.ctx().grant(Permission::Network(NetworkPermission::Any));
-    ext.ctx().vm().budget = 30_000_000;
+    let cache_folder = command
+        .cache_directory
+        .as_deref()
+        .map(file_compat::cache_folder)
+        .transpose()?;
+    if let Some(folder) = cache_folder {
+        ext.ctx().vm().cache_root = Some(folder.clone());
+        ext.ctx()
+            .grant(Permission::Filesystem(FilesystemPermission::Path(folder)));
+    }
+    ext.ctx().vm().budget = BUDGET;
     ext.ctx().vm().depth_limit = 256;
     // Load the bundled boot class first so registration replaces its default
     // method. The pinned VM cannot resolve its interface invoke-super path.
@@ -1120,13 +1356,16 @@ where
     authenticator_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     array_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     java_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    java_math_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     locale_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    locale_compat::set_default(&command.locale_id);
     date_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     date_amount_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     time_unit_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     date_zone_compat::install(ext.ctx().vm(), &command.time_zone_id).map_err(|e| e.to_string())?;
     local_date_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     date_fields_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    date_parts_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     reflection_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     method_reflection_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     executable_reflection_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
@@ -1136,12 +1375,15 @@ where
     time_source_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     multipart_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     headers_compat::install(ext.ctx().vm(), &command.http_user_agent).map_err(|e| e.to_string())?;
+    redirect_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    request_tag_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     regex_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     uri_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     json_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     json_serializer_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     serialization_elements_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     http_query_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    public_suffix_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     request_body_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     for (name, sig, f) in [
         (
@@ -1171,39 +1413,100 @@ where
             })
             .map_err(|e| e.to_string())?;
     }
+    serialization_compat::install_absent_required(ext.ctx().vm())?;
+    serialization_compat::install_byte_array_instance(ext.ctx().vm())?;
     jsoup_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     okio_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     okio_peek_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    okio_binary_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     image_io_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     graphics_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     collection_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     kotlin_collection_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     kotlin_text_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    kotlin_helpers_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     sequence_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     source_settings::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    filter_wire::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     browser_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     coroutine_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    platform_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    site_check_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    catalog_gap_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    android_data_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    image_filter_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    canvas_text_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    jsoup_xml_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    security_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    message_digest_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    encoder_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    file_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    url_resolve_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    quickjs_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    lru_cache_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    vararg_null_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    platform_gap_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    proto_encode_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    charset_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    response_body_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    scan_gaps_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    cancellable_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    unsafe_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    text_index_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    string_view_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    lock_wait_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    extension_gap_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    // Last: wraps whatever HTTP natives the modules above settled on.
+    response_budget_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    #[cfg(test)]
+    if let Some(hook) = TEST_VM_HOOK.with(std::cell::Cell::get) {
+        hook(ext.ctx().vm());
+    }
     source_settings::seed(
         &mut ext,
         command.settings_source_id.as_deref(),
         &command.settings,
     )?;
+    Ok(ext)
+}
+
+/// Sends the extension's requests to `http` until the next call replaces it.
+fn connect<F>(ext: &mut Keiyoushi, http: F)
+where
+    F: Fn(&HttpData) -> HttpResp + 'static,
+{
+    response_budget_compat::begin();
     ext.set_http(move |request| {
         // A source may retain an image-decryption key in the URL fragment.
         // HTTP never transmits fragments; keep it in the VM for interceptors,
-        // while the Swift transport receives only the network URL.
-        if let Some((url, _)) = request.url.split_once('#') {
+        // while the Swift transport receives only the network URL, in
+        // OkHttp's form (a bare host gets its "/" path).
+        let url = network_url(&request.url);
+        let response = if url != request.url {
             let mut transport = request.clone();
-            transport.url = url.to_owned();
+            transport.url = url;
             http(&transport)
         } else {
             http(request)
+        };
+        if request.method != "AC_BROWSER" {
+            response_budget_compat::received(response.body.as_ref().map_or(0, Vec::len));
         }
+        response
     });
-    #[cfg(test)]
-    if command.op == "auditRuntimeInventory" {
-        return Ok(compatibility_inventory::inventory(ext.ctx().vm()));
-    }
+}
+
+/// The extension's package and sources, once constructed, and the source the
+/// command names (none for `inspect`, which lists them all).
+struct Opened {
+    package_id: String,
+    version_name: Option<String>,
+    sources: Vec<Source>,
+    selected: Option<Source>,
+}
+
+/// Constructs the extension's sources and checks the selected one.
+fn open(ext: &mut Keiyoushi, command: &Command) -> Result<Opened, String> {
     let manifest = ext.manifest().map_err(|e| e.to_string())?;
     if !manifest
         .package_id
@@ -1216,17 +1519,18 @@ where
         return Err("Extension declared an invalid source list.".into());
     }
     if command.op == "inspect" {
-        let mut list = Vec::with_capacity(sources.len());
-        for (index, source) in sources.iter().enumerate() {
-            list.push(source_json(&mut ext, source, index)?);
-        }
-        return Ok(
-            json!({"packageName":manifest.package_id,"versionName":manifest.version_name,"sources":list}),
-        );
+        return Ok(Opened {
+            package_id: manifest.package_id,
+            version_name: manifest.version_name,
+            sources,
+            selected: None,
+        });
     }
     let src = sources
         .get(command.source)
+        .copied()
         .ok_or("This extension no longer contains the selected source.")?;
+    let src = &src;
     if let Some(expected) = &command.settings_source_id {
         let actual = ext
             .source_id(src)
@@ -1242,24 +1546,51 @@ where
         ext.source_base_url(src)
             .map_err(|e| ext.describe_error(&e))?;
         source_settings::retain_explicit_base_url(
-            &mut ext,
+            ext,
             command.settings_source_id.as_deref(),
             &command.settings,
         );
     }
+    Ok(Opened {
+        package_id: manifest.package_id,
+        version_name: manifest.version_name,
+        selected: Some(*src),
+        sources,
+    })
+}
+
+/// Runs the command's operation on an opened extension.
+fn perform(ext: &mut Keiyoushi, opened: &Opened, command: Command) -> Result<Value, String> {
+    serialization_compat::begin_operation();
+    if command.op == "inspect" {
+        let mut list = Vec::with_capacity(opened.sources.len());
+        for (index, source) in opened.sources.iter().enumerate() {
+            list.push(source_json(ext, source, index)?);
+        }
+        return Ok(
+            json!({"packageName":opened.package_id,"versionName":opened.version_name,"sources":list}),
+        );
+    }
+    let src = opened
+        .selected
+        .as_ref()
+        .ok_or("This extension no longer contains the selected source.")?;
     if command.op == "settings" {
-        return source_settings::definitions(&mut ext, src);
+        return source_settings::definitions(ext, src);
+    }
+    if command.op == "filters" {
+        return manga_wire::filters(ext, src);
     }
     if command.modern {
         match command.op.as_str() {
-            "popular" | "latest" | "search" => return manga_wire::browse(&mut ext, src, &command),
-            "book" => return modern_book(&mut ext, src, &command.manga, true, true),
+            "popular" | "latest" | "search" => return manga_wire::browse(ext, src, &command),
+            "book" => return modern_book(ext, src, &command.manga, true, true),
             "details" => {
-                return modern_book(&mut ext, src, &command.manga, true, false)
+                return modern_book(ext, src, &command.manga, true, false)
                     .map(|mut b| b["manga"].take())
             }
             "chapters" => {
-                return modern_book(&mut ext, src, &command.manga, false, true)
+                return modern_book(ext, src, &command.manga, false, true)
                     .map(|mut b| b["chapters"].take())
             }
             _ => {}
@@ -1277,7 +1608,7 @@ where
     };
     match command.op.as_str() {
         "image" => {
-            let data = source_image(&mut ext, src, command.image, command.modern)?;
+            let data = source_image(ext, src, command.image, command.modern)?;
             Ok(json!({"bodyBase64":STANDARD.encode(data)}))
         }
         "book" => {
@@ -1290,7 +1621,7 @@ where
             if chapters.len() > 10000 {
                 return Err("This title has too many chapters.".into());
             }
-            let chapters = chapters_json(&mut ext, chapters)?;
+            let chapters = chapters_json(ext, chapters)?;
             Ok(json!({"manga":manga_json(details),"chapters":chapters}))
         }
         "popular" | "latest" | "search" => {
@@ -1323,11 +1654,11 @@ where
                 ext.chapters(src, &manga)
             }
             .map_err(|e| ext.describe_error(&e))?;
-            chapters_json(&mut ext, list)
+            chapters_json(ext, list)
         }
         "pages" => {
             if command.modern {
-                return chapter_wire::pages(&mut ext, src, &command.chapter);
+                return chapter_wire::pages(ext, src, &command.chapter);
             }
             let list = ext
                 .pages(src, &chapter)
@@ -1356,58 +1687,172 @@ pub unsafe extern "C" fn ac_manga_execute(
     release_http: Option<ReleaseCallback>,
     context: *mut c_void,
 ) -> *mut c_char {
-    let outcome = catch_unwind(AssertUnwindSafe(|| -> Result<Value, String> {
-        if apk.is_null() || command_json.is_null() || apk_length == 0 || apk_length > MAX_APK {
-            return Err("Invalid extension input.".into());
-        }
-        let command: Command = serde_json::from_slice(CStr::from_ptr(command_json).to_bytes())
-            .map_err(|_| "Invalid extension command.")?;
-        let bytes = std::slice::from_raw_parts(apk, apk_length);
-        execute(bytes, command, move |request| {
-            let fallback = || HttpResp {
-                code: 599,
-                message: "Source request failed".into(),
-                headers: vec![],
-                body: None,
-            };
-            let (Some(callback), Some(release)) = (http, release_http) else {
-                return fallback();
-            };
-            let Ok(input) = CString::new(http_wire::request_json(request).to_string()) else {
-                return fallback();
-            };
-            let result = callback(context, input.as_ptr());
-            if result.is_null() {
-                return fallback();
-            }
-            let decoded = serde_json::from_slice::<HostResponse>(CStr::from_ptr(result).to_bytes());
-            release(result);
-            let Ok(response) = decoded else {
-                return fallback();
-            };
-            let Ok(body) = STANDARD.decode(response.body_base64) else {
-                return fallback();
-            };
-            HttpResp {
-                code: response.code,
-                message: "HTTP response".into(),
-                headers: response.headers,
-                body: Some(body),
-            }
-        })
-    }));
-    let response = match outcome {
-        Ok(Ok(value)) => json!({"ok":true,"data":value}),
-        Ok(Err(error)) => {
-            json!({"ok":false,"diagnostic":diagnostics::diagnostic(&error),"error":error})
-        }
-        Err(_) => {
-            json!({"ok":false,"error":"This extension could not be executed by the on-device runtime."})
-        }
+    let call = HostCall {
+        apk,
+        apk_length,
+        command_json,
+        http,
+        release_http,
+        context,
+    };
+    let keep = !command_json.is_null()
+        && serde_json::from_slice::<KeepFlag>(CStr::from_ptr(command_json).to_bytes())
+            .is_ok_and(|flag| flag.keep);
+    let response = if keep {
+        // SAFETY: this call blocks until the session thread answers.
+        session_cache::on_worker(move |sessions| unsafe { call.respond(Some(sessions)) })
+            .unwrap_or_else(|| {
+                json!({"ok":false,"diagnostic":{"kind":"runtimeGap","api":null},"error":"The on-device runtime could not start."})
+            })
+    } else {
+        call.respond(None)
     };
     CString::new(response.to_string())
         .unwrap_or_default()
         .into_raw()
+}
+
+/// Releases every source kept loaded between operations; the next operation
+/// for each builds it again. For memory warnings, resets and extension
+/// changes. Returns at once, without waiting for a running operation.
+#[no_mangle]
+pub extern "C" fn ac_manga_release_sessions() {
+    session_cache::release();
+}
+
+/// One host call's arguments, as `ac_manga_execute` received them.
+struct HostCall {
+    apk: *const u8,
+    apk_length: usize,
+    command_json: *const c_char,
+    http: Option<HttpCallback>,
+    release_http: Option<ReleaseCallback>,
+    context: *mut c_void,
+}
+// SAFETY: the host keeps every pointer valid until `ac_manga_execute`
+// returns, and that call waits for the thread the call is handed to.
+unsafe impl Send for HostCall {}
+
+impl HostCall {
+    /// # Safety
+    /// The pointers are valid as `ac_manga_execute` documents.
+    unsafe fn respond(self, sessions: Option<&mut session_cache::Sessions>) -> Value {
+        let HostCall {
+            apk,
+            apk_length,
+            command_json,
+            http,
+            release_http,
+            context,
+        } = self;
+        install_panic_location_hook();
+        PANIC_LOCATION.with(|last| last.take());
+        dexvm::keiyoushi::take_last_throw_site();
+        let outcome = catch_unwind(AssertUnwindSafe(|| -> Result<Value, String> {
+            if apk.is_null() || command_json.is_null() || apk_length == 0 || apk_length > MAX_APK {
+                return Err("Invalid extension input.".into());
+            }
+            let command: Command = serde_json::from_slice(CStr::from_ptr(command_json).to_bytes())
+                .map_err(|_| "Invalid extension command.")?;
+            let bytes = std::slice::from_raw_parts(apk, apk_length);
+            let host = move |request: &HttpData| {
+                let fallback = || HttpResp {
+                    code: 599,
+                    message: "Source request failed".into(),
+                    headers: vec![],
+                    body: None,
+                };
+                let (Some(callback), Some(release)) = (http, release_http) else {
+                    return fallback();
+                };
+                let Ok(input) = CString::new(http_wire::request_json(request).to_string()) else {
+                    return fallback();
+                };
+                let result = callback(context, input.as_ptr());
+                if result.is_null() {
+                    return fallback();
+                }
+                let decoded =
+                    serde_json::from_slice::<HostResponse>(CStr::from_ptr(result).to_bytes());
+                release(result);
+                let Ok(response) = decoded else {
+                    return fallback();
+                };
+                let Ok(body) = STANDARD.decode(response.body_base64) else {
+                    return fallback();
+                };
+                let mut headers = response.headers;
+                headers.retain(|(k, _)| !k.eq_ignore_ascii_case(redirect_compat::FINAL_URL_HEADER));
+                headers.extend(redirect_compat::final_url_header(
+                    &request.url,
+                    response.url.as_deref(),
+                ));
+                HttpResp {
+                    code: response.code,
+                    message: "HTTP response".into(),
+                    headers,
+                    body: Some(body),
+                }
+            };
+            match sessions {
+                Some(sessions) => session_cache::execute(sessions, bytes, command, host),
+                None => execute(bytes, command, host),
+            }
+        }));
+        match outcome {
+            Ok(Ok(value)) => json!({"ok":true,"data":value}),
+            Ok(Err(error)) => {
+                json!({"ok":false,"diagnostic":failure_diagnostic(&error),"error":error})
+            }
+            Err(_) => {
+                let location = PANIC_LOCATION.with(|last| last.take());
+                json!({"ok":false,"diagnostic":{"kind":"runtimeGap","api":null,"location":location},"error":"This extension could not be executed by the on-device runtime."})
+            }
+        }
+    }
+}
+
+thread_local! {
+    static PANIC_LOCATION: std::cell::Cell<Option<String>> = const { std::cell::Cell::new(None) };
+}
+
+/// Remember where a host panic happened, for the next failure diagnostic.
+fn install_panic_location_hook() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let location = info
+                .location()
+                .and_then(|at| diagnostics::panic_location(at.file(), at.line()));
+            PANIC_LOCATION.with(|last| last.set(location));
+            previous(info);
+        }));
+    });
+}
+
+/// The failure's diagnostic, with where an uncaught exception started.
+fn failure_diagnostic(error: &str) -> Option<Value> {
+    let site = dexvm::keiyoushi::take_last_throw_site();
+    let mut diagnostic = diagnostics::diagnostic(error)?;
+    if site
+        .as_deref()
+        .is_some_and(|site| diagnostics::refused_by_extension(error, site))
+    {
+        diagnostic["kind"] = json!("notOffered");
+        if let Some(location) = site.as_deref().and_then(diagnostics::throw_location) {
+            diagnostic["location"] = json!(location);
+        }
+        return Some(diagnostic);
+    }
+    // An exception's first throw site, or where a fatal runtime error
+    // stopped the run: either names the code that needs AniNext's support.
+    if error.starts_with("uncaught ") || diagnostic["kind"] == "runtimeGap" {
+        if let Some(location) = site.as_deref().and_then(diagnostics::throw_location) {
+            diagnostic["location"] = json!(location);
+        }
+    }
+    Some(diagnostic)
 }
 
 /// # Safety
@@ -1426,11 +1871,30 @@ mod weebcentral_tests;
 mod tests {
     use super::*;
     #[test]
+    fn network_urls_drop_fragments_and_give_bare_hosts_a_path() {
+        for (input, sent) in [
+            ("https://dynasty-scans.com", "https://dynasty-scans.com/"),
+            (
+                "https://host.example?page=2",
+                "https://host.example/?page=2",
+            ),
+            ("https://host.example#key", "https://host.example/"),
+            (
+                "https://host.example:8443/a/?b=1#k",
+                "https://host.example:8443/a/?b=1",
+            ),
+            ("https://host.example/serie/", "https://host.example/serie/"),
+            ("data:image/png;base64,AA", "data:image/png;base64,AA"),
+        ] {
+            assert_eq!(network_url(input), sent, "{input}");
+        }
+    }
+    #[test]
     fn image_bytes_follow_the_real_source_client_and_headers_for_both_apis() {
         let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
         for (file, modern) in [
             ("tachiyomi-all.akuma-v1.4.10.apk", false),
-            ("tachiyomi-all.commitstrip-v1.6.0.apk", true),
+            ("tachiyomi-all.commitstrip-v1.6.1.apk", true),
         ] {
             let apk = std::fs::read(format!("{dir}/{file}")).unwrap();
             let command = serde_json::from_value(json!({"op":"image","modern":modern,
@@ -1465,7 +1929,7 @@ mod tests {
             Arc,
         };
         let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-        let apk = std::fs::read(format!("{dir}/tachiyomi-all.commitstrip-v1.6.0.apk")).unwrap();
+        let apk = std::fs::read(format!("{dir}/tachiyomi-all.commitstrip-v1.6.1.apk")).unwrap();
         let command = serde_json::from_value(json!({"op":"image","modern":true,
             "image":{"imageURL":"https://images.example/unavailable.jpg"}}))
         .unwrap();
@@ -1484,9 +1948,68 @@ mod tests {
         assert!(result.is_err());
     }
     #[test]
+    fn a_fatal_native_error_names_where_it_stopped_the_run() {
+        fn fail(_: &mut dexvm::vm::Vm, _: &[JValue]) -> Result<JValue, dexvm::vm::NatErr> {
+            Err(dexvm::vm::NatErr::Fatal(dexvm::vm::error::JvmError::Fatal(
+                "unsupported test native".into(),
+            )))
+        }
+        fn hook(vm: &mut dexvm::vm::Vm) {
+            vm.register_native(dexvm::vm::NativeEntry {
+                class: "Lorg/jsoup/nodes/Element;",
+                name: "selectFirst",
+                sig: "(Ljava/lang/String;)Lorg/jsoup/nodes/Element;",
+                instance: true,
+                f: fail,
+            })
+            .unwrap();
+        }
+        let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
+        let apk = std::fs::read(format!("{dir}/tachiyomi-all.commitstrip-v1.6.1.apk")).unwrap();
+        let command = serde_json::from_value(json!({"op":"pages","modern":true,
+            "chapter":{"url":"https://www.commitstrip.com/en/2026/01/01/owned/","name":"Owned"}}))
+        .unwrap();
+        TEST_VM_HOOK.with(|slot| slot.set(Some(hook)));
+        let error = execute(&apk, command, |_| HttpResp::ok("<html></html>")).unwrap_err();
+        TEST_VM_HOOK.with(|slot| slot.set(None));
+        assert_eq!(error, "fatal: unsupported test native");
+        let diagnostic = failure_diagnostic(&error).unwrap();
+        assert_eq!(diagnostic["kind"], "runtimeGap");
+        let location = diagnostic["location"].as_str().unwrap();
+        assert!(location.ends_with(" via Element.selectFirst"), "{location}");
+        // The site is reported once: a later failure does not reuse it.
+        assert!(failure_diagnostic(&error)
+            .unwrap()
+            .get("location")
+            .is_none());
+    }
+    #[test]
+    fn pages_without_an_image_are_reported_as_the_sources_failure() {
+        let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
+        let apk = std::fs::read(format!("{dir}/tachiyomi-all.commitstrip-v1.6.1.apk")).unwrap();
+        let command = serde_json::from_value(json!({"op":"pages","modern":true,
+            "chapter":{"url":"https://www.commitstrip.com/en/2026/01/01/owned/","name":"Owned"}}))
+        .unwrap();
+        let pages = execute(&apk, command, |_| {
+            HttpResp::ok(r#"<html><body><div class="entry-content"><figure><img data-src="/lazy.png"></figure></div></body></html>"#)
+        })
+        .unwrap();
+        assert_eq!(pages[0]["imageURL"], "");
+        for (modern, url) in [(true, ""), (false, "https://www.commitstrip.com/en/owned/")] {
+            let command = serde_json::from_value(json!({"op":"image","modern":modern,
+                "image":{"index":0,"url":url,"imageURL":""}}))
+            .unwrap();
+            let error = execute(&apk, command, |_| HttpResp::ok("<html></html>")).unwrap_err();
+            assert_eq!(error, diagnostics::NO_PAGE_IMAGE);
+            let diagnostic = failure_diagnostic(&error).unwrap();
+            assert_eq!(diagnostic["kind"], "sourceError");
+            assert!(diagnostic.get("location").is_none());
+        }
+    }
+    #[test]
     fn modern_book_and_pages_execute_real_extension_parsers() {
         let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-        let apk = std::fs::read(format!("{dir}/tachiyomi-all.commitstrip-v1.6.0.apk")).unwrap();
+        let apk = std::fs::read(format!("{dir}/tachiyomi-all.commitstrip-v1.6.1.apk")).unwrap();
         let command = serde_json::from_value(json!({"op":"book","modern":true,
             "manga":{"url":"https://www.commitstrip.com/en/2026","title":"Owned parser fixture"}}))
         .unwrap();
@@ -1555,7 +2078,7 @@ mod tests {
     #[test]
     fn modern_extension_executes_its_real_catalog_and_detail_code() {
         let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
-        let apk = std::fs::read(format!("{dir}/tachiyomi-all.commitstrip-v1.6.0.apk")).unwrap();
+        let apk = std::fs::read(format!("{dir}/tachiyomi-all.commitstrip-v1.6.1.apk")).unwrap();
         let command = serde_json::from_value(json!({"op":"popular","modern":true})).unwrap();
         let page = execute(&apk, command, |_| {
             panic!("This extension builds its year catalog without HTTP")
@@ -1611,7 +2134,7 @@ mod tests {
             .expect("Run scripts/test-manga-runtime.sh to prepare pinned fixtures");
         for (file, modern) in [
             ("tachiyomi-en.mangapill-v1.4.9.apk", false),
-            ("tachiyomi-vi.cuutruyenmoe-v1.6.3.apk", true),
+            ("tachiyomi-vi.cuutruyenmoe-v1.6.4.apk", true),
         ] {
             let apk = std::fs::read(format!("{dir}/{file}")).unwrap();
             let command: Command =

@@ -52,7 +52,7 @@ private struct HomeDashboardView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
-                if editing { editorBar }
+                if editing { editorBar } else { HomeExtensionUpdatesBanner() }
                 ForEach(preferences.visible) { section in
                     if shouldDisplay(section) {
                         HomeWidgetFrame(section: section, saved: $sections, editing: $editing, dragging: $dragging) {
@@ -85,6 +85,8 @@ private struct HomeDashboardView: View {
                     }.fontWeight(.semibold).accessibilityLabel("Finish editing Home").accessibilityIdentifier("home-finish-editing") }
                     Menu {
                         Button("Customize Home", systemImage: "slider.horizontal.3") { editing = true }.accessibilityIdentifier("home-customize")
+                        Button("Reading history", systemImage: "clock.arrow.circlepath") { navigation.openReadingHistory() }
+                            .accessibilityIdentifier("home-reading-history")
                         Button("Settings", systemImage: "gearshape") { settings = true }
                     } label: { Image(systemName: "ellipsis").font(visuals.toolbarIconFont) }
                         .accessibilityLabel("Home actions").accessibilityIdentifier("home-actions")
@@ -99,19 +101,24 @@ private struct HomeDashboardView: View {
                     if route.page == .airing { HomeAiringNowView().environment(\.animeSplitPresentation, false) }
                     else { ScheduleView(landing: route).environment(\.animeSplitPresentation, false) }
                 case .news(let collection): NewsView(initialCollection: collection).environment(\.animeSplitPresentation, false)
+                case .readingHistory: MangaReadingHistoryView().environment(\.animeSplitPresentation, false)
                 }
             }
             .onAppear {
                 Task { await anime.refreshLibraryIfNeeded() }
             }
             .onChange(of: scenePhase) { previous, current in
-                if current == .active && previous != .active { homeVisitID += 1 }
+                if current == .active && previous != .active {
+                    homeVisitID += 1
+                    Task { await extensions.checkForUpdates() }
+                }
             }
             .task {
                 async let records: Void = reading.load()
                 async let links: Void = sourceLinks.load()
                 _ = await (records, links)
-                if !reading.state.records.isEmpty { await extensions.load() }
+                // Look for newer versions of installed sources on launch.
+                await extensions.checkForUpdates()
             }
             .task(id: "\(preferences.visible)-\(anime.includeAdult)-\(communitySource)", priority: .utility) {
                 async let headlines: Void = warmHeadlines()

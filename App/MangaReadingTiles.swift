@@ -11,7 +11,8 @@ enum MangaReadingDestination: String, Hashable {
 private struct MangaReadingNavigation: ViewModifier {
     func body(content: Content) -> some View {
         content.navigationDestination(for: MangaReadingDestination.self) { destination in
-            MangaHubView(destination: destination).toolbar(.visible, for: .navigationBar)
+            if destination == .history { MangaReadingHistoryView() }
+            else { MangaHubView(destination: destination).toolbar(.visible, for: .navigationBar) }
         }.navigationDestination(for: MangaSearchRoute.self) { route in
             MangaTitleSearchView(titles: route.titles, linkingTo: route.linkingTo).id(route.id)
                 .toolbar(.visible, for: .navigationBar)
@@ -32,7 +33,7 @@ struct MangaReadingTiles: View {
     @Environment(\.dynamicTypeSize) private var textSize
     private var mature: Bool { preferences.mangaBakaContent.allowsMatureSources }
     private var sourceCount: Int {
-        extensions.state.installations.filter { $0.enabled && (mature || !$0.descriptor.adult) }.reduce(0) { $0 + $1.sources.count }
+        extensions.state.installations.filter { $0.enabled && (mature || !$0.descriptor.adult) }.reduce(0) { $0 + $1.activeSources.count }
     }
     private var records: [MangaReadingRecord] { reading.state.records.filter { mature || !$0.title.source.adult } }
     private var savedCount: Int { records.filter(\.saved).count }

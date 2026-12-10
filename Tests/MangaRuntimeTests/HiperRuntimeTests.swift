@@ -6,26 +6,45 @@ import AnimeMangaRuntime
 final class HiperRuntimeTests: XCTestCase {
     func testFractionalChapterRPCDoesNotExpandFloatRoundingError() throws {
         let root = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "OwnedFixtures", withExtension: nil))
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.hiperdex-v1.6.89.apk", responses: [
-            "https://hiperdex.tv/api/trpc/auth.me,series.bySlug,reader.chapterPages": Data(contentsOf: root.appendingPathComponent("hiper-pages.json"))
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.hiperdex-v1.6.92.apk", responses: [
+            "https://hiperdex.tv/api/trpc/reader.chapterPages": Data(contentsOf: root.appendingPathComponent("hiper-pages.json"))
         ])
         let chapter = SourceMangaChapter(url: "/manga/owned/1.1", name: "Chapter 1.1", chapterNumber: 1.1)
         let pages: [SourceMangaImage] = try host.execute(["op": "pages", "chapter": MangaRuntime.chapterInput(chapter)])
         XCTAssertEqual(pages.count, 2)
         let request = try XCTUnwrap(host.urls.last.flatMap { URLComponents(string: $0) })
         let input = try XCTUnwrap(request.queryItems?.first { $0.name == "input" }?.value)
-        let rpc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(input.utf8)) as? [String: [String: Any]])
-        let json = try XCTUnwrap(rpc["2"]?["json"] as? [String: Any])
+        let rpc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(input.utf8)) as? [String: Any])
+        let json = try XCTUnwrap(rpc["json"] as? [String: Any])
         XCTAssertEqual(json["chapterNumber"] as? Double, 1.1)
+    }
+    /// A kept source answers through the C boundary exactly as a fresh one,
+    /// with the host's callbacks on the runtime's session thread.
+    func testKeptSourceAnswersLikeAFreshOneAndCanBeReleased() throws {
+        let root = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "OwnedFixtures", withExtension: nil))
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.hiperdex-v1.6.92.apk", responses: [
+            "https://hiperdex.tv/api/trpc/search.query": Data(contentsOf: root.appendingPathComponent("hiper-catalog.json"))
+        ])
+        let fresh: SourceMangaPage = try host.execute(["op": "popular"])
+        let perCall = host.urls.count
+        for _ in 0..<2 {
+            let kept: SourceMangaPage = try host.execute(["op": "popular", "keepSession": true])
+            XCTAssertEqual(kept.mangas.map(\.title), fresh.mangas.map(\.title))
+        }
+        MangaRuntime.releaseKeptSources()
+        let again: SourceMangaPage = try host.execute(["op": "popular", "keepSession": true])
+        XCTAssertEqual(again.mangas.map(\.title), fresh.mangas.map(\.title))
+        XCTAssertEqual(host.urls.count, perCall * 4)
+        MangaRuntime.releaseKeptSources()
     }
     func testHiperCatalogBookAndDuplicateChapterSurviveTheNativeBridge() throws {
         let bundle = Bundle(for: Self.self)
         let root = try XCTUnwrap(bundle.url(forResource: "OwnedFixtures", withExtension: nil))
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.hiperdex-v1.6.89.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.hiperdex-v1.6.92.apk", responses: [
             "https://hiperdex.tv/api/trpc/search.query": Data(contentsOf: root.appendingPathComponent("hiper-catalog.json")),
-            "https://hiperdex.tv/api/trpc/auth.me,series.bySlugWithGenres": Data(contentsOf: root.appendingPathComponent("hiper-details.json")),
-            "https://hiperdex.tv/api/trpc/auth.me,series.chapters": Data(contentsOf: root.appendingPathComponent("hiper-chapters.json")),
-            "https://hiperdex.tv/api/trpc/auth.me,series.bySlug,reader.chapterPages": Data(contentsOf: root.appendingPathComponent("hiper-pages.json"))
+            "https://hiperdex.tv/api/trpc/series.bySlugWithGenres": Data(contentsOf: root.appendingPathComponent("hiper-details.json")),
+            "https://hiperdex.tv/api/trpc/series.chapters": Data(contentsOf: root.appendingPathComponent("hiper-chapters.json")),
+            "https://hiperdex.tv/api/trpc/reader.chapterPages": Data(contentsOf: root.appendingPathComponent("hiper-pages.json"))
         ])
         let page: SourceMangaPage = try host.execute(["op": "popular"])
         XCTAssertEqual(page.mangas.first?.title, "Owned story")
@@ -40,8 +59,8 @@ final class HiperRuntimeTests: XCTestCase {
         XCTAssertEqual(pages.map(\.imageURL), ["https://images.example/owned-1.webp", "https://images.example/owned-2.avif"])
         let request = try XCTUnwrap(host.urls.last.flatMap { URLComponents(string: $0) })
         let input = try XCTUnwrap(request.queryItems?.first { $0.name == "input" }?.value)
-        let rpc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(input.utf8)) as? [String: [String: Any]])
-        let json = try XCTUnwrap(rpc["2"]?["json"] as? [String: Any])
+        let rpc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(input.utf8)) as? [String: Any])
+        let json = try XCTUnwrap(rpc["json"] as? [String: Any])
         XCTAssertEqual(json["chapterNumber"] as? Double, 2.5)
         XCTAssertEqual(json["chapterId"] as? Int64, 9_000_000_000_002)
     }
@@ -61,7 +80,7 @@ final class HiperRuntimeTests: XCTestCase {
 
     func testNamiComiConfiguredAndSealedSerializersReturnCoversAndAuthors() throws {
         let root = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "OwnedFixtures", withExtension: nil))
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.namicomi-v1.6.0.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.namicomi-v1.6.3.apk", responses: [
             "https://api.namicomi.com/title/search": Data(contentsOf: root.appendingPathComponent("namicomi-catalog.json"))
         ])
         let page: SourceMangaPage = try host.execute(["op": "popular"])
@@ -84,7 +103,7 @@ private final class HiperBrowserFixtureHTTP: @unchecked Sendable {
         let bundle = Bundle(for: HiperRuntimeTests.self)
         let apks = try XCTUnwrap(bundle.url(forResource: "Fixtures", withExtension: nil))
         let fixtures = try XCTUnwrap(bundle.url(forResource: "OwnedFixtures", withExtension: nil))
-        apk = try Data(contentsOf: apks.appendingPathComponent("tachiyomi-en.hiperdex-v1.6.89.apk"))
+        apk = try Data(contentsOf: apks.appendingPathComponent("tachiyomi-en.hiperdex-v1.6.92.apk"))
         response = try Data(contentsOf: fixtures.appendingPathComponent("hiper-pages.json"))
         document = try Data(contentsOf: fixtures.appendingPathComponent("hiper-session.html"))
         browser = MangaRuntimeBrowser(sourceKey: sourceKey)
@@ -117,7 +136,7 @@ private final class HiperBrowserFixtureHTTP: @unchecked Sendable {
                 browserCalls += 1; body = try browser.request(Data(payload.utf8), remaining: 20)
             } else if request.url.contains("reader.chapterPages?") {
                 pageCalls += 1
-                if pageCalls == 1 { body = Data("[{\"error\":{\"message\":\"Owned session refresh required\"}}]".utf8) }
+                if pageCalls == 1 { body = Data("{\"error\":{\"message\":\"Owned session refresh required\"}}".utf8) }
                 else {
                     retriedWithCapturedHeader = request.headers.contains { $0.count == 2 && $0[0].lowercased() == "x-owned-session" && $0[1] == "owned-session" }
                     body = response

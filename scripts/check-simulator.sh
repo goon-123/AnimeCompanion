@@ -10,8 +10,8 @@ result_path="build/SimulatorTests.xcresult"
 screenshot_path="build/screenshots"
 test_class="AppSmokeTests"
 test_scope="${2:-full}"
-if [[ "$test_scope" != full && "$test_scope" != focused && "$test_scope" != weekly && "$test_scope" != schedule && "$test_scope" != presentation && "$test_scope" != fixes && "$test_scope" != streams && "$test_scope" != layout && "$test_scope" != reader && "$test_scope" != visuals && "$test_scope" != customization && "$test_scope" != news && "$test_scope" != explore && "$test_scope" != explore-fixes && "$test_scope" != dock-gallery && "$test_scope" != downloads ]]; then
-  echo "Expected full, focused, weekly, schedule, presentation, fixes, streams, layout, reader, visuals, customization, news, explore explore-fixes or dock-gallery test scope"
+if [[ "$test_scope" != full && "$test_scope" != focused && "$test_scope" != weekly && "$test_scope" != schedule && "$test_scope" != presentation && "$test_scope" != fixes && "$test_scope" != streams && "$test_scope" != layout && "$test_scope" != reader && "$test_scope" != visuals && "$test_scope" != customization && "$test_scope" != news && "$test_scope" != explore && "$test_scope" != explore-fixes && "$test_scope" != dock-gallery && "$test_scope" != downloads && "$test_scope" != runtime ]]; then
+  echo "Expected full, focused, weekly, schedule, presentation, fixes, streams, layout, reader, runtime, visuals, customization, news, explore explore-fixes or dock-gallery test scope"
   exit 2
 fi
 if [[ "$device_family" == ipad ]]; then
@@ -41,6 +41,13 @@ if [[ "$test_scope" == reader ]]; then
   result_path="build/Reader-${device_family}.xcresult"
   screenshot_path="build/reader-${device_family}-screenshots"
   diagnostic_path="build/reader-${device_family}-diagnostics"
+fi
+if [[ "$test_scope" == runtime ]]; then
+  result_path="build/Runtime-${device_family}.xcresult"
+  screenshot_path="build/runtime-${device_family}-screenshots"
+  diagnostic_path="build/runtime-${device_family}-diagnostics"
+  # A stuck test fails with its name instead of using up the job.
+  test_retry_arguments=(-test-timeouts-enabled YES -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 600)
 fi
 
 if [[ "$test_scope" == customization ]]; then
@@ -107,7 +114,9 @@ try:
     # An already booted device returns a nonzero code here; bootstatus below
     # remains the authoritative readiness check.
     subprocess.run(['xcrun','simctl','boot',sys.argv[1]],timeout=120)
-    completed=subprocess.run(['xcrun','simctl','bootstatus',sys.argv[1],'-b'],timeout=240)
+    # A fresh hosted runner can spend several minutes on first-boot data
+    # migration while still making progress; the job's own limit is 60 minutes.
+    completed=subprocess.run(['xcrun','simctl','bootstatus',sys.argv[1],'-b'],timeout=600)
     raise SystemExit(completed.returncode)
 except subprocess.TimeoutExpired:
     raise SystemExit('Simulator startup timed out; rerun on a fresh runner.')
@@ -221,6 +230,10 @@ if [[ "$test_scope" == reader ]]; then
     -only-testing:MangaRuntimeTests
   )
 fi
+if [[ "$test_scope" == runtime ]]; then
+  # The Swift runtime and fixture tests alone, without the simulator UI journeys.
+  test_arguments=(-only-testing:MangaRuntimeTests)
+fi
 if [[ "$test_scope" == visuals ]]; then
   test_arguments=(-only-testing:AnimeCompanionUITests/NativeVisualGalleryUITests)
 fi
@@ -270,6 +283,29 @@ test_retry_arguments=(-retry-tests-on-failure -test-iterations 2)
 if [[ "$test_scope" == customization || "$test_scope" == news || "$test_scope" == explore || "$test_scope" == explore-fixes || "$test_scope" == dock-gallery || "$test_scope" == downloads ]]; then
   test_retry_arguments=(-test-timeouts-enabled YES -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 240)
 fi
+# Print where the hosted app is stuck when no test result appears for a while,
+# into the job log, so a launch hang can be diagnosed from the log alone.
+report_stalled_tests() {
+  local test_pid="$1" host_pid="" reports=0 waited=0
+  while kill -0 "$test_pid" 2>/dev/null && [[ "$reports" -lt 3 ]]; do
+    sleep 10
+    if [[ -z "$host_pid" ]] || ! kill -0 "$host_pid" 2>/dev/null; then
+      host_pid="$(pgrep -f '/AnimeCompanion\.app/AnimeCompanion( |$)' | head -1 || true)"
+      waited=0
+      continue
+    fi
+    waited=$((waited + 10))
+    [[ "$waited" -ge 270 ]] || continue
+    waited=0
+    reports=$((reports + 1))
+    echo "::group::Stall report $reports: host app $host_pid"
+    ps -o pid,stat,etime,%cpu,command -p "$host_pid" 2>/dev/null || true
+    sample "$host_pid" 3 -mayDie 2>/dev/null | sed -n '1,220p' || true
+    xcrun simctl spawn "$simulator_id" log show --last 4m --style compact \
+      --predicate 'process == "AnimeCompanion"' 2>/dev/null | tail -120 || true
+    echo "::endgroup::"
+  done
+}
 run_tests() {
 xcodebuild test -project AnimeCompanion.xcodeproj -scheme AnimeCompanion \
   -configuration Debug -destination "platform=iOS Simulator,id=$simulator_id" \
@@ -278,11 +314,14 @@ xcodebuild test -project AnimeCompanion.xcodeproj -scheme AnimeCompanion \
   "${test_retry_arguments[@]}" \
   -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
 }
-if [[ "$test_scope" == fixes || "$test_scope" == streams || "$test_scope" == layout || "$test_scope" == reader || "$test_scope" == visuals || "$test_scope" == customization || "$test_scope" == news || "$test_scope" == explore || "$test_scope" == explore-fixes || "$test_scope" == dock-gallery || "$test_scope" == downloads ]]; then
+if [[ "$test_scope" == fixes || "$test_scope" == streams || "$test_scope" == layout || "$test_scope" == reader || "$test_scope" == runtime || "$test_scope" == visuals || "$test_scope" == customization || "$test_scope" == news || "$test_scope" == explore || "$test_scope" == explore-fixes || "$test_scope" == dock-gallery || "$test_scope" == downloads ]]; then
   # XCTest can otherwise spend the whole job waiting for a process that aborted
   # before its first screen. Keep the actual crash, rather than masking a timeout.
   run_tests &
   native_test_pid=$!
+  if [[ "$test_scope" == runtime ]]; then
+    report_stalled_tests "$native_test_pid" &
+  fi
   python3 scripts/watch-simulator-crash.py "$native_test_pid" "$simulator_id" "$diagnostic_path" &
   background_watcher_pid=$!
   wait "$native_test_pid"

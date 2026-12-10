@@ -13,6 +13,7 @@ type R = Result<JValue, NatErr>;
 const ROOT: &str = "Lcom/animecompanion/manga/BrowserState;";
 const WEB: &str = "Landroid/webkit/WebView;";
 const DEFERRED: &str = "Lkotlinx/coroutines/CompletableDeferred;";
+const TIMEOUT_COMPLETION: &str = "Lapp/animecompanion/TimeoutCompletion;";
 
 fn err(vm: &mut Vm, message: &str) -> NatErr {
     NatErr::Throw(vm.throwable_of("Ljava/io/IOException;", message))
@@ -158,6 +159,8 @@ fn web_init(vm: &mut Vm, args: &[JValue]) -> R {
         settings,
         JValue::Int(0),
         JValue::Int(0),
+        // A site check the person sees (set by `load`).
+        JValue::Int(0),
     ];
     append(vm, webs, args[0])?;
     Ok(JValue::Null)
@@ -174,9 +177,33 @@ fn user_agent_set(vm: &mut Vm, args: &[JValue]) -> R {
     set(vm, web, 2, args[1]);
     Ok(JValue::Null)
 }
+/// `postVisualStateCallback(id, callback)`: the host's page is already
+/// committed when the guest asks, so the callback completes right away.
+fn visual_state(vm: &mut Vm, args: &[JValue]) -> R {
+    if !args[2].is_null_ref() {
+        invoke(
+            vm,
+            args[2],
+            "onComplete",
+            "(J)V",
+            vec![JValue::Long(args[1].as_long())],
+        )?;
+    }
+    Ok(JValue::Null)
+}
+fn resource_error_description(vm: &mut Vm, args: &[JValue]) -> R {
+    let message = vm
+        .str_of_jvalue(args[0])
+        .unwrap_or_else(|| "net::ERR_FAILED".into());
+    Ok(vm.alloc_string(&message))
+}
 fn multiple_windows(vm: &mut Vm, args: &[JValue]) -> R {
     set(vm, args[0], 1, args[1]);
     // WebKit's navigation delegate refuses new ad windows for this source.
+    Ok(JValue::Null)
+}
+/// WebKit never loads insecure subresources on HTTPS pages; the mode is accepted and ignored.
+fn mixed_content(_vm: &mut Vm, _args: &[JValue]) -> R {
     Ok(JValue::Null)
 }
 fn javascript_enabled(vm: &mut Vm, args: &[JValue]) -> R {
@@ -304,11 +331,70 @@ fn web_load(vm: &mut Vm, args: &[JValue]) -> R {
 fn web_data(vm: &mut Vm, args: &[JValue]) -> R {
     load(vm, args, true)
 }
+/// Script addresses of captcha widgets. A source never runs one in a hidden
+/// page: the person completes captchas, in a page they can see.
+const CAPTCHA_SCRIPTS: [&str; 5] = [
+    "challenges.cloudflare.com/turnstile",
+    "hcaptcha.com/1/api.js",
+    "google.com/recaptcha",
+    "gstatic.com/recaptcha",
+    "recaptcha.net/recaptcha",
+];
+const CAPTCHA_HOSTS: [&str; 3] = ["challenges.cloudflare.com", "hcaptcha.com", "recaptcha.net"];
+pub(crate) const HIDDEN_CAPTCHA: &str =
+    "The site asks for a captcha check; open in WebView to pass it yourself";
+/// The person closed a site check before it finished. Worded without
+/// "captcha" so the app does not answer by opening the website instead.
+pub(crate) const CHECK_CLOSED: &str =
+    "The site check was closed before it finished. Try again to reopen it";
+/// The longest the person's time on site checks can hold the op's deadlines.
+const CHECK_PAUSE_LIMIT: i64 = 180_000;
+
+/// Keiyoushi's Turnstile code (MangaCloud, Comix) renders Cloudflare's widget
+/// in a page of its own and shows it only when Cloudflare wants a tap; run
+/// hidden, that would pass a captcha out of sight. Such a page is a site
+/// check: the host puts it on screen for the person (`"check": true`), and
+/// the source gets its token only when the person completes it. Page HTML is
+/// a check when it loads a captcha script and talks to one of the source's
+/// own JavaScript bridges: a page built to hand a token back. Site pages that
+/// only carry a comment-form reCAPTCHA load as before.
+fn hidden_captcha(url: &str, html: Option<&str>, bridges: &[String]) -> bool {
+    captcha_host(url)
+        || html.is_some_and(|html| {
+            let lower = html.to_ascii_lowercase();
+            CAPTCHA_SCRIPTS.iter().any(|script| lower.contains(script))
+                && bridges
+                    .iter()
+                    .any(|bridge| !bridge.is_empty() && html.contains(bridge.as_str()))
+        })
+}
+/// A captcha provider's own address is refused: it is no page of the
+/// source's, and nothing in it would reach the source.
+fn captcha_host(url: &str) -> bool {
+    let host = url
+        .split_once("://")
+        .map_or("", |(_, rest)| rest)
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default()
+        .rsplit('@')
+        .next()
+        .unwrap_or_default()
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    CAPTCHA_HOSTS
+        .iter()
+        .any(|known| host == *known || host.ends_with(&format!(".{known}")))
+}
+
 fn load(vm: &mut Vm, args: &[JValue], data: bool) -> R {
     let web = args[0];
     if !field(vm, web, 5).is_zero() {
         return Err(err(vm, "Browser has already been destroyed"));
     }
+    let html = data.then(|| text(vm, args[2]));
     let bridges = match vm.payload_of(field(vm, web, 3)) {
         Some(Native::Map(values)) => values
             .into_iter()
@@ -316,6 +402,11 @@ fn load(vm: &mut Vm, args: &[JValue], data: bool) -> R {
             .collect::<Vec<_>>(),
         _ => vec![],
     };
+    let url = text(vm, args[1]);
+    let check = hidden_captcha(&url, html.as_deref(), &bridges);
+    if check && captcha_host(&url) {
+        return Err(err(vm, HIDDEN_CAPTCHA));
+    }
     let headers = if !data && args.len() > 2 {
         match vm.payload_of(args[2]) {
             Some(Native::Map(values)) => values
@@ -328,12 +419,64 @@ fn load(vm: &mut Vm, args: &[JValue], data: bool) -> R {
         vec![]
     };
     let settings = field(vm, web, 4);
-    host(
+    let loaded = host(
         vm,
-        json!({"op":"load", "id":field(vm,web,0).as_int(), "url":text(vm,args[1]), "html":if data {Some(text(vm,args[2]))} else {None}, "headers":headers, "userAgent":text(vm,field(vm,web,2)), "bridges":bridges,"javaScriptEnabled":!field(vm,settings,2).is_zero(),"domStorageEnabled":!field(vm,settings,3).is_zero(),"blockImages":!field(vm,settings,4).is_zero()}),
-    )?;
+        json!({"op":"load", "id":field(vm,web,0).as_int(), "url":url, "html":html, "headers":headers, "userAgent":text(vm,field(vm,web,2)), "bridges":bridges,"javaScriptEnabled":!field(vm,settings,2).is_zero(),"domStorageEnabled":!field(vm,settings,3).is_zero(),"blockImages":!field(vm,settings,4).is_zero(),"check":check}),
+    );
+    if check && loaded.is_err() {
+        // The host could not put the check on screen (no one to see it).
+        return Err(err(vm, HIDDEN_CAPTCHA));
+    }
+    loaded?;
     set(vm, web, 6, JValue::Int(1));
+    if check {
+        set(vm, web, 7, JValue::Int(1));
+        let state = root(vm)?;
+        if long(field(vm, state, 7)) == 0 {
+            set(vm, state, 7, JValue::Long(now()));
+        }
+    }
     Ok(JValue::Null)
+}
+fn long(value: JValue) -> i64 {
+    match value {
+        JValue::Long(value) => value,
+        _ => 0,
+    }
+}
+/// The clock deadlines run on. It stops while a site check is on screen, so
+/// the person's time on the check does not count against the op's limits
+/// (at most `CHECK_PAUSE_LIMIT` in all); delays still run on real time.
+fn deadline_now(vm: &Vm, state: JValue) -> i64 {
+    let now = now();
+    let since = long(field(vm, state, 7));
+    let open = if since > 0 {
+        now.saturating_sub(since)
+    } else {
+        0
+    };
+    now - long(field(vm, state, 6))
+        .saturating_add(open)
+        .clamp(0, CHECK_PAUSE_LIMIT)
+}
+/// A check page went away: its time on screen joins the paused total once
+/// no other check is open.
+fn end_check(vm: &mut Vm, web: JValue) -> Result<(), NatErr> {
+    if field(vm, web, 7).is_zero() {
+        return Ok(());
+    }
+    set(vm, web, 7, JValue::Int(0));
+    let state = root(vm)?;
+    let open = list(vm, field(vm, state, 0))
+        .into_iter()
+        .any(|other| !field(vm, other, 7).is_zero() && field(vm, other, 5).is_zero());
+    let since = long(field(vm, state, 7));
+    if !open && since > 0 {
+        let paused = long(field(vm, state, 6)).saturating_add(now().saturating_sub(since));
+        set(vm, state, 6, JValue::Long(paused.min(CHECK_PAUSE_LIMIT)));
+        set(vm, state, 7, JValue::Long(0));
+    }
+    Ok(())
 }
 fn web_eval(vm: &mut Vm, args: &[JValue]) -> R {
     let result = host(
@@ -355,6 +498,7 @@ fn web_eval(vm: &mut Vm, args: &[JValue]) -> R {
 fn web_destroy(vm: &mut Vm, args: &[JValue]) -> R {
     if field(vm, args[0], 5).is_zero() {
         set(vm, args[0], 5, JValue::Int(1));
+        end_check(vm, args[0])?;
         if !field(vm, args[0], 6).is_zero() {
             host(vm, json!({"op":"close","id":field(vm,args[0],0).as_int()}))?;
         }
@@ -401,7 +545,63 @@ fn deferred_complete(vm: &mut Vm, args: &[JValue]) -> R {
 fn deferred_fail(vm: &mut Vm, args: &[JValue]) -> R {
     complete(vm, args, true)
 }
+/// `withTimeoutOrNull`: `withTimeout` whose own expiry returns null. An
+/// outer timeout that has also passed still propagates, as in kotlinx.
+fn with_timeout_or_null(vm: &mut Vm, args: &[JValue]) -> R {
+    if args[0].as_long() <= 0 {
+        return Ok(JValue::Null);
+    }
+    let state = root(vm)?;
+    let outer = field(vm, state, 2).as_long();
+    match timed_block(vm, args, true) {
+        Err(NatErr::Throw(error)) if deadline_now(vm, state) < outer && is_timeout(vm, error)? => {
+            Ok(JValue::Null)
+        }
+        other => other,
+    }
+}
+/// The caller's continuation, wrapped for a timed block that suspends: once
+/// the block finishes later, the caller resumes under its own deadline, not
+/// the block's, and `withTimeoutOrNull` turns its own expiry into null there
+/// as it does for a block that finishes at once.
+/// Fields: caller, the caller's deadline, whether expiry becomes null.
+fn timeout_completion_resume(vm: &mut Vm, args: &[JValue]) -> R {
+    let fields = vm.arena.objects[args[0].as_obj() as usize].fields.clone();
+    let (caller, outer, or_null) = (fields[0], fields[1], !fields[2].is_zero());
+    let mut result = args[1];
+    let state = root(vm)?;
+    if let Some(Native::ResultFailure(JValue::Obj(error))) = vm.payload_of(result) {
+        if or_null && deadline_now(vm, state) < outer.as_long() && is_timeout(vm, error)? {
+            result = JValue::Null;
+        }
+    }
+    let previous = field(vm, state, 2);
+    set(vm, state, 2, outer);
+    let resumed = super::continuation_compat::resume_value(vm, caller, result);
+    set(vm, state, 2, previous);
+    resumed
+}
+fn timeout_completion_context(vm: &mut Vm, args: &[JValue]) -> R {
+    let caller = field(vm, args[0], 0);
+    invoke(
+        vm,
+        caller,
+        "getContext",
+        "()Lkotlin/coroutines/CoroutineContext;",
+        vec![],
+    )
+}
+fn is_timeout(vm: &mut Vm, error: u32) -> Result<bool, NatErr> {
+    let timeout = vm
+        .ensure_class_by_desc("Lkotlinx/coroutines/TimeoutCancellationException;")
+        .map_err(NatErr::Fatal)?;
+    let class = vm.arena.objects[error as usize].class;
+    vm.is_assignable(class, timeout).map_err(NatErr::Fatal)
+}
 fn with_timeout(vm: &mut Vm, args: &[JValue]) -> R {
+    timed_block(vm, args, false)
+}
+fn timed_block(vm: &mut Vm, args: &[JValue], or_null: bool) -> R {
     let state = root(vm)?;
     let previous = field(vm, state, 2);
     let raw = args[0].as_long();
@@ -413,22 +613,26 @@ fn with_timeout(vm: &mut Vm, args: &[JValue]) -> R {
     }
     // The pinned Kotlin host represents Duration values as milliseconds.
     let millis = raw.clamp(0, 60_000);
-    set(
-        vm,
-        state,
-        2,
-        JValue::Long(
-            previous
-                .as_long()
-                .min(now().saturating_add(millis.clamp(0, 60_000))),
-        ),
-    );
+    let deadline = previous
+        .as_long()
+        .min(deadline_now(vm, state).saturating_add(millis));
+    set(vm, state, 2, JValue::Long(deadline));
+    let completion = if args[2].is_null_ref() {
+        JValue::Null
+    } else {
+        let completion = vm
+            .alloc_native(TIMEOUT_COMPLETION, Native::Opaque)
+            .map_err(NatErr::Fatal)?;
+        vm.arena.objects[completion.as_obj() as usize].fields =
+            vec![args[2], previous, JValue::Int(i32::from(or_null))];
+        completion
+    };
     let result = invoke(
         vm,
         args[1],
         "invoke",
         "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
-        vec![JValue::Null, args[2]],
+        vec![JValue::Null, completion],
     );
     set(vm, state, 2, previous);
     result
@@ -525,7 +729,7 @@ fn deferred_await(vm: &mut Vm, args: &[JValue]) -> R {
         if !pending {
             break;
         }
-        if now() >= field(vm, state, 2).as_long() {
+        if deadline_now(vm, state) >= field(vm, state, 2).as_long() {
             return Err(NatErr::Throw(vm.throwable_of(
                 "Lkotlinx/coroutines/TimeoutCancellationException;",
                 "Browser timed out",
@@ -554,6 +758,39 @@ fn deferred_await(vm: &mut Vm, args: &[JValue]) -> R {
         _ => Err(err(vm, "Invalid deferred result")),
     }
 }
+/// `Job.join()` on a deferred: waits as `await` does, but a deferred that
+/// failed completes the join normally; kotlinx's join does not rethrow it.
+fn deferred_join(vm: &mut Vm, args: &[JValue]) -> R {
+    // Launched and async tasks are joined by the coroutine scheduler.
+    if super::coroutine_compat::is_app_task(vm, args[0]) {
+        return super::coroutine_compat::join(vm, args);
+    }
+    // A driven coroutine suspends until the deferred completes. The join
+    // must hand back the suspension itself, not Unit, or the caller runs on
+    // while its continuation is still queued.
+    if args.get(1).is_some_and(|value| !value.is_null_ref())
+        && field(vm, args[0], 0).is_zero()
+        && super::coroutine_event_compat::driving(vm)?
+    {
+        return super::coroutine_event_compat::schedule(
+            vm,
+            args[1],
+            super::coroutine_event_compat::JOIN,
+            args[0],
+            0,
+        );
+    }
+    match deferred_await(vm, args) {
+        Ok(_) => super::coroutine_compat::unit(vm),
+        Err(NatErr::Throw(thrown))
+            if matches!(vm.payload_of(args[0]),
+                Some(Native::Deferred { error, .. }) if !error.is_null() && error.as_obj() == thrown) =>
+        {
+            super::coroutine_compat::unit(vm)
+        }
+        Err(other) => Err(other),
+    }
+}
 pub(super) fn check_deadline(vm: &mut Vm) -> Result<(), NatErr> {
     // Browser-free unit VMs also use coroutine natives.
     let descriptor = vm.intern(ROOT);
@@ -564,7 +801,7 @@ pub(super) fn check_deadline(vm: &mut Vm) -> Result<(), NatErr> {
         return Ok(());
     }
     let state = root(vm)?;
-    if now() >= field(vm, state, 2).as_long() {
+    if deadline_now(vm, state) >= field(vm, state, 2).as_long() {
         return Err(NatErr::Throw(vm.throwable_of(
             "Lkotlinx/coroutines/TimeoutCancellationException;",
             "Coroutine timed out",
@@ -670,6 +907,11 @@ fn dispatch(vm: &mut Vm, web: JValue, event: &Value) -> Result<(), NatErr> {
         }
         "request" => intercept(vm, web, event)?,
         "error" => return Err(err(vm, "Website navigation or JavaScript failed")),
+        // The person closed the check page (only a check page can be closed).
+        "cancelled" => {
+            end_check(vm, web)?;
+            return Err(err(vm, CHECK_CLOSED));
+        }
         "idle" => {}
         _ => return Err(err(vm, "Unsupported browser event")),
     }
@@ -735,6 +977,12 @@ pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
         n!(WEB,"stopLoading","()V",true,web_stop),
         n!("Landroid/webkit/WebSettings;","setUserAgentString","(Ljava/lang/String;)V",true,user_agent_set),
         n!("Landroid/webkit/WebSettings;","setSupportMultipleWindows","(Z)V",true,multiple_windows),
+        // WebKit's navigation delegate already refuses script-opened windows.
+        n!("Landroid/webkit/WebSettings;","setJavaScriptCanOpenWindowsAutomatically","(Z)V",true,noop),
+        n!(WEB,"postVisualStateCallback","(JLandroid/webkit/WebView$VisualStateCallback;)V",true,visual_state),
+        n!("Landroid/webkit/WebView$VisualStateCallback;","<init>","()V",true,noop),
+        n!("Landroid/webkit/WebResourceError;","getDescription","()Ljava/lang/CharSequence;",true,resource_error_description),
+        n!("Landroid/webkit/WebSettings;","setMixedContentMode","(I)V",true,mixed_content),
         n!("Landroid/webkit/WebSettings;","setJavaScriptEnabled","(Z)V",true,javascript_enabled),
         n!("Landroid/webkit/WebSettings;","setDomStorageEnabled","(Z)V",true,storage_enabled),
         n!("Landroid/webkit/WebSettings;","setBlockNetworkImage","(Z)V",true,images_blocked),
@@ -747,8 +995,14 @@ pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
         n!(DEFERRED,"isCompleted","()Z",true,deferred_completed),
         n!(DEFERRED,"await","(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",true,deferred_await),
         n!("Lkotlinx/coroutines/Deferred;","await","(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",true,deferred_await),
+        n!(DEFERRED,"join","(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",true,deferred_join),
+        n!("Lkotlinx/coroutines/Deferred;","join","(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",true,deferred_join),
         n!("Lkotlinx/coroutines/TimeoutKt;","withTimeout-KLykuaI","(JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,with_timeout),
         n!("Lkotlinx/coroutines/TimeoutKt;","withTimeout","(JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,with_timeout),
+        n!("Lkotlinx/coroutines/TimeoutKt;","withTimeoutOrNull-KLykuaI","(JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,with_timeout_or_null),
+        n!("Lkotlinx/coroutines/TimeoutKt;","withTimeoutOrNull","(JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,with_timeout_or_null),
+        n!(TIMEOUT_COMPLETION,"resumeWith","(Ljava/lang/Object;)V",true,timeout_completion_resume),
+        n!(TIMEOUT_COMPLETION,"getContext","()Lkotlin/coroutines/CoroutineContext;",true,timeout_completion_context),
     ] { vm.register_native(entry)?; }
     for name in ["v", "d", "i", "w", "e"] {
         vm.register_native(NativeEntry {
@@ -775,6 +1029,10 @@ pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
     let continuation = vm.ensure_class_by_desc("Lkotlin/coroutines/Continuation;")?;
     let suspend = vm.ensure_class_by_desc("Lkotlin/coroutines/jvm/internal/SuspendLambda;")?;
     vm.classes[suspend as usize].interfaces.push(continuation);
+    let completion = vm.ensure_class_by_desc(TIMEOUT_COMPLETION)?;
+    vm.classes[completion as usize]
+        .interfaces
+        .push(continuation);
     let timeout = vm.ensure_class_by_desc("Lkotlinx/coroutines/TimeoutCancellationException;")?;
     vm.classes[timeout as usize].superclass =
         Some(vm.ensure_class_by_desc("Ljava/lang/Exception;")?);
@@ -843,10 +1101,31 @@ pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
         JValue::Int(0),
         main,
         worker,
+        // Time spent on site checks so far, and when the open one appeared.
+        JValue::Long(0),
+        JValue::Long(0),
     ];
     let cid = vm.ensure_class_by_desc(ROOT)?;
     vm.classes[cid as usize].statics.push(state);
     vm.classes[cid as usize].statics_lazy.push(None);
+    Ok(())
+}
+/// The next operation of a kept session (`session_cache`). Its host browser
+/// and time limit are new: pages an earlier operation opened are closed
+/// there, and so are the callbacks it posted, as when Android destroys them.
+pub(crate) fn begin_call(vm: &mut Vm) -> Result<(), NatErr> {
+    let state = root(vm)?;
+    for web in list(vm, field(vm, state, 0)) {
+        set(vm, web, 5, JValue::Int(1));
+        set(vm, web, 7, JValue::Int(0));
+    }
+    for index in [0, 1] {
+        let collection = field(vm, state, index);
+        vm.arena.objects[collection.as_obj() as usize].native = Some(Native::List(vec![]));
+    }
+    set(vm, state, 2, JValue::Long(now() + 60_000));
+    set(vm, state, 6, JValue::Long(0));
+    set(vm, state, 7, JValue::Long(0));
     Ok(())
 }
 fn abstract_property(vm: &mut Vm, _: &[JValue]) -> R {
@@ -948,5 +1227,143 @@ mod tests {
                 JValue::Long(expected)
             );
         }
+    }
+
+    /// A kept source starts each call with no browsers: earlier ones are
+    /// destroyed (their ids may not reach the host's new sessions), so ids
+    /// restart at 1 and old queued callbacks and site-check time are dropped.
+    #[test]
+    fn a_new_call_starts_without_the_last_calls_browsers() {
+        let mut vm = vm();
+        let web = |vm: &mut Vm| {
+            let web = vm
+                .alloc_native("Landroid/webkit/WebView;", Native::Opaque)
+                .unwrap();
+            web_init(vm, &[web, JValue::Null]).map(|_| web)
+        };
+        let mut old = Vec::new();
+        for _ in 0..8 {
+            old.push(web(&mut vm).unwrap());
+        }
+        assert!(web(&mut vm).is_err());
+        let state = root(&mut vm).unwrap();
+        set(&mut vm, state, 7, JValue::Long(now() - 30_000));
+        set(&mut vm, old[0], 7, JValue::Int(1));
+        begin_call(&mut vm).unwrap();
+        for web in &old {
+            assert_eq!(field(&vm, *web, 5), JValue::Int(1));
+            assert_eq!(field(&vm, *web, 7), JValue::Int(0));
+        }
+        assert_eq!(field(&vm, state, 7), JValue::Long(0));
+        assert!(list(&vm, field(&vm, state, 1)).is_empty());
+        let fresh = web(&mut vm).unwrap();
+        assert_eq!(field(&vm, fresh, 0), JValue::Int(1));
+    }
+
+    /// The person's time on a site check does not count against the op's
+    /// deadlines, up to a limit, and a closed check banks its time.
+    #[test]
+    fn time_on_a_site_check_does_not_count_against_deadlines() {
+        let mut vm = vm();
+        let state = root(&mut vm).unwrap();
+        assert!((deadline_now(&vm, state) - now()).abs() < 1_000);
+        // A check that has been open for half a minute holds the clock back.
+        set(&mut vm, state, 7, JValue::Long(now() - 30_000));
+        let held = now() - deadline_now(&vm, state);
+        assert!((29_000..32_000).contains(&held), "{held}");
+        // Destroying the check page keeps that time and stops the hold.
+        let web = vm.alloc_native(WEB, Native::Opaque).unwrap();
+        web_init(&mut vm, &[web, JValue::Null]).unwrap();
+        set(&mut vm, web, 7, JValue::Int(1));
+        web_destroy(&mut vm, &[web]).unwrap();
+        assert_eq!(long(field(&vm, state, 7)), 0);
+        let banked = long(field(&vm, state, 6));
+        assert!((29_000..32_000).contains(&banked), "{banked}");
+        assert!(field(&vm, web, 7).is_zero());
+        // However long checks stay open, deadlines move by three minutes at most.
+        set(&mut vm, state, 6, JValue::Long(600_000));
+        let capped = now() - deadline_now(&vm, state);
+        assert!((CHECK_PAUSE_LIMIT - 1_000..CHECK_PAUSE_LIMIT + 1_000).contains(&capped));
+        // The closed check reads as the person's own action, not a website check.
+        let message = format!("uncaught java.io.IOException: {CHECK_CLOSED}");
+        assert_ne!(
+            super::super::diagnostics::diagnostic(&message).unwrap()["kind"],
+            "websiteVerification"
+        );
+    }
+
+    /// Captchas stay with the person: a page that would render one for the
+    /// source (Comix's and MangaCloud's Turnstile page) is a site check the
+    /// host shows; a captcha provider's own address is refused.
+    #[test]
+    fn hidden_pages_never_render_captcha_widgets() {
+        let bridge = ["turnstileBridge".to_string()];
+        let turnstile = r#"<div id="challenge"></div><script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&amp;onload=onTurnstileLoad"></script><script>function done(t){window.turnstileBridge.postMessage('token:'+t)}</script>"#;
+        assert!(hidden_captcha(
+            "https://comix.example/",
+            Some(turnstile),
+            &bridge
+        ));
+        let hcaptcha = ["captcha".to_string()];
+        assert!(hidden_captcha(
+            "about:blank",
+            Some(
+                r#"<script src="https://js.hCaptcha.com/1/api.js"></script><script>captcha.done(x)</script>"#
+            ),
+            &hcaptcha
+        ));
+        assert!(hidden_captcha(
+            "https://site.example/",
+            Some(
+                r#"<script src="https://www.google.com/recaptcha/api.js"></script><script>Android.token(t)</script>"#
+            ),
+            &["Android".to_string()]
+        ));
+        assert!(hidden_captcha(
+            "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile",
+            None,
+            &[]
+        ));
+        assert!(hidden_captcha(
+            "https://user@newassets.hcaptcha.com:443/x",
+            None,
+            &[]
+        ));
+        // Ordinary pages, sites that merely mention the words, and site pages
+        // with a comment-form captcha that the source does not talk to all load.
+        assert!(!hidden_captcha("https://comix.example/", None, &bridge));
+        assert!(!hidden_captcha(
+            "https://comix.example/",
+            Some("<script src=\"/dist/main-abc.js\"></script><p>Cloudflare and captcha FAQ</p>"),
+            &bridge
+        ));
+        assert!(!hidden_captcha(
+            "https://madara.example/manga/one/",
+            Some(
+                r#"<form id="comment"><script src="https://www.google.com/recaptcha/api.js"></script></form>"#
+            ),
+            &["decoder".to_string()]
+        ));
+        assert!(!hidden_captcha(
+            "https://wp.example/",
+            Some(
+                r#"<script src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script>"#
+            ),
+            &[]
+        ));
+        assert!(!hidden_captcha(
+            "https://notchallenges.cloudflare.com.example/",
+            None,
+            &[]
+        ));
+        assert!(captcha_host("https://challenges.cloudflare.com/x"));
+        assert!(!captcha_host("https://comix.example/"));
+
+        // The refusal reads as a website check, so the app offers verification.
+        let message = format!("uncaught java.io.IOException: {HIDDEN_CAPTCHA}");
+        assert_eq!(
+            super::super::diagnostics::diagnostic(&message).unwrap()["kind"],
+            "websiteVerification"
+        );
     }
 }

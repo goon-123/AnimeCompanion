@@ -3,11 +3,10 @@ use super::{abstract_function, JValue, NatErr, Vm};
 
 pub(super) fn json_decode_sequentially(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     use dexvm::vm::object::{JsonVal, Native};
-    let sequential = match vm.payload_of(args[0]) {
-        Some(Native::JsonDecoder { element, .. }) => matches!(
-            vm.payload_of(element),
-            Some(Native::Json(JsonVal::Array(_)))
-        ),
+    let sequential = match native(vm, args[0]) {
+        Some(Native::JsonDecoder { element, .. }) => {
+            matches!(native(vm, *element), Some(Native::Json(JsonVal::Array(_))))
+        }
         _ => false,
     };
     Ok(JValue::Int(i32::from(sequential)))
@@ -21,12 +20,12 @@ pub(super) fn json_decode_boolean(vm: &mut Vm, args: &[JValue]) -> Result<JValue
         return Err(NatErr::Fatal(JvmError::BudgetExceeded));
     }
     vm.budget -= 1;
-    let element = match vm.payload_of(args[0]) {
-        Some(Native::JsonDecoder { element, .. }) => element,
+    let element = match native(vm, args[0]) {
+        Some(Native::JsonDecoder { element, .. }) => *element,
         _ => return Err(abstract_json_error(vm)),
     };
-    match vm.payload_of(element) {
-        Some(Native::Json(JsonVal::Bool(value))) => Ok(JValue::Int(i32::from(value))),
+    match native(vm, element) {
+        Some(Native::Json(JsonVal::Bool(value))) => Ok(JValue::Int(i32::from(*value))),
         _ => Err(NatErr::Throw(vm.throwable_of(
             "Lkotlinx/serialization/SerializationException;",
             "Expected a JSON boolean",
@@ -36,30 +35,308 @@ pub(super) fn json_decode_boolean(vm: &mut Vm, args: &[JValue]) -> Result<JValue
 pub(super) fn json_element_index(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     super::serialization_elements_compat::normalize_aliases(vm, args)?;
     use dexvm::vm::object::{JsonVal, Native};
-    let (element, index) = match vm.payload_of(args[0]) {
-        Some(Native::JsonDecoder { element, index, .. }) => (element, index),
+    // Read in place: copying the decoder, the descriptor and the object for
+    // every field made each object cost the square of its size, and an
+    // object holding a long list copied the whole list per field.
+    let (element, index) = match native(vm, args[0]) {
+        Some(Native::JsonDecoder { element, index, .. }) => (*element, *index),
         _ => return Err(abstract_json_error(vm)),
     };
-    let names = match vm.payload_of(args[1]) {
-        Some(Native::SerialDescriptor { elements, .. }) => elements,
-        _ => return Err(abstract_json_error(vm)),
+    let (
+        Some(Native::SerialDescriptor {
+            elements: names, ..
+        }),
+        Some(Native::Json(JsonVal::Object(members))),
+    ) = (native(vm, args[1]), native(vm, element))
+    else {
+        return Err(abstract_json_error(vm));
     };
-    let members = match vm.payload_of(element) {
-        Some(Native::Json(JsonVal::Object(members))) => members,
-        _ => return Err(abstract_json_error(vm)),
+    let start = index.max(0) as usize;
+    let count = members.len();
+    let found = members
+        .iter()
+        .enumerate()
+        .skip(start)
+        .find_map(|(offset, (name, _))| {
+            names
+                .iter()
+                .position(|n| n == name)
+                .map(|position| (offset, position))
+        });
+    // Mihon injects `Json { explicitNulls = false }`, which Keiyoushi's
+    // `parseAs` uses: a required (non-default) member that is absent decodes
+    // as null. Report each absent required member once after the present
+    // ones; a non-nullable read of it still fails as a missing field.
+    let absent: Vec<bool> = if found.is_none() {
+        names
+            .iter()
+            .map(|wanted| !members.iter().any(|(name, _)| name == wanted))
+            .collect()
+    } else {
+        vec![]
     };
-    for (offset, (name, _)) in members.iter().enumerate().skip(index.max(0) as usize) {
-        if let Some(Native::JsonDecoder { index, .. }) =
-            &mut vm.arena.objects[args[0].as_obj() as usize].native
-        {
-            *index = (offset + 1) as i32;
-        }
-        if let Some(index) = names.iter().position(|n| n == name) {
-            return Ok(JValue::Int(index as i32));
-        }
+    let decoder = args[0].as_obj();
+    if let Some((offset, position)) = found {
+        set_decoder_index(vm, decoder, offset + 1);
+        return Ok(JValue::Int(position as i32));
     }
+    if start < count {
+        set_decoder_index(vm, decoder, count);
+    }
+    let optional = element_optional_flags(vm, args[1]);
+    let mut position = start.max(count) - count;
+    while position < absent.len() {
+        set_decoder_index(vm, decoder, count + position + 1);
+        if absent[position]
+            && optional
+                .as_ref()
+                .is_some_and(|flags| flags.get(position) == Some(&false))
+        {
+            ABSENT_REQUIRED.with(|set| set.borrow_mut().insert((decoder, position as i32)));
+            return Ok(JValue::Int(position as i32));
+        }
+        position += 1;
+    }
+    ABSENT_REQUIRED.with(|set| set.borrow_mut().retain(|(owner, _)| *owner != decoder));
     Ok(JValue::Int(-1))
 }
+
+/// An object's native payload, borrowed.
+fn native(vm: &Vm, value: JValue) -> Option<&dexvm::vm::object::Native> {
+    match value {
+        JValue::Obj(id) => vm.arena.objects.get(id as usize)?.native.as_ref(),
+        _ => None,
+    }
+}
+
+thread_local! {
+    /// (decoder object, element index) pairs reported as absent-but-required.
+    static ABSENT_REQUIRED: std::cell::RefCell<std::collections::HashSet<(u32, i32)>> =
+        std::cell::RefCell::new(std::collections::HashSet::new());
+}
+
+/// Forgets decoders an earlier operation left half way. Object ids are
+/// reused, and every source on this thread shares the set.
+pub(super) fn begin_operation() {
+    ABSENT_REQUIRED.with(|set| set.borrow_mut().clear());
+}
+
+fn set_decoder_index(vm: &mut Vm, decoder: u32, value: usize) {
+    if let Some(dexvm::vm::object::Native::JsonDecoder { index, .. }) =
+        &mut vm.arena.objects[decoder as usize].native
+    {
+        *index = value as i32;
+    }
+}
+
+/// `addElement(name, isOptional)` flags kept beside the descriptor. Unknown
+/// descriptors return `None`, which keeps the previous strict behaviour.
+fn element_optional_flags(vm: &Vm, descriptor: JValue) -> Option<Vec<bool>> {
+    use dexvm::vm::object::{ArrayData, Native};
+    let JValue::Obj(object) = descriptor else {
+        return None;
+    };
+    let flags = vm
+        .arena
+        .objects
+        .get(object as usize)?
+        .fields
+        .get(1)
+        .copied()?;
+    let JValue::Obj(flags) = flags else {
+        return None;
+    };
+    match &vm.arena.objects.get(flags as usize)?.native {
+        Some(Native::Array(ArrayData::Bool(values))) => Some(values.clone()),
+        _ => None,
+    }
+}
+
+/// Consumes an absent-required marker for this element, if any.
+fn take_absent_required(args: &[JValue]) -> bool {
+    let (JValue::Obj(decoder), Some(index)) = (args[0], args.get(2)) else {
+        return false;
+    };
+    let index = index.as_int();
+    ABSENT_REQUIRED.with(|set| set.borrow_mut().remove(&(decoder, index)))
+}
+
+fn missing_field(vm: &mut Vm, args: &[JValue]) -> NatErr {
+    let index = args.get(2).map_or(-1, |value| value.as_int());
+    let descriptor = args.get(1).copied().unwrap_or(JValue::Null);
+    missing_fields(vm, descriptor, &[index.max(0) as usize])
+}
+
+/// kotlinx's MissingFieldException text, naming the absent members.
+fn missing_fields(vm: &mut Vm, descriptor: JValue, indices: &[usize]) -> NatErr {
+    use dexvm::vm::object::Native;
+    let message = match vm.payload_of(descriptor) {
+        Some(Native::SerialDescriptor { elements, name, .. }) if !indices.is_empty() => {
+            let names: Vec<String> = indices
+                .iter()
+                .take(20)
+                .map(|&index| elements.get(index).cloned().unwrap_or_default())
+                .collect();
+            if let [field] = names.as_slice() {
+                format!(
+                    "Field '{field}' is required for type with serial name '{name}', but it was missing"
+                )
+            } else {
+                format!(
+                    "Fields [{}] are required for type with serial name '{name}', but they were missing",
+                    names.join(", ")
+                )
+            }
+        }
+        _ => "required serialized field is missing".to_owned(),
+    };
+    NatErr::Throw(vm.throwable_of("Lkotlinx/serialization/SerializationException;", &message))
+}
+
+/// `PluginExceptionsKt.throwMissingFieldException(seen, goldenMask, descriptor)`.
+pub(super) fn throw_missing_field(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let missing = (args[1].as_int() & !args[0].as_int()) as u32;
+    let indices: Vec<usize> = (0..32).filter(|bit| missing & (1 << bit) != 0).collect();
+    Err(missing_fields(vm, args[2], &indices))
+}
+
+/// `throwArrayMissingFieldException(seenArray, goldenMaskArray, descriptor)`
+/// for classes with more than 32 members.
+pub(super) fn throw_array_missing_field(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    use dexvm::vm::object::{ArrayData, Native};
+    let ints = |value: Option<Native>| match value {
+        Some(Native::Array(ArrayData::Int(values))) => values,
+        _ => Vec::new(),
+    };
+    let seen = ints(vm.payload_of(args[0]));
+    let golden = ints(vm.payload_of(args[1]));
+    let mut indices = Vec::new();
+    for (word, mask) in golden.iter().enumerate() {
+        let missing = (mask & !seen.get(word).copied().unwrap_or(0)) as u32;
+        indices.extend(
+            (0..32)
+                .filter(|bit| missing & (1 << bit) != 0)
+                .map(|bit| word * 32 + bit),
+        );
+    }
+    Err(missing_fields(vm, args[2], &indices))
+}
+
+/// Non-nullable element reads keep kotlinx's MissingFieldException contract
+/// for members that were only reported because they were absent.
+macro_rules! absent_aware {
+    ($wrapper:ident, $original:ident, $nullable:expr) => {
+        pub(super) static $original: std::sync::OnceLock<dexvm::vm::NativeFn> =
+            std::sync::OnceLock::new();
+        pub(super) fn $wrapper(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+            if take_absent_required(args) {
+                if $nullable {
+                    return Ok(JValue::Null);
+                }
+                return Err(missing_field(vm, args));
+            }
+            let original = *$original.get().ok_or_else(|| abstract_json_error(vm))?;
+            original(vm, args)
+        }
+    };
+}
+absent_aware!(json_string_element, ORIGINAL_STRING_ELEMENT, false);
+absent_aware!(json_int_element, ORIGINAL_INT_ELEMENT, false);
+absent_aware!(json_long_element, ORIGINAL_LONG_ELEMENT, false);
+absent_aware!(json_float_element, ORIGINAL_FLOAT_ELEMENT, false);
+absent_aware!(json_double_element, ORIGINAL_DOUBLE_ELEMENT, false);
+absent_aware!(json_boolean_element, ORIGINAL_BOOLEAN_ELEMENT, false);
+absent_aware!(
+    json_serializable_element,
+    ORIGINAL_SERIALIZABLE_ELEMENT,
+    false
+);
+absent_aware!(
+    json_nullable_serializable_element,
+    ORIGINAL_NULLABLE_SERIALIZABLE_ELEMENT,
+    true
+);
+
+/// Wraps the decoder's element reads; call after every other JSON override.
+pub(super) fn install_absent_required(vm: &mut Vm) -> Result<(), String> {
+    const DECODER: &str = "Lkotlinx/serialization/json/internal/StreamingJsonDecoder;";
+    const SERIALIZABLE: &str = "(Lkotlinx/serialization/descriptors/SerialDescriptor;ILkotlinx/serialization/DeserializationStrategy;Ljava/lang/Object;)Ljava/lang/Object;";
+    let entries: [(
+        &'static str,
+        &'static str,
+        &std::sync::OnceLock<dexvm::vm::NativeFn>,
+        dexvm::vm::NativeFn,
+    ); 8] = [
+        (
+            "decodeStringElement",
+            "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)Ljava/lang/String;",
+            &ORIGINAL_STRING_ELEMENT,
+            json_string_element,
+        ),
+        (
+            "decodeIntElement",
+            "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)I",
+            &ORIGINAL_INT_ELEMENT,
+            json_int_element,
+        ),
+        (
+            "decodeLongElement",
+            "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)J",
+            &ORIGINAL_LONG_ELEMENT,
+            json_long_element,
+        ),
+        (
+            "decodeFloatElement",
+            "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)F",
+            &ORIGINAL_FLOAT_ELEMENT,
+            json_float_element,
+        ),
+        (
+            "decodeDoubleElement",
+            "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)D",
+            &ORIGINAL_DOUBLE_ELEMENT,
+            json_double_element,
+        ),
+        (
+            "decodeBooleanElement",
+            "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)Z",
+            &ORIGINAL_BOOLEAN_ELEMENT,
+            json_boolean_element,
+        ),
+        (
+            "decodeSerializableElement",
+            SERIALIZABLE,
+            &ORIGINAL_SERIALIZABLE_ELEMENT,
+            json_serializable_element,
+        ),
+        (
+            "decodeNullableSerializableElement",
+            SERIALIZABLE,
+            &ORIGINAL_NULLABLE_SERIALIZABLE_ELEMENT,
+            json_nullable_serializable_element,
+        ),
+    ];
+    for (name, sig, slot, wrapper) in entries {
+        let key = (vm.intern(DECODER), vm.intern(name), vm.intern(sig));
+        let current = *vm
+            .natives
+            .get(&key)
+            .ok_or_else(|| format!("Missing JSON decoder {name}"))?;
+        if current as usize != wrapper as usize {
+            let _ = slot.set(current);
+        }
+        vm.register_native(dexvm::vm::NativeEntry {
+            class: DECODER,
+            name,
+            sig,
+            instance: true,
+            f: wrapper,
+        })
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn abstract_json_error(vm: &mut Vm) -> NatErr {
     NatErr::Throw(vm.throwable_of(
         "Ljava/lang/IllegalArgumentException;",
@@ -129,7 +406,9 @@ pub(super) fn descriptor_add_element(vm: &mut Vm, args: &[JValue]) -> Result<JVa
 pub(super) fn descriptor_element_optional(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     use dexvm::vm::object::{ArrayData, Native};
     let (name, elements) = match vm.payload_of(args[0]) {
-        Some(Native::SerialDescriptor { name, elements, .. }) => (name, elements),
+        Some(Native::SerialDescriptor { name, elements, .. }) => {
+            (base_name(&name).to_owned(), elements)
+        }
         _ => return Err(abstract_json_error(vm)),
     };
     if name.starts_with("kotlinx.serialization.json.")
@@ -176,8 +455,8 @@ pub(super) fn element_descriptor(vm: &mut Vm, args: &[JValue]) -> Result<JValue,
             "Invalid descriptor index".into(),
         )));
     };
-    let list = matches!(vm.payload_of(args[0]), Some(Native::SerialDescriptor { name, .. }) if name == "kotlin.collections.ArrayList" || name == "kotlinx.serialization.json.JsonArray");
-    let map = matches!(vm.payload_of(args[0]), Some(Native::SerialDescriptor { name, .. }) if name == "kotlin.collections.LinkedHashMap" || name == "kotlinx.serialization.json.JsonObject");
+    let list = matches!(vm.payload_of(args[0]), Some(Native::SerialDescriptor { name, .. }) if matches!(base_name(&name), "kotlin.collections.ArrayList" | "kotlinx.serialization.json.JsonArray"));
+    let map = matches!(vm.payload_of(args[0]), Some(Native::SerialDescriptor { name, .. }) if matches!(base_name(&name), "kotlin.collections.LinkedHashMap" | "kotlinx.serialization.json.JsonObject"));
     let valid = matches!(vm.payload_of(args[0]), Some(Native::SerialDescriptor { elements, .. })
         if index >= 0 && (list || map || (index as usize) < elements.len()));
     if !valid {
@@ -220,13 +499,14 @@ pub(super) fn element_descriptor(vm: &mut Vm, args: &[JValue]) -> Result<JValue,
             )
             .map_err(NatErr::Fatal);
     }
-    let children = vm
-        .invoke_virtual(
+    let (children, nullable) = recording_nullable(vm, |vm| {
+        vm.invoke_virtual(
             serializer,
             "childSerializers",
             "()[Lkotlinx/serialization/KSerializer;",
         )
-        .map_err(NatErr::Fatal)?;
+    });
+    let children = children.map_err(NatErr::Fatal)?;
     let child = match vm.payload_of(children) {
         Some(Native::Array(ArrayData::Obj(children))) => children.get(index as usize).copied(),
         _ => None,
@@ -237,12 +517,82 @@ pub(super) fn element_descriptor(vm: &mut Vm, args: &[JValue]) -> Result<JValue,
             "Invalid descriptor child index",
         ))
     })?;
-    vm.invoke_virtual(
-        child,
-        "getDescriptor",
-        "()Lkotlinx/serialization/descriptors/SerialDescriptor;",
-    )
-    .map_err(NatErr::Fatal)
+    let descriptor = vm
+        .invoke_virtual(
+            child,
+            "getDescriptor",
+            "()Lkotlinx/serialization/descriptors/SerialDescriptor;",
+        )
+        .map_err(NatErr::Fatal)?;
+    match child {
+        JValue::Obj(id) if nullable.contains(&id) => Ok(nullable_descriptor(vm, descriptor)),
+        _ => Ok(descriptor),
+    }
+}
+
+/// The serial name without the `?` kotlinx gives a nullable type's descriptor.
+pub(super) fn base_name(name: &str) -> &str {
+    name.strip_suffix('?').unwrap_or(name)
+}
+
+thread_local! {
+    /// While a generated serializer lists its children: the serializers
+    /// `getNullable` handed out, so the nullable members can be told apart.
+    static NULLABLE_CHILDREN: std::cell::RefCell<Option<Vec<u32>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn recording_nullable<T>(vm: &mut Vm, run: impl FnOnce(&mut Vm) -> T) -> (T, Vec<u32>) {
+    let previous = NULLABLE_CHILDREN.with(|cell| cell.replace(Some(Vec::new())));
+    let result = run(vm);
+    let recorded = NULLABLE_CHILDREN
+        .with(|cell| cell.replace(previous))
+        .unwrap_or_default();
+    (result, recorded)
+}
+
+/// `BuiltinSerializersKt.getNullable`: the runtime decodes nulls through the
+/// serializer itself, so it returns the same serializer, except while a
+/// descriptor lists its children: then a copy marks the member as nullable.
+pub(super) fn nullable_serializer(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let JValue::Obj(id) = args[0] else {
+        return Ok(args[0]);
+    };
+    if !NULLABLE_CHILDREN.with(|cell| cell.borrow().is_some()) {
+        return Ok(args[0]);
+    }
+    let object = vm.arena.objects[id as usize].clone();
+    let copy = vm.arena.alloc(object.class, object.fields, object.native);
+    NULLABLE_CHILDREN.with(|cell| {
+        if let Some(recorded) = cell.borrow_mut().as_mut() {
+            recorded.push(copy);
+        }
+    });
+    Ok(JValue::Obj(copy))
+}
+
+/// kotlinx's `SerialDescriptorForNullable`: the same descriptor whose serial
+/// name ends in `?` and whose `isNullable` is true.
+fn nullable_descriptor(vm: &mut Vm, descriptor: JValue) -> JValue {
+    use dexvm::vm::object::Native;
+    let JValue::Obj(id) = descriptor else {
+        return descriptor;
+    };
+    let mut object = vm.arena.objects[id as usize].clone();
+    match &mut object.native {
+        Some(Native::SerialDescriptor { name, .. }) if !name.ends_with('?') => name.push('?'),
+        _ => return descriptor,
+    }
+    JValue::Obj(vm.arena.alloc(object.class, object.fields, object.native))
+}
+
+pub(super) fn descriptor_nullable(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    use dexvm::vm::object::Native;
+    let nullable = matches!(
+        vm.payload_of(args[0]),
+        Some(Native::SerialDescriptor { name, .. }) if name.ends_with('?')
+    );
+    Ok(JValue::Int(i32::from(nullable)))
 }
 // Generated, primitive and collection descriptors themselves are not nullable;
 // kotlinx.serialization represents nullable types with a separate wrapper.
@@ -325,6 +675,53 @@ pub(super) fn byte_array_serializer(vm: &mut Vm, _args: &[JValue]) -> Result<JVa
     vm.classes[class as usize].statics.push(value);
     vm.classes[class as usize].statics_lazy.push(None);
     Ok(value)
+}
+/// `ByteArraySerializer.descriptor`: kotlinx's "kotlin.ByteArray", a list
+/// with one element. J-Novel's bundled protobuf reader asks for it while it
+/// walks a message that has a bytes field. One object, as in kotlinx.
+pub(super) fn byte_array_descriptor(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let JValue::Obj(serializer) = args[0] else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
+    if let Some(descriptor @ JValue::Obj(_)) = vm.arena.objects[serializer as usize].fields.first()
+    {
+        return Ok(*descriptor);
+    }
+    let descriptor = vm
+        .alloc_native(
+            "Lkotlinx/serialization/internal/PluginGeneratedSerialDescriptor;",
+            dexvm::vm::object::Native::SerialDescriptor {
+                name: "kotlin.ByteArray".into(),
+                elements: vec!["0".into()],
+                element_annotations: vec![vec![]],
+            },
+        )
+        .map_err(NatErr::Fatal)?;
+    vm.arena.objects[serializer as usize].fields = vec![descriptor];
+    Ok(descriptor)
+}
+/// `ByteArraySerializer.INSTANCE`, the same object `ByteArraySerializer()`
+/// returns: a protobuf reader bundled in the extension (J-Novel) compares
+/// serializers with it by identity.
+pub(super) fn install_byte_array_instance(vm: &mut Vm) -> Result<(), String> {
+    const CLASS: &str = "Lkotlinx/serialization/internal/ByteArraySerializer;";
+    // Without the class (a trimmed test VM) there is nothing to expose.
+    if byte_array_serializer(vm, &[]).is_err() {
+        return Ok(());
+    }
+    let id = vm.ensure_class_by_desc(CLASS).map_err(|e| e.to_string())?;
+    let key = (vm.intern("INSTANCE"), vm.intern(CLASS));
+    vm.classes[id as usize]
+        .static_fields
+        .entry(key)
+        .or_insert((id, 0));
+    let serializer = vm
+        .ensure_class_by_desc("Lkotlinx/serialization/KSerializer;")
+        .map_err(|e| e.to_string())?;
+    if !vm.classes[id as usize].interfaces.contains(&serializer) {
+        vm.classes[id as usize].interfaces.push(serializer);
+    }
+    Ok(())
 }
 pub(super) fn primitive_descriptor(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     use dexvm::vm::object::{Native, PrimitiveSerializerKind};
@@ -498,6 +895,106 @@ pub(super) fn list_deserialize(vm: &mut Vm, args: &[JValue]) -> Result<JValue, N
 mod tests {
     use super::*;
     use dexvm::vm::object::Native;
+
+    #[test]
+    fn byte_array_descriptor_is_one_list_named_like_kotlinx() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_native(dexvm::vm::NativeEntry {
+            class: "Lkotlinx/serialization/internal/ByteArraySerializer;",
+            name: "getDescriptor",
+            sig: "()Lkotlinx/serialization/descriptors/SerialDescriptor;",
+            instance: true,
+            f: byte_array_descriptor,
+        })
+        .unwrap();
+        let serializer = byte_array_serializer(&mut vm, &[]).unwrap();
+        let descriptor = byte_array_descriptor(&mut vm, &[serializer]).unwrap();
+        assert_eq!(
+            byte_array_descriptor(&mut vm, &[serializer]).unwrap(),
+            descriptor
+        );
+        assert!(matches!(
+            vm.payload_of(descriptor),
+            Some(dexvm::vm::object::Native::SerialDescriptor { name, elements, .. })
+                if name == "kotlin.ByteArray" && elements.len() == 1
+        ));
+    }
+    #[test]
+    fn byte_array_serializer_instance_is_the_builtin_singleton() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        const CLASS: &str = "Lkotlinx/serialization/internal/ByteArraySerializer;";
+        vm.register_native(dexvm::vm::NativeEntry {
+            class: CLASS,
+            name: "deserialize",
+            sig: "(Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;",
+            instance: true,
+            f: unsupported_serialization,
+        })
+        .unwrap();
+        install_byte_array_instance(&mut vm).unwrap();
+        let field = dexvm::vm::FieldRef {
+            class_desc: vm.intern(CLASS),
+            name: vm.intern("INSTANCE"),
+            ty: vm.intern(CLASS),
+        };
+        let instance = vm.static_field_get(field).unwrap();
+        assert!(!instance.is_null_ref());
+        assert_eq!(byte_array_serializer(&mut vm, &[]).unwrap(), instance);
+    }
+
+    #[test]
+    fn missing_field_errors_name_the_absent_members() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        let descriptor = vm
+            .alloc_native(
+                "Lkotlinx/serialization/internal/PluginGeneratedSerialDescriptor;",
+                Native::SerialDescriptor {
+                    name: "app.Title".into(),
+                    elements: vec!["id".into(), "name".into(), "cover".into()],
+                    element_annotations: vec![vec![], vec![], vec![]],
+                },
+            )
+            .unwrap();
+        let message = |vm: &mut Vm, error: NatErr| {
+            let NatErr::Throw(thrown) = error else {
+                panic!("Expected a thrown exception");
+            };
+            match &vm.arena.objects[thrown as usize].native {
+                Some(Native::Throwable { message, .. }) => message.clone(),
+                _ => None,
+            }
+        };
+        let one = throw_missing_field(
+            &mut vm,
+            &[JValue::Int(0b101), JValue::Int(0b111), descriptor],
+        )
+        .unwrap_err();
+        assert_eq!(
+            message(&mut vm, one).as_deref(),
+            Some("Field 'name' is required for type with serial name 'app.Title', but it was missing")
+        );
+        let two = throw_missing_field(
+            &mut vm,
+            &[JValue::Int(0b001), JValue::Int(0b111), descriptor],
+        )
+        .unwrap_err();
+        assert_eq!(
+            message(&mut vm, two).as_deref(),
+            Some("Fields [name, cover] are required for type with serial name 'app.Title', but they were missing")
+        );
+        let nullable = nullable_descriptor(&mut vm, descriptor);
+        assert_ne!(nullable, descriptor);
+        assert_eq!(
+            descriptor_nullable(&mut vm, &[nullable]).unwrap().as_int(),
+            1
+        );
+        assert_eq!(
+            descriptor_nullable(&mut vm, &[descriptor])
+                .unwrap()
+                .as_int(),
+            0
+        );
+    }
 
     #[test]
     fn scalar_boolean_decoder_distinguishes_false_null_and_wrong_types() {

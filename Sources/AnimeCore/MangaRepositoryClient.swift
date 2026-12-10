@@ -18,18 +18,23 @@ public struct MangaRepositoryClient: Sendable {
     /// versions. Only GitHub's digest for this exact tag, filename and URL is used.
     public func verifiedDescriptor(_ entry: MangaExtensionDescriptor, refresh: Bool = false) async throws -> MangaExtensionDescriptor {
         let location = try MangaReleaseLocation(entry.apkURL)
-        let release: MangaRelease
-        if !refresh, let cached = await releases.value(for: location.apiURL) { release = cached }
-        else {
-            let data = try await load(location.apiURL, limit: 8_000_000)
-            guard let decoded = try? JSONDecoder().decode(MangaRelease.self, from: data),
-                  !decoded.draft, decoded.tagName == location.tag else { throw MangaExtensionError.checksumUnavailable }
-            release = decoded
-            await releases.save(release, for: location.apiURL)
-        }
+        // Keiyoushi publishes every extension in a few shared releases, so one
+        // cached release covers hundreds of packages. A cached release without
+        // this file is fetched again in case assets were added to it.
+        if !refresh, let cached = await releases.value(for: location.apiURL),
+           let verified = Self.verified(entry, location: location, release: cached) { return verified }
+        let data = try await load(location.apiURL, limit: 8_000_000)
+        guard let release = try? JSONDecoder().decode(MangaRelease.self, from: data),
+              !release.draft, release.tagName == location.tag else { throw MangaExtensionError.checksumUnavailable }
+        await releases.save(release, for: location.apiURL)
+        guard let verified = Self.verified(entry, location: location, release: release) else { throw MangaExtensionError.checksumUnavailable }
+        return verified
+    }
+
+    private static func verified(_ entry: MangaExtensionDescriptor, location: MangaReleaseLocation, release: MangaRelease) -> MangaExtensionDescriptor? {
         let matches = release.assets.filter { $0.name == location.filename && $0.url == entry.apkURL.absoluteString && $0.state == "uploaded" }
         guard matches.count == 1, let digest = matches.first?.digest, digest.hasPrefix("sha256:"),
-              let checksum = Self.checksum(String(digest.dropFirst(7))) else { throw MangaExtensionError.checksumUnavailable }
+              let checksum = checksum(String(digest.dropFirst(7))) else { return nil }
         var verified = entry
         verified.sha256 = checksum
         return verified
@@ -43,10 +48,18 @@ public struct MangaRepositoryClient: Sendable {
     }
 
     private func load(_ url: URL, limit: Int) async throws -> Data {
+        let api = url.host == "api.github.com"
+        // After GitHub says the limit is reached, wait it out instead of
+        // spending more requests that would only extend the block.
+        if api, let until = await releases.blockedUntil() { throw MangaRepositoryLimit(retryAt: until) }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData); request.timeoutInterval = 45
         request.setValue("AnimeCompanion/0.45.1 (manga extensions)", forHTTPHeaderField: "User-Agent")
-        if url.host == "api.github.com" { request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept") }
+        if api { request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept") }
         let (data, response) = try await transport.data(for: request)
+        if let limited = MangaRepositoryLimit(response, api: api) {
+            if api { await releases.block(until: limited.retryAt) }
+            throw limited
+        }
         try HTTPValidation.check(response)
         guard !data.isEmpty, data.count <= limit else { throw MangaExtensionError.oversized }
         return data
@@ -88,13 +101,49 @@ private struct MangaRelease: Decodable, Sendable {
     }
 }
 
-/// A batch often installs several extensions from the same release. Reuse its
-/// metadata briefly to avoid spending an unauthenticated API request per APK.
+/// GitHub allows 60 unauthenticated API requests an hour per network, and
+/// Keiyoushi spreads its whole catalog over a few releases. Keeping each
+/// release for hours lets an "Update all" or a catalog check of every
+/// extension spend one request per release instead of one per package. A
+/// digest mismatch still refreshes the release explicitly.
 private actor MangaReleaseCache {
+    static let lifetime: TimeInterval = 6 * 60 * 60
     private var entries: [URL: (MangaRelease, Date)] = [:]
+    private var blocked: Date?
     func value(for url: URL) -> MangaRelease? {
-        guard let (value, date) = entries[url], Date().timeIntervalSince(date) < 300 else { return nil }
+        guard let (value, date) = entries[url], Date().timeIntervalSince(date) < Self.lifetime else { return nil }
         return value
     }
     func save(_ value: MangaRelease, for url: URL) { entries[url] = (value, Date()) }
+    func blockedUntil() -> Date? {
+        guard let blocked, blocked > Date() else { return nil }
+        return blocked
+    }
+    func block(until date: Date) { blocked = date }
+}
+
+/// GitHub refused a package or its release information because this network
+/// reached its request limit. Nothing is wrong with the extension.
+public struct MangaRepositoryLimit: LocalizedError, Equatable, Sendable {
+    public let retryAt: Date
+    public init(retryAt: Date) { self.retryAt = retryAt }
+
+    /// 429 from any GitHub host, or 403 from its API (the unauthenticated
+    /// limit answers 403 with no requests remaining). The wait comes from
+    /// Retry-After or X-RateLimit-Reset, at most an hour.
+    init?(_ response: HTTPURLResponse, api: Bool, now: Date = Date()) {
+        guard response.statusCode == 429 || (api && response.statusCode == 403) else { return nil }
+        let header = { (name: String) in response.value(forHTTPHeaderField: name).flatMap { Double($0.trimmingCharacters(in: .whitespaces)) } }
+        let wait: TimeInterval
+        if let seconds = header("Retry-After") { wait = seconds }
+        else if let reset = header("X-RateLimit-Reset") { wait = reset - now.timeIntervalSince1970 }
+        else { wait = 60 }
+        retryAt = now.addingTimeInterval(min(max(wait, 5), 3600))
+    }
+
+    public var errorDescription: String? {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .none; formatter.timeStyle = .short
+        return "GitHub's limit for extension downloads was reached on this network. Try again after \(formatter.string(from: retryAt))."
+    }
 }

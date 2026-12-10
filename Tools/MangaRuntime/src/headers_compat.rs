@@ -1,7 +1,7 @@
 //! OkHttp's rooted Headers companion and bounded immutable factories.
 use dexvm::vm::{
     error::JvmError,
-    object::{ArrayData, Native},
+    object::{ArrayData, IterKind, Native},
     NatErr, NativeEntry, Vm,
 };
 use dexvm::JValue;
@@ -93,7 +93,144 @@ fn static_array(vm: &mut Vm, args: &[JValue]) -> R {
 fn static_map(vm: &mut Vm, args: &[JValue]) -> R {
     map(vm, &[JValue::Null, args[0]])
 }
+/// `Headers.Builder.get(name)`: the last value added for a name, case-insensitively.
+fn builder_get(vm: &mut Vm, args: &[JValue]) -> R {
+    let name = string(vm, args[1])?;
+    let value = match vm.payload_of(args[0]) {
+        Some(Native::Headers(pairs)) => pairs
+            .iter()
+            .rev()
+            .find(|(key, _)| key.eq_ignore_ascii_case(&name))
+            .map(|(_, v)| v.clone()),
+        _ => return Err(NatErr::Throw(vm.err_npe())),
+    };
+    match value {
+        Some(value) => Ok(vm.alloc_string(&value)),
+        None => Ok(JValue::Null),
+    }
+}
+/// `Headers.values(name)`: every value for a name, case-insensitively, in order.
+fn header_values(vm: &mut Vm, args: &[JValue]) -> R {
+    let name = string(vm, args[1])?;
+    let matching: Vec<String> = match vm.payload_of(args[0]) {
+        Some(Native::Headers(pairs)) => pairs
+            .into_iter()
+            .filter(|(key, _)| key.eq_ignore_ascii_case(&name))
+            .map(|(_, value)| value)
+            .collect(),
+        _ => return Err(NatErr::Throw(vm.err_npe())),
+    };
+    let values = matching.iter().map(|v| vm.alloc_string(v)).collect();
+    vm.alloc_native("Ljava/util/ArrayList;", Native::List(values))
+        .map_err(NatErr::Fatal)
+}
+/// Client timeouts and pings are owned by the host's URLSession; builders keep chaining.
+fn builder_self(_vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(args[0])
+}
+/// `HttpSource.headersBuilder()`: a builder holding the host's User-Agent.
+fn default_headers(vm: &mut Vm, _args: &[JValue]) -> Result<JValue, NatErr> {
+    let agent = host_agent(vm).unwrap_or_else(|| "Mozilla/5.0".to_string());
+    vm.alloc_native(
+        "Lokhttp3/Headers$Builder;",
+        Native::Headers(vec![("User-Agent".to_string(), agent)]),
+    )
+    .map_err(NatErr::Fatal)
+}
+
+fn host_agent(vm: &mut Vm) -> Option<String> {
+    let class = vm.ensure_class_by_desc("Ljava/lang/System;").ok()?;
+    let key = (vm.intern("$acHttpAgent"), vm.intern("Ljava/lang/String;"));
+    let (_, offset) = *vm.classes[class as usize].static_fields.get(&key)?;
+    let value = vm.classes[class as usize].statics[offset as usize];
+    vm.str_of_jvalue(value)
+}
+
+/// OkHttp's `Headers` is an `Iterable<Pair<String, String>>`, so
+/// `headers.toMap()` and `for ((name, value) in headers)` see name/value pairs.
+fn pairs_iterator(vm: &mut Vm, args: &[JValue]) -> R {
+    let headers = match vm.payload_of(args[0]) {
+        Some(Native::Headers(headers)) => headers,
+        _ => return Err(NatErr::Throw(vm.err_npe())),
+    };
+    let mut pairs = Vec::with_capacity(headers.len());
+    for (name, value) in headers {
+        let (name, value) = (vm.alloc_string(&name), vm.alloc_string(&value));
+        pairs.push(
+            vm.alloc_native("Lkotlin/Pair;", Native::Pair(name, value))
+                .map_err(NatErr::Fatal)?,
+        );
+    }
+    let list = vm
+        .alloc_native("Ljava/util/ArrayList;", Native::List(pairs))
+        .map_err(NatErr::Fatal)?;
+    vm.alloc_native(
+        "Ljava/util/Iterator;",
+        Native::Iter(IterKind::List {
+            list: list.as_obj(),
+            idx: 0,
+        }),
+    )
+    .map_err(NatErr::Fatal)
+}
 pub(super) fn install(vm: &mut Vm, user_agent: &str) -> Result<(), JvmError> {
+    let headers = vm.ensure_class_by_desc("Lokhttp3/Headers;")?;
+    let iterable = vm.ensure_class_by_desc("Ljava/lang/Iterable;")?;
+    if !vm.classes[headers as usize].interfaces.contains(&iterable) {
+        vm.classes[headers as usize].interfaces.push(iterable);
+    }
+    vm.register_native(NativeEntry {
+        class: "Lokhttp3/Headers;",
+        name: "iterator",
+        sig: "()Ljava/util/Iterator;",
+        instance: true,
+        f: pairs_iterator,
+    })?;
+    vm.register_native(NativeEntry {
+        class: "Lokhttp3/Headers;",
+        name: "values",
+        sig: "(Ljava/lang/String;)Ljava/util/List;",
+        instance: true,
+        f: header_values,
+    })?;
+    vm.register_native(NativeEntry {
+        class: "Lokhttp3/Headers$Builder;",
+        name: "get",
+        sig: "(Ljava/lang/String;)Ljava/lang/String;",
+        instance: true,
+        f: builder_get,
+    })?;
+    for (name, sig) in [
+        (
+            "callTimeout",
+            "(JLjava/util/concurrent/TimeUnit;)Lokhttp3/OkHttpClient$Builder;",
+        ),
+        (
+            "connectTimeout",
+            "(JLjava/util/concurrent/TimeUnit;)Lokhttp3/OkHttpClient$Builder;",
+        ),
+        (
+            "readTimeout",
+            "(JLjava/util/concurrent/TimeUnit;)Lokhttp3/OkHttpClient$Builder;",
+        ),
+        (
+            "writeTimeout",
+            "(JLjava/util/concurrent/TimeUnit;)Lokhttp3/OkHttpClient$Builder;",
+        ),
+        (
+            "pingInterval",
+            "(JLjava/util/concurrent/TimeUnit;)Lokhttp3/OkHttpClient$Builder;",
+        ),
+        ("pingInterval-LRDsOJo", "(J)Lokhttp3/OkHttpClient$Builder;"),
+    ] {
+        vm.register_native(NativeEntry {
+            class: "Lokhttp3/OkHttpClient$Builder;",
+            name,
+            sig,
+            instance: true,
+            f: builder_self,
+        })?;
+    }
     // Default DNS is a configuration token. Swift still resolves and connects.
     super::kotlin_type_compat::marker(vm, "Lokhttp3/Dns;");
     let dns = vm.alloc_native("Lokhttp3/Dns;", Native::Opaque)?;
@@ -128,6 +265,15 @@ pub(super) fn install(vm: &mut Vm, user_agent: &str) -> Result<(), JvmError> {
                 .map_err(|_| JvmError::Resolution("Invalid property helper table".into()))?,
         );
     }
+    // Tachiyomi's HttpSource.headersBuilder() starts with the app's
+    // User-Agent; sources copy it into WebViews and signed requests.
+    vm.register_native(NativeEntry {
+        class: "Leu/kanade/tachiyomi/source/online/HttpSource;",
+        name: "headersBuilder",
+        sig: "()Lokhttp3/Headers$Builder;",
+        instance: true,
+        f: default_headers,
+    })?;
     let agent = vm.alloc_string(user_agent);
     super::multipart_compat::static_value(
         vm,
@@ -182,6 +328,69 @@ pub(super) fn install(vm: &mut Vm, user_agent: &str) -> Result<(), JvmError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn header_values_collect_every_match_in_order() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        install(&mut vm, "Owned runtime").unwrap();
+        let headers = vm
+            .alloc_native(
+                "Lokhttp3/Headers;",
+                Native::Headers(vec![
+                    ("Set-Cookie".into(), "a=1".into()),
+                    ("X-Owned".into(), "1".into()),
+                    ("set-cookie".into(), "b=2".into()),
+                ]),
+            )
+            .unwrap();
+        let name = vm.alloc_string("SET-COOKIE");
+        let list = header_values(&mut vm, &[headers, name]).unwrap();
+        let Some(Native::List(items)) = vm.payload_of(list) else {
+            panic!("Expected a list")
+        };
+        let items: Vec<_> = items
+            .iter()
+            .map(|v| vm.str_of_jvalue(*v).unwrap())
+            .collect();
+        assert_eq!(items, ["a=1", "b=2"]);
+    }
+    #[test]
+    fn headers_iterate_as_name_value_pairs() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        install(&mut vm, "Owned runtime").unwrap();
+        let headers = vm
+            .alloc_native(
+                "Lokhttp3/Headers;",
+                Native::Headers(vec![
+                    ("Referer".into(), "https://owned.example/".into()),
+                    ("X-Owned".into(), "1".into()),
+                ]),
+            )
+            .unwrap();
+        let map = vm
+            .invoke_static(
+                "Lkotlin/collections/MapsKt;",
+                "toMap",
+                "(Ljava/lang/Iterable;)Ljava/util/Map;",
+                vec![headers],
+            )
+            .unwrap();
+        let Some(Native::Map(entries)) = vm.payload_of(map) else {
+            panic!("Expected a map");
+        };
+        let entries: Vec<(String, String)> = entries
+            .iter()
+            .map(|(k, v)| (vm.str_of_jvalue(*k).unwrap(), vm.str_of_jvalue(*v).unwrap()))
+            .collect();
+        assert_eq!(
+            entries,
+            [
+                ("Referer".to_owned(), "https://owned.example/".to_owned()),
+                ("X-Owned".to_owned(), "1".to_owned())
+            ]
+        );
+    }
     #[test]
     fn header_factories_keep_order_duplicates_gc_roots_and_validation() {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
@@ -243,5 +452,31 @@ mod tests {
             array(&mut vm, &[companion, input]),
             Err(NatErr::Fatal(JvmError::BudgetExceeded))
         ));
+    }
+    #[test]
+    fn header_builder_get_returns_last_value_case_insensitively() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm, "Owned runtime").unwrap();
+        let builder = vm
+            .alloc_native(
+                "Lokhttp3/Headers$Builder;",
+                Native::Headers(vec![
+                    ("Referer".into(), "a".into()),
+                    ("referer".into(), "b".into()),
+                ]),
+            )
+            .unwrap();
+        let name = vm.alloc_string("REFERER");
+        let value = builder_get(&mut vm, &[builder, name]).unwrap();
+        assert_eq!(vm.str_of_jvalue(value).as_deref(), Some("b"));
+        let missing = vm.alloc_string("Cookie");
+        assert_eq!(
+            builder_get(&mut vm, &[builder, missing]).unwrap(),
+            JValue::Null
+        );
+        assert_eq!(
+            builder_self(&mut vm, &[builder, JValue::Long(5), JValue::Null]).unwrap(),
+            builder
+        );
     }
 }

@@ -229,6 +229,18 @@ fn read_array(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     )
     .map_err(NatErr::Fatal)
 }
+/// `inputStream()` on a response body's source or on a peek of it: VIZ reads
+/// a page's key through a peek, then decodes the page from the source.
+/// Reading the stream consumes its source, as in Okio (a peek never consumes
+/// its upstream); the stream holds the bytes left now.
+fn input_stream(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let bytes = remaining(vm, args[0])?;
+    vm.alloc_native(
+        "Ljava/io/InputStream;",
+        Native::ByteArrayInputStream { bytes, pos: 0 },
+    )
+    .map_err(NatErr::Fatal)
+}
 fn read_utf8(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     let bytes = remaining(vm, args[0])?;
     Ok(vm.alloc_string(&String::from_utf8_lossy(&bytes)))
@@ -254,6 +266,7 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         ("readByte", "()B", read_byte),
         ("readByteArray", "()[B", read_array),
         ("readUtf8", "()Ljava/lang/String;", read_utf8),
+        ("inputStream", "()Ljava/io/InputStream;", input_stream),
         ("request", "(J)Z", request),
         ("exhausted", "()Z", exhausted),
         ("close", "()V", close),
@@ -264,6 +277,15 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             sig,
             instance: true,
             f,
+        })?;
+    }
+    for class in ["Lokio/BufferedSource;", "Lokio/RealBufferedSource;"] {
+        vm.register_native(NativeEntry {
+            class,
+            name: "inputStream",
+            sig: "()Ljava/io/InputStream;",
+            instance: true,
+            f: input_stream,
         })?;
     }
     let class = vm.ensure_class_by_desc(PEEK)?;
@@ -329,5 +351,29 @@ mod tests {
         assert_eq!(state(&mut vm, view).unwrap().1, 0);
         assert_eq!(read_byte(&mut vm, &[view]).unwrap(), JValue::Int(71));
         assert!(request(&mut vm, &[view, JValue::Long(-1)]).is_err());
+    }
+    #[test]
+    fn input_streams_read_a_peek_then_the_source_it_came_from() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let source = vm
+            .alloc_native(
+                "Lokio/BufferedSource;",
+                Native::OkioBuf {
+                    bytes: b"\xFF\xD8 page".to_vec(),
+                    pos: 1,
+                },
+            )
+            .unwrap();
+        let view = peek(&mut vm, &[source]).unwrap();
+        let header = input_stream(&mut vm, &[view]).unwrap();
+        assert!(matches!(vm.payload_of(header),
+            Some(Native::ByteArrayInputStream { bytes, pos: 0 }) if bytes == b"\xD8 page"));
+        // Reading the peek's stream leaves the source where it was.
+        assert_eq!(state(&mut vm, source).unwrap(), (7, 1));
+        let page = input_stream(&mut vm, &[source]).unwrap();
+        assert!(matches!(vm.payload_of(page),
+            Some(Native::ByteArrayInputStream { bytes, pos: 0 }) if bytes == b"\xD8 page"));
+        assert_eq!(exhausted(&mut vm, &[source]).unwrap(), JValue::Int(1));
     }
 }

@@ -100,7 +100,7 @@ fn instant_minus(vm: &mut Vm, args: &[JValue]) -> R {
     let nanos = kotlin_instant_nanos(vm, args[0])? - i128::from(args[1].as_long()) * 1_000_000;
     kotlin_instant(vm, nanos)
 }
-fn kotlin_instant(vm: &mut Vm, nanos: i128) -> R {
+pub(super) fn kotlin_instant(vm: &mut Vm, nanos: i128) -> R {
     let nanos = nanos.clamp(
         i128::from(i64::MIN) * 1_000_000,
         i128::from(i64::MAX) * 1_000_000 + 999_999,
@@ -127,6 +127,12 @@ fn instant_from_seconds(vm: &mut Vm, args: &[JValue]) -> R {
         i128::from(args[1].as_long()) * 1_000_000_000 + i128::from(nanos),
     )
 }
+/// MangaDex checks its image host's age with
+/// `Clock.System.now() - Instant.fromEpochMilliseconds(fetchedAt)`.
+fn instant_from_millis(vm: &mut Vm, args: &[JValue]) -> R {
+    charge(vm, 1)?;
+    kotlin_instant(vm, i128::from(args[1].as_long()) * 1_000_000)
+}
 fn instant_from_seconds_int(vm: &mut Vm, args: &[JValue]) -> R {
     instant_from_seconds(
         vm,
@@ -138,7 +144,7 @@ fn instant_distant_past(vm: &mut Vm, _args: &[JValue]) -> R {
     // Kotlin's DISTANT_PAST is -100001-12-31T23:59:59.999999999Z.
     kotlin_instant(vm, -3_217_862_419_201 * 1_000_000_000 + 999_999_999)
 }
-fn kotlin_instant_nanos(vm: &mut Vm, value: JValue) -> Result<i128, NatErr> {
+pub(super) fn kotlin_instant_nanos(vm: &mut Vm, value: JValue) -> Result<i128, NatErr> {
     let Some(Native::EpochMillis(millis)) = vm.payload_of(value) else {
         return Err(NatErr::Throw(vm.err_npe()));
     };
@@ -153,6 +159,16 @@ fn instant_epoch_seconds(vm: &mut Vm, args: &[JValue]) -> R {
     let nanos = kotlin_instant_nanos(vm, args[0])?;
     Ok(JValue::Long(nanos.div_euclid(1_000_000_000) as i64))
 }
+/// `Instant - Instant` as a Duration (the runtime's millisecond ABI).
+fn instant_difference(vm: &mut Vm, args: &[JValue]) -> R {
+    charge(vm, 1)?;
+    let a = kotlin_instant_nanos(vm, args[0])?;
+    let b = kotlin_instant_nanos(vm, args[1])?;
+    let millis = (a - b).div_euclid(1_000_000);
+    Ok(JValue::Long(
+        millis.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64,
+    ))
+}
 fn instant_compare(vm: &mut Vm, args: &[JValue]) -> R {
     charge(vm, 1)?;
     let a = kotlin_instant_nanos(vm, args[0])?;
@@ -166,6 +182,27 @@ fn box_float(vm: &mut Vm, args: &[JValue]) -> R {
         _ => return Err(NatErr::Throw(vm.err_iae("Expected float register"))),
     };
     vm.alloc_native("Ljava/lang/Float;", Native::FloatBox(value))
+        .map_err(NatErr::Fatal)
+}
+fn small_int(vm: &mut Vm, value: JValue) -> Result<i32, NatErr> {
+    match value {
+        JValue::Int(v) => Ok(v),
+        _ => Err(NatErr::Throw(vm.err_iae("Expected int register"))),
+    }
+}
+fn box_byte(vm: &mut Vm, args: &[JValue]) -> R {
+    let value = small_int(vm, args[0])? as i8;
+    vm.alloc_native("Ljava/lang/Byte;", Native::ByteBox(value))
+        .map_err(NatErr::Fatal)
+}
+fn box_short(vm: &mut Vm, args: &[JValue]) -> R {
+    let value = small_int(vm, args[0])? as i16;
+    vm.alloc_native("Ljava/lang/Short;", Native::ShortBox(value))
+        .map_err(NatErr::Fatal)
+}
+fn box_char(vm: &mut Vm, args: &[JValue]) -> R {
+    let value = small_int(vm, args[0])? as u16;
+    vm.alloc_native("Ljava/lang/Character;", Native::CharBox(value))
         .map_err(NatErr::Fatal)
 }
 fn box_double(vm: &mut Vm, args: &[JValue]) -> R {
@@ -382,6 +419,12 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             instant_from_seconds,
         ),
         (
+            "fromEpochMilliseconds",
+            "(J)Lkotlin/time/Instant;",
+            true,
+            instant_from_millis,
+        ),
+        (
             "fromEpochSeconds",
             "(JI)Lkotlin/time/Instant;",
             true,
@@ -446,12 +489,23 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     })?;
     vm.register_native(NativeEntry {
         class: "Lkotlin/time/Instant;",
+        name: "minus-UwyO8pc",
+        sig: "(Lkotlin/time/Instant;)J",
+        instance: true,
+        f: instant_difference,
+    })?;
+    vm.register_native(NativeEntry {
+        class: "Lkotlin/time/Instant;",
         name: "plus-LRDsOJo",
         sig: "(J)Lkotlin/time/Instant;",
         instance: true,
         f: instant_plus,
     })?;
     super::kotlin_type_compat::marker(vm, "Lkotlin/jvm/functions/Function5;");
+    // Higher arities (Kotlin defines up to 22): guest lambdas implement invoke.
+    for arity in 6..=22 {
+        super::kotlin_type_compat::marker(vm, &format!("Lkotlin/jvm/functions/Function{arity};"));
+    }
     vm.register_native(NativeEntry {
         class: "Lkotlin/coroutines/jvm/internal/Boxing;",
         name: "boxFloat",
@@ -459,6 +513,26 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         instance: false,
         f: box_float,
     })?;
+    // Suspend functions box primitive results through these (Comix's key
+    // step boxes a Byte). The VM had no boxByte or boxShort, and its boxChar
+    // returned the bare number instead of a Character.
+    for (name, sig, f) in [
+        (
+            "boxByte",
+            "(B)Ljava/lang/Byte;",
+            box_byte as dexvm::vm::NativeFn,
+        ),
+        ("boxShort", "(S)Ljava/lang/Short;", box_short),
+        ("boxChar", "(C)Ljava/lang/Character;", box_char),
+    ] {
+        vm.register_native(NativeEntry {
+            class: "Lkotlin/coroutines/jvm/internal/Boxing;",
+            name,
+            sig,
+            instance: false,
+            f,
+        })?;
+    }
     for (name, parent) in [
         ("KMappedMarker", None),
         ("KMutableIterable", Some("KMappedMarker")),
@@ -528,6 +602,42 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn coroutine_boxing_makes_byte_short_and_char_objects() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        install(&mut vm).unwrap();
+        let class = "Lkotlin/coroutines/jvm/internal/Boxing;";
+        let byte = vm
+            .invoke_static(
+                class,
+                "boxByte",
+                "(B)Ljava/lang/Byte;",
+                vec![JValue::Int(-3)],
+            )
+            .unwrap();
+        assert!(matches!(vm.payload_of(byte), Some(Native::ByteBox(-3))));
+        let short = vm
+            .invoke_static(
+                class,
+                "boxShort",
+                "(S)Ljava/lang/Short;",
+                vec![JValue::Int(300)],
+            )
+            .unwrap();
+        assert!(matches!(vm.payload_of(short), Some(Native::ShortBox(300))));
+        let char = vm
+            .invoke_static(
+                class,
+                "boxChar",
+                "(C)Ljava/lang/Character;",
+                vec![JValue::Int(65)],
+            )
+            .unwrap();
+        assert!(matches!(vm.payload_of(char), Some(Native::CharBox(65))));
+        let value = vm.invoke_virtual(byte, "byteValue", "()B").unwrap();
+        assert_eq!(value, JValue::Int(-3));
+    }
     #[test]
     fn kotlin_distant_past_and_epoch_seconds_match_stdlib() {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();

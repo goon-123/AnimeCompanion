@@ -608,6 +608,243 @@ fn install_kinds(vm: &mut Vm) -> Result<(), JvmError> {
     }
     Ok(())
 }
+/// `SealedClassSerializer` keeps `[serialName, baseClass, subclasses,
+/// subclassSerializers, annotations]` in its fields (see `json_compat`); its
+/// descriptor is cached after them so every caller sees the same object, as
+/// upstream's `by lazy` descriptor does.
+const SEALED_SERIALIZER: &str = "Lkotlinx/serialization/SealedClassSerializer;";
+const SEALED_CACHE: usize = 5;
+/// Upstream builds a `SerialDescriptorImpl` of kind `PolymorphicKind.SEALED`
+/// with elements `type` and `value`. This runtime-only class keeps the plugin
+/// descriptor layout (names, child serializers, annotations) and reports that
+/// kind, which formats such as protobuf's one-of encoder check.
+const SEALED_DESCRIPTOR: &str = "Lanimecompanion/runtime/SealedSerialDescriptor;";
+const DESCRIPTOR_SIG: &str = "()Lkotlinx/serialization/descriptors/SerialDescriptor;";
+
+fn sealed_descriptor(vm: &mut Vm, args: &[JValue]) -> R {
+    let JValue::Obj(id) = args[0] else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
+    let fields = vm.arena.objects[id as usize].fields.clone();
+    if let Some(cached) = fields
+        .get(SEALED_CACHE)
+        .copied()
+        .filter(|v| !v.is_null_ref())
+    {
+        return Ok(cached);
+    }
+    let Some(name) = fields.first().and_then(|n| vm.str_of_jvalue(*n)) else {
+        return Err(invalid(vm, "Invalid sealed serializer"));
+    };
+    let string = singleton(vm, "Lkotlinx/serialization/internal/StringSerializer;")?;
+    let children = vm
+        .alloc_native(
+            "[Lkotlinx/serialization/KSerializer;",
+            Native::Array(ArrayData::Obj(vec![string, JValue::Null])),
+        )
+        .map_err(thrown)?;
+    let descriptor = vm
+        .alloc_native(
+            SEALED_DESCRIPTOR,
+            Native::SerialDescriptor {
+                name,
+                elements: vec!["type".into(), "value".into()],
+                element_annotations: vec![vec![], vec![]],
+            },
+        )
+        .map_err(thrown)?;
+    vm.arena.objects[descriptor.as_obj() as usize]
+        .fields
+        .push(children);
+    let owner = &mut vm.arena.objects[id as usize].fields;
+    if owner.len() < SEALED_CACHE {
+        owner.resize(SEALED_CACHE, JValue::Null);
+    }
+    if owner.len() == SEALED_CACHE {
+        owner.push(descriptor);
+    } else {
+        owner[SEALED_CACHE] = descriptor;
+    }
+    Ok(descriptor)
+}
+
+fn sealed_kind(vm: &mut Vm, _: &[JValue]) -> R {
+    singleton(
+        vm,
+        "Lkotlinx/serialization/descriptors/PolymorphicKind$SEALED;",
+    )
+}
+
+/// Upstream `findPolymorphicSerializer`: the serializer registered for the
+/// value's exact class, else for a class it extends. Class names may be
+/// obfuscated, so this compares classes, never names.
+fn sealed_subclass_serializer(vm: &mut Vm, fields: &[JValue], value: JValue) -> R {
+    use dexvm::vm::object::ClassOrPrim;
+    let JValue::Obj(object) = value else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
+    let class = vm.arena.objects[object as usize].class;
+    let (
+        Some(Native::Array(ArrayData::Obj(classes))),
+        Some(Native::Array(ArrayData::Obj(serializers))),
+    ) = (
+        fields.get(2).and_then(|c| vm.payload_of(*c)),
+        fields.get(3).and_then(|s| vm.payload_of(*s)),
+    )
+    else {
+        return Err(invalid(vm, "Invalid sealed subclasses"));
+    };
+    let ids: Vec<Option<u32>> = classes
+        .iter()
+        .map(|c| match vm.payload_of(*c) {
+            Some(Native::ClassObj(ClassOrPrim::Class(id))) => Some(id),
+            _ => None,
+        })
+        .collect();
+    if let Some(index) = ids.iter().position(|id| *id == Some(class)) {
+        return serializers
+            .get(index)
+            .copied()
+            .ok_or_else(|| invalid(vm, "Invalid sealed subclasses"));
+    }
+    for (index, id) in ids.iter().enumerate() {
+        if let Some(id) = *id {
+            if vm.is_assignable(class, id).map_err(thrown)? {
+                return serializers
+                    .get(index)
+                    .copied()
+                    .ok_or_else(|| invalid(vm, "Invalid sealed subclasses"));
+            }
+        }
+    }
+    let base = fields
+        .first()
+        .and_then(|n| vm.str_of_jvalue(*n))
+        .unwrap_or_default();
+    let message =
+        format!("Serializer for a subclass is not found in the polymorphic scope of '{base}'");
+    Err(NatErr::Throw(vm.throwable_of(
+        "Lkotlinx/serialization/SerializationException;",
+        &message,
+    )))
+}
+
+/// Upstream `AbstractPolymorphicSerializer.serialize`: a structure with the
+/// subclass's serial name at index 0 and its value at index 1. JSON encoders
+/// get upstream's JSON form instead, the class discriminator `type` written
+/// into the subclass object.
+fn sealed_serialize(vm: &mut Vm, args: &[JValue]) -> R {
+    if args[1].is_null_ref() || args[2].is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    let descriptor = sealed_descriptor(vm, &args[..1])?;
+    let root = args[0].as_obj() as usize;
+    let fields = vm.arena.objects[root].fields.clone();
+    let actual = sealed_subclass_serializer(vm, &fields, args[2])?;
+    let base = vm.arena.objects[root].fields.len();
+    let result = (|| {
+        let actual_descriptor = vm
+            .invoke_virtual(actual, "getDescriptor", DESCRIPTOR_SIG)
+            .map_err(thrown)?;
+        vm.arena.objects[root].fields.push(actual_descriptor);
+        let name = vm
+            .invoke_virtual(actual_descriptor, "getSerialName", "()Ljava/lang/String;")
+            .map_err(thrown)?;
+        vm.arena.objects[root].fields.push(name);
+        if matches!(vm.payload_of(args[1]), Some(Native::JsonEncoder { .. })) {
+            let discriminator = vm.str_of_jvalue(name).unwrap_or_default();
+            let JsonVal::Object(mut members) = encode(vm, actual, args[2])? else {
+                return Err(invalid(
+                    vm,
+                    "A sealed subclass must encode as a JSON object",
+                ));
+            };
+            members.retain(|(key, _)| key != "type");
+            members.insert(0, ("type".into(), JsonVal::Str(discriminator)));
+            return write(vm, args[1], JsonVal::Object(members));
+        }
+        let begin = "(Lkotlinx/serialization/descriptors/SerialDescriptor;)Lkotlinx/serialization/encoding/CompositeEncoder;";
+        let composite = vm
+            .invoke_virtual_args(args[1], "beginStructure", begin, vec![descriptor])
+            .map_err(thrown)?;
+        if composite.is_null_ref() {
+            return Err(NatErr::Throw(vm.err_npe()));
+        }
+        vm.arena.objects[root].fields.push(composite);
+        vm.invoke_virtual_args(
+            composite,
+            "encodeStringElement",
+            "(Lkotlinx/serialization/descriptors/SerialDescriptor;ILjava/lang/String;)V",
+            vec![descriptor, JValue::Int(0), name],
+        )
+        .map_err(thrown)?;
+        vm.invoke_virtual_args(
+            composite,
+            "encodeSerializableElement",
+            "(Lkotlinx/serialization/descriptors/SerialDescriptor;ILkotlinx/serialization/SerializationStrategy;Ljava/lang/Object;)V",
+            vec![descriptor, JValue::Int(1), actual, args[2]],
+        )
+        .map_err(thrown)?;
+        vm.invoke_virtual_args(
+            composite,
+            "endStructure",
+            "(Lkotlinx/serialization/descriptors/SerialDescriptor;)V",
+            vec![descriptor],
+        )
+        .map_err(thrown)?;
+        Ok(JValue::Null)
+    })();
+    vm.arena.objects[root].fields.truncate(base);
+    result
+}
+
+fn install_sealed(vm: &mut Vm) -> Result<(), JvmError> {
+    let descriptor = vm.intern(SEALED_DESCRIPTOR);
+    if !vm.class_by_desc.contains_key(&descriptor) {
+        let parent = vm.ensure_class_by_desc(
+            "Lkotlinx/serialization/internal/PluginGeneratedSerialDescriptor;",
+        )?;
+        let id = vm.classes.len() as u32;
+        vm.classes.push(dexvm::vm::class::Class {
+            id,
+            descriptor,
+            superclass: Some(parent),
+            access_flags: dexvm::vm::class::ACC_PUBLIC,
+            ..Default::default()
+        });
+        vm.class_by_desc.insert(descriptor, id);
+    }
+    for (class, name, sig, f) in [
+        (
+            SEALED_DESCRIPTOR,
+            "getKind",
+            "()Lkotlinx/serialization/descriptors/SerialKind;",
+            sealed_kind as dexvm::vm::NativeFn,
+        ),
+        (
+            SEALED_SERIALIZER,
+            "getDescriptor",
+            DESCRIPTOR_SIG,
+            sealed_descriptor,
+        ),
+        (
+            SEALED_SERIALIZER,
+            "serialize",
+            "(Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V",
+            sealed_serialize,
+        ),
+    ] {
+        vm.register_native(NativeEntry {
+            class,
+            name,
+            sig,
+            instance: true,
+            f,
+        })?;
+    }
+    Ok(())
+}
+
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     let enum_type = vm.intern("Lkotlinx/serialization/internal/EnumDescriptor;");
     if !vm.class_by_desc.contains_key(&enum_type) {
@@ -663,6 +900,7 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         })?;
     }
     install_kinds(vm)?;
+    install_sealed(vm)?;
     for &(class, _, companion) in SERIALIZERS {
         for (name, sig, f) in [
             (
@@ -743,9 +981,282 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         ("Lkotlinx/serialization/internal/BooleanSerializer;","serialize","(Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V",true,boolean_serialize),
         ("Lkotlinx/serialization/internal/BooleanSerializer;","deserialize","(Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;",true,boolean_deserialize),
         ("Lkotlinx/serialization/internal/BooleanSerializer;","getDescriptor","()Lkotlinx/serialization/descriptors/SerialDescriptor;",true,boolean_descriptor),
+        (PAIR,"<init>","(Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;)V",true,pair_init),
+        (PAIR,"serialize","(Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V",true,pair_serialize),
+        (PAIR,"deserialize","(Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;",true,pair_deserialize),
+        (PAIR,"getDescriptor","()Lkotlinx/serialization/descriptors/SerialDescriptor;",true,pair_descriptor),
+        ("Lkotlinx/serialization/builtins/BuiltinSerializersKt;","PairSerializer","(Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;)Lkotlinx/serialization/KSerializer;",false,pair_serializer),
     ] { vm.register_native(NativeEntry {class,name,sig,instance,f})?; }
     install_singleton(vm, "Lkotlinx/serialization/internal/BooleanSerializer;")?;
+    // Subclasses are cast to SerializationStrategy before encoding.
+    let transforming = vm.ensure_class_by_desc(TRANSFORMING)?;
+    for interface in [
+        "Lkotlinx/serialization/KSerializer;",
+        "Lkotlinx/serialization/SerializationStrategy;",
+        "Lkotlinx/serialization/DeserializationStrategy;",
+    ] {
+        let interface = vm.ensure_class_by_desc(interface)?;
+        if !vm.classes[transforming as usize]
+            .interfaces
+            .contains(&interface)
+        {
+            vm.classes[transforming as usize].interfaces.push(interface);
+        }
+    }
+    for (name, sig, f) in [
+        (
+            "<init>",
+            "(Lkotlinx/serialization/KSerializer;)V",
+            transforming_init as dexvm::vm::NativeFn,
+        ),
+        (
+            "deserialize",
+            "(Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;",
+            transforming_deserialize,
+        ),
+        (
+            "getDescriptor",
+            "()Lkotlinx/serialization/descriptors/SerialDescriptor;",
+            transforming_descriptor,
+        ),
+        (
+            "serialize",
+            "(Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V",
+            transforming_serialize,
+        ),
+        (
+            "transformDeserialize",
+            "(Lkotlinx/serialization/json/JsonElement;)Lkotlinx/serialization/json/JsonElement;",
+            transforming_identity,
+        ),
+        (
+            "transformSerialize",
+            "(Lkotlinx/serialization/json/JsonElement;)Lkotlinx/serialization/json/JsonElement;",
+            transforming_identity,
+        ),
+    ] {
+        vm.register_native(NativeEntry {
+            class: TRANSFORMING,
+            name,
+            sig,
+            instance: true,
+            f,
+        })?;
+    }
     Ok(())
+}
+
+const PAIR: &str = "Lkotlinx/serialization/internal/PairSerializer;";
+
+/// `PairSerializer(first, second)`: keeps both serializers. kotlinx writes a
+/// Pair as `{"first": …, "second": …}` (Toonsutra saves its genre filters as
+/// a list of pairs).
+fn pair_init(vm: &mut Vm, args: &[JValue]) -> R {
+    let JValue::Obj(this) = args[0] else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
+    if args[1].is_null_ref() || args[2].is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    vm.arena.objects[this as usize].native = Some(Native::List(vec![args[1], args[2]]));
+    Ok(JValue::Null)
+}
+
+fn pair_parts(vm: &mut Vm, this: JValue) -> Result<(JValue, JValue), NatErr> {
+    match vm.payload_of(this) {
+        Some(Native::List(values)) if values.len() == 2 => Ok((values[0], values[1])),
+        _ => Err(invalid(vm, "PairSerializer was not initialized")),
+    }
+}
+
+fn pair_serialize(vm: &mut Vm, args: &[JValue]) -> R {
+    let (first, second) = pair_parts(vm, args[0])?;
+    let Some(Native::Pair(a, b)) = vm.payload_of(args[2]) else {
+        return Err(invalid(vm, "Expected a Pair"));
+    };
+    let members = vec![
+        ("first".to_string(), encode(vm, first, a)?),
+        ("second".to_string(), encode(vm, second, b)?),
+    ];
+    write(vm, args[1], JsonVal::Object(members))
+}
+
+fn pair_deserialize(vm: &mut Vm, args: &[JValue]) -> R {
+    let (first, second) = pair_parts(vm, args[0])?;
+    let Some(Native::JsonDecoder {
+        element, module, ..
+    }) = vm.payload_of(args[1])
+    else {
+        return Err(invalid(vm, "PairSerializer can only be used with Json"));
+    };
+    let Some(Native::Json(JsonVal::Object(members))) = vm.payload_of(element) else {
+        return Err(invalid(vm, "Expected a JSON object for a Pair"));
+    };
+    let json = match module {
+        Some(module) => vm.alloc_native(
+            "Lkotlinx/serialization/json/Json;",
+            Native::JsonWithModule { module },
+        ),
+        None => vm.alloc_native("Lkotlinx/serialization/json/Json;", Native::Opaque),
+    }
+    .map_err(NatErr::Fatal)?;
+    let mut parts = [JValue::Null; 2];
+    for (slot, (name, serializer)) in [("first", first), ("second", second)]
+        .into_iter()
+        .enumerate()
+    {
+        let Some(value) = members
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, v)| v.clone())
+        else {
+            return Err(invalid(vm, "required serialized field is missing"));
+        };
+        let class = match value {
+            JsonVal::Object(_) => "Lkotlinx/serialization/json/JsonObject;",
+            JsonVal::Array(_) => "Lkotlinx/serialization/json/JsonArray;",
+            JsonVal::Null => "Lkotlinx/serialization/json/JsonNull;",
+            _ => "Lkotlinx/serialization/json/JsonPrimitive;",
+        };
+        let element = vm
+            .alloc_native(class, Native::Json(value))
+            .map_err(NatErr::Fatal)?;
+        parts[slot] = super::continuation_compat::invoke(
+            vm,
+            json,
+            "decodeFromJsonElement",
+            "(Lkotlinx/serialization/DeserializationStrategy;Lkotlinx/serialization/json/JsonElement;)Ljava/lang/Object;",
+            vec![serializer, element],
+        )?;
+    }
+    vm.alloc_native("Lkotlin/Pair;", Native::Pair(parts[0], parts[1]))
+        .map_err(NatErr::Fatal)
+}
+
+/// `BuiltinSerializersKt.PairSerializer(first, second)`.
+fn pair_serializer(vm: &mut Vm, args: &[JValue]) -> R {
+    if args.iter().any(|a| a.is_null_ref()) {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    vm.alloc_native(PAIR, Native::List(vec![args[0], args[1]]))
+        .map_err(thrown)
+}
+
+fn pair_descriptor(vm: &mut Vm, args: &[JValue]) -> R {
+    let (first, second) = pair_parts(vm, args[0])?;
+    descriptor_with_children(
+        vm,
+        "kotlin.Pair",
+        vec!["first", "second"],
+        vec![first, second],
+    )
+}
+
+const TRANSFORMING: &str = "Lkotlinx/serialization/json/JsonTransformingSerializer;";
+
+/// `JsonTransformingSerializer(tSerializer)`: keeps the wrapped serializer.
+/// Subclasses (MangaDex 1.6.6, for one) override `transformDeserialize` to
+/// reshape the JSON before the wrapped serializer reads it.
+fn transforming_init(vm: &mut Vm, args: &[JValue]) -> R {
+    let JValue::Obj(this) = args[0] else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
+    if args[1].is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    vm.arena.objects[this as usize].native = Some(Native::List(vec![args[1]]));
+    Ok(JValue::Null)
+}
+
+fn transforming_inner(vm: &mut Vm, this: JValue) -> R {
+    match vm.payload_of(this) {
+        Some(Native::List(values)) if values.len() == 1 => Ok(values[0]),
+        _ => Err(invalid(
+            vm,
+            "JsonTransformingSerializer was not initialized",
+        )),
+    }
+}
+
+/// `deserialize(decoder)`: the decoder's element, through the subclass's
+/// `transformDeserialize`, decoded by the wrapped serializer with the same
+/// serializers module.
+fn transforming_deserialize(vm: &mut Vm, args: &[JValue]) -> R {
+    let inner = transforming_inner(vm, args[0])?;
+    let Some(Native::JsonDecoder {
+        element, module, ..
+    }) = vm.payload_of(args[1])
+    else {
+        return Err(invalid(
+            vm,
+            "JsonTransformingSerializer can only be used with Json",
+        ));
+    };
+    let element = super::continuation_compat::invoke(
+        vm,
+        args[0],
+        "transformDeserialize",
+        "(Lkotlinx/serialization/json/JsonElement;)Lkotlinx/serialization/json/JsonElement;",
+        vec![element],
+    )?;
+    let json = match module {
+        Some(module) => vm.alloc_native(
+            "Lkotlinx/serialization/json/Json;",
+            Native::JsonWithModule { module },
+        ),
+        None => vm.alloc_native("Lkotlinx/serialization/json/Json;", Native::Opaque),
+    }
+    .map_err(NatErr::Fatal)?;
+    super::continuation_compat::invoke(
+        vm,
+        json,
+        "decodeFromJsonElement",
+        "(Lkotlinx/serialization/DeserializationStrategy;Lkotlinx/serialization/json/JsonElement;)Ljava/lang/Object;",
+        vec![inner, element],
+    )
+}
+
+fn transforming_descriptor(vm: &mut Vm, args: &[JValue]) -> R {
+    let inner = transforming_inner(vm, args[0])?;
+    super::continuation_compat::invoke(
+        vm,
+        inner,
+        "getDescriptor",
+        "()Lkotlinx/serialization/descriptors/SerialDescriptor;",
+        vec![],
+    )
+}
+
+/// `serialize(encoder, value)`: the wrapped serializer's JSON, through the
+/// subclass's `transformSerialize` (MangaTaro reshapes its search body).
+fn transforming_serialize(vm: &mut Vm, args: &[JValue]) -> R {
+    let inner = transforming_inner(vm, args[0])?;
+    let value = encode(vm, inner, args[2])?;
+    let class = match value {
+        JsonVal::Object(_) => "Lkotlinx/serialization/json/JsonObject;",
+        JsonVal::Array(_) => "Lkotlinx/serialization/json/JsonArray;",
+        JsonVal::Null => "Lkotlinx/serialization/json/JsonNull;",
+        _ => "Lkotlinx/serialization/json/JsonPrimitive;",
+    };
+    let element = vm
+        .alloc_native(class, Native::Json(value))
+        .map_err(NatErr::Fatal)?;
+    let element = super::continuation_compat::invoke(
+        vm,
+        args[0],
+        "transformSerialize",
+        "(Lkotlinx/serialization/json/JsonElement;)Lkotlinx/serialization/json/JsonElement;",
+        vec![element],
+    )?;
+    let Some(Native::Json(value)) = vm.payload_of(element) else {
+        return Err(invalid(vm, "transformSerialize did not return JSON"));
+    };
+    write(vm, args[1], value)
+}
+
+/// The base class leaves the element unchanged.
+fn transforming_identity(_vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(args[1])
 }
 
 #[cfg(test)]
@@ -851,6 +1362,30 @@ mod tests {
         .unwrap()
     }
     #[test]
+    fn transforming_serializers_are_strategies_and_encode_through_the_wrapped_serializer() {
+        let mut vm = vm();
+        let class = SERIALIZERS
+            .iter()
+            .find(|(_, kind, _)| *kind == "JsonElement")
+            .unwrap()
+            .0;
+        let inner = singleton(&mut vm, class).unwrap();
+        let transforming = vm.ensure_class_by_desc(TRANSFORMING).unwrap();
+        let strategy = vm
+            .ensure_class_by_desc("Lkotlinx/serialization/SerializationStrategy;")
+            .unwrap();
+        assert!(vm.is_assignable(transforming, strategy).unwrap());
+        let this = JValue::Obj(vm.alloc_instance(transforming).unwrap());
+        transforming_init(&mut vm, &[this, inner]).unwrap();
+        let value = JsonVal::Object(vec![("owned".into(), JsonVal::Int(1))]);
+        let node = crate::json_compat::node(&mut vm, value.clone()).unwrap();
+        let encoder = encoder(&mut vm);
+        transforming_serialize(&mut vm, &[this, encoder, node]).unwrap();
+        assert!(
+            matches!(vm.payload_of(encoder),Some(Native::JsonEncoder {value:Some(v),..}) if v == value)
+        );
+    }
+    #[test]
     fn json_serializers_are_rooted_singletons_and_reject_wrong_element_shapes() {
         let mut vm = vm();
         let values = [
@@ -954,6 +1489,139 @@ mod tests {
         assert_eq!(vm.recursion_depth, 0);
     }
     #[test]
+    fn pairs_round_trip_as_first_and_second() {
+        let mut vm = vm();
+        let string =
+            singleton(&mut vm, "Lkotlinx/serialization/internal/StringSerializer;").unwrap();
+        let pair = vm.alloc_native(PAIR, Native::Opaque).unwrap();
+        pair_init(&mut vm, &[pair, string, string]).unwrap();
+        let list_serializer = vm
+            .alloc_native(
+                "Lkotlinx/serialization/internal/ArrayListSerializer;",
+                Native::ArrayListSerializer { child: pair },
+            )
+            .unwrap();
+        let (a, b) = (vm.alloc_string("Action"), vm.alloc_string("12"));
+        let value = vm
+            .alloc_native("Lkotlin/Pair;", Native::Pair(a, b))
+            .unwrap();
+        let list = vm
+            .alloc_native("Ljava/util/ArrayList;", Native::List(vec![value]))
+            .unwrap();
+        let expected = JsonVal::Array(vec![JsonVal::Object(vec![
+            ("first".into(), JsonVal::Str("Action".into())),
+            ("second".into(), JsonVal::Str("12".into())),
+        ])]);
+        assert_eq!(encode(&mut vm, list_serializer, list).unwrap(), expected);
+
+        let json = vm
+            .alloc_native("Lkotlinx/serialization/json/Json;", Native::Opaque)
+            .unwrap();
+        let element = crate::json_compat::node(&mut vm, expected).unwrap();
+        let decoded = vm
+            .invoke_virtual_args(
+                json,
+                "decodeFromJsonElement",
+                "(Lkotlinx/serialization/DeserializationStrategy;Lkotlinx/serialization/json/JsonElement;)Ljava/lang/Object;",
+                vec![list_serializer, element],
+            )
+            .unwrap();
+        let Some(Native::List(items)) = vm.payload_of(decoded) else {
+            panic!("not a list");
+        };
+        let Some(Native::Pair(first, second)) = vm.payload_of(items[0]) else {
+            panic!("not a pair");
+        };
+        assert_eq!(vm.str_of_jvalue(first).as_deref(), Some("Action"));
+        assert_eq!(vm.str_of_jvalue(second).as_deref(), Some("12"));
+        let descriptor = pair_descriptor(&mut vm, &[pair]).unwrap();
+        assert!(matches!(
+            vm.payload_of(descriptor),
+            Some(Native::SerialDescriptor { name, elements, .. }) if name == "kotlin.Pair" && elements == ["first", "second"]
+        ));
+    }
+    #[test]
+    fn sealed_serializers_report_sealed_kind_pick_subclasses_by_class_and_write_json_type() {
+        let mut vm = vm();
+        let string =
+            singleton(&mut vm, "Lkotlinx/serialization/internal/StringSerializer;").unwrap();
+        let map = map_serializer(&mut vm, &[string, string]).unwrap();
+        let list_id = vm.ensure_class_by_desc("Ljava/util/ArrayList;").unwrap();
+        let map_id = vm
+            .ensure_class_by_desc("Ljava/util/LinkedHashMap;")
+            .unwrap();
+        let list_class = vm.class_obj(list_id).unwrap();
+        let map_class = vm.class_obj(map_id).unwrap();
+        let classes = vm
+            .alloc_native(
+                "[Ljava/lang/Class;",
+                Native::Array(ArrayData::Obj(vec![list_class, map_class])),
+            )
+            .unwrap();
+        let serializers = vm
+            .alloc_native(
+                "[Lkotlinx/serialization/KSerializer;",
+                Native::Array(ArrayData::Obj(vec![string, map])),
+            )
+            .unwrap();
+        let name = vm.alloc_string("owned.Shape");
+        let sealed = vm.alloc_native(SEALED_SERIALIZER, Native::Opaque).unwrap();
+        vm.arena.objects[sealed.as_obj() as usize].fields =
+            vec![name, JValue::Null, classes, serializers, JValue::Null];
+
+        let descriptor = sealed_descriptor(&mut vm, &[sealed]).unwrap();
+        assert_eq!(
+            descriptor.as_obj(),
+            sealed_descriptor(&mut vm, &[sealed]).unwrap().as_obj()
+        );
+        let kind = vm
+            .invoke_virtual(
+                descriptor,
+                "getKind",
+                "()Lkotlinx/serialization/descriptors/SerialKind;",
+            )
+            .unwrap();
+        let kind = vm
+            .invoke_virtual(kind, "toString", "()Ljava/lang/String;")
+            .unwrap();
+        assert_eq!(vm.str_of_jvalue(kind).as_deref(), Some("SEALED"));
+        assert!(matches!(
+            vm.payload_of(descriptor),
+            Some(Native::SerialDescriptor { name, elements, .. }) if name == "owned.Shape" && elements == ["type", "value"]
+        ));
+
+        let key = vm.alloc_string("side");
+        let side = vm.alloc_string("4");
+        let value = vm
+            .alloc_native("Ljava/util/LinkedHashMap;", Native::Map(vec![(key, side)]))
+            .unwrap();
+        let json = encoder(&mut vm);
+        sealed_serialize(&mut vm, &[sealed, json, value]).unwrap();
+        assert!(matches!(
+            vm.payload_of(json),
+            Some(Native::JsonEncoder { value: Some(JsonVal::Object(members)), .. }) if members == vec![
+                ("type".to_owned(), JsonVal::Str("kotlin.collections.LinkedHashMap".into())),
+                ("side".to_owned(), JsonVal::Str("4".into())),
+            ]
+        ));
+        // Temporaries are unrooted again; only the cached descriptor stays.
+        assert_eq!(
+            vm.arena.objects[sealed.as_obj() as usize].fields.len(),
+            SEALED_CACHE + 1
+        );
+
+        let stranger = vm.alloc_string("not a shape");
+        let json = encoder(&mut vm);
+        assert!(matches!(
+            sealed_serialize(&mut vm, &[sealed, json, stranger]),
+            Err(NatErr::Throw(_))
+        ));
+        assert_eq!(
+            vm.arena.objects[sealed.as_obj() as usize].fields.len(),
+            SEALED_CACHE + 1
+        );
+    }
+    #[test]
     fn maps_reject_structured_keys_and_unwind_native_depth_on_failure() {
         let mut vm = vm();
         let element = singleton(&mut vm, SERIALIZERS[0].0).unwrap();
@@ -990,6 +1658,69 @@ mod tests {
             Err(NatErr::Fatal(JvmError::BudgetExceeded))
         ));
     }
+    #[test]
+    fn map_keys_decode_through_their_key_serializer() {
+        let mut vm = vm();
+        let int = singleton(&mut vm, "Lkotlinx/serialization/internal/IntSerializer;").unwrap();
+        let string =
+            singleton(&mut vm, "Lkotlinx/serialization/internal/StringSerializer;").unwrap();
+        let json = vm
+            .alloc_native("Lkotlinx/serialization/json/Json;", Native::Opaque)
+            .unwrap();
+        let decode = |vm: &mut Vm, serializer: JValue, text: &str| {
+            let text = vm.alloc_string(text);
+            vm.invoke_virtual_args(
+                json,
+                "decodeFromString",
+                "(Lkotlinx/serialization/DeserializationStrategy;Ljava/lang/String;)Ljava/lang/Object;",
+                vec![serializer, text],
+            )
+        };
+        // War For Rayuba: Map<Int, Chapter>, keys cast to Number.
+        let by_number = map_serializer(&mut vm, &[int, string]).unwrap();
+        let map = decode(&mut vm, by_number, r#"{"1":"one","20":"twenty"}"#).unwrap();
+        let Some(Native::Map(entries)) = vm.payload_of(map) else {
+            panic!("expected a map");
+        };
+        assert!(matches!(
+            vm.payload_of(entries[0].0),
+            Some(Native::IntBox(1))
+        ));
+        assert!(matches!(
+            vm.payload_of(entries[1].0),
+            Some(Native::IntBox(20))
+        ));
+        assert_eq!(vm.str_of_jvalue(entries[1].1).as_deref(), Some("twenty"));
+        let by_name = map_serializer(&mut vm, &[string, string]).unwrap();
+        let map = decode(&mut vm, by_name, r#"{"1":"one"}"#).unwrap();
+        let Some(Native::Map(entries)) = vm.payload_of(map) else {
+            panic!("expected a map");
+        };
+        assert_eq!(vm.str_of_jvalue(entries[0].0).as_deref(), Some("1"));
+        assert!(decode(&mut vm, by_number, r#"{"x":"one"}"#).is_err());
+        // DLsite: Map<Int, Int> rating counts, values also cast to Number.
+        let counts = map_serializer(&mut vm, &[int, int]).unwrap();
+        let map = decode(&mut vm, counts, r#"{"5":12,"4":3}"#).unwrap();
+        let Some(Native::Map(entries)) = vm.payload_of(map) else {
+            panic!("expected a map");
+        };
+        assert!(matches!(
+            vm.payload_of(entries[0].1),
+            Some(Native::IntBox(12))
+        ));
+        let list = vm
+            .alloc_native(
+                "Lkotlinx/serialization/internal/ArrayListSerializer;",
+                Native::ArrayListSerializer { child: int },
+            )
+            .unwrap();
+        let items = decode(&mut vm, list, "[7,8]").unwrap();
+        let Some(Native::List(items)) = vm.payload_of(items) else {
+            panic!("expected a list");
+        };
+        assert!(matches!(vm.payload_of(items[1]), Some(Native::IntBox(8))));
+    }
+
     #[test]
     fn json_and_map_descriptors_expose_real_kinds_and_child_serializers() {
         let mut vm = vm();

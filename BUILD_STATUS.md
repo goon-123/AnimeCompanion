@@ -1,3 +1,1419 @@
+## jsoup text selectors, webcomics without search, and six more fixes — version 0.62.45 / build 200
+
+From your 0.62.44 catalog check (500 of 714 read; 9 on AniNext's side).
+Every fix was checked offline with the extension packages from Keiyoushi
+and stand-in pages (no requests to the sites).
+
+**All 9 AniNext-side failures**
+
+- **Six webcomics' search** (Aurora, Dark Science, Darths & Droids,
+  Grrl Power Comic, I Roved Out, The Property of Hate). These extensions
+  have one series and no text search: their own code throws "not
+  supported" when asked to search, in Mihon too. AniNext no longer reports
+  that as its own gap. It reads "This source doesn't offer this", counts
+  as the source's side, and the check passes the search step with "The
+  source doesn't offer search". A source that says so in words ("Search
+  not available for this source", "No search") passes the same way; "Log
+  in to search" still fails.
+- **Hentai1.io**: the page reader stopped on text that starts with a
+  character wider than one byte (a curly quote, an accent, Japanese).
+- **Toonsutra**: kotlinx `Pair` serializer (its search filters are a list
+  of pairs).
+- **Toonkotsu**: its 292 KB series page ran out of the instruction
+  budget. Keiyoushi's shared reader for Next.js pages expands every shared
+  row again, so it needs more work per byte than other pages. AniNext now
+  grants 160 instructions per received byte instead of 12 (2.3 times what
+  this page had in total). **Not confirmed against the real page**: the
+  page's shape is unknown, and a page that shares rows very heavily can
+  still run out.
+
+**Misfiled as "Not AniNext's" but ours**
+
+- **jsoup text selectors** (the big one). jsoup's `:containsOwn`,
+  `:matches`, `:matchesOwn` and their "whole text" forms, plus `:eq`,
+  `:lt` and `:gt`, were missing: a selector using one found nothing at
+  all. 119 Keiyoushi extensions use `:containsOwn`, 49 `:matchesOwn`, 13
+  `:matches`. In your results this explains at least:
+  - Hentai.name and NHentai.website "For input string: """ (the page
+    count; both now list their pages offline);
+  - Kewn Scans, Eris Scans, Writer Scans, Nyanu Kafe "None of the first
+    3 titles listed any chapters" (their chapter list skips
+    "Upcoming" chapters with `:matches`);
+  - Existential Comics "None of the first 1 titles listed any chapters"
+    (its chapter list uses `:eq(0)`);
+  - likely Art Lapsa, Kitsune Dawn, RitharScans, HentaiDad, HentaiFull,
+    Niadd ("listed no titles"), Naisho (NullPointerException) and
+    Rule34 ("no readable image"), which use them on the failing step.
+  `Element.ownText()` also now collapses whitespace and trims, as jsoup
+  does (Hentai.name reads "24 pages" and cuts at the first space).
+- **J-Novel**: its own BLAKE2b `MessageDigest` (for page images) kept the
+  built-in algorithm name and checks; it now runs its own code.
+- **Pixiv**: filters were empty and search stopped, because its filter
+  list is its own `List` class. AniNext now reads the items from it.
+
+**Checked and left as not AniNext's**
+
+- "Read Chainsaw Man / Jujutsu Kaisen / Sakamoto Days / Tokyo Ghoul /
+  Attack on Titan Manga Online" (NullPointerException in Generated.b):
+  with ordinary markup the series page reads fine offline, so the site's
+  page no longer has the title where the extension looks.
+
+Build 200 re-checks everything that failed or asked for verification on
+earlier builds, so the next export reflects these fixes.
+
+Tests: `jsoup_text_selectors_match_own_whole_and_regex_text`,
+`own_text_collapses_whitespace_like_jsoup`,
+`html_with_text_in_any_language_parses_as_xml`,
+`an_extension_refusing_an_operation_is_not_offered`,
+`pairs_round_trip_as_first_and_second`,
+`a_subclass_names_its_own_algorithm_and_built_ins_still_check_theirs`,
+`a_filter_list_gives_back_the_list_it_was_built_from`; 421 runtime tests
+pass. Swift: `testSearchErrorsFailTheCheckButNoResultsDoNot` covers the
+search step.
+
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48440595476/artifacts/16353437474) (run 48440595476; every job passed, Swift manga runtime tests 140 of 140).
+
+## MangaMachina page images; faster Needs verification — version 0.62.44 / build 199
+
+**MangaMachina** (the last AniNext-side failure in your build 198 results:
+"First page image", stopped in `u1.intercept`). Fixed in the runtime and
+checked offline with MangaMachina 1.6.4, a stand-in page and a stand-in
+font (no requests to the site).
+
+- **What the extension does.** MangaMachina draws an overlay onto every
+  page before showing it: rounded boxes with borders and captions written
+  in the site's own font. The overlay arrives as a small SVG-like drawing
+  in the image address. The extension saves the font to a temporary file,
+  loads it, and draws boxes and text onto the page with Android's Canvas.
+- **What AniNext was missing, in the order the page reached each one.**
+  1. Reading the drawing from the address (`HttpUrl.fragment()` now decodes
+     it as OkHttp does).
+  2. Image decoding options (`BitmapFactory.Options` with `inMutable` and
+     the rest): the error you saw on build 198.
+  3. Jsoup's XML parser, so the drawing keeps its own elements.
+  4. Android colours, paint styles, line joins and caps, text alignment,
+     font metrics and `RectF`.
+  5. Drawing text from a font file, outlines and stretched text included,
+     plus rounded boxes, ovals and circles through the canvas transform.
+  6. Temporary files: `File.createTempFile` writes in the source's own
+     cache folder, as Android uses the app's cache folder. A source can
+     still read fonts only from folders it is allowed to read.
+  7. Android's standard fonts (`Typeface.DEFAULT_BOLD` and the others).
+     MangaMachina falls back to bold system text when the site's font
+     cannot be fetched. Bold and italic are synthesized as Android does
+     for a font that has no bold face.
+- **Offline result.** The page came out with the red rounded box, its blue
+  border, and "Hello" in black with a white outline, stretched to the width
+  the drawing asks for and cut off at the overlay's edge, as Android does.
+  With the font request answering 404, the same caption came out in bold
+  system text.
+- **Not yet confirmed on a phone.** Text in the default font (when a site
+  names no font of its own) uses an iOS system font. The usual font
+  locations could not be checked from here. If none can be read, that
+  text is reported as an AniNext-side gap rather than drawn wrong.
+
+**Faster Needs verification** (Check the catalog).
+
+- **Verify websites one after another.** A button at the top of Needs
+  verification opens each website in turn. A website shared by several
+  sources is opened once, and your session goes to all of them.
+- **It moves on by itself.** You still complete each check yourself;
+  nothing is solved for you. AniNext glances at the page a few times a
+  second. When a check it saw is gone and the website shows twice in a
+  row, it saves your session and opens the next website. A captcha that
+  sits inside an ordinary page (such as a comment form) counts as a
+  check, so tap Use session there yourself.
+- **Re-checks run in the background.** Sources you verified are checked
+  again while you work on the next website, instead of one at a time
+  after each.
+- **Skip and block pages.** Skip moves to the next website. Cloudflare's
+  "Sorry, you have been blocked" page is labelled as a block, which no
+  check can get past here.
+- **Single sources too.** Verify on a single source also moves on by
+  itself, and can be used while a check is running: the source is queued.
+
+Tests: Rust `text_is_measured_and_drawn_in_a_font_loaded_from_a_file`,
+`outlined_text_draws_a_band_around_each_glyph`,
+`rounded_boxes_fill_and_stroke_through_the_canvas_transform`,
+`colors_parse_like_android`,
+`join_and_align_constants_are_enums_and_paints_report_them`,
+`system_faces_exist_and_bold_is_synthesized`,
+`xml_keeps_its_own_root_elements_and_self_closing_tags` and
+`temporary_files_go_in_the_source_folder`; 414 runtime tests pass. Swift
+`testVerificationGoesWebsiteByWebsiteWithOneSessionForSourcesOnTheSameSite`.
+Also in this build: `Canvas.drawBitmap` clips a source rectangle that runs
+outside the bitmap, as Android does, instead of failing.
+
+`runtimeSince` is 199, so the catalog check re-checks failures from
+earlier builds.
+
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48393676132/artifacts/16333325832) (run 48393676132; every job passed, Swift manga runtime tests 141 of 141; one browser test failed its first try during simulator start-up, 18 s against its 5 s budget, and passed on the automatic retry).
+
+## VIZ series, chapters and pages — version 0.62.43 / build 198
+
+VIZ Manga and VIZ Shonen Jump listed Popular and Latest, but every series
+stopped with "Missing support: java.util.concurrent.Executor" (your 0.62.39
+catalog results, AniNext side). Fixed in the runtime and checked offline
+with VIZ Shonen Jump 1.6.31 and saved pages shaped like the site's answers
+(no requests to the site).
+
+- **Why it stopped.** VIZ carries its own copy of Kotlin's coroutine
+  library. Opening a series starts a coroutine, which loads that library's
+  thread scheduler, and the scheduler is a `java.util.concurrent.Executor`,
+  which the runtime did not define. AniNext runs coroutines on one thread,
+  so VIZ's coroutines now start there, as they do for every other source:
+  the scheduler loads but is never asked to run work on threads of its own.
+  That needed Kotlin's `createCoroutineUnintercepted`, which is added.
+- **Further on the same path.** With series fixed, chapter pages and images
+  needed three more runtime calls: reading a response body as a stream
+  (`BufferedSource.inputStream()`, also through a peek, which VIZ uses to
+  read a page's key from the image), and Kotlin's `indices` and `lastIndex`
+  on arrays.
+- **Offline result.** Series details (title, author, cover), the chapter
+  list (locked chapters marked 🔒), a chapter's page list, and a page image:
+  VIZ cuts each page into tiles and shuffles them, and the extension's own
+  code put a test page back together (800 × 1200 in, 710 × 1060 out, as the
+  extension crops it). Reading needs a VIZ account where the site asks for
+  one; "Log in via WebView and subscribe" is the extension's own message.
+
+Still on AniNext's side from the 0.62.39 report: MangaMachina (needs text
+drawn into images).
+
+Tests: Rust `a_suspend_function_that_is_not_a_lambda_starts_on_its_first_resume`,
+`executor_is_an_interface_for_bundled_coroutine_schedulers`,
+`input_streams_read_a_peek_then_the_source_it_came_from` and
+`array_indices_and_last_index_follow_the_array_size`; 406 runtime tests
+pass.
+
+`runtimeSince` is 198, so the catalog check re-checks failures from
+earlier builds.
+
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48365115955/artifacts/16315728836) (run 48365115955; every job passed, Swift manga runtime tests 139 of 139).
+
+## Toon Hub, Tailspace and DouDouDoujin — version 0.62.42 / build 197
+
+Three of the AniNext-side failures in the 0.62.39 catalog results, fixed in
+the runtime and checked offline with the current packages and saved pages
+shaped like the sites' answers (no requests to the sites).
+
+- **Toon Hub (took longer than 120 seconds).** Toon Hub reads its 850 KB
+  popular page one character at a time. AniNext's runtime converted the
+  whole page on every character it read, so the work grew with the square
+  of the page's size. Large strings now keep a character view and each read
+  is immediate. Offline, a page of the same size parses in 1.6 seconds; a
+  70 KB one took 8.6 seconds before (the 850 KB page would have taken about
+  20 minutes). Every source that walks a big page or JSON text by character
+  gets the same speedup.
+- **Tailspace (execution limit).** Tailspace decodes the site's Remix
+  "turbo-stream" data, which marks dates as `["D", …]`. It recognises the
+  marker by comparing a JSON value with `JsonPrimitive("D")`. AniNext's
+  runtime compared JSON values by identity rather than content, so the
+  marker never matched, the decoder took the date for a list of positions
+  and went round in circles until the execution limit. JSON values now
+  compare (and hash) by content, as in Kotlin. Offline: 4.8 seconds then
+  the limit before; 31 ms and the list now. Its Popular list also needed
+  `filterNotNullTo`, which is added.
+- **DouDouDoujin (execution limit).** Its decoder reads positions with
+  `JsonPrimitive.int`. AniNext answered 0 for text that is not a number,
+  where Kotlin throws, and 0 sent the decoder back to the start forever.
+  On your phone the site's second page answered HTTP 202 with 137 bytes
+  rather than a page of series (Remix answers that way when it redirects),
+  and that is where the loop started. `int` and `long` now throw like
+  Kotlin, so a reply like that ends with the extension's own error instead
+  of an execution limit. With a normal second page the list loads both
+  pages.
+
+Still on AniNext's side from that report: MangaMachina (needs text drawn
+into images) and VIZ (needs a background task executor).
+
+Tests: Rust `a_character_walk_over_a_large_page_is_linear`,
+`positions_count_utf16_units`, `ascii_pages_read_from_their_bytes`,
+`a_reused_slot_never_reads_the_old_view`, `elements_are_equal_by_content`,
+`whole_numbers_throw_for_other_content` and
+`filter_not_null_to_adds_the_items_that_are_not_null`; 402 runtime tests
+pass.
+
+`runtimeSince` is 197, so the catalog check re-checks failures from
+earlier builds.
+
+IPA: in 0.62.43 (its own build, run 48361783664, was cancelled when 0.62.43's started).
+
+## Atsumaru search, and a catalog check that puts AniNext's side first — version 0.62.41 / build 196
+
+Atsumaru read in 0.62.40, but search stopped with "java.lang.Object[] cannot
+be cast to [Lc4;". It was on AniNext's side. The report you attached is the
+same 0.62.39 file as before (byte for byte), so it has no Atsumaru search
+result; the screenshot was enough to find it.
+
+- **Atsumaru search (AniNext side).** Searching passes the source its own
+  filters. Atsumaru builds its "Sort By" filter from an array of its sort
+  options and reads that array back when it searches. AniNext's runtime
+  handed back a plain object array instead of the array Atsumaru gave it,
+  so the cast failed. A filter's choices now come back exactly as the
+  source created them (any source using `toTypedArray()` for a dropdown
+  had the same problem). Checked offline with Atsumaru 1.6.29 and a saved
+  answer: search returns titles, and choosing "Top Rated" sends
+  `sort_by=mbRating:desc`. It failed with the same error before the fix.
+- **Why the check missed it.** The check read a chapter (popular list,
+  series, pages, first image) but never searched. It now ends with a
+  Search step: it searches for a word from the series it read. An error
+  fails the step; no results does not. About six requests per source now
+  instead of five.
+- **That error was filed as "Source side".** An untyped object array where
+  Kotlin code expects its own array type can only come from AniNext's
+  runtime, so the runtime now files it as AniNext side.
+- **Check the catalog, focused on AniNext.** The shared results start with
+  a count ("To fix in AniNext: N. Not AniNext's: website side …"), then
+  AniNext-side and unclassified failures in full with their debug details.
+  Website, source and connection failures and verification requests
+  follow, one line each with the runtime's short diagnostic, and the
+  sources that read are listed on one line at the end.
+- **Check only AniNext's side.** A new button re-checks only the failures
+  AniNext can fix (and unclassified ones). Sources whose website or
+  extension is known to be down, and verification requests, are left
+  alone.
+- **Tap results to inspect them.** Each results row (Read, each Failed
+  group, Needs verification) opens its list of sources, and each source
+  opens everything the check recorded: step, error, who can fix it,
+  package and version, the runtime's diagnostic, the series, chapter, image
+  and search it used, time per step, the requests of the step that stopped
+  and the result before. From there: Verify on the website (for
+  verification requests), Check this source again, and Copy details (that
+  source's lines, to paste into a message).
+
+Tests: Rust `select_values_keep_the_array_type_the_source_gave` (the array
+comes back with its type and stays alive across a collection) and the
+untyped array cast classification; Swift
+`testSearchErrorsFailTheCheckButNoResultsDoNot`, the search step in
+`testPassesEveryStepReadingTheOldestChapterAndItsFirstPage`, and the new
+report layout, result groups, per-source details and AniNext-side plan in
+`testCatalogRunKeepsEarlierReadsChecksTheRestAndExplainsWhatChanged`.
+
+`runtimeSince` is 196: failures and verification requests from earlier
+builds are checked again; sources that read stay counted as working.
+
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48350142623/artifacts/16312355823) (run 48350142623; every job passed, Swift manga runtime tests 139 of 139).
+
+## Atsumaru covers and pages, and verifying sites from Check the catalog — version 0.62.40 / build 195
+
+Atsumaru opened series but showed no covers, and chapters stopped at
+"This page could not load". The 0.62.39 catalog check did catch it: Atsumaru
+was under "Needs verification" at "First page image", because its image
+server answered with a Cloudflare block page ("Attention Required!"). The
+cause was on AniNext's side.
+
+- **Atsumaru (AniNext side).** Before each image request, Atsumaru works
+  out how its own site relates to the image server, the way a browser
+  does: atsu.moe and cdn.atsu.moe are the same site. It asks Android's
+  HTTP library for each address's registrable domain
+  (`HttpUrl.topPrivateDomain()`). AniNext's version only removed a leading
+  "www.", so it answered "cdn.atsu.moe", Atsumaru sent
+  `Sec-Fetch-Site: cross-site`, and the image server's hotlink protection
+  refused every cover and page. The runtime now uses the official Public
+  Suffix List, the data Android's library uses, so `cdn.atsu.moe` gives
+  `atsu.moe`, `www.example.co.uk` gives `example.co.uk`, and `github.io`
+  pages stay separate sites. Checked offline with Atsumaru 1.6.29: the
+  image request now says `same-site`. (It could not be tried against the
+  live site from here; the phone check below confirms it.)
+- **Verify from Check the catalog.** Sources that are not installed had no
+  globe button, so a "Needs verification" result could not be acted on.
+  Results now have a "Needs verification" section: tap Verify, complete
+  the website's check in AniNext's private web view (it opens the page
+  that was challenged), tap Use session, and AniNext checks that source
+  again right away with your session. Nothing is solved automatically.
+  Results from builds before 0.62.40 show "Check again first" until the
+  source is checked again.
+- **Comix "JsonPrimitive.length"**: the screenshot came from 0.62.37
+  (taken at 7:59 PM, before 0.62.38), and that error is what 0.62.38 fixed.
+  Checked again offline: Comix's series page with an Omniscient Reader
+  sized list (900 chapters from several groups, plus a 1,500 chapter list)
+  reads on a fresh and on a kept source. It also reads on a test
+  interpreter that collects memory at every chance and never reuses a
+  slot, so no freed object is touched.
+
+Tests: Rust `public_suffix_compat` (registrable domains, exceptions and
+wildcards, IP addresses, hosts from URLs with credentials and ports); Swift
+`testCatalogRunKeepsEarlierReadsChecksTheRestAndExplainsWhatChanged` now
+also covers the verification key, front page and single-source plan.
+
+`runtimeSince` is 195, so failures and verification requests from 0.62.39
+are checked again. The Public Suffix List (MPL 2.0) is bundled unmodified
+as `Tools/MangaRuntime/support/public_suffix_list.dat` and named in NOTICE.txt.
+
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48320946140/artifacts/16297880464) (run 48320946140; every job passed, Swift manga runtime tests 138 of 138).
+
+## Check the catalog: keep what reads, explain what fails — version 0.62.39 / build 194
+
+Your catalog checks keep reading the same few hundred sources. Now those
+count as working, and each run goes to the ones that do not read, with
+enough detail in the saved file to reproduce each failure offline.
+
+- **Sources that read stay read**, also after an AniNext update. Results
+  are no longer thrown away when the app updates. Continue checks new
+  sources, new extension versions, packages that did not download and,
+  after an update, sources that failed or asked for verification. A new
+  "Check the N that did not read" button re-runs only those (after
+  verifying websites, say). "Check all again" is the full run for the end.
+- **A failure is checked once more** before it counts (not after an HTTP
+  4xx answer, where the site refused, nor for verification requests). The
+  report lists "Read on the second try" separately: unsteady sites, or
+  something AniNext gets wrong only now and then.
+- **Changes since the previous check**: Now read, Stopped reading, Still
+  failing differently, each with the earlier build's result.
+- **Debug details** per failure and verification request: package and
+  source id, APK file name, build, the step and how long each step took,
+  the runtime's diagnostic (kind, missing API or exception class, where it
+  was thrown, HTTP status), the series, chapter and image the check used,
+  and the failing step's requests (method, address, status, content type,
+  size, time, and an HTML page's title, such as "Just a moment..."). Query
+  values whose names look secret (token, key, sig, auth, session...) are
+  hidden; no headers, cookies or page contents are recorded.
+- **Slowest sources that read** (10 s or more), with time per step.
+- The catalog check now runs unattended like Check sources: an extension's
+  own site check is marked as needing verification instead of opening the
+  Site check sheet in the middle of a long run, and no source stays loaded
+  after its check.
+
+Tests (CI, Swift): `MangaSourceCheckTests` —
+`testCatalogHistoryKeepsResultsFromEarlierBuildsAndKnowsWhichAreCurrent`,
+`testCatalogRunKeepsEarlierReadsChecksTheRestAndExplainsWhatChanged`,
+`testRequestTrailHidesSecretQueryValuesAndKeepsTheLastLines`, plus debug
+fields in the existing check tests.
+
+`runtimeSince` is 194. Includes 0.62.38.
+
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48237576571/artifacts/16254287272) (run 48237576571; every job passed, MangaSourceCheckTests 12 of 12).
+
+## Sources no longer fail on the first try — version 0.62.38 / build 193
+
+On your phone SubManhwa, MangaCloud and Comix sometimes failed the first time
+with messages that made no sense ("Missing support:
+org.jsoup.nodes.Element.add", "StreamingJsonDecoder.deserialize",
+"JsonPrimitive.length", "could not run part of this extension (at
+Generated.e)"), and worked after Try again. Not timeouts: two live objects
+were sharing one memory slot, so a list turned into a page element, a
+serializer into a decoder, a string into a JSON value.
+
+- **Interpreter (the cause).** A collection hands every unreachable slot back
+  to the free list, including slots already on it from an earlier
+  collection. Two collections in a row listed a slot twice, and two later
+  objects got the same one. A fresh source collects about once; a source
+  kept between screens (since 0.62.36) collects again before each reuse,
+  so its second and later screens broke. A failed source is discarded,
+  which is why Try again, on a fresh load, worked. The arena now records
+  which slots are free and lists each once; a collection also drops dead
+  objects' contents at once, as the young collection already did.
+  Reproduced offline: with the old collector, kept sources gave wrong
+  answers by the third or fourth screen for Comix, MangaDex, MangaFire,
+  Danbooru, Dynasty Scans, Project Suki, Manga UP! and others, with the
+  same kind of message ("no method unbox-impl found on
+  okhttp3.Request$Builder", "no method get found on java.util.Iterator").
+  With the fix, all 139 pinned extensions answer six screens in a row from
+  a kept source exactly as from a fresh one.
+- **Safety net.** If a kept source still stops on AniNext's side (a method
+  or field the interpreter cannot resolve, an internal stop), the same
+  screen runs once more on a freshly loaded source before an error shows.
+  Exceptions the extension throws itself are not repeated.
+- A per-thread record of half-decoded objects (kotlinx missing fields) is
+  cleared at the start of each operation, since object ids are reused.
+
+Tests: `kotlin_helpers_compat::tests::collections_in_a_row_never_give_one_slot_to_two_objects`,
+`session_cache::tests::a_reused_source_stopped_by_the_runtime_is_retried_on_a_fresh_load`,
+`session_cache::tests::kept_sources_answer_like_fresh_ones` (ignored, all
+fixtures, now six screens and no retries; 163 s). Full suite: 392 passed.
+
+`runtimeSince` is 193.
+
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48230231204/artifacts/16252370852) (run 48230231204; every job passed, including the Swift runtime tests).
+
+## Faster interpreter, large lists and the 0.62.35 catalog fixes — version 0.62.37 / build 192
+
+Every source runs faster, and the AniNext-side failures in the 0.62.35
+catalog check are addressed where they could be reproduced offline.
+
+- **Runtime speed.** The interpreter patch reads `DEXVM_TRACE` once instead
+  of on every call and native, and drops the per-instruction debug logging,
+  which formatted class names on every step whether or not anything was
+  logged. About 25% faster for every source (Kemono's 20,000 creators: 2.13 s
+  to 1.60 s). `prepare-manga-interpreter.py` migrates the 0.62.36 checkout and
+  this version's earlier pushes.
+- **Missing calls.** `JsonObject.keySet` (Pornhwa.me), `RequestBody.EMPTY`
+  (SchaleNetwork), `Cookie.Companion` (Webnex), `DecimalFormat.format(Object)`
+  (Webtoons.com), the kotlinx decoder's `decodeLong`/`Short`/`Byte`/`Char` and
+  null marks (ReiManga), `ByteArraySerializer.getDescriptor` (J-Novel). The
+  first five no longer show as gaps when their real packages are scanned.
+- **Infinite-Scan.** `Regex.findAll` kept a copy of the whole text in every
+  match, and a 32 MB total cap stopped it after a few matches in the site's
+  multi-megabyte script. Each match now keeps only its own span, with its
+  UTF-16 offset and the next match; `MatchResult.next()` works for them.
+  Reproduced and fixed with a 3.7 MB script.
+- **Misfiled as source side.** Mangago's pages said “The source says:
+  Unknown compiled QuickJS script”, but that message is AniNext's: Mangago
+  compiles a script with one QuickJS engine, closes it, and runs the
+  compiled bytes on a new engine. AniNext's compiled bytes were only a
+  number inside the first engine; they now carry the script, as real
+  QuickJS bytecode does. Dynasty Scans' series stopped with a
+  NullPointerException in `MapsKt.plus`: it adds a field to each chapter's
+  JSON object, and the interpreter's `plus` took only its own maps. It now
+  takes JSON objects too, and the result goes back into `JsonObject(...)`.
+  Both reproduced from the extensions' own code.
+- **Large lists (Kemono, Coomer, Pawchive).** These load a site's whole
+  creator list in one response. Four limits stood in the way, all ours:
+  instructions (each response now grants 12 per byte, up to 600 million),
+  collection calls refusing more than 100,000 elements (now a million,
+  each still charged), memory, and a 16 MB response cap (now 32 MB).
+  Memory: nothing was freed until an operation ended, so sorting and
+  decoding kept every temporary object. `Vm::gc_young` (interpreter patch)
+  reclaims objects allocated since a point that nothing older, no static,
+  no frame and no given root reaches; native sorts and list decoding use
+  it as they go, and list items decode one at a time. Offline with
+  synthetic creator lists: 19 MB (100,000 creators) peaked at 1.4 GB and
+  now 0.64 GB; 31 MB (160,000) now loads in 13 s at about 1 GB.
+- **Rate limiters.** KillSixBillionDemons and Tailspace use the lock-and-
+  clock limiter that 0.62.36's timed waits fixed; DouDouDoujin's Remix data
+  is covered by the per-byte budget. Not reproduced offline.
+- **Time limits (App).** 17 sources in the check failed with "NSURLErrorDomain
+  error -1001" and were filed as website side, but AniNext's own 60-second
+  limit for one step threw that same error, so the two could not be told
+  apart. The step limit now has its own message ("took longer than AniNext
+  allows for one step") and counts as AniNext side, and a website that stops
+  answering is still a timeout. Limits now follow Mihon's client: 30 s
+  without data and two minutes per request (was 20 s and 25 s, which also
+  cut off a 32 MB list on a slow connection); a step may take two minutes
+  (was 60 s), plus time on a site check as before.
+
+Not fixed: VIZ (bundled coroutine scheduler, task 40), Webtoons' translated-
+text interceptor (draws text, task 39), Ahri Gallery details (needs the real
+page), MangaMachina (no longer in Keiyoushi's release list). Whether Coomer's
+and Pawchive's lists fit in 32 MB is unknown without fetching them.
+
+Tests: `kotlin_helpers_compat::tests::young_collection_keeps_what_older_objects_statics_and_roots_reach`,
+`sorting_reclaims_what_the_comparator_leaves_behind`,
+`collections_of_a_creator_list_size_are_charged_not_refused`,
+`regex_compat::tests::find_all_matches_keep_their_span_offsets_and_order`,
+`MangaRuntimeIssueTests.testNewKindsExplainWhoCanFixAFailureWithoutPrivateText` (step limit),
+`serialization_compat::tests::byte_array_descriptor_is_one_list_named_like_kotlinx`,
+`quickjs_compat::tests::compiled_scripts_run_on_another_engine_after_the_first_is_closed`,
+`extension_gap_compat` (five, with `plus_on_a_json_object_gives_a_map_its_constructor_takes`),
+`response_budget_compat` (one). Full suite: 390 passed.
+
+`runtimeSince` is 192.
+
+IPA: run 48147382662, artifact 16209559894 (AniNext-unsigned-IPA).
+
+## Sources stay loaded between screens — version 0.62.36 / build 191
+
+MangaCloud showed its Site check on Popular, Latest, a series and a chapter,
+and Comix was slow on every screen, for one reason on AniNext's side: each
+operation built the extension from scratch. Extensions remember things in
+memory between operations (Mihon keeps one instance per source for as long
+as the app runs). MangaCloud keeps the time of its last handshake and only
+runs its Turnstile check when that is zero or the site answers 409; Comix
+keeps its signing key. A fresh interpreter per screen forgot both.
+
+- **Runtime.** `session_cache` keeps up to three sources loaded, each
+  released after ten idle minutes, on one worker thread (VMs are not
+  `Send`). A kept source is reused only for the same APK, source, settings,
+  locale, time zone, user agent and cache folder, and only when its last
+  operation ended normally or with an exception the extension threw (its
+  `finally` blocks ran). A missing API, an execution limit or a panic
+  discards it. Before each reuse: a collection, a fresh instruction budget,
+  the default locale, and `browser_compat::begin_call` (old browsers
+  destroyed, ids from 1 again, queued callbacks and check time dropped).
+  The command asks for this with `keepSession`; `ac_manga_release_sessions`
+  drops them all without waiting.
+- **Runtime.** `Condition.awaitNanos` returned at once, so OkHttp rate
+  limiters (MangaCloud, and likely KillSixBillionDemons and Tailspace, which
+  ran out of instructions) spun until their time came. `lock_wait_compat`
+  sleeps in 20 ms slices, watching the operation's deadline. CPU for three
+  MangaCloud calls: 3.0 s to 0.02 s.
+- **App.** Screens someone is using send `keepSession` (`attended` calls
+  with a source and network). Check sources and the catalog check keep
+  nothing. Sources are released on a memory warning, a reset, installing,
+  updating or removing an extension, and when the website session changes
+  (so a source that remembered a failure starts over).
+
+Offline: MangaCloud 1.6.2 Popular, Latest, Popular on one kept source runs
+the check and the handshake once (fresh sources: every time). Comix 1.6.69
+series details: the second and later calls skip the home page, both
+scripts and the key page (5 requests and a web view down to 2), 2.0 s to
+1.0 s. Comix also waits 2.5 to 5 s between some requests on purpose; that is
+the extension's pacing. All 139 fixture APKs answer the same kept as fresh.
+Tests: `session_cache::tests::mangacloud_checks_the_site_once_per_kept_session`,
+`sources_stopped_by_the_runtime_are_not_kept`,
+`browser_compat::tests::a_new_call_starts_without_the_last_calls_browsers`,
+`lock_wait_compat::tests::a_timed_condition_wait_sleeps_instead_of_returning_at_once`,
+`HiperRuntimeTests.testKeptSourceAnswersLikeAFreshOneAndCanBeReleased`.
+MangaCloud 1.6.2 is now a pinned fixture.
+
+`runtimeSince` is 191.
+
+IPA: run 48131258471, artifact 16206525430 (AniNext-unsigned-IPA).
+
+## Site checks a source draws itself — version 0.62.35 / build 190
+
+MangaCloud asked again after every website check because its token never
+comes from the website. MangaCloud and Comix use Keiyoushi's shared
+Turnstile code: it renders Cloudflare's widget in a page of its own (base
+URL the site, `turnstileBridge` for the answer), hidden until Cloudflare
+wants a tap, then shows it in a Dialog over the resumed Activity. The
+runtime refused that hidden page (0.62.32), and the refusal read as a
+website check, so the app opened the website, which could not help.
+Reproduced offline with MangaCloud 1.6.2 `book`: the refusal at
+`x3.invokeSuspend via WebView.loadDataWithBaseURL`.
+
+Now such a page is shown to the person instead of refused:
+
+- **Runtime.** A page that loads a captcha script and talks to one of the
+  source's bridges loads with `"check": true`; a captcha provider's own
+  address is still refused. `site_check_compat` gives the code what it
+  looks for around the page: lifecycle listeners hear at once that one
+  Activity is resumed (else "Captcha needs interaction, but the app isn't
+  in the foreground"), a Dialog that keeps its content and listeners
+  (`dismiss`/`cancel` call them as Android does), and the view sizing calls
+  it makes. Deadlines run on a clock that stops while a check is on screen
+  (three minutes at most in all), so the person's time is not counted; the
+  extension's own two-minute limit still applies. A `cancelled` browser
+  event ends the check with "The site check was closed before it finished",
+  worded so the app does not open the website instead.
+- **App.** A check load presents the page's own web view in a sheet ("Site
+  check", Cancel, a short notice); the sheet closes when the source closes
+  the page. The op's 60-second limit leaves out the time the sheet is up
+  (up to three minutes). Only calls someone is watching show it:
+  `MangaRuntime.attended` is cleared for batch source checks, where a check
+  load is refused as a website check.
+
+Nothing here answers a check: the person does, or Cloudflare lets them
+through, as on any visit to the site.
+
+Offline (scripted browser events): MangaCloud `book` shows the page, takes
+`token:…`, posts `/auth/handshake {"token":…}` and asks for the series; with
+`show`/`hide` first it takes the Dialog path; Cancel gives the closed-check
+message. Comix `book` with the API answering 403 `captcha_required` now runs
+its own flow: `/@waf/challenge`, the page shown, `/@waf/verify
+{"cf_turnstile_token":…}`, then the API again (the `waf_pass` cookie the
+site sets is what its later requests need). Tests:
+`browser_compat::time_on_a_site_check_does_not_count_against_deadlines`,
+`site_check_compat` (dialog listeners, the foreground Activity),
+`BrowserExtensionRuntimeTests.testASourcesOwnSiteCheckOnlyLoadsWhereSomeoneCanSeeIt`.
+
+`runtimeSince` is 190.
+
+IPA: run 48077599955, artifact 16177488552.
+
+## Comix verification page — version 0.62.34 / build 189
+
+On 0.62.33 Comix got past the lock and reached the site's check: its API
+answered 403 `{"error":"captcha_required","challenge":"/@waf/challenge"}`.
+AniNext opened the verification sheet, but on the API address, which only
+returns that JSON, so there was nothing to complete.
+
+When a challenged reply is JSON, the sheet now opens the check page the
+reply names (`challenge`, `challenge_url`, `challengePath` and similar, same
+host only): for Comix, `https://comix.to/@waf/challenge`, the site's own
+check page. Without one it opens the site's front page. HTML challenges
+still open where they happened. Test:
+`MangaWebsiteSessionTests.testJSONCaptchaAnswersOpenAPageAPersonCanComplete`.
+
+The runtime is unchanged, so `runtimeSince` stays 188. IPA: run
+48071751806, artifact 16172962788 (superseded by 0.62.35 before testing).
+
+## Comix series, for real — version 0.62.33 / build 188
+
+0.62.32 still showed "Mutex would suspend the single guest thread" on a
+Comix series. The 0.62.32 repro ran `details` alone; the app opens a series
+with `book`, which fetches details and chapters side by side. Both need
+Comix's signing key. Fetching it takes a lock (`p5.a`, `Mutex.withLock`) and
+then waits on a hidden page for the site's key script. While the first task
+waited, the second asked for the same lock, and the runtime's `Mutex.lock`
+threw instead of waiting.
+
+`Mutex.lock` now suspends as in kotlinx. A coroutine run by the scheduler
+parks its continuation as a `MUTEX` event and resumes once the holder
+unlocks (the second task then finds the key cached). A plain call runs
+other ready coroutines until the lock is free, and fails clearly ("Mutex
+would wait without another coroutine to release it") only when nothing
+could release it.
+
+Offline, with Comix 1.6.69 and plain JSON replies, `book` now completes:
+the key is fetched once, details and chapters both parse. Chapter pages go
+through the same key step that Popular already passes on the phone (the
+offline browser cannot answer that step for single-task operations).
+
+MangaCloud is unchanged since 0.62.32. On the phone, verifying on the
+website and tapping Use session did not help: it asks again. Its token comes
+from its own captcha page, which the runtime refuses to run hidden, so it
+needs that page shown to the person (the "Captchas inside an extension"
+gap).
+
+`runtimeSince` is 188. IPA: run 47995006151, artifact 16139329161.
+
+## Comix series details — version 0.62.32 / build 187
+
+On 0.62.31 Comix's Popular list loaded, but opening a series stopped with
+"Mutex would suspend the single guest thread". Comix runs its site check
+(`/@waf/challenge`: a Cloudflare Turnstile widget in a hidden WebView, then
+`/@waf/verify`) inside `mutex.withLock`. On the phone that hidden widget
+ran, and while it waited the same locked step was asked for again. Four
+fixes on AniNext's side:
+
+- **Hidden captchas are refused.** A hidden WebView never loads a captcha
+  host (Cloudflare challenges, hCaptcha, reCAPTCHA). It also refuses page
+  HTML that loads a Turnstile, hCaptcha or reCAPTCHA script and talks to one
+  of the source's own JavaScript bridges, which is what a page built to hand
+  a token back looks like. Site pages that only carry a comment-form captcha
+  still load (about 90 extensions run site HTML this way). The load throws
+  an `IOException` ("The site asks for a captcha check; open in WebView to
+  pass it yourself"). The extension's lock is
+  released, and the error is reported as website verification, so the app
+  offers "Verify on website". Passing the check stays manual. MangaCloud
+  uses the same shared Turnstile code (`turnstileBridge`), so its hidden
+  captcha page is refused the same way.
+- **`ResponseBody.contentType()`** always answered null. A response's body
+  now carries the type its `Content-Type` header names, or the one it was
+  created with. `MediaType.type()`/`subtype()` drop parameters and are lower
+  case (`application/json; charset=utf-8` is `json`). Comix reads
+  `captcha_required` only from JSON errors; before this it reported a bare
+  "HTTP error 403".
+- **`Response.newBuilder()` kept no body.** An interceptor returning
+  `chain.proceed(request).newBuilder().request(request).build()` (Comix's
+  mirror interceptor) handed back an empty response. The builder now starts
+  from the response's own body and earlier responses, as in OkHttp.
+- **Typed request tags.** `Request.Builder.tag(Class, Object)`,
+  `tag(KClass, Object)`, `tag(Object)` and `Request.tag(Class)`/
+  `tag(KClass)`/`tag()` now store and return values, which survive
+  `build()`, `newBuilder()` and the redirect-landed request. Comix tags its
+  API requests with its mirror and reads the tag back in its interceptors.
+
+Offline repro (Comix 1.6.69 with captcha replies on the API and on the home
+page): both paths now end with website verification and no Mutex error.
+
+`runtimeSince` is 187. IPA: run 47986798175, artifact 16136079586.
+
+## Comix request signing — version 0.62.31 / build 186
+
+On 0.62.30 Comix got past the key step and stopped on
+`okhttp3.HttpUrl.querySize`: it signs each API request from the URL's
+query, read by index (`querySize`, `queryParameterName(i)`,
+`queryParameterValue(i)`). The runtime had none of the three. A static scan
+of Comix 1.6.69 against the runtime's registered calls found a few more on
+its path, now added too:
+
+- `HttpUrl.username`/`password` and their encoded forms, and the matching
+  `HttpUrl.Builder` setters (its interceptor rebuilds the Referer with
+  empty credentials);
+- `java.net.ProtocolException` as an `IOException`;
+- Kotlin `String.toLongOrNull(radix)` and `toLong(radix)`;
+- Kotlin `Random.nextLong(until)` and `nextLong(from, until)`.
+
+The response decoder (`new Buffer()`, raw `InflaterSource`, `writeAll`,
+`readByteArray`) already worked and now has a test. What the scan still
+lists is unreachable here: Comix adds its Cronet interceptor (which reads
+`OkHttpClient` settings and `RealCall.getClient`) only when
+`java.vm.name` is `Dalvik`, and `Connection.protocol` is read only when
+`chain.connection()` is non-null; the runtime reports `dexvm` and a null
+connection.
+
+`runtimeSince` is 186. IPA: run 47976064750, artifact 16132490150; rebuilt
+with the longer simulator boot in run 47981419738, artifact 16133610651.
+
+## Comix on the phone — version 0.62.30 / build 185
+
+On 0.62.29 your phone got past the site key step: the hidden browser
+returned the key, so the isolated-world feature noted below was not
+needed there. Comix then stopped on
+`kotlin.coroutines.jvm.internal.Boxing.boxByte`: its key step splits the
+result and boxes each number as a Byte before `toByteArray`. The runtime
+had no `boxByte` or `boxShort`, and its `boxChar` returned the bare number
+instead of a `Character`. All three now make the right objects. Every other
+call in that step (raw-deflate `Inflater(true)`, `okio.InflaterSource`,
+`Buffer.writeAll`, `readByteArray`, `decodeToString`, `copyOfRange`,
+`split` on chars) already has a native.
+
+`runtimeSince` is 185. IPA: run 47963833395, artifact 16126961233.
+
+## Comix and cellular downloads — version 0.62.29 / build 184
+
+- **Comix** ("The source says: No value present"): this was AniNext, not
+  the site. Before every request Comix loads its home page
+  (`https://comix.to`), and its rate-limit filter calls
+  `url.pathSegments.first()`. okhttp gives `[""]` for a root URL; the
+  runtime gave `[]`, so `first()` threw `NoSuchElementException` ("No value
+  present") before anything was sent. `HttpUrl.pathSegments`,
+  `encodedPathSegments` and `pathSize` now keep empty segments as okhttp
+  does ("/" is `[""]`, "/a/" is `["a", ""]`), and `pathSegments` decodes
+  percent escapes. Offline, Comix 1.6.69 now loads the home page, its
+  `main-…` script and its `secure-…` script, then runs that script in a
+  hidden browser.
+- **Comix, next gap**: that browser step injects its scripts with AndroidX
+  WebKit's `JS_INJECTION_IN_FRAME_AND_WORLD` (an isolated JavaScript world,
+  Chromium 146+), through `org.chromium.support_lib_boundary`. The runtime
+  reports no AndroidX WebKit features, so nothing is injected and the step
+  waits until it gives up. This joins Temple Scan's AndroidX WebKit gap
+  (WebKit's `WKContentWorld` is the matching iOS feature).
+- **Video downloads over cellular**: downloads were Wi-Fi only (the
+  background session, the compatibility session and every request refused
+  cellular). Downloads has a new **Allow cellular downloads** switch. Each
+  download records the rule its request was made with
+  (`OfflineDownload.allowsCellular`; `nil` for older records, Wi-Fi only),
+  because a running or resumed request keeps it. One started with the
+  switch off says so and offers Restart to use mobile data.
+
+`runtimeSince` is 184. IPA: run 47955734975, artifact 16123277700.
+
+## Gaps from the 0.62.27 catalog check — version 0.62.28 / build 183
+
+The 0.62.27 English export read **457 of 715** (up from 437). Its 34
+AniNext-side failures, reproduced offline from the extension packages:
+
+- **Execution limit** (23 sources: 8Muses, Baetoon, DesireScans, Diva
+  Scans, DouDouDoujin, Drake Scans, Elf Toon, GoComics, Kayn Scans, Kemono,
+  KillSixBillionDemons, Komix, MangaMachina, NexComic, NovelDex, PornhwaDB
+  Reader, ReadComicsOnline.lol, SilentQuill, Tailspace, Toon Hub, Valir
+  Scans, Webnex, WebtoonClub): 0.62.27 charged text search, string building
+  and array copies one budget unit per character, so a large page used up
+  the run's 30 million units. Text and primitive-array work now costs one
+  unit per kilobyte (`charge_bytes`). A 1.1 MB page now goes through
+  GoComics, Kayn Scans and KillSixBillionDemons without hitting the limit.
+- **Mangago**: `CharsKt.digitToIntOrNull` (with and without a radix) and
+  `digitToInt(Char, Int)`, including full-width digits.
+- **J-Novel**: `ByteArraySerializer.INSTANCE` is the built-in serializer.
+- **Top Manhua, XCOMIC** ("size limit"): the per-step request cap was
+  reported as a size limit. The cap is now 256 requests with its own message
+  ("sent more website requests in one step than AniNext allows"), and the
+  total transfer per step is 64 MB.
+- **The Far Side, Broccoli Soup**: `Typeface.DEFAULT/DEFAULT_BOLD/SANS_SERIF/
+  SERIF/MONOSPACE`, `Typeface.create`/`defaultFromStyle`, the
+  `Layout.Alignment` enum, a `Paint.setTypeface` that no longer reads past
+  its arguments (it panicked the host), and `Response.Builder()` with state
+  (keiyoushi's text-to-image interceptor builds its own response). Both now
+  return images, but **text is not drawn yet**: The Far Side's caption area
+  and Broccoli Soup's text page are blank.
+- **Infinite-Scan** ("could not run part of this extension", no detail):
+  works offline with a page of the site's shape. A fatal or resolution error
+  now records where it stopped the run (the method, and the native when one
+  raised it), so the next export says where it happens on the phone.
+
+Still open on our side:
+
+- **Text drawing** (31 catalog extensions draw text pages or captions:
+  xkcd, SMBC, Webtoons notes, Questionable Content, Broccoli Soup, The Far
+  Side and others). Their text pages come out blank.
+- **VIZ series details**: VIZ bundles its own renamed kotlinx.coroutines.
+  Its scheduler implements `Executor` and runs worker threads that park
+  with `LockSupport`. Thread.start runs synchronously here, so this needs
+  inline dispatch or a virtual clock, not just the missing interface.
+- **Coomer, Pawchive**: popular-list responses over the 16 MB response cap.
+- **Temple Scan**: AndroidX WebKit features, unchanged.
+
+`runtimeSince` is 183. IPA: run 47942715950, artifact 16118032484.
+
+## Gaps from the 0.62.26 catalog check — version 0.62.27 / build 182
+
+The 0.62.26 English export read **437 of 715**. Reproduced offline from the
+extension packages; most of these were filed as the source's or the
+website's, but the cause was in the runtime:
+
+- **Tidal Scans, Infinite-Scan** ("could not run part of this extension",
+  once at `mod.rs:927`): a VM helper unwrapped a null receiver and
+  panicked, and the public invoke helpers aborted the run on null. Both now
+  throw `NullPointerException`, as Java does. Kotlin's `compareValues` puts
+  null first instead of calling `compareTo` on it; their shared header code
+  sorts with it.
+- **Assorted Scans, Lua Scans, Omega Scans, Schale Scans**: `joinTo$default`
+  was mapped to `joinToString$default`, whose parameters start one place
+  earlier, so the buffer was read as the separator.
+- **Cyanide & Happiness**: `replaceAfterLast` (and the other seven
+  `replaceAfter/Before` forms) read the replacement and the missing-value
+  text the other way round and checked the wrong default bit.
+- **J-Novel, Mangahere**: Kotlin `indexOf`/`lastIndexOf` returned UTF-8
+  byte offsets, so text with a non-ASCII character cut at the wrong place
+  (Mangahere's packed script then failed with "SyntaxError: expecting
+  ';'"). Indexes now count UTF-16 units, as Java does.
+- **Mangago**: `Cipher` "AES/CBC/ZeroBytePadding" and "AES/ECB/ZeroBytePadding".
+- **The Far Side**: `java.time` patterns with weekday names ("EEEE, MMMM d,
+  yyyy"); a weekday that does not match the date is rejected, as in Java.
+- **emaqi** ("GCM operation failed"): AES-GCM with a 16-byte IV built the
+  wrong initial counter (the 64 zero bits before the IV length were left
+  out), so every page's tag failed. Fixed in the VM patch with a reference
+  vector.
+- **War For Rayuba, DLsite** (`ClassCastException`): every JSON object key
+  was decoded as a String, so `Map<Int, V>` code that casts keys to
+  `Number` failed. Keys now go through the map's key serializer, and
+  primitive list items and map values go in boxed, as on the JVM.
+- **Manga Drama**: `Node.nextElementSibling`/`previousElementSibling`, and
+  `Element.textNodes` returns the nodes in the tree.
+- **VIZ**: `TypeIntrinsics.beforeCheckcastToFunctionOfArity`, the
+  `CoroutineContext` default bridges and `AbstractCoroutineContextElement`.
+- From an audit of Kotlin default-argument masks: `thread$default` with a
+  defaulted `start` now starts the thread. `Paint`/`TextPaint` start with
+  Android's defaults (opaque black, 12 px text) and copy another paint.
+
+Still open on our side:
+
+- **Text rendering** (Broccoli Soup and others that draw text on a bitmap):
+  `StaticLayout` is registered under the wrong descriptor and does not lay
+  out or draw text. Broccoli Soup gets past `Paint` now and stops there.
+- **VIZ series details**: its bundled kotlinx.coroutines scheduler needs real
+  threads (`java.util.concurrent.Executor` next). Popular and Latest work.
+- **Temple Scan**: AndroidX WebKit features, unchanged (see 0.62.26).
+- Not yet reproduced: Comix and DeviantArt ("No value present" is the
+  runtime's message for any `NoSuchElementException`, such as `first()` on
+  an empty list, so the cause may be the site's response), Fanon and
+  Madokami (`IOException`), and the sources that "could not read the
+  website's response".
+
+`runtimeSince` is 182. IPA: run 47909187670, artifact 16102087623.
+
+## Keiyoushi's second rebuild — version 0.62.26 / build 181
+
+The 0.62.25 English export read **0 of 715**: 701 failed on
+`kotlinx.coroutines.CancellableContinuationImpl.init`. Keiyoushi rebuilt
+every extension again on 7 December 2026 (index tag `c838d42`, same version
+numbers). Its shared network code now sends each request through its own
+`Call.await` (`suspendCancellableCoroutine { enqueue(callback) }`) instead of
+the `awaitSuccess` AniNext provides, and stamps failures with
+`Throwable.setStackTrace`.
+
+- New `cancellable_compat.rs`: `CancellableContinuationImpl` on the same
+  state machine as `SafeContinuation` (OkHttp's `enqueue` answers at once, so
+  `getResult` returns the response), and `Throwable.setStackTrace`.
+- The host's top-level continuation now reports the runtime's coroutine
+  context instead of null.
+- The pinned Weeb Central 1.6.27 is now the 7 December build, so its
+  end-to-end tests go through the new request path.
+- Offline, all 674 English and multi-language packages of the new build
+  behave as the previous build did.
+- New `unsafe_compat.rs`: **VIZ** now bundles its own kotlinx.coroutines,
+  whose atomic fields go through `sun.misc.Unsafe` (`objectFieldOffset` on a
+  reflected field, then compare-and-swap, get and put on that slot). VIZ
+  Popular and Latest run again offline.
+- **MangaCloud** (filed as source side): `Json.encodeToString` of a null
+  value through `String.serializer().nullable` now gives `null`, as
+  kotlinx does, instead of a NullPointerException. MangaCloud then runs its
+  own Turnstile page in the app's off-screen browser, as it does in Mihon;
+  AniNext does not solve or skip the captcha, and if Cloudflare asks for
+  interaction the source stops with its own message.
+- Network errors are still reported as website side: the new code wraps
+  them in `IOException`, but the app's own record of the failed request
+  takes priority.
+
+Still open on our side: **Temple Scan** stops with "Update Android System
+WebView". Its shared web view code (Keiyoushi's `KeiyoushiWebView`, in 31
+packages) asks AndroidX WebKit for the `MULTI_PROFILE` and
+`CUSTOM_REQUEST_HEADERS` features, only to blank the `X-Requested-With`
+header that Android's WebView adds. The runtime offers no AndroidX features,
+and the other 30 packages skip that step. WebKit never sends that header,
+so supporting it means reporting the two features and accepting the blank
+header (`SupportLibReflectionUtil`, `Proxy.newProxyInstance` for the
+boundary interfaces, `ProfileBoundaryInterface` header calls). It failed
+the same way on the previous build.
+
+`runtimeSince` is 181. IPA: run 47853918375, artifact 16079390858. CI gives
+the runtime build 45 minutes: a slow runner took 29 and was cut off at 30.
+
+## Gaps from the 0.62.24 catalog check — version 0.62.25 / build 180
+
+The 0.62.24 English export read **436 of 715** (21 AniNext side, 50 website
+side, 150 source side, 58 need verification). Reproduced offline from the
+extension packages and fixed:
+
+- **Infinite-Scan** Popular: async blocks returning null and numbers inside
+  top-level JSON maps (`parseAs<Map<String, Map<String, Int>>>`). Pinned test.
+- **Pepper&Carrot** Popular: protobuf encoding and root-list decoding, and
+  `Locale.getDefault()` was empty. The app now sends the device locale.
+  Pinned test, also checked with fr_FR.
+- **Leslie&Victims** pages: `parseAs<Int>()` returned an unboxed int.
+  Pinned test.
+- **XCOMIC / XOXO Comics** details: `ZonedDateTime`/`LocalDateTime` field
+  reads (`getYear`, `getMonthValue`, …), `MonthDay`, `Instant.plus/minus`,
+  `LocalDate.minusMonths/minusYears/plusWeeks/minusWeeks`.
+- **DLsite** Popular: the `MS932`/`windows-31j` charset (Shift_JIS), plus
+  other legacy charsets for strings and URL encoding.
+- **DC Universe Infinite** pages: a response now keeps one body and the body
+  one source, so reading a size header, then the encrypted image, continues
+  where it left off. Pinned test with an AES fixture.
+- **Commit Strip / MadaraDex** first page: these sources set every image in
+  their page list and refuse to resolve one later. A page with no image is
+  now reported as the source's failure, not AniNext's.
+- `Headers.values(name)`; `HttpUrl.get` now throws `IllegalArgumentException`
+  for a bad URL, as OkHttp does, instead of a later unrelated
+  NullPointerException; `HttpException.code` (18 sources catch it);
+  `Element.className()`; `CRC32` for Keiyoushi's ZIP reader.
+- **Locations in reports:** failures now say where they started, such as
+  "(NullPointerException in p0.a via Request$Builder.url)" for an extension
+  exception or "(… at coroutine_compat.rs:613)" for a runtime crash. Only
+  code names are shown. The about 40 unexplained "Source side" NullPointerExceptions should
+  now be told apart from site changes.
+
+`runtimeSince` is 180, so the catalog check starts fresh.
+
+IPA: run 47760680872, artifact 16035143169 (https://github.com/goon-123/AnimeCompanion/actions/runs/47760680872/artifacts/16035143169).
+
+Still open: execution limit (Ahri Gallery, Comico.moe, DouDouDoujin, Kemono,
+KillSixBillionDemons, Tailspace) and size limit (Coomer, Pawchive, Top
+Manhua, XCOMIC all) depend on the size of the real pages; Tidal Scans
+Popular works offline and needs the new location from the next export.
+
+## Gaps from the 0.62.23 catalog check — version 0.62.24 / build 179
+
+The 0.62.23 English export read **420 of 715** (up from 231): 187 sources
+moved from "Website side" to Read once links kept their domain. This build
+covers the named AniNext-side gaps from that export:
+
+- **ToonLook** page images: function references now store their bound
+  receiver and are `KFunction`s; Mihon's and Tachiyomi's native image
+  decoders, which AniNext does not have, now fail with a catchable
+  `NoClassDefFoundError` (a `LinkageError`) so the extension falls back to
+  `BitmapFactory`, as on an app without them (Gallery Epic, WebtoonLib,
+  ProComic and hv2tcomics share that code); `Bitmap.getConfig`, and
+  `Bitmap.compress` writes WebP (lossless). Checked offline end to end.
+- **Schale Scans**: kotlinx `InstantSerializer` (ISO 8601). Checked offline.
+- **PandaChaika** pages: `String.CASE_INSENSITIVE_ORDER` (the report said
+  "Comparator", the field's type; reports now name the field).
+- **Atsumaru**: `kotlin.time.jdk8.toJavaInstant` / `toKotlinInstant`.
+- **Rule34Comic**: `Duration.times`.
+- **PornhwaDB Reader**: jsoup `Element.before` / `after` (and on `Node`).
+- **VIZ**: the `CoroutineStackFrame` interface its bundled kotlinx.coroutines
+  tests for.
+- **First page image "source unavailable"** (Lovesjane, Manga 18x, SUPER
+  MEGA, Girl from Random Chatting): the runtime already percent-encodes like
+  OkHttp, so these are most likely plain `http://` links, which iOS blocks.
+  Public `http://` requests now go to the same address over `https://`.
+  Self-hosted sources still on a local address (Bakkin Self-hosted,
+  LANraragi, StashApp) now say to set the server address instead of "source
+  unavailable".
+
+`runtimeSince` is 179, so the catalog check starts fresh.
+
+IPA: run 47713637513, artifact 16015972597 (https://github.com/goon-123/AnimeCompanion/actions/runs/47713637513/artifacts/16015972597).
+
+Still open (need a real page to reproduce, or limits): series-details runtime
+gaps without a method name (Diva, Drake, Elf Toon, Kayn, NovelDex, Valir),
+Infinite-Scan / Tidal Scans / XCOMIC / XOXO / Pepper&Carrot Popular,
+Leslie&Victims and Mangack pages, MadaraDex UnsupportedOperationException, DC
+Universe Infinite IllegalArgumentException, DLsite MS932, size limit (Coomer,
+Pawchive, Top Manhua) and execution limit (Kemono, DouDouDoujin,
+KillSixBillionDemons, Tailspace). About 40 "Source side" NullPointerExceptions
+carry no location, so they cannot yet be told apart from site changes.
+
+## MangaTaro search body — version 0.62.23 / build 178
+
+MangaTaro's Popular and Search failed with a ClassCastException. Its rebuilt
+request body is encoded through a `JsonTransformingSerializer` subclass, which
+AniNext only supported for decoding. `JsonTransformingSerializer` now
+implements `KSerializer`/`SerializationStrategy` and encodes through the
+wrapped serializer and the subclass's `transformSerialize`. Offline, MangaTaro
+Popular sends `{"page":1,"search":"","years":"[]",...}`.
+`runtimeSince` is 178. 0.62.22's CI build was cancelled in favour of this one,
+which contains the URI fix below.
+
+IPA: run 47697957414, artifact 16009187649 (https://github.com/goon-123/AnimeCompanion/actions/runs/47697957414/artifacts/16009187649).
+
+## Links kept their domain — version 0.62.22 / build 177
+
+The 0.62.21 English export (saved with the new Save to Files button) read
+**231 of 715**. 217 of its 271 "Website side" failures said "A server with
+the specified hostname could not be found", always after that site's Popular
+list had worked.
+
+**Cause (ours):** the December rebuild bundles Keiyoushi's own
+`setUrlWithoutDomain`, which strips a link's domain with `java.net.URI`
+`getPath()`, `getQuery()` and `getFragment()`. Before the rebuild AniNext
+supplied that function natively. The pinned `URI.getPath` returned everything
+after `://`, so `https://everia.club/manga/x/` became `everia.club/manga/x/`
+and the next request went to `https://everia.cluberia.club/...`.
+
+`java.net.URI` now splits like Java (RFC 2396) for `getPath`, `getRawPath`,
+`getHost`, `getPort`, `getAuthority`, `getQuery`, `getFragment`, `getScheme`
+and `isAbsolute`. Everia.club's chapter links come out as `/manga/x/` offline.
+`runtimeSince` is 177, so the catalog check starts fresh.
+
+Still open from that export (AniNext side, 32): ToonLook `KFunction`, VIZ
+`CoroutineStackFrame`, PornhwaDB `Element.before`, Schale Scans
+`InstantSerializer`, Atsumaru `toJavaInstant`, PandaChaika `Comparator`,
+Pepper&Carrot encoding, DLsite MS932, Coomer/Pawchive/Top Manhua size,
+Kemono/DouDouDoujin/KillSixBillionDemons/Tailspace execution limit, and a
+group of series-details runtime gaps without a method name (Diva, Drake,
+Elf Toon, Kayn, NovelDex, Valir Scans) that need the real page to reproduce.
+
+## Save check results to Files — version 0.62.21 / build 176
+
+Check results no longer depend on the share sheet, which kept opening empty
+on iPad. *Check the catalog* and *Check sources* now have three buttons:
+
+- **Save to Files:** writes `AniNext catalog check <date time>.txt` to
+  Files › On My iPad › AniNext › Check results, then opens the system Save
+  dialog (a full sheet, not a popover) for any other place. The app's
+  Documents folder is now visible in Files (`UIFileSharingEnabled`); nothing
+  else is stored there.
+- **Copy results:** copies the whole report to the clipboard.
+- **Share results:** the UIKit share sheet from 0.62.20.
+
+The runtime is unchanged from 175, so catalog results from 0.62.20 carry over.
+The 0.62.20 IPA is run 47683081402, artifact 16003165851. The 0.62.21 IPA is run 47686449821, artifact 16003962186.
+
+## Keiyoushi rebuild support — version 0.62.20 / build 175
+
+The 0.62.19 export read **0 of 715** sources: 563 failed at *Series details
+and chapters* with "Missing support: java.lang.Object.values". AniNext had not
+changed. On 2026-12-06 Keiyoushi re-released **every extension** (release
+`2dab490`) without changing version numbers. The regenerated source library
+copies each `SManga` and reads `update_strategy` through
+`UpdateStrategy.values()` and `ordinal()`, then `SManga.initialized`.
+
+- **Runtime:**
+  - `UpdateStrategy.values()` and `valueOf()`, `SManga.getInitialized()`.
+  - `SManga.update_strategy` defaults to `ALWAYS_UPDATE`, as in Mihon.
+    It was null, which caused a NullPointerException.
+  - `java.net.URI` `getQuery`, `getFragment` and `getScheme`, plus the raw
+    variants. The rebuild added these; 11 of the 160 sample sources need them.
+  - A title keeps its URL when the source leaves it unset (1Manga.co).
+  - Diagnostics name Mihon source-API classes, so a gap like this one reads
+    `eu.kanade.tachiyomi.source.model.UpdateStrategy.values`, not
+    `java.lang.Object.values`.
+- **Checked offline:**
+  - Downloaded all 1,727 rebuilt packages and scanned them statically.
+  - Swept 160 of them through every operation, before and after the
+    rebuild: no other new gaps.
+  - The rebuilt 1Manga.co APK is pinned with an owned-response test.
+- **Share sheet:** check results are now shared through
+  `UIActivityViewController`, centred and without an arrow. The SwiftUI
+  `ShareLink` still opened an empty popover on iPad.
+- **Catalog history:** `runtimeSince` is 175. The 0.62.19 results are discarded
+  and the catalog check starts fresh.
+
+## iPad share sheet for check results — version 0.62.19 / build 174
+
+Sharing *Check the catalog* or *Check sources* results on an iPad opened an
+empty share sheet: the report went out as one long string, and the sheet
+tried to preview hundreds of lines before listing any app. Results now go out
+as a text file (`AniNext catalog check.txt`, `AniNext source check.txt`) with a
+short preview title, written only when an app is picked.
+
+The runtime is the same as build 173, so catalog results from 173 carry over
+(`MangaCatalogCheckHistory.runtimeSince`). Raise that number whenever the
+runtime or the check changes, so an update with new fixes starts afresh.
+
+## English catalog retest — version 0.62.18 / build 173
+
+The build 172 export counted 377 reads in 715 entries and zero package-download failures. The catalog checker could reuse a result across app updates and label the export with the currently installed build. Catalog history now records the build that ran it. Older results start a fresh check, and closing and reopening the same build preserves progress.
+
+The Rust runtime now moves existing Jsoup child nodes into streamed HTML placeholders using their sibling positions. Toonz 1.6.8 returns its Popular title on an owned response. Android HTML escaping lets The Draw Play 1.6.0 return its strip and caption pages on an owned response. Both published APKs have regression tests. The report groups all 83 AniNext failures by cause and records what still needs a phone retest. [Catalog analysis](docs/catalog-check-0.62.17.md)
+
+## English catalog check fixes — version 0.62.17 / build 172
+
+Fixes from the English *Check the catalog* export of 0.62.16 (285 of 715
+read). Most of its 214 "Website side" failures were GitHub throttling our
+package downloads; release data is now kept for hours and the check stops on
+GitHub's request limit instead of failing every source.
+
+**Runtime APIs added:** `java.math.RoundingMode`, `Instant.fromEpochMilliseconds`,
+`MatchResult.range`, `GZIPOutputStream`, Kotlin collection helpers
+(`IndexedValue`, `Long` bit operations, unsigned strings), coroutine
+`Semaphore` and `CoroutineScope.cancel(message)`, `YearMonth`,
+`DateTimeFormatter.parse(text, query)`, LocalDate comparisons,
+`Grouping.eachCount`, JSON `Set` serialization, OkHttp `removePathSegment`
+keeping the trailing slash, readable `okio.cipherSource`, `TimeMark.hasPassedNow`,
+a working `android.util.LruCache`, and zone names (`z`) in date formats.
+
+**Runtime fixes:** keiyoushi's `runWebViewBlocking` waits for the page instead
+of spinning (Dream-Manga, InfinityScans); decoded `Map<String, Long>` values
+are boxed (Guya, Danke fürs Lesen, Hachirumi, Magical Translators); a null in
+`listOf(null, …)` no longer stops the VM (Pixiv); `sortedWith`/`sortWith` are
+n log n instead of insertion sorts (Kemono's creator list); Jsoup `data()`
+accepts inline scripts up to the response size (Ahri Gallery). Descriptors
+report nullable members, so extensions that ship their own kotlinx-protobuf
+read proto3's omitted strings as null instead of failing on a missing field
+(Manga UP!, Manga Million, BookWalker); missing-field errors now name the
+field. OkHttp `Headers` iterate as name/value pairs (Comikey's chapter pages).
+`Okio.cipherSource` with AES/CTR decrypts any length (Philia Scans' images).
+
+**Failure origins:** running out of instructions reads as the execution
+limit; exceptions our runtime raises for missing features (charset, date
+pattern, Jsoup limits) count as *AniNext side*; JSON of another shape than
+the extension's model, or a required field the response lacks, counts as an
+unreadable response.
+
+**Hosted validation:** iOS build run 47568186362 on `bc5a728`: build, core,
+on-device runtime, startup cache, Safari and MangaBaka jobs passed; unsigned
+IPA artifact `AniNext-unsigned-IPA` (id 15954116125). Locally: runtime tests
+306 passed, 5 ignored, clippy clean.
+
+## Sources page, catalog check and failure origins — version 0.62.16 / build 171
+
+**Sources page.** Two tabs instead of three. *Sources* is for reading
+(search every source, Check sources, pinned, jump back in, all sources), with
+a one-line total and an updates shortcut. *Extensions* merges Manage and Add
+into one list — updates, installed, then everything Keiyoushi offers — with
+filter chips (All, Installed, Updates, Available). **Select** turns the
+installed rows into checkboxes; the bar at the bottom updates, turns off or
+removes the selection (removal asks first).
+
+**Check the catalog.** Extensions → *Check the catalog* checks every catalog
+source in a language without installing anything: each package is downloaded
+and verified like an install, kept in memory while its sources are checked
+the way the reader reads, then dropped. The screen stays on while it runs;
+results are kept, so *Continue* picks up after a stop, and *Share results*
+exports them.
+
+**Who can fix it.** Check results now say where a failure comes from:
+*AniNext side* (the runtime lacks something), *Website side* (HTTP error,
+no answer, verification), *Source side* (the extension stopped on what the
+site sent, or found nothing — compare with Mihon), or *Your connection*.
+Shared reports group failures that way. The runtime reports only the
+exception class, the HTTP status, or a short reader-facing sentence from the
+extension, never URLs or tokens.
+
+**Runtime.** QuickJS results now reach extensions as the real library
+returns them (arrays as `Object[]`, boxed numbers, thrown script errors), so
+無限動漫 (ComicABC 1.6.2) lists its chapter pages again.
+
+Hosted validation passed at [run 47543510951](https://github.com/goon-123/AnimeCompanion/actions/runs/47543510951) on `8fc6100`: build, Swift manga runtime tests (133), core, runtime regressions and Safari checks. [Download the 0.62.16 / build 171 unsigned IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/47543510951/artifacts/15942969268). Device testing is left to the user.
+
+## Extension reading and filters — version 0.62.15 / build 170
+
+This test build includes the runtime changes from `ce02e55`. The runtime
+preserves trailing slashes and resolves query-only URLs the way OkHttp does.
+Coroutine scopes contain child failures, and closing a buffered source lets
+KeiSource finish loading its filter cache. The native reading fixtures now
+exercise nine more current APK versions.
+
+On device, try the language picker with MangaBall and confirm only the
+selected languages appear. In Toonily, open Filters, tap Reset when prompted,
+and check that Genres and Tags appear. Use **Check sources** to capture any
+reading failures and the step where they occur.
+
+## Check sources — version 0.62.14 / build 169
+
+The Read tab of Installed sources gains "Check sources". It runs "Check
+this source" over every source listed (after the language chips and
+search, so a run can be narrowed to one language), one source at a time
+with a pause between, and marks each as read, failed at a named step with
+the source's error, or waiting on website verification. Results stay on
+the device with the extension version and date; single checks count too.
+"Share results" sends a plain-text list, failures first, and "Check the N
+that did not read" retries only those. Runs of more than 20 sources ask
+first, and a run stops when its screen closes.
+
+The simulator suites find Explore by its options button: search moved into
+that menu, and every suite's launch check was still waiting for the old
+floating search button.
+
+## Check this source — version 0.62.13 / build 168
+
+A source's settings gain "Check this source". It reads one series the way
+the reader does: the popular list, one series' details and chapters, the
+oldest chapter's pages (the one most often free) and the first page image,
+and shows each step as passed, failed with the source's error, or stopped
+because the website asks for verification. If the first title lists no
+chapters it tries the next two. It sends about five requests, only when run,
+on the device's own network and website session, so it is the quickest way
+to confirm a source reads after an update.
+
+The compatibility audit can follow Keiyoushi's latest catalog:
+`--catalog-ref latest`, or the workflow's catalog_ref input, resolves the
+commit the published catalog is at and pins the run to it.
+
+## Source search filters, latest Keiyoushi catalog — version 0.62.12 / build 167
+
+Each source's own search filters are in the app. The filter button on a
+source's page opens the filters the extension itself offers (genres with
+include and exclude, status, type, sort with direction, author and similar
+text fields), exactly as the extension defines them in Mihon. Choosing
+filters runs a search, with or without search text; Clear filters returns
+to Popular. Reset reloads the source's filters: Madara-based sources load
+their genre list from the website and show "Tap 'Reset' to load filters"
+when that page could not be reached.
+
+The runtime lists `getFilterList()` as JSON and applies the reader's choices
+to a fresh list before each search, matched by kind and name, so a list that
+changed between calls keeps the source's defaults rather than sending a
+value meant for another filter. A three-state genre marked "exclude" is now
+reported as excluded (`STATE_EXCLUDE` is 2, as in Mihon; the runtime checked
+for -1), and `Filter.Text` accepts `setState`. Tests drive real MangaKatana,
+Weeb Central, MangaDex and Toonily extensions and check that each choice
+reaches the request the source builds.
+
+The audit moved to the latest Keiyoushi catalog (`84bc090`, 1,724 packages,
+2,832 sources): five extensions were removed upstream and Lunar Anime was
+updated. Every source still passes the offline probes except Epsilon Scan and
+Soft Epsilon Scan. The bundled badges are refreshed from that audit.
+
+## BookWalker catalog, Hanabi Manga settings, fresher badges — version 0.62.11 / build 166
+
+The runtime now encodes Kotlin sealed classes (upstream
+`AbstractPolymorphicSerializer`): a cached descriptor of kind
+`PolymorphicKind.SEALED`, the subclass serializer picked by the value's class,
+and upstream's JSON form for JSON encoders. BookWalker's popular, latest and
+search requests carry a protobuf one-of and are now built; the offline probe
+checked the bytes (limit, sort, formats, and the one-of written as the chosen
+subclass's own field). Hanabi Manga's settings screen opens: a plain
+`Preference` row accepts a click listener like its subclasses.
+
+The full-catalog audit on this runtime (Keiyoushi `f8311c3`, 1,729 packages,
+2,837 sources) leaves 2 sources with a Known issue, down from 8 two audits
+ago: Epsilon Scan and Soft Epsilon Scan. Their shared module drives the
+whole site in an off-screen Android web view on a virtual display, with
+simulated taps and swipes and frame capture for pages and covers; supporting
+it means emulating those Android display and input APIs on WebKit, and is
+deferred. The bundled compatibility badges are refreshed from this audit.
+
+The audit retries GitHub release lookups that fail on the network and says
+which one failed, instead of silently auditing nothing. Runtime sources pass
+`cargo fmt --check` and `cargo clippy -D warnings` again. SubManhwa's website
+verification and search were confirmed working on a device with 0.62.10.
+
+## Verification check finishes, cached searches — version 0.62.10 / build 165
+
+Website verification no longer spins forever. Cloudflare's check widget builds
+its own frames inside the page (about:blank, about:srcdoc, data: and blob:
+documents); both in-app browsers cancelled them, so the check never finished.
+Frames inside a page may now load those documents and HTTPS pages; top-level
+pages are still limited to HTTPS.
+
+Search across installed sources keeps its results for 10 minutes per source
+and query. Opening a result and coming back no longer searches again, and a
+repeated query fills from the cache without contacting the site. Pull to
+refresh searches every source again.
+
+## One page for sources, grouped languages, verification fix — version 0.62.9 / build 164
+
+Installed sources is one page with three tabs. Read keeps pinned, recent and
+all sources. Manage shows the single Keiyoushi repository and every installed
+extension with its sources, languages and version; each row updates in place
+and its menu (or a long press) chooses languages, turns the extension off,
+opens the website or removes it. Add lists every extension not yet installed,
+with Install on each row and a language prompt for multi-language packages.
+
+Languages are grouped: `es`, `es-419`, `es-ES` and other regional codes are one
+Spanish chip, filters start at All languages, and multilingual sources match
+every language.
+
+Website verification now reuses the verifying browser's identity: the web
+view keeps WebKit's own user agent and source requests that carry its
+Cloudflare session send the same string (the old fixed agent was malformed
+and did not match). Verification opens on the page that was challenged, such
+as SubManhwa's search, instead of only the home page. Checks stay manual;
+AniNext does not solve them automatically.
+
+## Animated images, persistent source caches and more extension APIs — version 0.62.8 / build 163
+
+Covers in source catalogs and library grids, and reader pages in both the
+paged and webtoon readers, play GIF, animated WebP, APNG and HEIC sequences.
+Frames decode on demand at the size the first frame was prepared at, on two
+shared workers; short animations keep their frames and long strips keep none.
+Playback stops off screen, honours loop counts and browser-style minimum frame
+delays, and can be turned off (`manga.animatedImages`).
+
+Each source gets a private, size-capped cache folder (removed with the
+source), so extensions that keep tokens or downloaded keys on disk work.
+`HttpSource.headersBuilder()` carries the host User-Agent by default.
+
+Runtime additions: RSA (PKCS#1, OAEP, raw), P-256 ECDH/ECDSA, key factories
+and generators, AES-CTR, HMAC via `Mac`, okio `ByteString` digests and
+HMACs, kotlin.io file helpers, the encoding half of kotlinx.serialization
+(JetBrains' `AbstractEncoder`, list/object/primitive serializers) and binary
+okio reads and writes. Ganma, COMIC FUZ, Manhuaren, Bilibili, Temple Scan and
+others now get through request building in the offline probe. Remaining
+known gaps: Epsilon Scan's off-screen WebView capture and BookWalker's
+protobuf one-of fields.
+
+## Source updates on Home and broader extension compatibility — version 0.62.7 / build 162
+
+Home checks the Keiyoushi repository for newer versions of installed
+extensions at launch and when the app returns (at most every 30 minutes) and
+shows a banner naming them, with Update all and Review. Error screens in the
+catalog, series and reader offer "Update to …" when the failing source has a
+newer version, so an outdated install no longer needs a manual reinstall.
+
+Mangakakalot and the other MangaBox sources read chapters again
+(`Sequence.mapIndexed`). MangaKatana search passes the source's default
+filters, as Mihon does, and follows the single-result redirect to the series
+page (the host now reports where a redirect chain ended). SubManhwa's search
+page is behind Cloudflare; after one Verify on website, requests carry the
+web view's cookie and user agent. Pinned MangaKatana 1.6.2, SubManhwa 1.6.5
+and Mangakakalot 1.6.32 flows cover search, details, chapters, pages and
+images. Live sites were not reachable from the build environment.
+
+An offline probe of the 44 packages the audit flagged found and filled the
+missing platform calls: custom OkHttp TLS clients (`x509TrustManager`,
+`TrustManager[]` arrays, `Protocol`), `ByteString.of`, `readUtf8Line`,
+`HttpUrl.defaultPort`, `System.getProperties`, `WeakReference`,
+`java.time.Year`, `TimeZone.getID`, `Locale.Builder`, `LocaleList`,
+`ApplicationInfo`/`Configuration`/`DisplayMetrics` fields, the ICU
+`RuleBasedCollator` with numeric ordering, `Matrix`/`ColorMatrix` drawing,
+adapted function references and `Json.Default`. A page that is not JSON now
+throws a catchable `SerializationException` (shown as a source response
+problem) instead of reporting a missing runtime API. The per-operation request
+cap rose from 24 to 64.
+
+The refreshed audit (Keiyoushi `f8311c3`, 1,729 packages) leaves 8 sources
+with a Known issue (was 63): RSA/EC cryptography (Bilibili Manga, Manhuaren,
+Temple Scan ESP, Nexus Scanlation, Emaqi) and custom kotlinx encoders
+(BookWalker, COMIC FUZ, Ganma). Mangakakalot, MangaKatana and SubManhwa are
+badged Partial; 369 sources keep Tested before. Epsilon Scan, Soft Epsilon
+Scan and ReiManga still need a persistent cache folder the runtime does not
+grant.
+
+## MangaFire, automatic verification and compatibility badges — version 0.62.6 / build 161
+
+MangaFire 1.6.41 (KeiSource) formats series descriptions with Keiyoushi's
+MarkdownDescription, so every series page failed in the runtime: jsoup
+`Element` was not a `Node` and lacked `isBlock()`, and Kotlin's vararg
+`StringBuilder.append` dropped characters. Those are fixed, together with
+`CharSequence.lastOrNull/lastIndex` and `StringBuilder.insert(int, char)`.
+A pinned 1.6.41 owned flow covers catalog, search, details (with formatted
+links, bold text and lists), chapters, pages and images, plus its
+`captcha_required` answer. Live mangafire.to was not reachable from the
+build environment.
+
+When a source hits a captcha or bot check, the catalog, series and reader
+screens now open the website session on their own once, explain the check,
+and retry after Use session. The runtime classifies extension IOExceptions
+that name a captcha, Cloudflare or "Open in WebView" as websiteVerification
+(kind only), and the HTTP host recognises challenge pages and API captcha
+answers.
+
+The compatibility audit now covers Keiyoushi repo `f8311c3` with the release
+runtime library and exports `App/MangaCompatibility.json`. Extension cards,
+extension details and installed sources show Tested, Partly tested, Tested
+earlier version or Known issue badges, and the filter can hide known issues.
+The audit's top runtime gaps were also filled: `WebSettings.setMixedContentMode`
+(29 packages), Kotlin `Function6`–`Function22`, `Headers.Builder.get`, OkHttp
+timeout builders, `android.graphics.Point`, `ConcurrentHashMap.newKeySet` and
+`TimeMark` plus/minus. The final audit (1,729 packages checksummed, 2,826
+sources enumerated, 20,273 operation probes) badges 102 packages: 2 sources
+Tested at their current version (MangaFire 1.6.41, Manga Ball 1.6.8), 366
+Tested earlier version and 63 Known issue. Remaining top gaps are
+`X509TrustManager` (6 packages), `java.time.format.DateTimeFormatter` (5) and
+`System.getProperties` (4).
+
+## Reading history, sources and Manga Ball — version 0.62.5 / build 160
+
+Built on 0.62.4 (build 159). Link to My Library searches MangaBaka for the
+source's title and can add the chosen series to the library before linking it.
+Installing a multi-language extension asks which languages to keep; the choice
+can be changed from the extension's details and only kept languages appear in
+source lists, search and counts.
+
+Home's Continue reading heading now opens a Reading history screen (also in the
+Home menu and the manga reading menu). History is grouped by day, searchable,
+and entries can be removed one at a time or cleared; saved series and chapter
+progress are kept. Installed sources has a summary, language chips, pinned
+tiles, a recent row and A–Z, language or extension grouping with badges for
+same-named sources in different languages.
+
+Manga Ball 1.6.8 parses through Keiyoushi's `parseAs`, which relies on Mihon's
+injected `Json { explicitNulls = false }`. The runtime treated absent nullable
+members without defaults as missing, so every catalog without CDN cover fields
+failed. Absent required members are now reported once and decode as null;
+non-nullable reads of them still raise a missing-field error. A pinned 1.6.8
+owned reading flow covers catalog, details, chapters, pages and images. From
+this cloud environment mangaball.net answered with a Cloudflare block, so live
+reading is unverified; bot-check responses now show a website-verification
+message instead of a generic HTTP error.
+
 ## Dusk branding — version 0.61.5 / build 150
 
 Adopt the approved 4B peach sparkle on plum for the app icon, onboarding logo,

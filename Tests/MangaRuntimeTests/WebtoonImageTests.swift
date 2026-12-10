@@ -1,5 +1,7 @@
 import XCTest
 import UIKit
+import ImageIO
+import UniformTypeIdentifiers
 import AnimeCore
 @testable import AnimeCompanion
 
@@ -42,6 +44,61 @@ final class WebtoonImageTests: XCTestCase {
         let one = try await pipeline.image(key: MangaImageKey(source: "one", version: "one", page: page), width: 400) { a }
         let two = try await pipeline.image(key: MangaImageKey(source: "two", version: "one", page: page), width: 400) { b }
         XCTAssertEqual(one.ratio, 1); XCTAssertEqual(two.ratio, 2)
+    }
+    @MainActor
+    func testAnimatedGIFKeepsEveryFrameAndItsTiming() async throws {
+        let data = try animation(type: .gif, frames: 3, delay: 0.2, loops: 2)
+        let key = MangaImageKey(source: "owned", version: "one", page: SourceMangaImage(index: 0, imageURL: "https://example.invalid/cover.gif"))
+        let bitmap = try await MangaImagePipeline().image(key: key, width: 400) { data }
+        let animation = try XCTUnwrap(bitmap.animation, "A GIF cover should play")
+        XCTAssertEqual(animation.count, 3)
+        XCTAssertEqual(animation.loopCount, 2)
+        for delay in animation.delays { XCTAssertEqual(delay, 0.2, accuracy: 0.011) }
+        let last = await animation.decoded(2)
+        XCTAssertEqual(last?.image.width, bitmap.image.width)
+        XCTAssertEqual(last?.image.height, bitmap.image.height)
+        XCTAssertGreaterThan(bitmap.cost, bitmap.image.bytesPerRow * bitmap.image.height)
+    }
+    @MainActor
+    func testAnimatedPNGPlaysAndStillImagesDoNot() async throws {
+        let apng = try animation(type: .png, frames: 2, delay: 0.05, loops: 0)
+        let page = SourceMangaImage(index: 0, imageURL: "https://example.invalid/page.png")
+        let pipeline = MangaImagePipeline()
+        let moving = try await pipeline.image(key: MangaImageKey(source: "one", version: "one", page: page), width: 400) { apng }
+        XCTAssertEqual(moving.animation?.count, 2)
+        XCTAssertEqual(moving.animation?.loopCount, 0)
+        let still = drawing(width: 100, height: 100)
+        let flat = try await pipeline.image(key: MangaImageKey(source: "two", version: "one", page: page), width: 400) { still }
+        XCTAssertNil(flat.animation)
+        let single = try animation(type: .gif, frames: 1, delay: 0.1, loops: 0)
+        let one = try await pipeline.image(key: MangaImageKey(source: "three", version: "one", page: page), width: 400) { single }
+        XCTAssertNil(one.animation, "A one-frame GIF is a still image")
+    }
+    @MainActor
+    func testTinyFrameDelaysPlayAtBrowserSpeed() async throws {
+        let data = try animation(type: .gif, frames: 2, delay: 0, loops: 0)
+        let key = MangaImageKey(source: "owned", version: "one", page: SourceMangaImage(index: 0, imageURL: "https://example.invalid/fast.gif"))
+        let bitmap = try await MangaImagePipeline().image(key: key, width: 400) { data }
+        XCTAssertEqual(bitmap.animation?.delays, [0.1, 0.1])
+    }
+    @MainActor private func animation(type: UTType, frames: Int, delay: Double, loops: Int) throws -> Data {
+        let output = NSMutableData()
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(output, type.identifier as CFString, frames, nil))
+        let container: CFString = type == .gif ? kCGImagePropertyGIFDictionary : kCGImagePropertyPNGDictionary
+        let loopKey: CFString = type == .gif ? kCGImagePropertyGIFLoopCount : kCGImagePropertyAPNGLoopCount
+        let delayKey: CFString = type == .gif ? kCGImagePropertyGIFDelayTime : kCGImagePropertyAPNGDelayTime
+        CGImageDestinationSetProperties(destination, [container: [loopKey: loops]] as CFDictionary)
+        let colors: [UIColor] = [.red, .green, .blue, .yellow]
+        for index in 0..<frames {
+            let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
+            let image = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 96), format: format).image { context in
+                colors[index % colors.count].setFill(); context.fill(CGRect(x: 0, y: 0, width: 64, height: 96))
+            }
+            let cgImage = try XCTUnwrap(image.cgImage)
+            CGImageDestinationAddImage(destination, cgImage, [container: [delayKey: delay]] as CFDictionary)
+        }
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        return output as Data
     }
     @MainActor private func drawing(width: Int, height: Int) -> Data {
         let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true

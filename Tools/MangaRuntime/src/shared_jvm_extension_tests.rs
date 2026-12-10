@@ -41,8 +41,8 @@ fn run(bytes: &[u8], command: Value, http: impl Fn(&HttpData) -> HttpResp + 'sta
 #[test]
 fn senkuro_and_senkognito_iso_dates_execute_complete_owned_reading_flows() {
     for name in [
-        "tachiyomi-ru.senkuro-v1.6.0.apk",
-        "tachiyomi-ru.senkognito-v1.6.0.apk",
+        "tachiyomi-ru.senkuro-v1.6.2.apk",
+        "tachiyomi-ru.senkognito-v1.6.2.apk",
     ] {
         let bytes = apk(name);
         let respond = |request: &HttpData| {
@@ -94,15 +94,15 @@ fn senkuro_and_senkognito_iso_dates_execute_complete_owned_reading_flows() {
 #[test]
 fn shared_jvm_extensions_load_their_real_factories_and_settings_without_network() {
     for name in [
-        "tachiyomi-all.tappytoon-v1.6.0.apk",
-        "tachiyomi-ar.arabmanhwa-v1.6.57.apk",
-        "tachiyomi-ar.procomic-v1.6.0.apk",
-        "tachiyomi-es.codearc-v1.6.2.apk",
-        "tachiyomi-es.inmanga-v1.6.1.apk",
-        "tachiyomi-es.lectorjpg-v1.6.50.apk",
-        "tachiyomi-ja.linemanga-v1.6.1.apk",
-        "tachiyomi-ru.nudemoon-v1.6.32.apk",
-        "tachiyomi-es.lectormonline-v1.6.4.apk",
+        "tachiyomi-all.tappytoon-v1.6.4.apk",
+        "tachiyomi-ar.arabmanhwa-v1.6.58.apk",
+        "tachiyomi-ar.procomic-v1.6.12.apk",
+        "tachiyomi-es.codearc-v1.6.4.apk",
+        "tachiyomi-es.inmanga-v1.6.3.apk",
+        "tachiyomi-es.lectorjpg-v1.6.51.apk",
+        "tachiyomi-ja.linemanga-v1.6.2.apk",
+        "tachiyomi-ru.nudemoon-v1.6.33.apk",
+        "tachiyomi-es.lectormonline-v1.6.6.apk",
     ] {
         let bytes = apk(name);
         for op in ["inspect", "settings"] {
@@ -117,7 +117,7 @@ fn shared_jvm_extensions_load_their_real_factories_and_settings_without_network(
 }
 #[test]
 fn procomic_mutable_cursor_references_skip_unreadable_pages() {
-    let bytes = apk("tachiyomi-ar.procomic-v1.6.0.apk");
+    let bytes = apk("tachiyomi-ar.procomic-v1.6.12.apk");
     let result = run(&bytes, json!({"op":"popular"}), |request| {
         assert!(
             request.url.contains("/api/public/content?"),
@@ -136,7 +136,7 @@ fn procomic_mutable_cursor_references_skip_unreadable_pages() {
 }
 #[test]
 fn codearc_bound_client_headers_and_url_references_execute_in_the_image_interceptor() {
-    let bytes = apk("tachiyomi-es.codearc-v1.6.2.apk");
+    let bytes = apk("tachiyomi-es.codearc-v1.6.4.apk");
     let catalog = run(&bytes, json!({"op":"popular"}), |request| {
         assert!(request.url.contains("/ranking?"), "{}", request.url);
         HttpResp::ok(fixture("codearc-catalog.html"))
@@ -182,7 +182,7 @@ fn codearc_bound_client_headers_and_url_references_execute_in_the_image_intercep
 }
 #[test]
 fn inmanga_fractional_dates_async_details_ordered_pages_and_images() {
-    let bytes = apk("tachiyomi-es.inmanga-v1.6.1.apk");
+    let bytes = apk("tachiyomi-es.inmanga-v1.6.3.apk");
     let catalog = run(&bytes, json!({"op":"popular"}), |r| {
         assert!(r.url.ends_with("/manga/getMangasConsultResult"));
         assert_eq!(r.method, "POST");
@@ -231,7 +231,7 @@ fn inmanga_fractional_dates_async_details_ordered_pages_and_images() {
 }
 #[test]
 fn arabmanhwa_java_duration_relative_dates_pages_and_images() {
-    let bytes = apk("tachiyomi-ar.arabmanhwa-v1.6.57.apk");
+    let bytes = apk("tachiyomi-ar.arabmanhwa-v1.6.58.apk");
     let catalog = run(&bytes, json!({"op":"popular"}), |r| {
         assert!(r.url.contains("/manga/"));
         HttpResp::ok(fixture("arabmanhwa-catalog.html"))
@@ -271,7 +271,7 @@ fn arabmanhwa_java_duration_relative_dates_pages_and_images() {
 }
 #[test]
 fn localized_weekday_and_instant_cursors_reach_the_real_catalog_requests() {
-    let line = apk("tachiyomi-ja.linemanga-v1.6.1.apk");
+    let line = apk("tachiyomi-ja.linemanga-v1.6.2.apk");
     let today = time::OffsetDateTime::now_utc()
         .to_offset(time::UtcOffset::from_hms(9, 0, 0).unwrap())
         .weekday()
@@ -284,7 +284,7 @@ fn localized_weekday_and_instant_cursors_reach_the_real_catalog_requests() {
         )
     });
     assert_eq!(catalog["mangas"][0]["title"], "Owned story");
-    let lector = apk("tachiyomi-es.lectorjpg-v1.6.50.apk");
+    let lector = apk("tachiyomi-es.lectorjpg-v1.6.51.apk");
     let catalog = run(&lector, json!({"op":"latest"}), |r| {
         let encoded = r
             .url
@@ -318,7 +318,7 @@ fn localized_weekday_and_instant_cursors_reach_the_real_catalog_requests() {
 }
 #[test]
 fn nudemoon_optional_custom_month_text_parses_a_real_chapter_date() {
-    let bytes = apk("tachiyomi-ru.nudemoon-v1.6.32.apk");
+    let bytes = apk("tachiyomi-ru.nudemoon-v1.6.33.apk");
     let book = run(
         &bytes,
         json!({"op":"book","manga":{"url":"/owned.html","title":"Owned story"}}),
@@ -332,7 +332,7 @@ fn nudemoon_optional_custom_month_text_parses_a_real_chapter_date() {
 }
 #[test]
 fn tappytoon_localized_short_weekday_is_used_for_latest() {
-    let bytes = apk("tachiyomi-all.tappytoon-v1.6.0.apk");
+    let bytes = apk("tachiyomi-all.tappytoon-v1.6.4.apk");
     let expected = time::OffsetDateTime::now_utc().weekday().to_string()[..3].to_lowercase();
     let catalog = run(&bytes, json!({"op":"latest"}), move |r| {
         if r.url.contains("day_of_week=") {

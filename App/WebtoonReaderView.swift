@@ -11,6 +11,7 @@ final class WebtoonReaderModel: ObservableObject {
     @Published var loading = false
     @Published private(set) var advancing = false
     @Published var error: String?
+    @Published var needsVerification = false
     @Published var controls = true
     @Published var autoScroll = false
     @Published var currentPage = 0
@@ -34,7 +35,7 @@ final class WebtoonReaderModel: ObservableObject {
         guard !loading else { return }
         self.reading = reading
         let token = UUID(); generation = token
-        loading = true; error = nil
+        loading = true; error = nil; needsVerification = false
         defer { if generation == token { loading = false } }
         do {
             let list: [SourceMangaImage]
@@ -47,7 +48,12 @@ final class WebtoonReaderModel: ObservableObject {
             let saved = reading.record(title.id)?.position(for: chapter.url)
             initial = !startAtBeginning && saved?.completed == false ? saved?.clamped(to: list.count) : nil
             currentPage = initial?.pageIndex ?? 0; pages = list; startAtBeginning = false
-        } catch is CancellationError {} catch { if generation == token { self.error = error.localizedDescription } }
+        } catch is CancellationError {} catch {
+            if generation == token {
+                self.error = error.localizedDescription
+                needsVerification = MangaExtensionError.needsWebsiteVerification(error)
+            }
+        }
     }
     func position(page: Int, fraction: Double, complete: Bool) {
         guard !pages.isEmpty, pages.indices.contains(page) else { return }
@@ -149,6 +155,7 @@ struct WebtoonReaderView: View {
     @State private var holdScrolling = false
     @State private var chapters = false
     @State private var website = false
+    @State private var autoVerified = false
     @State private var closing = false
     @State private var pageJump = false
     @State private var pageNumber = ""
@@ -174,8 +181,9 @@ struct WebtoonReaderView: View {
                         Text(error).accessibilityIdentifier("webtoon-error-description")
                     }
                 } actions: {
+                    MangaSourceUpdateButton(source: model.title.source) { await model.load(extensions: extensions, reading: reading) }
                     Button("Try again") { Task { await model.load(extensions: extensions, reading: reading) } }.buttonStyle(.bordered)
-                    Button("Open source website", systemImage: "globe") { website = true }
+                    Button(model.needsVerification ? "Verify on website" : "Open source website", systemImage: "globe") { website = true }
                         .accessibilityIdentifier("webtoon-source-website")
                 }.foregroundStyle(.white)
             }
@@ -248,9 +256,14 @@ struct WebtoonReaderView: View {
             }
             .sheet(isPresented: $chapters) { chapterPicker }
             .sheet(isPresented: $website) {
-                MangaSourceSessionView(source: model.title.source) {
+                MangaSourceSessionView(source: model.title.source, verifying: model.needsVerification) {
                     Task { await model.load(extensions: extensions, reading: reading) }
                 }
+            }
+            .onChange(of: model.needsVerification) { _, needed in
+                guard needed, !autoVerified, !settings, !chapters, !progressSettings else { return }
+                autoVerified = true
+                website = true
             }
     }
     private var canvas: some View {
@@ -441,10 +454,11 @@ private struct WebtoonSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var preferences: WebtoonPreferences
     @Binding var autoScroll: Bool
+    @AppStorage(MangaAnimation.enabledKey) private var animatedImages = true
     var body: some View {
         AppNavigationStack {
             Form {
-                Section("Display") {
+                Section {
                     Picker("Background", selection: $preferences.background) {
                         Text("Black").tag(WebtoonPreferences.Background.black)
                         Text("Charcoal").tag(WebtoonPreferences.Background.charcoal)
@@ -454,7 +468,9 @@ private struct WebtoonSettingsView: View {
                         LabeledContent("Side padding", value: "\(Int(preferences.sidePadding * 100))%")
                         Slider(value: $preferences.sidePadding, in: 0...0.12, step: 0.01).accessibilityIdentifier("webtoon-side-padding")
                     }
-                }
+                    Toggle("Play animated images", isOn: $animatedImages).accessibilityIdentifier("webtoon-animated-images")
+                } header: { Text("Display") }
+                footer: { Text("Animated GIF, WebP and PNG pages and covers play while they are on screen.") }
                 Section {
                     Toggle("Automatically load next chapter", isOn: $preferences.autoLoadNextChapter)
                         .accessibilityIdentifier("webtoon-auto-next")

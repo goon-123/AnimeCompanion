@@ -46,14 +46,29 @@ extension XCUIApplication {
         XCTAssertTrue(options.waitForExistence(timeout: 15)); revealInContent(options, upward: false)
         options.tap(); buttons[title].firstMatch.tap()
     }
-    /// Explore keeps only a floating search control; advanced options live in
-    /// its native context menu. Browse pages retain their normal toolbar actions.
+    /// Explore is on screen: its options button ("…") is in every Explore
+    /// design's header. Search sits inside that menu in the classic design.
+    @MainActor func waitForExplore(timeout: TimeInterval = 15) -> Bool {
+        buttons["explore-customize"].waitForExistence(timeout: timeout)
+    }
+    /// Opens Explore's search: the unified design's search field, or Search
+    /// in the classic design's options menu.
+    @MainActor func openExploreSearch() {
+        let unified = buttons["unified-explore-search"]
+        if unified.exists && unified.isHittable { unified.tap(); return }
+        let options = buttons["explore-customize"]
+        XCTAssertTrue(options.waitForExistence(timeout: 15)); options.tap()
+        let search = buttons["explore-search"].exists ? buttons["explore-search"].firstMatch : buttons["Search"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10)); search.tap()
+    }
+    /// Explore's header keeps an options menu ("…"); advanced options live
+    /// there. Browse pages retain their normal toolbar actions.
     @MainActor func openExploreControl(_ id: String) {
         if buttons[id].exists && buttons[id].isHittable { buttons[id].tap(); return }
-        let search = buttons["explore-search"]
-        XCTAssertTrue(search.waitForExistence(timeout: 15)); XCTAssertTrue(search.isHittable)
-        search.press(forDuration: 1.1)
-        let labels = ["explore-display-options": "Display options", "explore-dub-filter-toolbar": "Dub filters", "explore-settings": "Account and settings", "explore-season": "Browse seasons"]
+        let options = buttons["explore-customize"]
+        XCTAssertTrue(options.waitForExistence(timeout: 15)); XCTAssertTrue(options.isHittable)
+        options.tap()
+        let labels = ["explore-display-options": "Display options", "explore-dub-filter-toolbar": "Dub filters", "explore-settings": "Settings", "explore-season": "Browse seasons"]
         let action = buttons[id].exists ? buttons[id].firstMatch : buttons[labels[id] ?? id].firstMatch
         XCTAssertTrue(action.waitForExistence(timeout: 10)); action.tap()
     }

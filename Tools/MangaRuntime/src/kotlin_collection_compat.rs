@@ -7,7 +7,10 @@ type R = Result<JValue, NatErr>;
 const DEQUE: &str = "Lkotlin/collections/ArrayDeque;";
 const MAP: &str = "Lkotlin/collections/MapWithDefaultImpl;";
 const MUTABLE_MAP: &str = "Lkotlin/collections/MutableMapWithDefaultImpl;";
-const LIMIT: usize = 100_000;
+/// Elements one native collection call may handle. Each is still charged to
+/// the budget; 100,000 stopped Kemono-style sources, which sort a site's
+/// whole creator list, as an execution limit.
+pub(super) const LIMIT: usize = 1_000_000;
 
 pub(super) fn charge(vm: &mut Vm, count: usize) -> Result<(), NatErr> {
     super::browser_compat::check_deadline(vm)?;
@@ -16,6 +19,12 @@ pub(super) fn charge(vm: &mut Vm, count: usize) -> Result<(), NatErr> {
     }
     vm.budget -= count as i64 + 1;
     Ok(())
+}
+/// Work over text or bytes: one unit per KiB. `charge` caps a count at
+/// 100,000, which suits elements but not characters: indexOf on a 100 KB
+/// page stopped at once as an execution limit (0.62.27, about 20 sources).
+pub(super) fn charge_bytes(vm: &mut Vm, len: usize) -> Result<(), NatErr> {
+    charge(vm, len / 1024)
 }
 pub(super) fn invoke(vm: &mut Vm, value: JValue, name: &str, sig: &str, args: Vec<JValue>) -> R {
     charge(vm, 1)?;
@@ -246,6 +255,44 @@ fn collect(vm: &mut Vm, value: JValue) -> Result<Vec<JValue>, NatErr> {
     }
     Ok(values)
 }
+fn array_size(vm: &mut Vm, value: JValue) -> Result<i32, NatErr> {
+    if value.is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    match vm.payload_of(value) {
+        Some(Native::Array(values)) => Ok(values.len() as i32),
+        _ => Err(NatErr::Throw(vm.err_iae("Expected an array"))),
+    }
+}
+/// `array.indices` (VIZ reads its page image's bytes by index).
+fn array_indices(vm: &mut Vm, args: &[JValue]) -> R {
+    let size = array_size(vm, args[0])?;
+    vm.alloc_native("Lkotlin/ranges/IntRange;", Native::IntRange(0, size - 1))
+        .map_err(NatErr::Fatal)
+}
+/// `array.lastIndex`.
+fn array_last_index(vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Int(array_size(vm, args[0])? - 1))
+}
+/// `filterNotNullTo(destination)`: adds the items that are not null to the
+/// destination and returns it (Tailspace's Popular list).
+fn not_null_to(vm: &mut Vm, values: Vec<JValue>, destination: JValue) -> R {
+    if destination.is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    for value in values.into_iter().filter(|value| !value.is_null_ref()) {
+        invoke(vm, destination, "add", "(Ljava/lang/Object;)Z", vec![value])?;
+    }
+    Ok(destination)
+}
+fn iterable_not_null_to(vm: &mut Vm, args: &[JValue]) -> R {
+    let values = collect(vm, args[0])?;
+    not_null_to(vm, values, args[1])
+}
+fn array_not_null_to(vm: &mut Vm, args: &[JValue]) -> R {
+    let values = array(vm, args[0])?;
+    not_null_to(vm, values, args[1])
+}
 fn list_equals(vm: &mut Vm, args: &[JValue]) -> R {
     if args[0] == args[1] {
         return Ok(JValue::Int(1));
@@ -468,6 +515,90 @@ fn deque_iterator(vm: &mut Vm, args: &[JValue]) -> R {
     .map_err(NatErr::Fatal)
 }
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    for (class, sig, f) in [
+        (
+            "Lkotlin/collections/CollectionsKt;",
+            "(Ljava/lang/Iterable;Ljava/util/Collection;)Ljava/util/Collection;",
+            iterable_not_null_to as dexvm::vm::NativeFn,
+        ),
+        (
+            "Lkotlin/collections/ArraysKt;",
+            "([Ljava/lang/Object;Ljava/util/Collection;)Ljava/util/Collection;",
+            array_not_null_to,
+        ),
+    ] {
+        vm.register_native(NativeEntry {
+            class,
+            name: "filterNotNullTo",
+            sig,
+            instance: false,
+            f,
+        })?;
+    }
+    for (name, sig, f) in [
+        (
+            "getIndices",
+            "([B)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([B)I", array_last_index),
+        (
+            "getIndices",
+            "([C)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([C)I", array_last_index),
+        (
+            "getIndices",
+            "([S)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([S)I", array_last_index),
+        (
+            "getIndices",
+            "([I)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([I)I", array_last_index),
+        (
+            "getIndices",
+            "([J)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([J)I", array_last_index),
+        (
+            "getIndices",
+            "([F)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([F)I", array_last_index),
+        (
+            "getIndices",
+            "([D)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([D)I", array_last_index),
+        (
+            "getIndices",
+            "([Z)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([Z)I", array_last_index),
+        (
+            "getIndices",
+            "([Ljava/lang/Object;)Lkotlin/ranges/IntRange;",
+            array_indices as dexvm::vm::NativeFn,
+        ),
+        ("getLastIndex", "([Ljava/lang/Object;)I", array_last_index),
+    ] {
+        vm.register_native(NativeEntry {
+            class: "Lkotlin/collections/ArraysKt;",
+            name,
+            sig,
+            instance: false,
+            f,
+        })?;
+    }
     vm.register_native(NativeEntry {
         class: "Lkotlin/collections/MapsKt;",
         name: "toList",
@@ -683,4 +814,55 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         f: super::abstract_function,
     })?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn array_indices_and_last_index_follow_the_array_size() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        let bytes = vm
+            .alloc_native("[B", Native::Array(ArrayData::Byte(vec![1, 2, 3])))
+            .unwrap();
+        let range = array_indices(&mut vm, &[bytes]).unwrap();
+        assert!(matches!(vm.payload_of(range), Some(Native::IntRange(0, 2))));
+        assert_eq!(array_last_index(&mut vm, &[bytes]).unwrap(), JValue::Int(2));
+        let empty = vm
+            .alloc_native("[Ljava/lang/Object;", Native::Array(ArrayData::Obj(vec![])))
+            .unwrap();
+        let range = array_indices(&mut vm, &[empty]).unwrap();
+        assert!(matches!(
+            vm.payload_of(range),
+            Some(Native::IntRange(0, -1))
+        ));
+        assert_eq!(
+            array_last_index(&mut vm, &[empty]).unwrap(),
+            JValue::Int(-1)
+        );
+        assert!(array_indices(&mut vm, &[JValue::Null]).is_err());
+    }
+
+    #[test]
+    fn filter_not_null_to_adds_the_items_that_are_not_null() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.budget = 1_000_000;
+        let a = vm.alloc_string("a");
+        let b = vm.alloc_string("b");
+        let source = vm
+            .alloc_native(
+                "Ljava/util/ArrayList;",
+                Native::List(vec![a, JValue::Null, b]),
+            )
+            .unwrap();
+        let destination = vm
+            .alloc_native("Ljava/util/ArrayList;", Native::List(vec![]))
+            .unwrap();
+        assert_eq!(
+            iterable_not_null_to(&mut vm, &[source, destination]).unwrap(),
+            destination
+        );
+        assert!(matches!(vm.payload_of(destination), Some(Native::List(v)) if v == vec![a, b]));
+    }
 }

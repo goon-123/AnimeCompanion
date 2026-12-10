@@ -191,6 +191,38 @@ fn fold(vm: &mut Vm, args: &[JValue]) -> R {
     }
     Ok(result)
 }
+const ABSTRACT_ELEMENT: &str = "Lkotlin/coroutines/AbstractCoroutineContextElement;";
+/// The `key` slot of `AbstractCoroutineContextElement`, which subclasses
+/// inherit at the same offset.
+fn element_key_slot(vm: &mut Vm, receiver: JValue) -> Result<(u32, usize), NatErr> {
+    if receiver.is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    let class = vm
+        .ensure_class_by_desc(ABSTRACT_ELEMENT)
+        .map_err(NatErr::Fatal)?;
+    let key = (vm.intern("key"), vm.intern(KEY));
+    let slot = vm.classes[class as usize].field_offsets.get(&key).copied();
+    let id = receiver.as_obj();
+    match slot {
+        Some(slot) if (slot as usize) < vm.arena.objects[id as usize].fields.len() => {
+            Ok((id, slot as usize))
+        }
+        _ => Err(NatErr::Throw(vm.err_npe())),
+    }
+}
+/// `AbstractCoroutineContextElement(key)`: a context element with a fixed
+/// key, the base of the elements kotlinx.coroutines defines (VIZ bundles it).
+fn abstract_element_init(vm: &mut Vm, args: &[JValue]) -> R {
+    let (id, slot) = element_key_slot(vm, args[0])?;
+    vm.arena.objects[id as usize].fields[slot] = args[1];
+    Ok(JValue::Null)
+}
+fn abstract_element_key(vm: &mut Vm, args: &[JValue]) -> R {
+    let (id, slot) = element_key_slot(vm, args[0])?;
+    Ok(vm.arena.objects[id as usize].fields[slot])
+}
+
 pub(super) fn scope(vm: &mut Vm, context: JValue) -> R {
     let value = vm
         .alloc_native(SCOPE, Native::Opaque)
@@ -311,6 +343,93 @@ fn job_cancel(vm: &mut Vm, args: &[JValue]) -> R {
     }
     Ok(JValue::Null)
 }
+/// `CoroutineScope.cancel(message, cause)` and `cancel(cause)`: cancels the
+/// scope's job, as kotlinx does, so its next suspension point throws.
+fn scope_cancel(vm: &mut Vm, args: &[JValue]) -> R {
+    let ctx = scope_context(vm, args[0])?;
+    let job = context_job(vm, ctx)?;
+    if job.is_null_ref() {
+        return Err(NatErr::Throw(vm.throwable_of(
+            "Ljava/lang/IllegalStateException;",
+            "Scope cannot be cancelled because it does not have a job",
+        )));
+    }
+    let cause = match vm.str_of_jvalue(args[1]) {
+        Some(message) => {
+            JValue::Obj(vm.throwable_of("Ljava/util/concurrent/CancellationException;", &message))
+        }
+        // cancel$default(scope, cause, mask, marker): bit 0 leaves out cause.
+        None if args.len() == 4 && args[2].as_int() & 1 != 0 => JValue::Null,
+        None => args[1],
+    };
+    job_cancel(vm, &[job, cause])
+}
+const SEMAPHORE: &str = "Lkotlinx/coroutines/sync/Semaphore;";
+/// Fields: available permits, total permits.
+fn semaphore_new(vm: &mut Vm, args: &[JValue]) -> R {
+    let permits = args[0].as_int();
+    let acquired = if args.len() == 4 && args[2].as_int() & 2 != 0 {
+        0
+    } else {
+        args[1].as_int()
+    };
+    if permits <= 0 || !(0..=permits).contains(&acquired) {
+        return Err(NatErr::Throw(vm.err_iae("Invalid semaphore permits")));
+    }
+    let value = vm
+        .alloc_native(SEMAPHORE, Native::Opaque)
+        .map_err(NatErr::Fatal)?;
+    vm.arena.objects[value.as_obj() as usize].fields =
+        vec![JValue::Int(permits - acquired), JValue::Int(permits)];
+    Ok(value)
+}
+fn semaphore_fields(vm: &mut Vm, value: JValue) -> Result<(i32, i32), NatErr> {
+    match value {
+        JValue::Obj(id) => match vm.arena.objects[id as usize].fields.as_slice() {
+            [JValue::Int(available), JValue::Int(total), ..] => Ok((*available, *total)),
+            _ => Err(NatErr::Throw(vm.err_iae("Invalid semaphore"))),
+        },
+        _ => Err(NatErr::Throw(vm.err_npe())),
+    }
+}
+fn semaphore_try(vm: &mut Vm, args: &[JValue]) -> R {
+    let (available, _) = semaphore_fields(vm, args[0])?;
+    if available == 0 {
+        return Ok(JValue::Int(0));
+    }
+    vm.arena.objects[args[0].as_obj() as usize].fields[0] = JValue::Int(available - 1);
+    Ok(JValue::Int(1))
+}
+/// Coroutines here share one guest thread, so a waiting `acquire` runs other
+/// ready coroutines until one releases a permit, bounded by the budget.
+fn semaphore_acquire(vm: &mut Vm, args: &[JValue]) -> R {
+    while semaphore_try(vm, args)?.is_zero() {
+        let context = current(vm)?;
+        let scope = scope(vm, context)?;
+        ensure_active(vm, scope)?;
+        if !super::coroutine_event_compat::pump(vm)? {
+            return Err(NatErr::Throw(vm.throwable_of(
+                "Ljava/lang/IllegalStateException;",
+                "Semaphore would wait without another coroutine to release it",
+            )));
+        }
+    }
+    unit(vm)
+}
+fn semaphore_release(vm: &mut Vm, args: &[JValue]) -> R {
+    let (available, total) = semaphore_fields(vm, args[0])?;
+    if available >= total {
+        return Err(NatErr::Throw(vm.throwable_of(
+            "Ljava/lang/IllegalStateException;",
+            "The number of released permits cannot be greater than permits",
+        )));
+    }
+    vm.arena.objects[args[0].as_obj() as usize].fields[0] = JValue::Int(available + 1);
+    Ok(JValue::Null)
+}
+fn semaphore_available(vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(JValue::Int(semaphore_fields(vm, args[0])?.0))
+}
 fn active(vm: &mut Vm, args: &[JValue]) -> R {
     let ctx = scope_context(vm, args[0])?;
     let job = context_job(vm, ctx)?;
@@ -363,17 +482,76 @@ pub(super) fn contains_main(vm: &mut Vm, context: JValue) -> Result<bool, NatErr
     }
     Ok(false)
 }
+const SCOPE_COMPLETION: &str = "Lapp/animecompanion/ScopeCompletion;";
+/// `coroutineScope { }` owns a job: a failed child cancels that job, not the
+/// caller's, and the scope rethrows the child's exception to its caller (as
+/// kotlinx does), so a `try`/`catch` around it sees the original failure.
 fn coroutine_scope(vm: &mut Vm, args: &[JValue]) -> R {
     let ctx = current(vm)?;
     let s = scope(vm, ctx)?;
     ensure_active(vm, s)?;
-    vm.invoke_virtual_args(
-        args[0],
-        "invoke",
-        "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
-        vec![s, args[1]],
-    )
-    .map_err(|e| java(vm, e))
+    let outer = context_job(vm, ctx)?;
+    let boundary = new_job(vm, outer)?;
+    let inner = plus(vm, &[ctx, boundary])?;
+    let inner_scope = scope(vm, inner)?;
+    let completion = vm
+        .alloc_native(SCOPE_COMPLETION, Native::Opaque)
+        .map_err(NatErr::Fatal)?;
+    vm.arena.objects[completion.as_obj() as usize].fields = vec![args[1], boundary, inner];
+    let previous = enter(vm, inner)?;
+    let result = vm
+        .invoke_virtual_args(
+            args[0],
+            "invoke",
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+            vec![inner_scope, completion],
+        )
+        .map_err(|e| java(vm, e));
+    restore(vm, previous)?;
+    match result {
+        Ok(value) if value == super::continuation_compat::suspended(vm, &[])? => Ok(value),
+        Ok(value) => match scope_failure(vm, boundary)? {
+            Some(cause) => Err(NatErr::Throw(cause.as_obj())),
+            None => Ok(value),
+        },
+        Err(NatErr::Throw(id)) => {
+            let cause = scope_failure(vm, boundary)?.unwrap_or(JValue::Obj(id));
+            job_cancel(vm, &[boundary, cause])?;
+            Err(NatErr::Throw(cause.as_obj()))
+        }
+        Err(error) => Err(error),
+    }
+}
+/// The first non-cancellation exception that cancelled a scope's own job.
+fn scope_failure(vm: &mut Vm, boundary: JValue) -> Result<Option<JValue>, NatErr> {
+    let fields = vm.arena.objects[boundary.as_obj() as usize].fields.clone();
+    let cause = fields.get(2).copied().unwrap_or(JValue::Null);
+    if fields.get(1) != Some(&JValue::Int(1)) || cause.is_null_ref() {
+        return Ok(None);
+    }
+    if is_type(vm, cause, "Ljava/util/concurrent/CancellationException;")? {
+        return Ok(None);
+    }
+    Ok(Some(cause))
+}
+fn scope_completion_context(vm: &mut Vm, args: &[JValue]) -> R {
+    Ok(vm.arena.objects[args[0].as_obj() as usize].fields[2])
+}
+fn scope_completion_resume(vm: &mut Vm, args: &[JValue]) -> R {
+    let fields = vm.arena.objects[args[0].as_obj() as usize].fields.clone();
+    let (caller, boundary) = (fields[0], fields[1]);
+    let result = match scope_failure(vm, boundary)? {
+        Some(cause) => vm
+            .alloc_native("Lkotlin/Result$Failure;", Native::ResultFailure(cause))
+            .map_err(NatErr::Fatal)?,
+        None => {
+            if let Some(Native::ResultFailure(error)) = vm.payload_of(args[1]) {
+                job_cancel(vm, &[boundary, error])?;
+            }
+            args[1]
+        }
+    };
+    super::continuation_compat::resume_value(vm, caller, result)
 }
 fn launch(vm: &mut Vm, args: &[JValue]) -> R {
     let task = async_task(vm, args)?;
@@ -464,6 +642,12 @@ fn start_task(vm: &mut Vm, args: &[JValue]) -> R {
     Ok(JValue::Int(1))
 }
 pub(super) fn complete_task(vm: &mut Vm, task: JValue, result: JValue) -> Result<(), NatErr> {
+    // A block that returns null may hand back DEX `const 0`.
+    let result = if result.is_null_ref() {
+        JValue::Null
+    } else {
+        result
+    };
     let (mut value, mut error) = match vm.payload_of(result) {
         Some(Native::ResultFailure(error)) => (JValue::Null, error),
         _ => (result, JValue::Null),
@@ -613,7 +797,7 @@ fn cancelled(vm: &mut Vm, args: &[JValue]) -> R {
             || fields.get(2).is_some_and(|v| !v.is_null_ref()),
     )))
 }
-fn join(vm: &mut Vm, args: &[JValue]) -> R {
+pub(super) fn join(vm: &mut Vm, args: &[JValue]) -> R {
     start_task(vm, &args[..1])?;
     let driving = super::coroutine_event_compat::driving(vm)?;
     if !join_ready(vm, args[0])? {
@@ -851,6 +1035,41 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             ("fold","(Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;",fold),
         ] {vm.register_native(NativeEntry {class,name,sig,instance:true,f})?;}
     }
+    for (name, sig, f) in [
+        ("<init>", "(Lkotlin/coroutines/CoroutineContext$Key;)V", abstract_element_init as dexvm::vm::NativeFn),
+        ("getKey", "()Lkotlin/coroutines/CoroutineContext$Key;", abstract_element_key),
+        ("plus", "(Lkotlin/coroutines/CoroutineContext;)Lkotlin/coroutines/CoroutineContext;", plus),
+        ("get", "(Lkotlin/coroutines/CoroutineContext$Key;)Lkotlin/coroutines/CoroutineContext$Element;", get),
+        ("minusKey", "(Lkotlin/coroutines/CoroutineContext$Key;)Lkotlin/coroutines/CoroutineContext;", minus),
+        ("fold", "(Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;", fold),
+    ] {
+        vm.register_native(NativeEntry { class: ABSTRACT_ELEMENT, name, sig, instance: true, f })?;
+    }
+    let abstract_element = vm.ensure_class_by_desc(ABSTRACT_ELEMENT)?;
+    let element_type = vm.ensure_class_by_desc(ELEMENT)?;
+    {
+        let name = vm.intern("key");
+        let ty = vm.intern(KEY);
+        let class = &mut vm.classes[abstract_element as usize];
+        class.interfaces.push(element_type);
+        if !class.field_offsets.contains_key(&(name, ty)) {
+            let offset = class.instance_fields.len() as u32;
+            class.instance_fields.push((name, ty, 1));
+            class.field_offsets.insert((name, ty), offset);
+        }
+    }
+    // Kotlin compiles an interface's default methods into static
+    // `DefaultImpls` helpers that take the receiver first; extensions that
+    // bundle kotlinx.coroutines (VIZ) implement Element through them.
+    for (class, name, sig, f) in [
+        ("Lkotlin/coroutines/CoroutineContext$Element$DefaultImpls;", "get", "(Lkotlin/coroutines/CoroutineContext$Element;Lkotlin/coroutines/CoroutineContext$Key;)Lkotlin/coroutines/CoroutineContext$Element;", get as dexvm::vm::NativeFn),
+        ("Lkotlin/coroutines/CoroutineContext$Element$DefaultImpls;", "minusKey", "(Lkotlin/coroutines/CoroutineContext$Element;Lkotlin/coroutines/CoroutineContext$Key;)Lkotlin/coroutines/CoroutineContext;", minus),
+        ("Lkotlin/coroutines/CoroutineContext$Element$DefaultImpls;", "fold", "(Lkotlin/coroutines/CoroutineContext$Element;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;", fold),
+        ("Lkotlin/coroutines/CoroutineContext$Element$DefaultImpls;", "plus", "(Lkotlin/coroutines/CoroutineContext$Element;Lkotlin/coroutines/CoroutineContext;)Lkotlin/coroutines/CoroutineContext;", plus),
+        ("Lkotlin/coroutines/CoroutineContext$DefaultImpls;", "plus", "(Lkotlin/coroutines/CoroutineContext;Lkotlin/coroutines/CoroutineContext;)Lkotlin/coroutines/CoroutineContext;", plus),
+    ] {
+        vm.register_native(NativeEntry { class, name, sig, instance: false, f })?;
+    }
     for class in [DISPATCHER, JOB] {
         vm.register_native(NativeEntry {
             class,
@@ -863,6 +1082,11 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     let value = vm.alloc_native(EMPTY, Native::List(vec![]))?;
     super::multipart_compat::static_value(vm, EMPTY, "INSTANCE", EMPTY, value)?;
     super::multipart_compat::static_value(vm, CONTEXT, "__acCurrent", CONTEXT, value)?;
+    // Copies of kotlinx.coroutines bundled into an extension (VIZ) load their
+    // own CoroutineScheduler, which implements Executor. Coroutines start on
+    // the guest thread here (`intercepted` is the identity), so the
+    // scheduler is loaded but never asked to run work on its threads.
+    marker(vm, "Ljava/util/concurrent/Executor;");
     for (owner, desc) in [
         (JOB, "Lkotlinx/coroutines/Job$Key;"),
         (
@@ -890,6 +1114,16 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         ("Lkotlinx/coroutines/Job$DefaultImpls;","cancel$default","(Lkotlinx/coroutines/Job;Ljava/util/concurrent/CancellationException;ILjava/lang/Object;)V",false,job_cancel),
         (JOB,"cancel","(Ljava/util/concurrent/CancellationException;)V",true,job_cancel),
         ("Lkotlinx/coroutines/CoroutineScopeKt;","isActive","(Lkotlinx/coroutines/CoroutineScope;)Z",false,active),
+        ("Lkotlinx/coroutines/CoroutineScopeKt;","cancel","(Lkotlinx/coroutines/CoroutineScope;Ljava/lang/String;Ljava/lang/Throwable;)V",false,scope_cancel),
+        ("Lkotlinx/coroutines/CoroutineScopeKt;","cancel$default","(Lkotlinx/coroutines/CoroutineScope;Ljava/lang/String;Ljava/lang/Throwable;ILjava/lang/Object;)V",false,scope_cancel),
+        ("Lkotlinx/coroutines/CoroutineScopeKt;","cancel","(Lkotlinx/coroutines/CoroutineScope;Ljava/util/concurrent/CancellationException;)V",false,scope_cancel),
+        ("Lkotlinx/coroutines/CoroutineScopeKt;","cancel$default","(Lkotlinx/coroutines/CoroutineScope;Ljava/util/concurrent/CancellationException;ILjava/lang/Object;)V",false,scope_cancel),
+        ("Lkotlinx/coroutines/sync/SemaphoreKt;","Semaphore","(II)Lkotlinx/coroutines/sync/Semaphore;",false,semaphore_new),
+        ("Lkotlinx/coroutines/sync/SemaphoreKt;","Semaphore$default","(IIILjava/lang/Object;)Lkotlinx/coroutines/sync/Semaphore;",false,semaphore_new),
+        (SEMAPHORE,"acquire","(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",true,semaphore_acquire),
+        (SEMAPHORE,"tryAcquire","()Z",true,semaphore_try),
+        (SEMAPHORE,"release","()V",true,semaphore_release),
+        (SEMAPHORE,"getAvailablePermits","()I",true,semaphore_available),
         ("Lkotlinx/coroutines/CoroutineScopeKt;","coroutineScope","(Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,coroutine_scope),
         ("Lkotlinx/coroutines/AwaitKt;","awaitAll","(Ljava/util/Collection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,await_all),
         ("Lkotlinx/coroutines/AwaitKt;","awaitAll","([Lkotlinx/coroutines/Deferred;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,await_all),
@@ -897,12 +1131,25 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         ("Lkotlinx/coroutines/DelayKt;","delay-VtjQ1oo","(JLkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,delay),
         ("Lkotlinx/coroutines/YieldKt;","yield","(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",false,yield_task),
         ("Lapp/animecompanion/TaskFinalizer;","resumeWith","(Ljava/lang/Object;)V",true,finalize_children),
+        (SCOPE_COMPLETION,"resumeWith","(Ljava/lang/Object;)V",true,scope_completion_resume),
+        (SCOPE_COMPLETION,"getContext","()Lkotlin/coroutines/CoroutineContext;",true,scope_completion_context),
         ("Lkotlinx/coroutines/BuildersKt;","runBlockingK","(Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;",false,run_blocking),
         ("Lkotlinx/coroutines/BuildersKt;","runBlockingK$default","(Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Ljava/lang/Object;",false,run_blocking),
         ("Lkotlinx/coroutines/BuildersKt;","runBlocking","(Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;",false,run_blocking),
         ("Lkotlinx/coroutines/BuildersKt;","runBlocking$default","(Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Ljava/lang/Object;",false,run_blocking),
         ("Lkotlinx/coroutines/BuildersKt;","launch$default","(Lkotlinx/coroutines/CoroutineScope;Lkotlin/coroutines/CoroutineContext;Lkotlinx/coroutines/CoroutineStart;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lkotlinx/coroutines/Job;",false,launch),
     ] {vm.register_native(NativeEntry {class,name,sig,instance,f})?;}
+    // The scope's completion is handed to compiled lambdas as a Continuation.
+    let continuation = vm.ensure_class_by_desc("Lkotlin/coroutines/Continuation;")?;
+    let completion = vm.ensure_class_by_desc(SCOPE_COMPLETION)?;
+    if !vm.classes[completion as usize]
+        .interfaces
+        .contains(&continuation)
+    {
+        vm.classes[completion as usize]
+            .interfaces
+            .push(continuation);
+    }
     let class = "Lkotlinx/coroutines/CoroutineStart;";
     let owner = super::kotlin_type_compat::marker(vm, class);
     vm.classes[owner as usize].is_interface = false;
@@ -933,6 +1180,80 @@ mod tests {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
         install(&mut vm).unwrap();
         vm
+    }
+    #[test]
+    fn executor_is_an_interface_for_bundled_coroutine_schedulers() {
+        let mut vm = vm();
+        let executor = vm
+            .ensure_class_by_desc("Ljava/util/concurrent/Executor;")
+            .unwrap();
+        assert!(vm.classes[executor as usize].is_interface);
+    }
+    #[test]
+    fn semaphore_counts_permits_and_refuses_extra_releases() {
+        let mut vm = vm();
+        assert!(semaphore_new(&mut vm, &[JValue::Int(0), JValue::Int(0)]).is_err());
+        // Semaphore(3) through the default-argument bridge: acquiredPermits = 0.
+        let semaphore = semaphore_new(
+            &mut vm,
+            &[JValue::Int(3), JValue::Int(9), JValue::Int(2), JValue::Null],
+        )
+        .unwrap();
+        for _ in 0..3 {
+            assert_eq!(
+                semaphore_acquire(&mut vm, &[semaphore, JValue::Null]).unwrap(),
+                unit(&mut vm).unwrap()
+            );
+        }
+        assert_eq!(
+            semaphore_available(&mut vm, &[semaphore]).unwrap(),
+            JValue::Int(0)
+        );
+        assert_eq!(
+            semaphore_try(&mut vm, &[semaphore]).unwrap(),
+            JValue::Int(0)
+        );
+        assert!(
+            semaphore_acquire(&mut vm, &[semaphore, JValue::Null]).is_err(),
+            "nothing can release it"
+        );
+        semaphore_release(&mut vm, &[semaphore]).unwrap();
+        assert_eq!(
+            semaphore_try(&mut vm, &[semaphore]).unwrap(),
+            JValue::Int(1)
+        );
+        for _ in 0..3 {
+            semaphore_release(&mut vm, &[semaphore]).unwrap();
+        }
+        assert!(semaphore_release(&mut vm, &[semaphore]).is_err());
+        let partly = semaphore_new(&mut vm, &[JValue::Int(2), JValue::Int(1)]).unwrap();
+        assert_eq!(
+            semaphore_available(&mut vm, &[partly]).unwrap(),
+            JValue::Int(1)
+        );
+    }
+    #[test]
+    fn scope_cancel_with_a_message_cancels_the_scope_job() {
+        let mut vm = vm();
+        let empty = empty(&mut vm).unwrap();
+        let scope = create_scope(&mut vm, &[empty]).unwrap();
+        assert_eq!(active(&mut vm, &[scope]).unwrap(), JValue::Int(1));
+        let message = vm.alloc_string("OkHttp call was canceled");
+        scope_cancel(
+            &mut vm,
+            &[scope, message, JValue::Null, JValue::Int(2), JValue::Null],
+        )
+        .unwrap();
+        assert_eq!(active(&mut vm, &[scope]).unwrap(), JValue::Int(0));
+        let context = scope_context(&mut vm, scope).unwrap();
+        let job = context_job(&mut vm, context).unwrap();
+        let cause = vm.arena.objects[job.as_obj() as usize].fields[2];
+        assert!(is_type(
+            &mut vm,
+            cause,
+            "Ljava/util/concurrent/CancellationException;"
+        )
+        .unwrap());
     }
     fn counting_block(vm: &mut Vm, args: &[JValue]) -> R {
         let Some(Native::IntBox(n)) = &mut vm.arena.objects[args[0].as_obj() as usize].native
@@ -1062,7 +1383,8 @@ mod tests {
         assert_eq!(elements(&mut vm, combined).unwrap(), [job, main]);
         assert!(contains_main(&mut vm, combined).unwrap());
         let s = create_scope(&mut vm, &[combined]).unwrap();
-        vm.gc(&[s.as_obj()]);
+        // `io` is used again below; the scope keeps only `combined`.
+        vm.gc(&[s.as_obj(), io.as_obj()]);
         assert_eq!(scope_context(&mut vm, s).unwrap(), combined);
         assert_eq!(minus(&mut vm, &[combined, dk]).unwrap(), job);
         let empty = minus(&mut vm, &[job, k]).unwrap();

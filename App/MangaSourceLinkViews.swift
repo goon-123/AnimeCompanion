@@ -103,7 +103,7 @@ struct MangaSourceLinkControl: View {
             } else {
                 Button { choosing = true } label: { Label("Link to My Library", systemImage: "link.badge.plus") }
                     .buttonStyle(.bordered).accessibilityIdentifier("manga-link-to-library")
-                Text("Open this source directly from a title in your MangaBaka library.").font(.caption).foregroundStyle(.secondary)
+                Text("Find this series on MangaBaka, add it to your library and open this source from it.").font(.caption).foregroundStyle(.secondary)
             }
             if let error = links.error { Text(error).font(.caption).foregroundStyle(.orange) }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
@@ -140,22 +140,42 @@ private struct MangaLibrarySourcePicker: View {
     @State private var query = ""
     @State private var saving = false
     @State private var signingIn = false
+    @State private var catalog: [MangaBakaSeries] = []
+    @State private var searchingCatalog = false
+    @State private var catalogError: String?
+    @State private var addError: String?
+    @State private var adding: MangaBakaSeries?
+    /// The source's own title until the person types a search.
+    private var catalogQuery: String {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? title.manga.title : text
+    }
+    private var libraryIDs: Set<Int> { Set(account.library.compactMap { $0.series?.id ?? $0.seriesID }) }
     private var series: [MangaBakaSeries] {
-        account.library.compactMap(\.series).filter {
+        let needle = query.isEmpty ? title.manga.title : query
+        return account.library.compactMap(\.series).filter {
             $0.type != "novel" && $0.isVisible(contentFilter: preferences.mangaBakaContent) &&
             (query.isEmpty || $0.searchTitles.contains { $0.localizedCaseInsensitiveContains(query) })
-        }.sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending }
+        }.sorted {
+            // Titles resembling the source title come first while no search is typed.
+            let a = $0.searchTitles.contains { $0.localizedCaseInsensitiveContains(needle) || needle.localizedCaseInsensitiveContains($0) }
+            let b = $1.searchTitles.contains { $0.localizedCaseInsensitiveContains(needle) || needle.localizedCaseInsensitiveContains($0) }
+            if a != b { return a }
+            return $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending
+        }
     }
     var body: some View {
         List {
             Section {
                 Text(title.manga.title).font(.headline)
-                Text("Select the library title that should open " + title.source.name + ".").font(.subheadline).foregroundStyle(.secondary)
+                Text("Pick the matching MangaBaka series. If it isn’t in your library yet, it is added and linked to " + title.source.name + ".")
+                    .font(.subheadline).foregroundStyle(.secondary)
             }
             if !account.connected {
                 Section { Button("Connect MangaBaka") { signingIn = true } }
             } else {
-                Section("My Library") {
+                catalogSection
+                Section("Already in My Library") {
                     ForEach(series) { series in
                         Button { save(series) } label: {
                             VStack(alignment: .leading, spacing: 4) {
@@ -168,25 +188,113 @@ private struct MangaLibrarySourcePicker: View {
                             .accessibilityIdentifier("manga-link-library-entry-\(series.id)")
                     }
                     if account.loadingLibrary { ProgressView("Loading your library…") }
-                    else if series.isEmpty { Text("No matching manga in this library. Add the title to MangaBaka or change your search.").foregroundStyle(.secondary) }
+                    else if series.isEmpty { Text("No matching manga in your library yet. Choose a MangaBaka result above to add it.").foregroundStyle(.secondary) }
                     if account.hasMoreLibrary && !account.loadingLibrary {
                         Button("Load more library titles") { Task { await loadLibrary() } }
                     }
                 }
                 if let error = account.libraryError { Section { Text(error); Button("Retry library") { Task { await loadLibrary(refresh: true) } } } }
-                if let error = links.error { Section { Text(error).foregroundStyle(.orange) } }
+                if let error = addError ?? links.error { Section { Text(error).foregroundStyle(.orange) } }
             }
         }.navigationTitle("Link reading source").navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, prompt: "Find a title in My Library")
-            .refreshable { await loadLibrary(refresh: true) }
+            .searchable(text: $query, prompt: "Search MangaBaka")
+            .refreshable { await loadLibrary(refresh: true); await searchCatalog(catalogQuery, debounce: false) }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) } }
             .task(id: account.connectionID) { await links.load(); await loadLibrary() }
+            .task(id: catalogQuery + "|" + account.connectionID.uuidString) {
+                guard account.connected else { return }
+                await searchCatalog(catalogQuery, debounce: !query.isEmpty)
+            }
+            .confirmationDialog(adding.map { "Add “\($0.displayTitle)” to My Library" } ?? "Add to My Library",
+                                isPresented: Binding(get: { adding != nil }, set: { if !$0 { adding = nil } }), titleVisibility: .visible) {
+                if let series = adding {
+                    ForEach([MangaBakaReadingStatus.reading, .planToRead, .completed, .paused, .rereading], id: \.self) { status in
+                        Button(status.label) { add(series, status: status) }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("Choose a reading status. The entry is saved as private on MangaBaka and this source is linked to it.") }
             .sheet(isPresented: $signingIn) {
                 AppNavigationStack { MangaBakaAccountView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { signingIn = false } } } }
             }
     }
+    @ViewBuilder private var catalogSection: some View {
+        Section {
+            ForEach(catalog) { series in
+                let inLibrary = libraryIDs.contains(series.id) || account.entries[series.id] != nil
+                Button { if inLibrary { save(series) } else { adding = series } } label: {
+                    HStack(spacing: 12) {
+                        MangaBakaCover(series: series, width: 46)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(series.displayTitle).foregroundStyle(.primary).lineLimit(2)
+                            Text(details(series)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            if inLibrary {
+                                Label("In My Library · Tap to link", systemImage: "checkmark.circle.fill").font(.caption2).foregroundStyle(.mint)
+                            } else {
+                                Label("Add to My Library and link", systemImage: "plus.circle").font(.caption2).foregroundStyle(MangaStyle.accent)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }.padding(.vertical, 3).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .disabled(saving || links.unreadable || account.profile == nil || account.saving.contains(series.id))
+                    .accessibilityIdentifier("manga-link-catalog-\(series.id)")
+            }
+            if searchingCatalog { ProgressView("Searching MangaBaka…") }
+            else if let catalogError {
+                Text(catalogError).font(.caption).foregroundStyle(.orange)
+                Button("Retry search") { Task { await searchCatalog(catalogQuery, debounce: false) } }
+            } else if catalog.isEmpty { Text("No MangaBaka results for “\(catalogQuery)”. Try another title.").foregroundStyle(.secondary) }
+            if saving { ProgressView("Adding and linking…") }
+        } header: {
+            Text(query.isEmpty ? "MangaBaka matches" : "MangaBaka results")
+        }
+    }
+    private func details(_ series: MangaBakaSeries) -> String {
+        var parts = [series.type.capitalized]
+        if let year = series.year { parts.append(String(year)) }
+        if let author = series.authors.first { parts.append(author) }
+        return parts.joined(separator: " · ")
+    }
+    private func searchCatalog(_ text: String, debounce: Bool) async {
+        if debounce {
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+        }
+        searchingCatalog = true; catalogError = nil
+        defer { if !Task.isCancelled { searchingCatalog = false } }
+        do {
+            let page = try await account.api.browse(MangaBakaQuery(text: text), page: 1, limit: 20,
+                                                    contentFilter: preferences.mangaBakaContent)
+            try Task.checkCancellation()
+            catalog = page.items.filter { $0.type != "novel" && $0.isVisible(contentFilter: preferences.mangaBakaContent) }
+        } catch is CancellationError {} catch {
+            guard !Task.isCancelled else { return }
+            catalog = []; catalogError = error.localizedDescription
+        }
+    }
     private func loadLibrary(refresh: Bool = false) async {
         await account.loadSourceLinkingLibrary(refresh: refresh)
+    }
+    /// Adds the series to the MangaBaka library unless it is already there, then links this source.
+    private func add(_ series: MangaBakaSeries, status: MangaBakaReadingStatus) {
+        let connection = account.connectionID
+        saving = true; addError = nil
+        Task {
+            do {
+                let existing = try await account.loadEntry(series)
+                if existing == nil {
+                    let update = try MangaBakaLibraryUpdate(state: status.rawValue, chapter: nil, volume: nil,
+                                                            rating: nil, note: nil, isPrivate: true)
+                    try await account.save(series, update: update, existing: false, expectedConnection: connection)
+                }
+            } catch is CancellationError { saving = false; return }
+            catch { saving = false; addError = error.localizedDescription; return }
+            saving = false
+            guard connection == account.connectionID else { return }
+            save(series)
+            Task { await account.loadSourceLinkingLibrary(refresh: true) }
+        }
     }
     private func save(_ series: MangaBakaSeries) {
         guard let target = account.sourceLinkTarget(for: series) else { return }

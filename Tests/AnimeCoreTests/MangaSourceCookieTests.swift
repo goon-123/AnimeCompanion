@@ -59,4 +59,17 @@ final class MangaSourceCookieTests: XCTestCase {
         jar.receive(source: "one", url: url, headers: ["Set-Cookie": "session=new; Path=/; Max-Age=3600; Expires=Thu, 01 Jan 1970 00:00:00 GMT"])
         XCTAssertEqual(jar.header(source: "one", url: url), "session=new")
     }
+
+    func testBrowserUserAgentAdoptsOnlyWellFormedWebViewAgents() {
+        let original = MangaSourceCookieJar.browserUserAgent
+        defer { MangaSourceCookieJar.adoptBrowserUserAgent(original) }
+        XCTAssertTrue(MangaSourceCookieJar.fallbackUserAgent.contains("(KHTML, like Gecko)"))
+        let webView = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1"
+        XCTAssertTrue(MangaSourceCookieJar.adoptBrowserUserAgent(webView))
+        XCTAssertEqual(MangaSourceCookieJar.browserUserAgent, webView)
+        XCTAssertFalse(MangaSourceCookieJar.adoptBrowserUserAgent("curl/8.0"))
+        XCTAssertFalse(MangaSourceCookieJar.adoptBrowserUserAgent("Mozilla/5.0 (iPhone) AppleWebKit/605\r\nX-Injected: 1"))
+        XCTAssertEqual(MangaSourceCookieJar.browserUserAgent, webView)
+    }
 }
+

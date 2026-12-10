@@ -51,10 +51,33 @@ fn pattern_flags(vm: &mut Vm, args: &[JValue]) -> R {
         .copied()
         .unwrap_or(JValue::Int(0)))
 }
+/// A match from `findAll` keeps only its span of the text: its fields hold
+/// the span's UTF-16 offset in the whole text, then the next match (or null).
+/// Other matches keep the whole text and have no fields.
+pub(super) fn span_base(vm: &Vm, matched: JValue) -> i32 {
+    match vm.arena.objects[matched.as_obj() as usize].fields.first() {
+        Some(JValue::Int(base)) => *base,
+        _ => 0,
+    }
+}
+/// `MatchResult.next()` for a `findAll` match: the match after it.
+fn next_match(vm: &mut Vm, args: &[JValue]) -> R {
+    let JValue::Obj(id) = args[0] else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
+    match vm.arena.objects[id as usize].fields.get(1) {
+        Some(next) => Ok(*next),
+        None => Err(NatErr::Throw(vm.throwable_of(
+            "Ljava/lang/UnsupportedOperationException;",
+            "MatchResult.next",
+        ))),
+    }
+}
 fn groups(vm: &mut Vm, args: &[JValue]) -> R {
     let Some(Native::Matcher(state)) = vm.payload_of(args[0]) else {
         return Err(NatErr::Throw(vm.err_npe()));
     };
+    let base = span_base(vm, args[0]);
     if state.groups.len() > 4096 || state.text.len() > 1_000_000 {
         return Err(NatErr::Fatal(JvmError::BudgetExceeded));
     }
@@ -76,7 +99,7 @@ fn groups(vm: &mut Vm, args: &[JValue]) -> R {
             .text
             .get(start..end)
             .ok_or_else(|| NatErr::Throw(vm.err_iae("Invalid capture range")))?;
-        let first = state.text[..start].encode_utf16().count() as i32;
+        let first = base + state.text[..start].encode_utf16().count() as i32;
         let last = first + text.encode_utf16().count() as i32 - 1;
         let value = vm.alloc_string(text);
         let range = vm
@@ -88,6 +111,31 @@ fn groups(vm: &mut Vm, args: &[JValue]) -> R {
         );
     }
     vm.alloc_native("Lkotlin/text/MatchGroupCollection;", Native::List(out))
+        .map_err(NatErr::Fatal)
+}
+/// `MatchResult.range`: the whole match in UTF-16 indices, inclusive, as
+/// Kotlin's `start until end`.
+fn match_range(vm: &mut Vm, args: &[JValue]) -> R {
+    let Some(Native::Matcher(state)) = vm.payload_of(args[0]) else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
+    let Some((start, end)) = state
+        .last
+        .or_else(|| state.groups.first().copied().flatten())
+    else {
+        return Err(NatErr::Throw(vm.err_iae("No match available")));
+    };
+    let (Some(before), Some(matched)) = (state.text.get(..start), state.text.get(start..end))
+    else {
+        return Err(NatErr::Throw(vm.err_iae("Invalid match range")));
+    };
+    vm.budget -= end as i64;
+    if vm.budget <= 0 {
+        return Err(NatErr::Fatal(JvmError::BudgetExceeded));
+    }
+    let first = span_base(vm, args[0]) + before.encode_utf16().count() as i32;
+    let last = first + matched.encode_utf16().count() as i32 - 1;
+    vm.alloc_native("Lkotlin/ranges/IntRange;", Native::IntRange(first, last))
         .map_err(NatErr::Fatal)
 }
 fn get(vm: &mut Vm, args: &[JValue]) -> R {
@@ -156,6 +204,30 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             "getGroups",
             "()Lkotlin/text/MatchGroupCollection;",
             groups,
+        ),
+        (
+            "Lkotlin/text/MatcherMatchResult;",
+            "getRange",
+            "()Lkotlin/ranges/IntRange;",
+            match_range,
+        ),
+        (
+            "Lkotlin/text/MatchResult;",
+            "getRange",
+            "()Lkotlin/ranges/IntRange;",
+            match_range,
+        ),
+        (
+            "Lkotlin/text/MatcherMatchResult;",
+            "next",
+            "()Lkotlin/text/MatchResult;",
+            next_match,
+        ),
+        (
+            "Lkotlin/text/MatchResult;",
+            "next",
+            "()Lkotlin/text/MatchResult;",
+            next_match,
         ),
         (
             "Lkotlin/text/MatchGroupCollection;",
@@ -233,6 +305,13 @@ mod tests {
                 }),
             )
             .unwrap();
+        let Some(Native::IntRange(first, last)) = match_range(&mut vm, &[matched])
+            .ok()
+            .and_then(|range| vm.payload_of(range))
+        else {
+            panic!("Missing match range")
+        };
+        assert_eq!((first, last), (1, 2), "😀 is two UTF-16 units");
         let collection = groups(&mut vm, &[matched]).unwrap();
         assert_eq!(size(&mut vm, &[collection]).unwrap(), JValue::Int(4));
         assert_eq!(
@@ -248,5 +327,62 @@ mod tests {
         let r = range(&mut vm, &[empty]).unwrap();
         assert!(matches!(vm.payload_of(r), Some(Native::IntRange(3, 2))));
         assert!(get(&mut vm, &[collection, JValue::Int(4)]).is_err());
+    }
+
+    #[test]
+    fn find_all_matches_keep_their_span_offsets_and_order() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        install(&mut vm).unwrap();
+        let source = vm.alloc_string(r"/gallery/([a-z0-9]+(?:-[a-z0-9]+)*)\.webp");
+        let pattern = pattern_compile(&mut vm, &[source]).unwrap();
+        let regex = vm
+            .alloc_native(
+                "Lkotlin/text/Regex;",
+                vm.payload_of(pattern).expect("compiled pattern"),
+            )
+            .unwrap();
+        // Several megabytes, many matches, and a two-unit character before
+        // each one so UTF-16 offsets differ from byte offsets.
+        let filler = "x".repeat(40_000);
+        let mut text = String::new();
+        let mut expected = Vec::new();
+        for i in 0..100 {
+            text.push_str(&filler);
+            text.push('😀');
+            let start = text.encode_utf16().count() as i32;
+            let found = format!("/gallery/title-{i}.webp");
+            expected.push((start, start + found.len() as i32 - 1, format!("title-{i}")));
+            text.push_str(&found);
+        }
+        let input = vm.alloc_string(&text);
+        vm.budget = i64::MAX / 2;
+        let found = crate::regex_find_all(&mut vm, &[regex, input, JValue::Int(0)]).unwrap();
+        let Some(Native::List(items)) = vm.payload_of(found) else {
+            panic!("findAll returns its matches")
+        };
+        assert_eq!(items.len(), 100);
+        for (index, item) in items.iter().enumerate() {
+            let Some(Native::Matcher(state)) = vm.payload_of(*item) else {
+                panic!("a match result")
+            };
+            assert!(state.text.len() < 40, "a match keeps only its span");
+            let whole = match_range(&mut vm, &[*item]).unwrap();
+            let Some(Native::IntRange(first, last)) = vm.payload_of(whole) else {
+                panic!("a range")
+            };
+            assert_eq!((first, last), (expected[index].0, expected[index].1));
+            let collection = groups(&mut vm, &[*item]).unwrap();
+            let slug = get(&mut vm, &[collection, JValue::Int(1)]).unwrap();
+            let slug_text = value(&mut vm, &[slug]).unwrap();
+            assert_eq!(vm.str_of_jvalue(slug_text).unwrap(), expected[index].2);
+            let slug_range = range(&mut vm, &[slug]).unwrap();
+            assert!(matches!(
+                vm.payload_of(slug_range),
+                Some(Native::IntRange(f, _)) if f == expected[index].0 + 9
+            ));
+            let next = next_match(&mut vm, &[*item]).unwrap();
+            assert_eq!(next, items.get(index + 1).copied().unwrap_or(JValue::Null));
+        }
     }
 }

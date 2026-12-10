@@ -17,6 +17,19 @@ fn month_names(locale: chrono::Locale, short: bool) -> Vec<String> {
         .collect()
 }
 
+/// Weekday names from Monday, as Java's DayOfWeek numbers them.
+fn weekday_names(locale: chrono::Locale, short: bool) -> Vec<String> {
+    // 3 January 2000 was a Monday.
+    (3..=9)
+        .map(|day| {
+            chrono::NaiveDate::from_ymd_opt(2000, 1, day)
+                .unwrap()
+                .format_localized(if short { "%a" } else { "%A" }, locale)
+                .to_string()
+        })
+        .collect()
+}
+
 fn of_pattern(vm: &mut Vm, args: &[JValue]) -> R {
     let pattern = vm
         .str_of_jvalue(args[0])
@@ -595,6 +608,12 @@ fn parse_builder(
             ('M' | 'L' | 'd' | 'H' | 'h' | 'm' | 's', 2) => "[0-9]{2}".to_owned(),
             ('a', 1) => "AM|PM".to_owned(),
             ('S', 1..=9) => format!("[0-9]{{{count}}}"),
+            // "EEEE, MMMM d, yyyy" (The Far Side).
+            ('E', 1..=4) => weekday_names(locale?, count < 4)
+                .iter()
+                .map(|s| fancy_regex::escape(s))
+                .collect::<Vec<_>>()
+                .join("|"),
             _ => return None,
         };
         regex.push('(');
@@ -700,6 +719,16 @@ fn parse_builder(
             's' => (6, value.parse().ok()?),
             'S' => (0, format!("{value}000000000")[..9].parse().ok()?),
             'a' => (14, i64::from(value.eq_ignore_ascii_case("pm"))),
+            'E' => {
+                let day = weekday_names(locale?, count < 4).iter().position(|d| {
+                    if insensitive {
+                        d.to_lowercase() == value.to_lowercase()
+                    } else {
+                        d == value
+                    }
+                })? as i64;
+                (15, day + 1)
+            }
             _ => return None,
         };
         if values[field].is_some_and(|old| old != value) {
@@ -731,7 +760,7 @@ fn parse_builder(
         return None;
     }
     for (field, value) in values.iter().enumerate() {
-        if value.is_some() && ![0, 6, 8, 11, 12, 14, 18, 23, 25, 26].contains(&field) {
+        if value.is_some() && ![0, 6, 8, 11, 12, 14, 15, 18, 23, 25, 26].contains(&field) {
             return None;
         }
     }
@@ -741,6 +770,10 @@ fn parse_builder(
         day,
     )
     .ok()?;
+    // Java rejects a weekday that is not the date's.
+    if values[15].is_some_and(|weekday| weekday != i64::from(date.weekday().number_from_monday())) {
+        return None;
+    }
     let moment = date
         .with_hms_nano(
             u8::try_from(hour).ok()?,
@@ -797,6 +830,44 @@ fn local_date(vm: &mut Vm, args: &[JValue]) -> R {
     let (_, day) = parsed(vm, args)?;
     super::local_date_compat::from_day(vm, i64::from(day))
 }
+/// Whether a formatter pattern carries a time of day, outside quoted text.
+fn pattern_has_time(pattern: &str) -> bool {
+    let mut quoted = false;
+    pattern.chars().any(|c| {
+        if c == '\'' {
+            quoted = !quoted;
+        }
+        !quoted && "HhKkmsSan".contains(c)
+    })
+}
+/// `DateTimeFormatter.parse(text, query)`: the text parsed as a LocalDate
+/// (or a LocalDateTime when the pattern has a time), handed to the guest's
+/// query, such as `YearMonth::from` or `LocalDate::from`.
+fn parse_query(vm: &mut Vm, args: &[JValue]) -> R {
+    if args[2].is_null_ref() {
+        return Err(NatErr::Throw(vm.err_npe()));
+    }
+    let timed = match vm.payload_of(args[0]) {
+        Some(Native::DateFormatter { pattern, .. }) => pattern_has_time(&pattern),
+        _ => false,
+    };
+    let parse = [args[1], args[0]];
+    let accessor = if timed {
+        local_datetime(vm, &parse)?
+    } else {
+        local_date(vm, &parse)?
+    };
+    vm.invoke_virtual_args(
+        args[2],
+        "queryFrom",
+        "(Ljava/time/temporal/TemporalAccessor;)Ljava/lang/Object;",
+        vec![accessor],
+    )
+    .map_err(|e| match e {
+        JvmError::Uncaught(id) => NatErr::Throw(id),
+        e => NatErr::Fatal(e),
+    })
+}
 fn local_datetime(vm: &mut Vm, args: &[JValue]) -> R {
     if super::iso_date_compat::is_iso(vm, args[1]) {
         return super::iso_date_compat::local_datetime(vm, args);
@@ -838,6 +909,7 @@ fn format_date(vm: &mut Vm, args: &[JValue]) -> R {
         .object_class(args[1])
         .ok_or_else(|| NatErr::Throw(vm.err_npe()))?;
     let desc = vm.str_of(vm.classes[class as usize].descriptor).to_owned();
+    let mut zone_name = None;
     let (wall, has_time, offset) = match vm.payload_of(args[1]) {
         Some(Native::LocalDay(day)) => (i64::from(day) * 86_400_000, false, None),
         Some(Native::LongBox(day)) if desc == "Ljava/time/LocalDate;" => {
@@ -858,6 +930,7 @@ fn format_date(vm: &mut Vm, args: &[JValue]) -> R {
                 )));
             };
             let offset = super::date_zone_compat::offset_at(vm, zone, millis)?;
+            zone_name = Some(super::date_zone_compat::short_name(vm, zone, millis)?);
             (
                 super::date_zone_compat::local_millis(vm, zone, millis)?,
                 true,
@@ -1030,7 +1103,8 @@ fn format_date(vm: &mut Vm, args: &[JValue]) -> R {
                 ('X' | 'x' | 'Z', 1..=5) if offset.is_some() => {
                     Some(render_offset(offset.unwrap(), c, count))
                 }
-                ('H' | 'h' | 'k' | 'K' | 'm' | 's' | 'a' | 'S' | 'X' | 'x' | 'Z', _) => None,
+                ('z', 1..=4) if zone_name.is_some() => zone_name.clone(),
+                ('H' | 'h' | 'k' | 'K' | 'm' | 's' | 'a' | 'S' | 'X' | 'x' | 'Z' | 'z', _) => None,
                 _ => {
                     return Err(NatErr::Throw(vm.throwable_of(
                         "Ljava/time/DateTimeException;",
@@ -1321,6 +1395,9 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         ("Ljava/time/format/DateTimeFormatterBuilder;", "toFormatter", "(Ljava/util/Locale;)Ljava/time/format/DateTimeFormatter;", true, to_formatter),
         ("Ljava/time/format/DateTimeFormatterBuilder;", "toFormatter", "()Ljava/time/format/DateTimeFormatter;", true, to_formatter),
         ("Ljava/time/LocalDate;", "parse", "(Ljava/lang/CharSequence;Ljava/time/format/DateTimeFormatter;)Ljava/time/LocalDate;", false, local_date),
+        ("Ljava/time/format/DateTimeFormatter;", "parse", "(Ljava/lang/CharSequence;Ljava/time/temporal/TemporalQuery;)Ljava/lang/Object;", true, parse_query),
+        // Guest method references (YearMonth::from) implement this interface.
+        ("Ljava/time/temporal/TemporalQuery;", "queryFrom", "(Ljava/time/temporal/TemporalAccessor;)Ljava/lang/Object;", true, super::abstract_function),
         ("Ljava/time/LocalDate;", "atStartOfDay", "(Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;", true, start_of_day),
         ("Ljava/time/LocalDateTime;", "parse", "(Ljava/lang/CharSequence;Ljava/time/format/DateTimeFormatter;)Ljava/time/LocalDateTime;", false, local_datetime),
         ("Ljava/time/ZonedDateTime;", "parse", "(Ljava/lang/CharSequence;Ljava/time/format/DateTimeFormatter;)Ljava/time/ZonedDateTime;", false, zoned_datetime),
@@ -1761,5 +1838,22 @@ mod tests {
             assert!(parse(text, pattern, false).is_none());
         }
         assert!(parse("2024-02-29", "yyyy-MM-dd", false).is_some());
+    }
+}
+#[cfg(test)]
+mod weekday_tests {
+    #[test]
+    fn full_and_short_weekday_names_parse_and_must_match_the_date() {
+        let en = Some(chrono::Locale::en_US);
+        let day = |text: &str, pattern: &str| {
+            super::parse_localized(text, pattern, false, &[], en).map(|(_, day)| day)
+        };
+        assert_eq!(
+            day("Friday, January 5, 2024", "EEEE, MMMM d, yyyy"),
+            Some(19727)
+        );
+        assert_eq!(day("Fri, 5 Jan 2024", "EEE, d MMM yyyy"), Some(19727));
+        assert_eq!(day("Monday, January 5, 2024", "EEEE, MMMM d, yyyy"), None);
+        assert_eq!(day("/2024/01/05", "'/'yyyy'/'MM'/'dd"), Some(19727));
     }
 }

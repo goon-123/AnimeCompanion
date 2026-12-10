@@ -141,7 +141,8 @@ jobs:
   manga-runtime:
     name: Build on-device manga runtime
     runs-on: macos-15-intel
-    timeout-minutes: 30
+    # A cold or slow runner has taken 22 minutes to build and 7 to test.
+    timeout-minutes: 45
     env:
       RUSTUP_TOOLCHAIN: '1.99.1'
     steps:
@@ -248,6 +249,52 @@ jobs:
         with:
           name: AnimeCompanion-manga-licenses
           path: App/MangaRuntimeLicenses.txt
+          retention-days: 30
+  manga-runtime-swift:
+    # The Swift runtime suite on its own, on every manual build, so it is not
+    # stuck behind the longer simulator journeys and their time limits.
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    needs: manga-runtime
+    name: Swift manga runtime tests
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build bundled on-device JavaScript resources
+        run: npm --prefix Tools/SeanimeRuntime ci --ignore-scripts --no-audit --no-fund && npm --prefix Tools/SeanimeRuntime run build
+      - name: Download bundled on-device manga runtime
+        uses: actions/download-artifact@v4
+        with:
+          name: AnimeCompanion-manga-runtime
+          path: build/MangaRuntime.xcframework
+      - name: Download runtime license notices
+        uses: actions/download-artifact@v4
+        with:
+          name: AnimeCompanion-manga-licenses
+          path: App
+      - name: Download native runtime test fixtures
+        uses: actions/download-artifact@v4
+        with:
+          name: AnimeCompanion-manga-fixtures
+          path: Tests/MangaRuntimeTests/Fixtures
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Run the Swift runtime and fixture tests
+        run: bash scripts/check-simulator.sh iphone runtime
+      - name: Upload runtime test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AnimeCompanion-runtime-swift
+          path: |
+            build/runtime-iphone-diagnostics
+            build/Runtime-iphone.xcresult
+          if-no-files-found: ignore
           retention-days: 30
   manga-reader:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_ui_tests }}

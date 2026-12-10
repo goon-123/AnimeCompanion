@@ -12,6 +12,26 @@ struct Parts {
     script: String,
     extensions: String,
 }
+thread_local! {
+    static DEFAULT_TAG: std::cell::RefCell<String> = std::cell::RefCell::new("en_US".into());
+}
+
+/// The device locale `Locale.getDefault()` reports, as the app sends it
+/// ("en_US", "fr_CA@calendar=…"): language, script and region only, else
+/// en_US, which an English device reports in Mihon.
+pub(super) fn set_default(identifier: &str) {
+    let base = identifier.split('@').next().unwrap_or_default();
+    let valid = !base.is_empty()
+        && base.len() <= 20
+        && base
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+        && base.split(['_', '-']).next().is_some_and(|l| {
+            (2..=3).contains(&l.len()) && l.bytes().all(|c| c.is_ascii_alphabetic())
+        });
+    DEFAULT_TAG.with(|tag| *tag.borrow_mut() = if valid { base.into() } else { "en_US".into() });
+}
+
 fn language(value: &str) -> String {
     let value = value.to_lowercase();
     match value.as_str() {
@@ -43,7 +63,8 @@ fn parts(vm: &mut Vm, value: JValue) -> Result<Parts, NatErr> {
     }
     let tag = match vm.payload_of(value) {
         Some(Native::Str(tag)) => tag,
-        Some(Native::Opaque) => return Ok(Parts::default()),
+        // `Locale.getDefault()`: the device's language and region.
+        Some(Native::Opaque) => DEFAULT_TAG.with(|tag| tag.borrow().clone()),
         _ => return Err(NatErr::Throw(vm.err_npe())),
     };
     if tag.len() > 512 {

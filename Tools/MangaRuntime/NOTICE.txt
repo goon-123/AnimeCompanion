@@ -15,6 +15,13 @@ Licensed under the Apache License, Version 2.0.
 Built from the published JVM class using D8 8.12.28; no source logic is changed.
 Reproduction: python3 scripts/rebuild-manga-support.py
 
+Bundled data: Public Suffix List, version 2026-12-07_11-29-04_UTC
+(commit f28627ad3c98a51859b832beaf45185a3da651ff), by Mozilla and contributors.
+https://publicsuffix.org/list/public_suffix_list.dat
+Licensed under the Mozilla Public License, Version 2.0: https://mozilla.org/MPL/2.0/
+Included unmodified as support/public_suffix_list.dat and used to find a host's
+registrable domain, as OkHttp's HttpUrl.topPrivateDomain() does.
+
 Keiyoushi is an independent extension repository. AnimeCompanion is not an
 officially supported Keiyoushi client. Extension packages are downloaded only
 when the user installs them; no extension APKs are distributed with the app.

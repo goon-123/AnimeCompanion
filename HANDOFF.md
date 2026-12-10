@@ -1,0 +1,1017 @@
+# Handoff: manga extension compatibility work (branch `claude/0.62.6`)
+
+Written 2026-12-05 so another assistant can continue. Everything listed under
+"Done" is committed and pushed on `claude/0.62.6`.
+
+## 0.62.45 / build 200 (jsoup text selectors, notOffered, 0.62.44 catalog fixes)
+
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48440595476/artifacts/16353437474) (run 48440595476; every job passed, Swift manga runtime tests 140 of 140; Rust 421 passed, 6 ignored).
+
+- `src/jsoup_compat.rs`: jsoup's `:containsOwn`, `:containsWholeText`,
+  `:containsWholeOwnText`, `:matches`, `:matchesOwn`, `:matchesWholeText`,
+  `:matchesWholeOwnText` become per-predicate marker attributes (the same
+  mechanism as `[attr~=regex]` and `:containsData`); `:eq/:lt/:gt` become
+  `:nth-child`. dom_query could not parse them, and an unparseable
+  selector selected nothing (silently). `:contains` itself is still
+  dom_query's (case-sensitive, unlike jsoup). `closest`, `is` and
+  `Elements.not` go through the same rewrite. `Element.ownText` now
+  follows jsoup (collapsed whitespace, `<br>` as a space, trimmed, `pre`
+  kept). Text tests read at most 32 MB per selector and charge the budget.
+  Tests `jsoup_text_selectors_match_own_whole_and_regex_text`,
+  `own_text_collapses_whitespace_like_jsoup`.
+- `src/diagnostics.rs` + `lib.rs`: `refused_by_extension`: an uncaught
+  `UnsupportedOperationException`/`NotImplementedError` thrown by the
+  extension's own source method (no " via " native, not a platform class)
+  is kind `notOffered`. Swift: `MangaRuntimeIssue.searchNotOffered`, origin
+  `.source`; the check's search step passes "The source doesn't offer
+  search".
+- `src/jsoup_xml_compat.rs`: text runs starting with a multibyte character
+  (Hentai1.io panic at line 178).
+- `src/json_serializer_compat.rs`: `PairSerializer` (Toonsutra filters).
+- `src/message_digest_compat.rs` (new): `MessageDigest` subclasses keep
+  their name and run their own `engine*` methods (J-Novel's BLAKE2b).
+- `src/source_framework_compat.rs`: `FilterList(List)` given the
+  extension's own `List` class reads it through `size()/get()` (Pixiv).
+- `src/response_budget_compat.rs`: `PER_BYTE` 12 → 160 (Toonkotsu's
+  292 KB Next.js page; unverified against the real page).
+- Checked, not ours: "Read … Manga Online" NPE at `Generated.b` (reads fine
+  with ordinary markup offline).
+- `runtimeSince = 200`.
+
+## 0.62.44 / build 199 (MangaMachina page drawing; verification queue)
+
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48393676132/artifacts/16333325832) (run 48393676132; every job passed, Swift manga runtime tests 141 of 141; one browser test failed its first try during simulator start-up, 18 s against its 5 s budget, and passed on the automatic retry).
+
+- `src/graphics_compat.rs`: `Canvas.drawBitmap(Bitmap, Rect, Rect, Paint)`
+  clips a source rectangle outside the bitmap and shrinks the destination
+  by the same proportion (Skia's bitmap device). Test
+  `rectangle_copies_clip_and_pixel_arrays_support_negative_stride`.
+  `BitmapFactory.Options` has its 19 fields (`options_init` sets inScaled
+  and inPremultiplied); decodeStream(InputStream, Rect, Options) and
+  decodeByteArray with Options go through `decode_with`.
+- `src/http_query_compat.rs`: `HttpUrl.fragment()` percent-decodes.
+- `src/jsoup_xml_compat.rs` (new): `Parser.xmlParser()` returns a marker;
+  `Jsoup.parse(..., parser)` with it builds the tree with a lenient XML
+  tokenizer (own root elements, self-closing tags, entities) and delegates
+  every other call to the HTML parse native captured at install.
+- `src/canvas_text_compat.rs` (new): `android.graphics.Color`, the Paint
+  Style/Join/Cap/Align enums with `values()`, text state appended to the
+  Paint's fields (`TEXT_STATE` object; `paint_copy` detaches it,
+  `image_filter_compat::set_color_filter` keeps it), `FontMetrics`,
+  `RectF`, `Typeface.createFromFile/create/defaultFromStyle`, the static
+  faces DEFAULT, DEFAULT_BOLD, SANS_SERIF, SERIF, MONOSPACE (fields
+  `[null bytes, style]`: system font) with getStyle/isBold/isItalic;
+  bold (style bit or FAKE_BOLD_TEXT_FLAG) strokes the outline by Skia's
+  fake-bold width, italic leans -0.25. MangaMachina reads DEFAULT_BOLD
+  when its font request is not successful. Canvas
+  `drawText`, `drawRoundRect`, `drawRect`, `drawOval`, `drawCircle`,
+  `scale`, `getWidth/getHeight`, with
+  glyphs from ab_glyph =0.2.32 and coverage from ab_glyph_rasterizer
+  =0.1.10. ab_glyph outline bounds keep min.y = y_max. The rasterizer
+  sums one running total across its buffer, so lines are split at the box
+  edges and clamped; raster width is box width + 3. Default font: system
+  paths in `system_font()`; the iOS ones are unverified, and with none
+  readable drawing throws UnsupportedOperationException (runtimeGap).
+- `src/file_compat.rs`: `File.createTempFile(prefix, suffix)` calls the
+  three-argument native with the source's `cache_root` (IOException
+  without one). `read_font` needs a `ReadPath` grant.
+- MangaMachina (`all.rawkumame` 1.6.4, `Lu1;` interceptor): image URL
+  fragment `{"width","height","svg"}`; it saves `/media/_fonts/*.ttf` to
+  a temp file, scales a width × height overlay onto the page and draws
+  `rect` (rx, fill, stroke) and `text` (textLength, stroke) into it.
+  Offline: probe with `cacheDirectory` set in MANGA_DEBUG_OP
+  (`debug_source_probe` does not read MANGA_DEBUG_CACHE).
+- `App/MangaSourceSessionView.swift`: `MangaWebsiteSite.sharing` (other
+  session keys that receive the same cookies on Use session);
+  `continuesWhenPassed`, `progress` and `onSkip`. The coordinator
+  evaluates `MangaWebsiteBrowser.glance` every 700 ms (challenge /
+  blocked / clear / loading; it reads, never clicks). `passed` is set
+  when a challenge was seen and then two clear glances follow. With
+  `onSkip`, saving does not dismiss: the queue shows the next website.
+- `App/MangaCatalogCheck.swift`: `queued` plus `checkAgain(keys)`
+  (queues behind a run; `busy` covers a run and its queue);
+  `plan(for: [String])`; `VerifySite` and `verificationSites` (grouped by
+  home host without `www.`; entries without sessionKey left out);
+  `MangaCatalogVerifyQueueView`. Test
+  `testVerificationGoesWebsiteByWebsiteWithOneSessionForSourcesOnTheSameSite`.
+
+## 0.62.43 / build 198 (VIZ: bundled coroutines, body streams, array indices)
+
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48365115955/artifacts/16315728836) (run 48365115955; every job passed, Swift manga runtime tests 139 of 139).
+
+- `src/coroutine_compat.rs`: `java.util.concurrent.Executor` as a marker
+  interface. VIZ bundles kotlinx.coroutines (R8-minified; `Lg1;` is its
+  CoroutineScheduler, `Lpa;.a` its launch/async builder, `Lk1;.q`
+  resumeCancellableWith). `IntrinsicsKt.intercepted` is the identity in
+  this runtime, so its builders resume the block directly on the guest
+  thread and the scheduler never dispatches.
+- `src/continuation_compat.rs`: `IntrinsicsKt.createCoroutineUnintercepted`
+  (Function1 and Function2). A BaseContinuationImpl block answers
+  `create(...)`; any other block gets
+  `Lapp/animecompanion/SuspendFunctionStart;` (block, receiver, completion,
+  has-receiver, started), which calls it on its first resume through
+  `start_coroutine`.
+- `src/okio_peek_compat.rs`: `inputStream()` on `Lokio/BufferedSource;`,
+  `Lokio/RealBufferedSource;` and the peek source; it consumes what is left
+  into a ByteArrayInputStream (`Lokio/Buffer;` keeps the interpreter's own,
+  non-consuming one). VIZ's `Li4;.intercept` reads the EXIF ImageUniqueID
+  key (`k:k:…`, 64 hex values) from `peek().inputStream()`, then decodes
+  the page from `source().inputStream()`.
+- `src/kotlin_collection_compat.rs`: `ArraysKt.getIndices` and
+  `getLastIndex` for every primitive array and Object[].
+- `src/debug_probe_tests.rs`: `MANGA_DEBUG_SAVE=path` writes the whole
+  result (OK: is cut at 3,000 characters).
+- Offline fixtures (scratch, not committed): series page with
+  `section#series-intro` and `a.o_chapter-container[id^=ch-]` rows
+  (`data-target-url`, locked ones as `javascript:…(id,'/path')`), reader page
+  with `var pages = N;`, `get_manga_url` answer `{"ok":1,"data":{"1":url}}`,
+  and a generated 800 × 1200 JPEG with the key in EXIF.
+- Not changed: `Canvas.drawBitmap` throws for a source rectangle outside
+  the bitmap; Android clips instead. Real VIZ keys stay inside.
+- `runtimeSince = 198`.
+
+## 0.62.42 / build 197 (string views, JSON equality, strict int)
+
+IPA: in 0.62.43 (run 48361783664 was cancelled when 0.62.43's started).
+
+- `src/string_view_compat.rs` overrides `String.length`, `charAt`,
+  `codePointAt`, `substring` (both), `subSequence` and `indexOf` (char and
+  string, with and without a start). Strings of 2 KB or more get a view:
+  `Seen::Ascii` (bytes are units) or `Seen::Wide(Rc<[u16]>)`, kept in a
+  thread-local list of 8 (16 MB of units, the newest always kept). The view is keyed by a
+  token stored in a hidden field after the String class's declared fields;
+  a collection replaces a freed object whole (token gone), and the view
+  also checks the payload's address and length. The interpreter's natives
+  converted the whole string per call (`u16(s)`), which made Toon Hub's
+  flight-data parser (`Lc1;.a`) quadratic.
+- `src/text_index_compat.rs` searches a String's view (ASCII byte search
+  when case matters) and charges only the scanned stretch.
+- `src/json_compat.rs`: `equals`/`hashCode` on JsonElement, JsonPrimitive,
+  JsonObject, JsonArray and JsonNull compare content (objects as maps).
+  `JsonElementKt.getInt/getLong` throw NumberFormatException for content
+  that is not a whole number (interpreter returned 0). Tailspace `Ls2;.d`
+  and DouDouDoujin `Generated.c` are turbo-stream resolvers.
+- `src/kotlin_collection_compat.rs`: `CollectionsKt.filterNotNullTo`
+  (Iterable) and `ArraysKt.filterNotNullTo` (array).
+- Offline fixtures (scratch, not committed): Toon Hub page with
+  `self.__next_f.push` chunks; Tailspace `browse.data` turbo-stream with and
+  without `["D", ms]`; DouDouDoujin `series.data` pages (`{"series":
+  {"items", "next"}}`) and a guessed single-fetch redirect body.
+- `runtimeSince = 197`.
+
+## 0.62.41 / build 196 (Filter.Select values, search step, AniNext-first catalog results)
+
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48350142623/artifacts/16312355823) (run 48350142623; every job passed, Swift manga runtime tests 139 of 139).
+
+- `src/filter_wire.rs` wraps the base `Filter$Select.<init>` (all three
+  signatures) and `getValues`: the constructor keeps the values array in a
+  hidden slot after the class's declared instance fields
+  (`classes[class].instance_fields.len()`), and `getValues` returns that
+  array, so its runtime class (`[Lc4;` in Atsumaru 1.6.29, from
+  `toTypedArray()`) survives `Lx;.p`'s check-cast. Before, the keiyoushi
+  native returned a fresh `Object[]`. The slot is a field, so the collector
+  also keeps the array and every option alive (the interpreter's
+  `Native::SFilter` does not trace `options`; latent, only matters if a
+  young collection ran while options were otherwise unreachable).
+- Atsumaru builds its filter list only with a cache folder (it reads and
+  writes `filters.json.zst`); the probe needs `"cacheDirectory"` in
+  MANGA_DEBUG_OP to reproduce (`{"op":"filters"}` was empty without it).
+- `src/diagnostics.rs`: `ClassCastException` "java.lang.Object[] cannot be
+  cast to [..." is `runtimeGap` (AniNext side), not `sourceError`.
+- `MangaSourceCheck.Stage.search` after `.image`: `searchQuery(title)` (first
+  word of 3+ letters or digits from the series it read, up to 20
+  characters), `browse(mode: "search")`; errors fail, empty passes.
+  `MangaCheckDebug.search`. The mock store answers "search" separately
+  (`searched`, `searchError`, `searchFinds`).
+- `MangaCatalogCheck`: `report(app:now:)` rewritten (AniNext and
+  unclassified first with `details(for:)`, others one line with
+  `diagnostic`), `Group` (read / verification / failed(origin)),
+  `keys(in:)`, `details(for:)`, `aniNextSide(plan)`, `isAniNextSide`.
+  View: result rows open `MangaCatalogCheckListView` in a sheet; sources
+  open `MangaCatalogCheckEntryView` (sheets, so the parent's
+  `onDisappear { stop() }` does not fire). `runtimeSince = 196`.
+
+## 0.62.40 / build 195 (topPrivateDomain, verify from the catalog check)
+
+IPA: run 48320946140, artifact 16297880464 (https://github.com/goon-123/AnimeCompanion/actions/runs/48320946140/artifacts/16297880464).
+
+- `Tools/MangaRuntime/src/public_suffix_compat.rs` overrides
+  `okhttp3.HttpUrl.topPrivateDomain()` (the interpreter's only stripped
+  "www."). Rules from `support/public_suffix_list.dat` (Public Suffix List
+  2026-12-07_11-29-04_UTC, commit f28627ad3c98a51859b832beaf45185a3da651ff,
+  MPL 2.0, from the publicsuffixlist 1.1.2.20261208 wheel), parsed once:
+  exceptions, then the longest exact or wildcard rule, else the last label;
+  IP addresses and public suffixes give null. Atsumaru 1.6.29's interceptor
+  (`Lg0;.intercept`, `h0.e`) compares registrable domains for
+  Sec-Fetch-Site; cdn.atsu.moe blocked `cross-site` image requests.
+- `MangaCatalogCheckEntry.sessionKey` (sha256 of the checked APK + ":" +
+  source id, as `MangaRuntime` keys cookies) and `homeURL`.
+  `MangaCatalogCheck.verificationKeys`, `website(for:)`,
+  `plan(for:catalog:)`. `MangaSourceSessionView` takes
+  `site: MangaWebsiteSite?` (key and front page) for sources that are not
+  installed. The catalog view's Needs verification section opens it and
+  re-checks the one source on Use session.
+- Comix `JsonPrimitive.length` screenshot predates 0.62.38; offline checks
+  with realistic data and a stress interpreter (young collection every
+  callback, no slot reuse, use-after-free reporting in `Arena::get`) found
+  nothing. The stress copy was a scratch build only, not committed.
+
+## 0.62.39 / build 194 (catalog check for debugging)
+
+IPA: run 48237576571, artifact 16254287272 (https://github.com/goon-123/AnimeCompanion/actions/runs/48237576571/artifacts/16254287272).
+
+- `MangaCatalogCheckEntry` gains `build`, `apk`, `previous` (record without
+  debug) and `previousBuild`. `MangaCatalogCheckHistory.load` keeps every
+  entry (old files: the snapshot's build) and `isCurrent(entry)` replaces
+  the drop-on-load rule. `unchecked(plan)`: no entry, new version, not
+  final, or not read and not current. `notRead(plan)`, `keptRead(plan)`.
+- `MangaCatalogCheck.run`: each check runs with `MangaRuntime.attended`
+  false (`checkOnce`); `retries(record)` (failed, not package stage, not
+  HTTP 4xx) runs it again after the pause, `merge` sets `attempts` and
+  `firstTry`. `source:` lets tests supply the checked store.
+- `MangaRequestTrail` (App/MangaRequestTrail.swift): TaskLocal
+  `MangaRuntime.trail`, set by `MangaSourceCheck.run`, passed to
+  `MangaRuntimeHTTP`, which notes each request and web view load. Addresses
+  go through `MangaRequestTrail.address` (no user, password or fragment;
+  secret-looking query values hidden).
+- `MangaCheckDebug` on `MangaSourceCheckRecord.debug` (all optional):
+  diagnostic kind/api/location/status (`MangaRuntimeIssue.debugAPI`,
+  `debugLocation`), series/chapter/image, per-step milliseconds, the
+  failing step's last 12 requests, attempts, firstTry.
+- Report: shared summary, then kept-reads line, Changes since the previous
+  check, Read on the second try, Slowest sources that read, Debug details
+  (device, then AniNext side first).
+
+## 0.62.38 / build 193 (one slot, one object)
+
+IPA: run 48230231204, artifact 16252370852 (https://github.com/goon-123/AnimeCompanion/actions/runs/48230231204/artifacts/16252370852).
+
+- Interpreter patch: `Arena` gains `on_free` (one flag per slot);
+  `reclaim` returns whether the slot was live and never lists it twice;
+  `alloc` clears the flag; `Arena::is_free`. `Vm::gc` skips slots already
+  free and replaces dead objects with an empty `JObject` (as `gc_young`).
+  The original collector re-listed free slots on every collection; any VM
+  collected twice (kept sources: `session_cache::begin` plus
+  `Context::call`) handed one slot to two objects. Fresh operations run
+  bridge calls through `invoke_on`, which does not collect.
+- `prepare-manga-interpreter.py`: new `PATCHED_VM_SHA256` and
+  `PATCHED_OBJECT_SHA256`; `legacy_before_slots` migrates 0.62.37
+  checkouts; `legacy_before_window` now names `BEFORE_SLOTS_OBJECT_SHA256`.
+- Freed objects are now empty at once, so code that keeps an object id
+  across a collection without rooting it fails at once instead of working
+  until the slot is reused (`coroutine_compat` had such a test).
+- `session_cache`: `stopped_by_runtime` (unsupportedAPI or runtimeGap, and
+  not an `uncaught` guest exception) on a reused source runs the operation
+  again on `load`; `Sessions::retried` counts it. `Command` and its input
+  types derive `Clone`.
+- `serialization_compat::begin_operation` clears `ABSENT_REQUIRED` from
+  `perform`.
+
+## 0.62.37 / build 192 (faster interpreter, large lists, 0.62.35 catalog fixes)
+
+IPA: run 48147382662, artifact 16209559894 (AniNext-unsigned-IPA).
+
+- Interpreter patch (`support/dexvm-core.patch`, now 14 files with
+  `src/vm/object.rs`): `vm::trace_enabled()` (OnceLock) replaces every
+  `DEXVM_TRACE` read in the patched files; per-step and per-invoke debug
+  blocks in interpret.rs removed. `Vm::gc_young(from, extra)`: reclaims
+  fresh slots ≥ `from` that no older object (all treated as roots), frame
+  (`Frame::collect_refs`), static, interned string, monitor or `extra`
+  reaches; payloads dropped at once; `Arena::free_from` skips already-free
+  slots. `vm::YoungWindow` decides when (live grew by max(262,144, live/2)).
+  `run_serializer`'s list branch decodes items one at a time and collects
+  with the decoded items as roots.
+- `prepare-manga-interpreter.py`: new SHA constants, `PATCHED_OBJECT_SHA256`,
+  and legacy checks `legacy_before_trace_once` (0.62.29–0.62.36),
+  `legacy_before_young` and `legacy_before_window` (this version's first two
+  pushes; CI restores `target` by prefix, so every pushed state needs one).
+- `kotlin_helpers_compat`: native sorts collect between comparisons
+  (`Young`). `kotlin_collection_compat::LIMIT` is 1,000,000 (was 100,000)
+  and shared.
+- `response_budget_compat.rs` (new): responses grant 12 instructions per
+  byte, capped at 600 million per operation, credited when HTTP natives
+  return. `connect()` reports received bytes.
+- `extension_gap_compat.rs` (new): keySet, Cookie.Companion,
+  RequestBody.EMPTY, DecimalFormat.format(Object), decoder whole-number,
+  char and null-mark reads. `serialization_compat::byte_array_descriptor`.
+- `quickjs_compat`: `compile` overrides the interpreter's; its bytes are
+  `COMPILED` (a marker) plus the script's UTF-8, so `execute` works on any
+  engine (Mangago compiles in a `lazy` with an engine it closes). Old
+  per-engine tokens still resolve through `host.scripts`.
+- `extension_gap_compat`: `MapsKt.plus(Map, Pair)` and `plus(Map, Map)`
+  override the interpreter's, which threw an NPE for anything but
+  `Native::Map`; `JsonObject` arguments become string keys and element
+  objects (Dynasty Scans).
+- `lib.rs` `regex_find_all`: compact spans; `regex_compat`: `span_base`
+  added to ranges and groups, `next_match`.
+- App: `MangaRuntimeHTTP.responseLimit` 32 MB (was 16 MB) for one response;
+  64 MB per operation unchanged.
+- App: `MangaExtensionError.timeLimit` (AniNext side) replaces
+  `URLError(.timedOut)` where AniNext's own step deadline ends a step:
+  `checkCancellation`, the request semaphore when its wait was cut to the
+  deadline, and the browser bridge's 5 s wait when less remained.
+  `MangaExtensionError.stepSeconds` = 120 (was 60). Session timeouts 30 s
+  idle / 120 s resource (were 20 / 25), per request `min(30, remaining)`,
+  semaphore `min(122, remaining)`. A `URLError.timedOut` from URLSession
+  itself is still website side.
+- Note: `alloc_string` interns every runtime string for the VM's life
+  (`runtime_strings` is a GC root), a remaining source of memory in long
+  operations.
+
+## 0.62.36 / build 191 (sources stay loaded between screens)
+
+IPA: run 48131258471, artifact 16206525430 (AniNext-unsigned-IPA).
+
+- Runtime `lib.rs`: `execute` is split into `check_command`, `cache_trim`,
+  `prepare`, `connect`, `open` and `perform`; `ac_manga_execute` hands a
+  `HostCall` to `session_cache::on_worker` when the command has
+  `keepSession`, else runs it in place. New C call
+  `ac_manga_release_sessions` (header, EMBEDDING.md).
+- Runtime `session_cache.rs` (new): `Sessions { kept }`, worker thread
+  "manga-runtime-sessions" (16 MB stack), `KEPT` 3, `IDLE` 600 s. Reuse needs
+  the same slot (APK, source index, settings id) and key (plus sorted
+  settings, locale, zone, UA, cache folder), and an empty frame stack.
+  `keeps` drops sources after unsupportedAPI, executionLimit or runtimeGap
+  errors. `begin` runs `vm.gc` rooted at the source instances, resets the
+  budget, recursion depth and fatal site, the default locale and
+  `browser_compat::begin_call`. `release` only queues a clear.
+- Runtime `lock_wait_compat.rs` (new): `Condition.awaitNanos` sleeps (≤60 s,
+  20 ms slices, `check_deadline` each slice) and returns 0.
+- Probe: `MANGA_DEBUG_KEEP=N` runs the op N times on one kept source.
+- App: `MangaRuntime.run` sets `keepSession` when `networking && attended`
+  and a source id is given. `MangaRuntime.releaseKeptSources()` on memory
+  warning (AnimeCompanionApp), reset (AppReset), install/update and removal
+  (MangaExtensionStore) and `sourceSessionChanged`.
+- Known drift, not from this change: `test_fixture_inventory_checksums…` in
+  scripts/tests/test_manga_audit.py fails because nine pinned APKs
+  (peppercarrot, toonlook, dcuniverseinfinite, infinitescan, leslievictims,
+  onemangaco, schalescans, thedrawplay, toonz) have no record in
+  support/compatibility-fixtures.json and WeebCentral 1.6.27's recorded
+  digest is the older build's. Their exact release tags need checking
+  before they are recorded. It runs only in the PR-triggered audit workflow.
+
+## 0.62.35 / build 190 (site checks a source draws itself)
+
+IPA: run 48077599955, artifact 16177488552 (AniNext-unsigned-IPA).
+
+- Runtime `browser_compat::load`: a page that loads a captcha script and
+  talks to one of the source's bridges (`hidden_captcha`) now loads with
+  `"check": true` instead of failing; only a captcha provider's own address
+  (`captcha_host`) is still refused. If the host cannot show it, the load
+  fails with `HIDDEN_CAPTCHA` (a website check). Web field 7 marks a check
+  page; root fields 6/7 hold the time spent on checks and when the open one
+  appeared. `deadline_now` (used for every deadline comparison and for new
+  `withTimeout` deadlines) stops while a check is open, 180 s at most in
+  all; delays use real time. A `cancelled` event throws `CHECK_CLOSED`.
+- Runtime `site_check_compat` (new): `registerActivityLifecycleCallbacks`
+  calls created/started/resumed with one Activity per VM (static on the
+  Activity class); `Activity.isFinishing/isDestroyed/getApplication`;
+  `android.app.Dialog` (fields: content, cancel listener, dismiss listener,
+  showing); WebView sizing calls (`getWidth` 390, `getHeight` 844, others
+  no-ops). Natives are registered before `ensure_class_by_desc(Dialog)`:
+  the VM only makes framework classes it has natives for.
+- App: `MangaBrowserCommand.check`; `MangaRuntimeBrowser(showsChecks:onCheck:)`
+  presents `MangaSiteCheckSheet` (App/MangaSiteCheckSheet.swift) with the
+  session's own WKWebView, `isModalInPresentation`, Cancel inserts a
+  `cancelled` event. `MangaRuntimeHTTP.deadline` leaves out sheet time (180 s
+  cap). `MangaRuntime.attended` (TaskLocal, default true) is cleared by
+  `MangaSourceBatchCheck.run`, so batch checks refuse check pages.
+- Offline: MangaCloud 1.6.2 and Comix 1.6.69 `book` complete their own
+  check flows with a scripted `token:` message (see BUILD_STATUS.md). Not
+  yet seen on a phone: Turnstile inside the sheet's WKWebView (the page's
+  fetch calls go through the runtime's request hook, as for other pages).
+
+## 0.62.34 / build 189 (Comix verification page)
+
+- `MangaWebsiteCheck.verificationPage(for:response:body:)` (App/MangaRuntime.swift):
+  JSON captcha replies note the named check page (same host) or the front
+  page as the challenged page, instead of the API URL.
+  `MangaSourceSessionView.startPage` opens it.
+- On the phone, 0.62.33 Comix: series reached the API, got
+  `captcha_required` with `"challenge":"/@waf/challenge"`, and the sheet
+  showed raw JSON. Expect the site's check page now. Not yet known: whether
+  the API accepts the session cookies after the person passes it there.
+- MangaCloud: verifying in the sheet and Use session still ends in "try
+  again" (0.62.33). Fixed in 0.62.35 (its token only comes from its own
+  check page). IPA: run 48071751806, artifact 16172962788.
+
+## 0.62.33 / build 188 (Comix series: suspending Mutex)
+
+- `java_compat::mutex_lock`: when the lock is held and the caller is a
+  scheduled coroutine (`coroutine_event_compat::driving` and a non-null
+  continuation), it schedules a `MUTEX` event whose target is a
+  `MutexWaiter` (fields: mutex, owner) and returns COROUTINE_SUSPENDED.
+  `coroutine_event_compat::ready` takes the lock for the waiter with
+  `mutex_waiter_acquire` and resumes with Unit. Otherwise it pumps events
+  until the lock is free. Tests:
+  `suspend_mutex_lock_runs_inline_without_claiming_reentrancy` (now expects
+  the clear no-releaser failure),
+  `a_parked_lock_takes_the_mutex_once_its_holder_unlocks`.
+- Repro: probe Comix 1.6.69 with `{"op":"book",…}`, not `details` (the app
+  uses `book`; details and chapters run as two tasks). Before: "Mutex would
+  suspend" at `p5.a`. After: completes with JSON fixtures. Single-task ops
+  (popular, pages) fail offline with "Browser event limit exceeded" because
+  the probe browser answers `idle` instantly; Popular works on the phone.
+- MangaCloud: refused hidden Turnstile (0.62.32) means verification never
+  helps it; next AniNext-side step is showing an extension's captcha page.
+- IPA: run 47995006151, artifact 16139329161.
+
+## 0.62.32 / build 187 (Comix series details)
+
+- `browser_compat`: `hidden_captcha` refuses hidden loads of captcha hosts
+  (`challenges.cloudflare.com`, `hcaptcha.com`, `recaptcha.net`), and HTML
+  that includes a Turnstile, hCaptcha or reCAPTCHA script *and* names one of
+  the WebView's registered JavaScript bridges. It throws
+  `IOException(HIDDEN_CAPTCHA)`. Script-only HTML still loads, because
+  many sources run fetched site pages that carry comment-form captchas. MangaCloud's page (same keiyoushi `turnstileBridge` code) is refused
+  too. Test:
+  `hidden_pages_never_render_captcha_widgets`. Never auto-solve these.
+- `diagnostics`: `uncaught java.lang.Exception:` messages are also checked
+  for website-check wording (Comix: "Open in WebView to pass the site's
+  check").
+- `response_body_compat`: a body's media type is kept in slot 1 of its
+  fields (slot 0 stays the kept source), taken from `Content-Type` or
+  `ResponseBody.Companion.create(…, MediaType)`. `contentType()` returns it.
+  `Response.newBuilder()` seeds the builder with the response's body and
+  prior responses. `Response.Builder.build()` keeps the body's media type.
+  `MediaType.type`/`subtype` are lowercase and drop parameters. Tests:
+  `a_body_takes_its_media_type_from_the_content_type_header`,
+  `new_builder_keeps_the_body_and_its_media_type`,
+  `a_created_body_keeps_its_media_type_through_a_built_response`.
+- `request_tag_compat` (new): typed tags live in the fields of a Request or
+  Builder as (class, value) pairs. They are copied by `build()`,
+  `newBuilder()` and `redirect_compat`'s landed `Response.request()`.
+  Untyped `tag(Object)` is filed under `Object`. Tests:
+  `typed_tags_survive_build_and_new_builder`,
+  `untyped_tag_is_filed_under_object`.
+- Probe (`debug_probe_tests`, ignored): `MANGA_DEBUG_EVAL` (browser
+  evaluate value), `MANGA_DEBUG_REDIRECT` (a key ending in `$` matches the
+  URL's end), routes to `*.json` answer as JSON, any numeric dot part of a
+  route file is its status (`captcha.403.json`).
+- IPA: run 47986798175, artifact 16136079586.
+
+## 0.62.31 / build 186 (Comix request signing)
+
+- `http_query_compat`: `HttpUrl.querySize`, `queryParameterName(I)`,
+  `queryParameterValue(I)`; `HttpUrl` `username`/`encodedUsername`/
+  `password`/`encodedPassword`; the four `HttpUrl.Builder` credential
+  setters (null throws like OkHttp); `ProtocolException` constructors with
+  `IOException` as its superclass. Test:
+  `indexed_query_access_and_credentials_match_okhttp`.
+- `kotlin_helpers_compat`: `StringsKt.toLongOrNull(String,I)` and
+  `toLong(String,I)`. Test: `long_parsing_with_a_radix_matches_kotlin`.
+- `platform_compat`: `Random`/`Random$Default` `nextLong(J)` and
+  `nextLong(JJ)`. Test: `random_long_ranges_stay_in_bounds`.
+- `okio_compat` test `new_buffers_carry_a_raw_inflate_round_trip`: Comix's
+  `j5.a` response decoder. `Buffer.<init>` resolves to `Object.<init>`
+  (already gives a bare Buffer its payload), so the scan's flag on it is a
+  false positive.
+- Not added, unreachable: Comix's `v1` Cronet interceptor (and the `y2`
+  follow-up interceptor it builds) is installed only when `java.vm.name` is
+  `Dalvik` (ours is `dexvm`); `Connection.protocol` only runs when
+  `Interceptor$Chain.connection()` is non-null (ours returns null).
+- IPA: run 47976064750, artifact 16132490150 (rebuilt: run 47981419738,
+  artifact 16133610651).
+
+## 0.62.30 / build 185 (Comix on the phone)
+
+- `kotlin_runtime_compat`: `Boxing.boxByte`, `boxShort` and `boxChar`
+  (the VM's `boxChar` returned the raw int). Test:
+  `coroutine_boxing_makes_byte_short_and_char_objects`.
+- On the phone, Comix's hidden-browser key step returned a value, so the
+  AndroidX `JS_INJECTION_IN_FRAME_AND_WORLD` path is not what blocks it
+  there; keep that gap for Temple Scan and recheck Comix with this build.
+- IPA: run 47963833395, artifact 16126961233.
+
+## 0.62.29 / build 184 (Comix, cellular downloads)
+
+- VM patch: `src/vm/native/okhttp/mod.rs` has `http_url_segments` (keeps
+  empty segments), `http_url_percent_decode`, and separate natives for
+  `pathSegments` (decoded) and `encodedPathSegments` (raw); `pathSize`
+  counts the same segments. `prepare-manga-interpreter.py` has the new
+  okhttp hash; older migrations use `PRE_SEGMENTS_HTTP_SHA256`, and
+  `legacy_before_path_segments` migrates the 0.62.28 checkout. The test is
+  `url_resolve_compat::path_segments_keep_empty_segments_like_okhttp`
+  (the VM's own tests file is not in the patch's file list).
+- Debugging tip: `DEXVM_TRACE=1` on the probe prints every call and the
+  native that threw (`uncaught native-throw at … from native …`). It found
+  this one in a few seconds; a request that never reaches the probe's
+  printer failed in an interceptor.
+- Comix's next step needs AndroidX WebKit `JS_INJECTION_IN_FRAME_AND_WORLD`
+  (`WebViewProviderBoundaryInterface.getJavaScriptWorld` and
+  `addJavaScriptOnEvent`, reached by reflection from
+  `WebView.getWebViewClassLoader()`). Same family as Temple Scan.
+- Swift: `OfflineDownloadConnection.cellularAllowed`, `current(...)`,
+  `forTransfer(allowsCellular:)` and `OfflineDownload.allowsCellular`. The
+  store's sessions allow cellular; each fresh request carries the setting.
+  Tests: `testCellularDownloadsFollowTheSettingAndEachRequestKeepsItsRule`.
+- IPA: run 47955734975, artifact 16123277700.
+
+## 0.62.28 / build 183 (gaps from the 0.62.27 export)
+
+- VM patch: `Vm::fatal_site` (cleared when `run_loop` starts) records the
+  frame for any non-exception error, or the caller plus the native for a
+  `NatErr::Fatal`. `Extension::describe_error` hands it to
+  `take_last_throw_site`, and `failure_diagnostic` now attaches a location
+  to `runtimeGap` as well as to uncaught exceptions. Changed files:
+  `src/vm/interpret.rs` (`run_loop` wraps `run_frames`), `src/vm/mod.rs`,
+  `src/keiyoushi.rs`. `prepare-manga-interpreter.py` has the new hashes;
+  the older migrations use `PRE_FATAL_*`, and `legacy_before_fatal_sites`
+  migrates the 0.62.27 checkout.
+- Budget: `kotlin_collection_compat::charge_bytes(vm, len)` charges
+  `len / 1024`. Use it for any work proportional to text or byte length;
+  per-character charges ran large pages out of budget in 0.62.27.
+  `file_compat` and `multipart_compat` keep their own scaled charges.
+- `kotlin_helpers_compat`: `digitToIntOrNull`, `digitToInt(C, I)`.
+  `serialization_compat::install_byte_array_instance`.
+  `graphics_compat`: Typeface constants (lazy statics on the shim class),
+  factories, `setTypeface`, `Layout$Alignment` (created with
+  `kotlin_type_compat::marker` and turned into a final enum class).
+  `response_body_compat`: `Response$Builder.<init>()V`.
+- Swift: `MangaExtensionError.requestLimit` with its own message; the cap
+  itself is `MangaExtensionError.maxRequestsPerStep` (256). A static with the
+  same name as a case does not compile. The transfer cap is 64 MB.
+- `lib.rs` has a test-only `TEST_VM_HOOK` to replace a native after every
+  compat module is installed (see `a_fatal_native_error_names_where_it_stopped_the_run`).
+- IPA: run 47942715950, artifact 16118032484.
+- Open: text drawing (StaticLayout/Canvas text are stubs, so pages come out
+  blank), VIZ's bundled coroutine scheduler, Coomer/Pawchive response size,
+  Temple Scan.
+
+## 0.62.27 / build 182 (gaps from the 0.62.26 export)
+
+- VM patch (`support/dexvm-core.patch`) now also changes `src/vm/crypto.rs`
+  (GCM `J0` for IVs that are not 12 bytes: `IV || pad || 0^64 || len64`)
+  and `src/vm/native/serialization.rs` (`decode_map_key` runs JSON object
+  keys through the key serializer; `collection_element` boxes primitive
+  list items and map values). `prepare-manga-interpreter.py` checks both
+  hashes and migrates the 0.62.26 and early 0.62.27 checkouts
+  (`legacy_null_fatal`, `legacy_before_gcm`).
+- Null receivers: `inv_virt` and `Vm::invoke_virtual(_args)` throw NPE
+  instead of panicking or aborting; `platform_compat` registers
+  `ComparisonsKt.compareValues` (null first).
+- `kotlin_helpers_compat.rs`: `joinTo`/`joinTo$default`, the eight
+  `replaceAfter/Before(Last)` forms, and a wrapper for `thread$default`.
+  `text_index_compat.rs`: UTF-16 `indexOf`/`lastIndexOf` (J-Novel,
+  Mangahere).
+- `security_compat.rs`: ZeroBytePadding. `date_compat.rs`: `E` weekday
+  patterns. `graphics_compat.rs`: `Paint`/`TextPaint` constructors.
+  `jsoup_compat.rs`: element siblings on any node, in-tree `textNodes`.
+  `coroutine_compat.rs`: VIZ's coroutine bridges.
+- **Kotlin `$default` masks:** bits count value parameters, not the
+  extension receiver. Several VM natives read the mask from the wrong
+  argument or test the wrong bit; it only matters when the default is not
+  0/null. `default_audit.py` in the scratchpad listed them; wrap the VM's
+  native (store the original in a `OnceLock<NativeFn>`) rather than
+  patching it.
+- IPA: run 47909187670, artifact 16102087623.
+- Open: `StaticLayout` text rendering (Broccoli Soup), VIZ details
+  (bundled coroutine scheduler), Temple Scan (below). Comix/DeviantArt
+  "No value present", Fanon/Madokami `IOException` not reproduced yet.
+
+## 0.62.26 / build 181 (Keiyoushi's 7 December rebuild)
+
+- Keiyoushi republished every extension at the same versions (index tag
+  `c838d42`); core `keiyoushi.network.call` now awaits with
+  `suspendCancellableCoroutine` + `Call.enqueue`. `cancellable_compat.rs`
+  implements `CancellableContinuationImpl` with `continuation_compat`'s
+  `safe_*` functions; `Throwable.setStackTrace` is a no-op.
+- `continuation_compat::get_context` falls back to
+  `coroutine_compat::current` for the host's uninitialised continuation.
+- Pinned Weeb Central 1.6.27 replaced with the 7 December build.
+- **Watch for this pattern:** a catalog check where nearly every source
+  fails on the same API right after a check that worked usually means
+  Keiyoushi rebuilt its shared code; compare `index.pb` and diff the
+  scan of all packages against the previous download.
+- `unsafe_compat.rs`: `sun.misc.Unsafe` for extensions that bundle
+  kotlinx.coroutines (VIZ). An offset is the field's slot in
+  `ObjectData.fields` (from `field_offsets`); `theUnsafe` is a static
+  holding an opaque instance. Number fields still `Null` compare as 0.
+- `scan_gaps_compat.rs` wraps `Json.encodeToString`/`encodeToJsonElement`:
+  a null value encodes as `null`/`JsonNull` (our `getNullable` returns the
+  same serializer, so the core encoder cannot tell). MangaCloud's captcha
+  page needed it. A visible captcha view for extensions that ask for
+  interaction (manual, by the user) is not built.
+- IPA: run 47853918375, artifact 16079390858. The runtime CI job's limit
+  is now 45 minutes (a slow runner hit 30 after passing every step).
+- Open: Temple Scan (and probably Temple Scan ESP) needs AndroidX WebKit's
+  `MULTI_PROFILE` + `CUSTOM_REQUEST_HEADERS` (see BUILD_STATUS). The glue is
+  inside the extension (`WebViewGlueBridge`): `WebView.getWebViewClassLoader`
+  → `Class.forName("org.chromium.support_lib_glue.SupportLibReflectionUtil")`
+  → `createWebViewProviderFactory()` (an `InvocationHandler`) →
+  `Proxy.newProxyInstance(WebViewProviderFactoryBoundaryInterface)` →
+  `getSupportedFeatures`, `createWebView(webView).getProfile()` →
+  `clearOriginMatchedHeader` / `addOriginMatchedHeader("X-Requested-With",
+  "", origins)`. Only blank that header; throw for anything else (the
+  extension catches and logs it).
+
+## 0.62.25 / build 180 (gaps from the 0.62.24 export)
+
+- Diagnostics: the VM records each exception's first throw site
+  (`support/dexvm-core.patch`, kept across collections while the exception
+  is reachable); `diagnostics::throw_location` reads the thrower in dotted
+  form and the native in descriptor form. Host panics record file:line via
+  a panic hook and `#[track_caller]` accessors. Swift `MangaRuntimeIssue`
+  shows `location` only when it is a safe code name.
+- `prepare-manga-interpreter.py` migrates the 0.62.24 generated checkout
+  (`legacy_sites_cleared`).
+- New modules: `proto_encode_compat.rs`, `date_parts_compat.rs`,
+  `charset_compat.rs` (encoding_rs with the `alloc` feature),
+  `response_body_compat.rs`, `scan_gaps_compat.rs`. `url_resolve_compat.rs`
+  makes `HttpUrl.get` throw; `headers_compat.rs` adds `Headers.values`.
+- `diagnostics::NO_PAGE_IMAGE`: an image-less page that the source refuses
+  to resolve (UnsupportedOperationException or no `imageUrlParse`) is the
+  source's failure.
+- `App/MangaRuntime.swift` sends `localeID`; `Locale.getDefault()` uses it.
+- Pinned Infinite-Scan, Pepper&Carrot, Leslie&Victims and DC Universe
+  Infinite 1.6.2 with tests in `requested_source_tests.rs`.
+- IPA: run 47760680872, artifact 16035143169.
+- **Watch for this pattern:** a synthetic fixture that the source filters
+  differently from the real site (KSBD's "Select" option) gives a misleading
+  failure; read the source in the Keiyoushi clone before blaming the runtime.
+
+## 0.62.24 / build 179 (gaps from the 0.62.23 export)
+
+- New `platform_gap_compat.rs` (installed last): `String.CASE_INSENSITIVE_ORDER`,
+  `InstantConversionsJDK8Kt`, kotlinx `InstantSerializer`, the
+  `CoroutineStackFrame` marker, `KCallable`/`KFunction` markers on function
+  references, `LinkageError` above `NoClassDefFoundError`/`NoSuchMethodError`,
+  and stubs for Mihon's `ca.mpreg.imagedecoder` and Tachiyomi's
+  `tachiyomi.decoder` companions that throw `NoClassDefFoundError`.
+- `catalog_gap_compat.rs`: `FunctionReferenceImpl` gets `CallableReference`'s
+  fields and storing constructors (as `AdaptedFunctionReference` had);
+  `Duration.times-UwyO8pc`.
+- `graphics_compat.rs`: `Bitmap.getConfig`; `compress` writes WebP losslessly.
+- `jsoup_compat.rs`: `before(Node)` / `after(Node)` on Element and Node.
+- `diagnostics.rs`: "no static field" names `owner.FIELD`, not the field type.
+- Swift: `validURL` upgrades public `http://` (port 80) to `https://`, also on
+  redirects; local/private hosts throw `MangaExtensionError.privateAddress`.
+- Pinned Schale Scans 1.6.1 and ToonLook 1.6.2 with regression tests.
+- IPA: run 47713637513, artifact 16015972597.
+- **Watch for this pattern:** extensions that `catch (LinkageError)` around an
+  optional library expect a missing class to be catchable; AniNext's VM treats
+  class-not-found as fatal, so such libraries need throwing stubs.
+
+## 0.62.23 / build 178 (MangaTaro)
+
+- `json_serializer_compat.rs`: `JsonTransformingSerializer` gets the
+  `KSerializer`, `SerializationStrategy` and `DeserializationStrategy`
+  interfaces and a native `serialize` (encode inner, call
+  `transformSerialize`, write the element). `runtimeSince = 178`.
+- 0.62.22 never produced an IPA; this build includes its URI fix.
+- IPA: run 47697957414, artifact 16009187649.
+
+## 0.62.22 / build 177 (URI paths)
+
+- `uri_compat.rs` replaces the pinned `URI.getHost/getPath` with an RFC 2396
+  split. The rebuilt extensions' `setUrlWithoutDomain` uses `URI.getPath`;
+  the old one kept the host, so 217 sources requested `hosthost/...` and
+  got "hostname could not be found". `runtimeSince = 177`.
+- **Watch for this pattern:** "Website side" counts that jump while Popular
+  works on the same site usually mean a URL AniNext built, not the website.
+
+## 0.62.21 / build 176 (Save to Files)
+
+- `MangaCheckReportActions` (App/MangaSourceBatchCheck.swift) has Save to
+  Files, Copy results and Share results. Saved reports go to
+  Documents/Check results, which shows in the Files app.
+- Same runtime as 175; `runtimeSince` stays 175.
+
+## 0.62.20 / build 175 (Keiyoushi rebuild)
+
+- **Cause of 0.62.19's "Read 0":** Keiyoushi re-released the whole catalog on
+  2026-12-06 (release `2dab490`, same version numbers). The rebuilt source
+  library calls `UpdateStrategy.values()`, `SManga.getInitialized()` and
+  `URI.getQuery/getFragment`. These are now in `source_framework_compat.rs` and
+  `uri_compat.rs`. `SManga.update_strategy` defaults to `ALWAYS_UPDATE`.
+- **Watch for this pattern:** many sources failing at once with the same
+  missing API, while AniNext's runtime hasn't changed. Compare the release tag
+  in `index.pb` with the APKs you test, and re-download.
+- **Share sheet:** `MangaCheckReportSharing.share` in
+  `App/MangaSourceBatchCheck.swift` presents `UIActivityViewController` from
+  the top-most view controller. `ShareLink` was removed from both check
+  screens.
+- **Catalog history:** `runtimeSince = 175`.
+
+## 0.62.19 / build 174 (iPad share fix)
+
+- Check results are shared as a `.txt` file (`MangaCheckReportFile` in
+  `App/MangaSourceBatchCheck.swift`); the long string left the iPad share
+  sheet empty.
+- Same runtime as 173: catalog results from 173 carry over through
+  `MangaCatalogCheckHistory.runtimeSince = 173`. **Raise it with the next
+  runtime change**, or a new build will reuse old results again. An export
+  from 174 may hold results checked on 173; that is intended.
+
+## Codex checkpoint for Claude — 0.62.18 / build 173
+
+The build 172 export improved from 285/715 to 377/715. Many rows repeat symptoms from build 171. Catalog history previously tracked only extension versions and the export stamped every result with the current app version. Build 173 scopes saved catalog results to the app build. Legacy records have unknown provenance and are excluded. Same-build resume still works. A simulator test writes all three history cases. See [the full grouped analysis, prior-fix status and phone checklist](docs/catalog-check-0.62.17.md).
+
+Two APK stages reproduced offline. Toonz 1.6.8 calls Node.siblingIndex followed by Element.insertChildren. Both now work on same-document nodes, including text and comments. Cross-document adoption and Element.before(Node) remain open. The Draw Play 1.6.0 calls android.text.Html.escapeHtml for a hover caption. Its pages result now includes the image and escaped caption. Fixtures for both use published APKs and made-up responses. Manga Ball's existing exact-APK rating test remains the offline reference.
+
+Ask for a fresh build 173 catalog export after the device checks. Start with Manga Ball details and chapters, Toonz Popular and The Draw Play pages. No live reading audit was run. For independent offline work, pick Element.before(Node) for PornhwaDB Reader or the Windows-31J decoder for DLsite. Use the fresh export to decide which earlier fixes need another trace.
+
+## Previous checkpoint — build 172
+
+- `0.62.17` / build 172 (see `BUILD_STATUS.md`) carries the fixes from the
+  user's English *Check the catalog* export of 0.62.16. Offline probes
+  (`debug_source_probe`, fixtures under the scratchpad) confirmed each fix:
+  Coolmic page decryption, Kemono Café, Clown Corps, Pepper&Carrot eachCount,
+  the Guya family, Pixiv details, PandaChaika, KillSixBillionDemons and
+  Everia.club extra pages. Later commits on the same build: nullable members
+  for bundled kotlinx-protobuf (Manga UP!/Manga Million/BookWalker; test
+  `bundled_protobuf_reads_absent_nullable_members_as_null`), named
+  missing-field errors, `Headers` as `Iterable<Pair>` (Comikey), AES/CTR
+  `Okio.cipherSource` (Philia Scans). IPA: CI run 47568186362 on `bc5a728`, artifact 15954116125.
+  - Nullability: `getNullable` returns its argument, except while
+    `element_descriptor` lists `childSerializers()`; then it hands out marked
+    copies, and the member's descriptor comes back as a copy whose serial
+    name ends in `?` (`descriptor_nullable`, `base_name` in
+    `serialization_compat.rs`).
+- **Open from that export (runtime side):**
+  - *Lunar Manga* reads pages through androidx.webkit: `addDocumentStartJavaScript`,
+    `addWebMessageListener` and `JsReplyProxy`, reached via
+    `WebView.getWebViewClassLoader()` and `java.lang.reflect.Proxy`. The bridge
+    has none of these, so the reader script never reports back and the read
+    times out. It needs a bridge feature: document-start scripts and a
+    message channel in `App/MangaRuntimeBrowser.swift` plus the boundary
+    interfaces in `browser_compat.rs`.
+  - *Coomer*: the full `/api/v1/creators` list is larger than the 16 MB
+    response cap (Swift `MangaRuntime.swift` and the Rust 16 MB limits in
+    `okio_compat`, `okio_peek_compat`, `request_body_compat`, `lib.rs`).
+    Raising it means raising all of them together and watching memory.
+  - *Kemono*: with the n log n sort a 60,000-creator list fits; a
+    100,000-creator list (19 MB) still runs out of the 30M instruction budget
+    (most of it is guest comparator calls). The real list is under 16 MB.
+  - *Pepper&Carrot* `ProtoBuf.encodeToByteArray`: the patched VM's
+    `pb_encode_unsupported` and missing top-level list decoding; it is the
+    only failing source that uses it.
+  - *emaqi* GCM failure (RSA-OAEP key exchange, then AES-GCM through
+    `cipherSource`) and *DLsite* `MS932` (no Shift_JIS decoder in the
+    runtime; would need a new crate such as `encoding_rs`) are still open.
+  - Not reproducible offline (need the site's real response): Infinite-Scan,
+    Leslie&Victims, Mangack, MadaraDex, DC Universe Infinite, HNI-Scantrad.
+    0.62.17 names the missing method or class in runtime gaps, so the next
+    export should say what they need.
+- **VM quirks found this round** (worked around from `src/`, not in the
+  patched VM): `filled-new-array` stores a null element as `Int(0)`
+  (`vararg_null_compat.rs` rewrites them in vararg collection builders); the
+  primitive serializers return unboxed values from an `Object` method
+  (`serialization_elements_compat.rs::box_contents` boxes decoded map and list
+  contents); `CollectionsKt.sortedWith`/`sortWith` were insertion sorts
+  (`kotlin_helpers_compat.rs` registers the merge sort); `LruCache` was a stub
+  (`lru_cache_compat.rs`).
+
+- `0.62.16` / build 171 was the previous checkpoint (see `BUILD_STATUS.md`); every
+  CI job passed in [run 47543510951](https://github.com/goon-123/AnimeCompanion/actions/runs/47543510951)
+  ([unsigned IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/47543510951/artifacts/15942969268)). The
+  user tested 0.62.15 on a phone: Check sources read 7 of 8; 無限動漫 failed
+  "0話 has no pages" (fixed, below); MangaBall's **Popular** tab fails while
+  Latest works.
+- **MangaBall Popular is still open.** The app and runtime send the same
+  request for both tabs except `sort_by=views`, and the extension parses
+  realistic popular data offline (missing names, slugs, covers). The cloud
+  gets a Cloudflare 403 from mangaball.net, so it cannot be reproduced here.
+  Likely website-side (a slow "views" sort hitting the 20 s request limit, or
+  a server error). Ask the user for the on-screen error or a Check sources
+  export: 0.62.16 now reports the HTTP status / timeout instead of the
+  generic "could not run" message.
+- **QuickJS** (`src/quickjs_compat.rs`, overrides the pinned bridge):
+  `evaluate`/`execute` return app.cash.quickjs's Java types (String, boxed
+  Boolean/Integer/Double, arrays as `Object[]`, null otherwise), raise
+  `QuickJsException` for script errors, and stop after 20 s. The old bridge
+  turned every array into null, which broke ComicABC's page list. Test:
+  `collection_extension_tests::comicabc_*` now reads pages.
+- **Failure origins.** `src/diagnostics.rs::guest_failure` sorts uncaught
+  extension exceptions into `runtimeGap` (NoSuchMethodError and similar,
+  runtime crashes, other resolution errors), `httpStatus` (message
+  "HTTP error N"), `network` (timeouts, DNS, TLS) and `sourceError`
+  (everything else: exception class, plus a short reader-facing sentence only
+  when it has no URL, query, token or long code). In Swift,
+  `MangaFailureOrigin.of(_:)` (AnimeCore, `MangaRuntimeIssue.swift`) maps any
+  error to aniNext / website / source / connection / unknown. The host now
+  records website HTTP errors as `MangaRuntimeIssue(kind: "httpStatus")` and
+  prefers them over the parse failure that follows, unless the runtime itself
+  reported a gap. Check records store `origin`; reports group by it.
+- **Sources page** (`MangaInstalledSourcesView`, `MangaSourceManagement.swift`):
+  tabs are `read` and `extensions` (old stored values "manage"/"add" map to
+  extensions). `MangaExtensionsPanel` is one list with filter chips and a
+  Select mode; `MangaExtensionSelectionBar` sits in the page's bottom safe
+  area. Store gained `remove(_ ids:)`, `setEnabled(_ ids:_:)`,
+  `updateAll(includeAdult:only:)` and `bulkProgress`.
+- **Check the catalog** (`App/MangaCatalogCheck.swift`): `store.temporaryPackage`
+  downloads, verifies and inspects a catalog APK without saving it;
+  `MangaTemporarySource` runs the reader's calls on it with default settings.
+  Results live in `Application Support/manga-catalog-check.json`, keyed
+  `package/sourceID`, and a source counts as checked only for the catalog's
+  current version. The screen keeps the device awake while running. It never
+  solves verification; those sources are marked.
+- **Swift MangaRuntimeTests now finish** (133 tests in about 90 s) in the
+  `Swift manga runtime tests` job, thanks to the per-test time limits. Run
+  47539052550 found two stale fixtures (MangaBall still on mangaball.com,
+  ProComic paging by 50 instead of 12), fixed in `f1a98de`.
+  `BrowserExtensionRuntimeTests.testRealBrowserExtensionsReturnCatalogsThroughWebKitAndTheCBridge`
+  is flaky on CI (WebKit process start); it passes on its retry.
+- The UI suites (`reader`, `layout`, Explore) still fail on Home/Explore
+  identifiers unrelated to manga; see the Codex checkpoint below.
+- Jinmantiantang moved to 1.6.66. It is a rewrite on the app API: an
+  AES-encrypted server list, `Token`/`Tokenparam` headers, and AES-ECB
+  responses keyed by the request timestamp. The runtime fix it needed:
+  `Cipher.init(mode, key, null)` threw a NullPointerException, so every
+  extension using Keiyoushi's `aesEcb()` helper failed to decrypt
+  (`src/security_compat.rs::cipher_init_spec`). Test:
+  `java_kotlin_extension_tests::jinman_app_api_with_encrypted_server_list_and_responses`.
+  The Swift test only checks settings now (a fixed response table cannot
+  serve time-keyed encrypted answers).
+- Mangapill 1.4.9 and Akuma 1.4.10 stay: they are dexvm's own fixtures for
+  the classic 1.4 extension API (`tests::loads_both_extension_generations_*`).
+  Their current versions are pinned beside them with their own tests:
+  `network_extension_tests::mangapill_current_trending_details_chapters_and_reader`
+  (1.6.1) and `network_extension_tests::akuma_current_csrf_search_details_and_lazy_reader`
+  (1.6.11; CSRF token fetched inside an interceptor, OkHttp query encoding,
+  lazy page images; the DDoS-Guard cookie path is deliberately not exercised).
+- Requests leave the runtime in OkHttp's form (`lib.rs::network_url`): no
+  fragment, and a bare `https://host` becomes `https://host/`. A check that
+  logged every URL the Rust tests request (temporary `MANGA_LOG_URLS` hook in
+  `execute`'s `set_http`, not committed) against every Swift fixture key found
+  only these two mismatches (Dynasty Scans, Flame Comics), now fixed.
+- Open: a `SwitchPreferenceCompat` with no key and only a change listener
+  (Jinmantiantang's "立即签到" check-in button) is reported as
+  `control: "unsupported"`, so the app cannot show it as a button.
+
+## Codex checkpoint for Claude — 0.62.15 / build 170
+
+Codex continued from `ce02e55` on `claude/0.62.6`. The test candidate
+includes Claude's runtime changes and updated fixtures. The app and Safari
+extension version stamps are aligned. The language picker from the earlier
+work is already on this branch.
+
+The build and native checks for `1342d51` run in
+[GitHub Actions run 47488240305](https://github.com/goon-123/AnimeCompanion/actions/runs/47488240305).
+The native runtime build, C-bridge tests, and IPA packaging passed. The
+[unsigned IPA artifact](https://github.com/goon-123/AnimeCompanion/actions/runs/47488240305/artifacts/15921525905)
+contains version 0.62.15 / build 170 for iPhone and iPad on iOS 17 or later.
+Codex verified the GitHub ZIP digest, IPA integrity, and app metadata.
+IPA SHA-256 is
+`7f9cc0c6c4d913448c19545332fed6235be597201053c5a029f1a44aefb54331`.
+
+The iPad reader and both layout simulator jobs timed out. Explore UI also
+failed. The IPA is ready for a device test while simulator coverage remains
+incomplete. Check the native fixture tests for request URL mismatches when
+the Swift suites can finish. The follow-up audit test uses HentaiNexus
+1.6.22, the current pinned APK. All 23 audit-script tests pass with that fixture.
+
+The local runtime rerun passed 279 tests. Four opt-in probes stayed skipped.
+The focused offline audit of catalog `84bc090` verified the nine updated
+APKs, enumerated all 15 source IDs, and completed all 129 probes. Five
+sources have exact-APK reading-flow evidence from owned fixtures.
+
+On device, try MangaBall with English selected in the install prompt and
+check that only the selected languages appear. Then try Toonily's Filters
+Reset and use **Check sources** for the sources listed below. The next
+runtime work is to update the remaining pinned fixtures and refresh the
+offline catalog audit after CI passes.
+
+## Goal and standing rules
+
+- Goal: run every Keiyoushi (Tachiyomi/Mihon) manga extension on iOS through the
+  on-device runtime in `Tools/MangaRuntime` (a Rust Dalvik VM, `dexvm`, plus
+  compatibility natives). Keep the in-app compatibility badges current.
+- The user tests on their phone. Keep a "what to test" list for them (below, and
+  on the plan page: https://claude.ai/artifact/6smN7hvr7q4j27XzKKZiLa).
+- At an IPA checkpoint, update this handoff with the build commit and
+  workflow link, verification results, device test list, and next step.
+- Do not open pull requests unless asked. Commit and push to `claude/0.62.6`.
+- Never bypass Cloudflare, Turnstile or captchas automatically. Website
+  verification stays a manual step for the user.
+- Do not run the live reading audit (requests to real manga sites) without the
+  user's explicit OK. It has not been given. Offline tests only.
+- Do not edit `Tools/MangaRuntime/target/patched-dexvm` (generated by
+  `scripts/prepare-manga-interpreter.py`). Override or add natives from the
+  crate's own `Tools/MangaRuntime/src/*.rs` files instead.
+
+## How to build and test
+
+```sh
+# Runtime (Linux works): fixtures must be present first
+scripts/test-manga-runtime.sh            # prepares the VM, copies/validates fixture APKs, runs tests
+cd Tools/MangaRuntime
+MANGA_TEST_APK_DIR=$PWD/target/fixtures cargo test -q --lib
+cargo fmt && cargo clippy --all-targets -- -D warnings
+
+# Audit script tests
+python3 -m unittest discover -s scripts/tests -p test_manga_audit.py
+
+# iOS app, Swift runtime tests and UI tests: macOS only, so they run in CI
+gh workflow run ios-build.yml --ref claude/0.62.6 -R goon-123/AnimeCompanion -f run_ui_tests=true
+#   (a new dispatch cancels the run in progress; a push does not start one)
+
+# Catalog audit that refreshes the badges (offline probes)
+gh workflow run manga-compatibility-audit.yml --ref claude/0.62.6 -f catalog_ref=latest
+```
+
+Swift tests in `Tests/MangaRuntimeTests` cannot run on Linux. They mirror the
+Rust tests but match request URLs exactly (query stripped), so check CI after
+any change to URL handling.
+
+## Done in this session
+
+- `77d6c25` (0.62.14, build 169) **Check sources**: Sources tab card that reads a
+  chapter end to end from each listed source, one at a time, with retry and a
+  shareable report (`App/MangaSourceBatchCheck.swift`).
+- `2a6f6bd` 48 test fixtures moved to the catalog's current APKs. Runtime gained
+  `kotlin.comparisons.minOf`, `withTimeoutOrNull`, `Deferred.join`,
+  TypeIntrinsics collection casts and `JsonTransformingSerializer`. The audit
+  also lists each source's search filters.
+- Latest commit (this handoff):
+  - Moved to current versions, with tests and owned fixtures updated:
+    Hiperdex 1.6.92 (single tRPC calls instead of batched), Komga 1.6.76
+    (`POST /api/v1/series/list`), MangaFox.fun 1.6.41 (GraphQL at
+    `$baseUrl/graphql`), HentaiNexus 1.6.22 (author and artist split),
+    WeebCentral 1.6.27 (image `Host` header), Rawkuma 1.6.44
+    (`section[data-image-data]`), ComicABC 1.6.2 (`.cu-card` markup),
+    WebComics 1.6.14 (Nuxt payload), Toonily 1.6.81 (MadaraNoAjax archive pages).
+  - New `src/url_resolve_compat.rs`: one RFC 3986 resolver for OkHttp
+    `HttpUrl.resolve` / `newBuilder(String)` and jsoup `abs:` / `absUrl`. The VM
+    dropped trailing slashes (`/serie/` became `/serie`), resolved `?page=2`
+    against the directory, and turned `data:` URLs into paths.
+  - `coroutineScope { }` now owns a job (`src/coroutine_compat.rs`): a failed
+    `async` child cancels the scope, the scope rethrows the child's exception,
+    and the caller's job is untouched. Before, a failure caught by the source's
+    own `try`/`catch` still failed the enclosing `launch`.
+  - `okio.BufferedSource.close()` (also InflaterSource, CipherSource) is a no-op
+    native, so `source().buffer().use { }` works.
+  - Together these make KeiSource's fetched filters work: the first sheet shows
+    "Tap 'Reset' to load filters", the background fetch caches the genre list
+    in the source's cache folder, and Reset shows Genres and Tags.
+    Test: `filter_tests::keiyoushi_fetched_filters_show_a_hint_then_load_from_the_cache_on_reset`.
+  - `scripts/move-manga-fixture-pin.py` moves one fixture to a newer APK.
+  - Results: 279 Rust runtime tests pass, audit tests pass.
+
+## Claude's original next steps
+
+The Codex checkpoint above records the follow-through on items 1 and 2.
+
+1. **Start a CI build for the latest commit** and check the Swift
+   `MangaRuntimeTests`. The URL resolver now keeps trailing slashes and empty
+   path segments as real OkHttp does. Any Swift fixture map keyed on the old,
+   slash-less URL will miss (HTTP 404 from the fixture host). Fix such keys to
+   the URL the source really requests. The Toonily keys are already updated.
+   That check was in progress when the session stopped.
+   CI run `47484763776` (commit `2a6f6bd`): the build and all non-UI jobs
+   passed, including "On-device extension runtime regressions"; the UI jobs
+   were still running. Check them with
+   `gh run view 47484763776 -R goon-123/AnimeCompanion`.
+2. Bump the version (`project.yml` MARKETING_VERSION/CURRENT_PROJECT_VERSION,
+   `SafariExtension/Resources/manifest.json`, a `BUILD_STATUS.md` entry) to
+   0.62.15 / 170 and build the IPA for the user, then update the plan page's
+   stamp and test list.
+3. Remaining fixtures on old versions (the newest APKs differ too much for the
+   current tests):
+   - Mangapill and Akuma: done (classic 1.4 pins kept, 1.6 pins added).
+   - Jinmantiantang: done (1.6.66).
+   - Comix 1.6.54: 1.6.68 is a rewrite with a signed and encrypted API behind
+     Turnstile. Keep the old pin. Do not automate the verification.
+   Source code: `https://raw.githubusercontent.com/keiyoushi/extensions-source/main/src/<lang>/<name>/src/eu/kanade/tachiyomi/extension/<lang>/<name>/<File>.kt`
+   (shared bases: `lib-multisrc/<name>/src/eu/kanade/tachiyomi/multisrc/<name>/`,
+   KeiSource: `core/src/main/kotlin/keiyoushi/source/KeiSource.kt`). APKs:
+   GitHub releases of `keiyoushi/extensions`.
+4. Run the compatibility audit workflow to refresh the badges and evidence once
+   CI is green.
+5. Deferred: Epsilon Scan (its module needs virtual display capture and touch
+   input).
+
+## Things that are easy to get wrong
+
+- New Keiyoushi APKs are R8-minified. Only methods that override the
+  Tachiyomi API (`HttpSource`, `getFilterList()`, ...) keep their names.
+  KeiSource helpers such as `getFilterList(JsonElement)` are renamed. Call
+  the public API.
+- The VM resolves methods along the class chain only, not through interfaces.
+  An object whose class lacks a native (for example `close()` on
+  `okio.BufferedSource`) stops on the abstract interface method.
+- To wrap a VM native, read the original with
+  `vm.natives.get(&(class, name, sig))` and keep it under an alias name before
+  registering yours (see `url_resolve_compat::wrap`).
+- Compat modules are installed in order in `src/lib.rs` (the block of
+  `*_compat::install` calls). Later installs override earlier natives.
+- zstd (`com.squareup.zstd.okio.OkioZstd`) is an identity pass-through. That is
+  fine for a source's private cache.
+- The file sandbox only allows the per-source cache folder the app passes as
+  `cacheDirectory`. Tests use a temp folder (`filter_tests::run`).
+
+## What the user should test on the phone (0.62.16 / build 171)
+
+- **Sources page**: two tabs, *Sources* and *Extensions*. In Extensions, try
+  the filter chips, then **Select** a few installed extensions and use
+  Turn off, Turn on and Remove from the bottom bar (Remove asks first).
+- **Check the catalog** (Extensions tab): pick a language, start, stop after
+  a few sources, then Continue. Share the results; failures are grouped by
+  AniNext side / Website side / Source side / Your connection.
+- **Check sources** on the Sources tab: each failure now names who can fix it.
+- **無限動漫 (ComicABC)**: open a chapter; pages load.
+- **MangaBall Popular**: note the exact error shown (or run Check sources on
+  MangaBall and share it). It should now say an HTTP status or a timeout.
+- Jinmantiantang 1.6.66, Mangapill 1.6.1, Akuma 1.6.11 read a chapter.
+- **Filters**: Toonily's first open says "Tap 'Reset' to load filters"; Reset
+  shows Genres and Tags.

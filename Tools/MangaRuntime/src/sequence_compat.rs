@@ -1,6 +1,7 @@
 //! Lazy line splitting and iterator-based sequence operations. Neither creation
 //! nor a short-circuiting consumer evaluates the remainder of a sequence.
 use super::kotlin_collection_compat::{charge, invoke};
+use super::method_reflection_compat;
 use dexvm::vm::object::{IterKind, Native};
 use dexvm::vm::{error::JvmError, NatErr, NativeEntry, Vm};
 use dexvm::JValue;
@@ -175,17 +176,28 @@ fn transform(vm: &mut Vm, args: &[JValue], filter: bool) -> R {
 fn map(vm: &mut Vm, args: &[JValue]) -> R {
     transform(vm, args, false)
 }
+/// `mapIndexed`: Kotlin's Function2 erases to `invoke(Object, Object)` with a
+/// boxed Integer index (the interpreter's own version passed a raw int and
+/// failed on every guest lambda, e.g. Mangakakalot's page list).
+fn map_indexed(vm: &mut Vm, args: &[JValue]) -> R {
+    let value = transform(vm, args, false)?;
+    vm.arena.objects[value.as_obj() as usize]
+        .fields
+        .push(JValue::Int(0));
+    Ok(value)
+}
 fn filter(vm: &mut Vm, args: &[JValue]) -> R {
     transform(vm, args, true)
 }
 fn transform_iterator(vm: &mut Vm, args: &[JValue]) -> R {
     let f = fields(vm, args[0])?;
     let upstream = iterator(vm, f[0])?;
-    object(
-        vm,
-        TRANSFORM_ITER,
-        vec![upstream, f[1], f[2], JValue::Null, JValue::Int(0)],
-    )
+    let mut state = vec![upstream, f[1], f[2], JValue::Null, JValue::Int(0)];
+    if f.len() > 3 {
+        // Indexed transform: the next index starts at zero per iterator.
+        state.push(JValue::Int(0));
+    }
+    object(vm, TRANSFORM_ITER, state)
 }
 fn boolean(vm: &mut Vm, value: JValue) -> Result<bool, NatErr> {
     match vm.payload_of(value) {
@@ -236,6 +248,18 @@ fn transform_next(vm: &mut Vm, args: &[JValue]) -> R {
         return Ok(f[3]);
     }
     let value = next(vm, f[0])?;
+    if let Some(index) = f.get(5).map(|i| i.as_int()) {
+        vm.arena.objects[args[0].as_obj() as usize].fields[5] =
+            JValue::Int(index.saturating_add(1));
+        let index = method_reflection_compat::boxed(vm, JValue::Int(index), "I")?;
+        return invoke(
+            vm,
+            f[1],
+            "invoke",
+            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+            vec![index, value],
+        );
+    }
     invoke(
         vm,
         f[1],
@@ -356,6 +380,7 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     for(name,sig,f)in[
         ("map","(Lkotlin/sequences/Sequence;Lkotlin/jvm/functions/Function1;)Lkotlin/sequences/Sequence;",map as dexvm::vm::NativeFn),
         ("filter","(Lkotlin/sequences/Sequence;Lkotlin/jvm/functions/Function1;)Lkotlin/sequences/Sequence;",filter),
+        ("mapIndexed","(Lkotlin/sequences/Sequence;Lkotlin/jvm/functions/Function2;)Lkotlin/sequences/Sequence;",map_indexed),
         ("toList","(Lkotlin/sequences/Sequence;)Ljava/util/List;",to_list),
         ("first","(Lkotlin/sequences/Sequence;)Ljava/lang/Object;",first_required),
         ("first","(Lkotlin/sequences/Sequence;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;",first_required),

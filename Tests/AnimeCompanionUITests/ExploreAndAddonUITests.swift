@@ -53,7 +53,7 @@ final class ExploreAndAddonUITests: XCTestCase {
     @MainActor
     func testBrowseLoadsNextPageByScrollingAndRetainsItAfterDetails() {
         let app = launch()
-        app.buttons["explore-search"].tap()
+        app.openExploreSearch()
         XCTAssertTrue(app.buttons["discovery-entry-1"].waitForExistence(timeout: 10))
         app.buttons["discovery-layout"].tap(); app.buttons["discovery-layout-option-grid"].tap()
         app.buttons["discovery-columns"].tap(); app.buttons["discovery-column-option-8"].tap()
@@ -72,7 +72,7 @@ final class ExploreAndAddonUITests: XCTestCase {
     }
     @MainActor
     func testLargeTwoColumnPostersAutomaticallyLoadMoreAfterScrollingStops() {
-        let app = launch(); app.buttons["explore-search"].tap()
+        let app = launch(); app.openExploreSearch()
         XCTAssertTrue(app.buttons["discovery-entry-1"].waitForExistence(timeout: 10))
         app.buttons["discovery-layout"].tap(); app.buttons["discovery-layout-option-grid"].tap()
         app.buttons["discovery-columns"].tap(); app.buttons["discovery-column-option-2"].tap()
@@ -91,7 +91,7 @@ final class ExploreAndAddonUITests: XCTestCase {
     }
     @MainActor
     func testListAutomaticallyLoadsMoreAfterScrollingStops() {
-        let app = launch(); app.buttons["explore-search"].tap()
+        let app = launch(); app.openExploreSearch()
         XCTAssertTrue(app.buttons["discovery-entry-1"].waitForExistence(timeout: 10))
         app.buttons["discovery-layout"].tap(); app.buttons["discovery-layout-option-list"].tap()
         assertScrollLoadsNextPage(app)
@@ -114,7 +114,7 @@ final class ExploreAndAddonUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-phase2-preview", "--ui-multiple-addons-preview", "--ui-reset-content-preferences"]
         app.launch()
-        XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.waitForExplore(timeout: 15))
         return app
     }
     @MainActor private func openAddons(_ app: XCUIApplication) {

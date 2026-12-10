@@ -4,6 +4,18 @@ public enum MangaExtensionError: LocalizedError, Equatable {
     case invalidSourceSettings
     case invalidChecksums
     case invalidRepository, invalidCatalog, oversized, checksumUnavailable, checksumMismatch, packageMismatch, unsupportedAPI, sourceUnavailable, runtimeUnavailable, runtimeFailure
+    /// The website answered with a bot check (for example Cloudflare) instead of content.
+    case websiteVerification
+    /// The source asked for a local or private network address (a self-hosted
+    /// server still on its default address); AniNext connects to public websites only.
+    case privateAddress
+    /// One step (a list, a series, a chapter) sent more website requests than
+    /// AniNext allows, so a runaway loop cannot keep the phone busy.
+    case requestLimit
+    /// One step ran past AniNext's time limit for it. The step's requests
+    /// were still answering, so this is AniNext's limit, not a website
+    /// that stopped answering (that stays `URLError.timedOut`).
+    case timeLimit
     public var errorDescription: String? {
         switch self {
         case .invalidSourceSettings: return "These source settings could not be saved. Check the values and try again."
@@ -18,7 +30,28 @@ public enum MangaExtensionError: LocalizedError, Equatable {
         case .sourceUnavailable: return "This source is unavailable or has been removed. Refresh the extension catalog."
         case .runtimeUnavailable: return "The on-device manga runtime is missing from this build. Install a build that includes it."
         case .runtimeFailure: return "This source could not run on this device. It may need a runtime update or the website may be unavailable."
+        case .websiteVerification: return "This website wants a quick security check. Finish it on the website, then tap Use session to try again."
+        case .requestLimit: return "This extension sent more website requests in one step than AniNext allows (\(Self.maxRequestsPerStep)). Try again, or open a smaller part of the series."
+        case .timeLimit: return "This extension took longer than AniNext allows for one step (\(Int(Self.stepSeconds)) seconds). Try again; slow or rate-limited websites can need several tries."
+        case .privateAddress: return "This source points at a local or private server address, which AniNext does not connect to. If it is your own server, set its public https address in the extension settings."
         }
+    }
+}
+
+public extension MangaExtensionError {
+    /// Website requests one runtime step may send. 64 stopped sources that
+    /// page through long chapter lists (0.62.27 reported it as a size limit).
+    static let maxRequestsPerStep = 256
+    /// Time one runtime step may take, not counting a site check the person
+    /// is completing. 60 seconds ended sources that page slowly through
+    /// rate-limited websites; Mihon's client gives one request up to two
+    /// minutes and a step no limit at all.
+    static let stepSeconds: TimeInterval = 120
+    /// True when a source failed because its website wants a captcha or bot
+    /// check, reported either by the HTTP host or by the extension itself.
+    static func needsWebsiteVerification(_ error: Error) -> Bool {
+        if (error as? MangaExtensionError) == .websiteVerification { return true }
+        return (error as? MangaRuntimeIssue)?.kind == "websiteVerification"
     }
 }
 
@@ -81,9 +114,16 @@ public struct MangaExtensionDescriptor: Codable, Equatable, Identifiable, Sendab
     public var modernAPI: Bool { apiVersion == "1.6" }
     public var adult: Bool { contentWarning == 2 || contentWarning == 3 }
     public var languages: [String] { Array(Set(sources.map(\.language))).sorted() }
+    /// Languages a person can choose between when installing, multilingual excluded.
+    public var selectableLanguages: [String] { InstalledMangaExtension.selectableLanguages(sources.map(\.language)) }
+    /// "es", "es-419", "es-ES" and "es_MX" are all Spanish.
+    public static func baseLanguage(_ code: String) -> String {
+        let lower = code.lowercased()
+        return String(lower.split(whereSeparator: { $0 == "-" || $0 == "_" }).first ?? Substring(lower))
+    }
     public func matches(query: String, language: String, includeAdult: Bool) -> Bool {
         guard includeAdult || !adult else { return false }
-        guard language.isEmpty || sources.contains(where: { $0.language == language || $0.language == "all" }) else { return false }
+        guard language.isEmpty || sources.contains(where: { $0.language == "all" || Self.baseLanguage($0.language) == Self.baseLanguage(language) }) else { return false }
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty || name.localizedCaseInsensitiveContains(text) || sources.contains { $0.name.localizedCaseInsensitiveContains(text) }
     }
@@ -120,12 +160,35 @@ public struct InstalledMangaExtension: Codable, Identifiable, Sendable {
     public let sources: [MangaRuntimeSource]
     public let installedAt: Date
     public var enabled: Bool
+    /// Languages the person chose to keep. `nil` keeps every language, which is
+    /// also how installations saved before language selection decode.
+    public var languages: Set<String>?
     /// Content-addressed filename: no repository-controlled path reaches the filesystem.
     public var filename: String { (descriptor.sha256 ?? "missing") + ".apk" }
-    public init(descriptor: MangaExtensionDescriptor, inspection: MangaExtensionInspection, installedAt: Date = Date(), enabled: Bool = true) throws {
+    /// Every language this package offers, multilingual ("all") excluded.
+    public var availableLanguages: [String] { Self.selectableLanguages(sources.map(\.language)) }
+    /// Sources shown for browsing and searching. Multilingual sources are always kept.
+    public var activeSources: [MangaRuntimeSource] {
+        guard let languages else { return sources }
+        return sources.filter { $0.language == "all" || languages.contains($0.language) }
+    }
+    public init(descriptor: MangaExtensionDescriptor, inspection: MangaExtensionInspection, installedAt: Date = Date(), enabled: Bool = true,
+                languages: Set<String>? = nil) throws {
         try inspection.validate(against: descriptor)
         guard let digest = descriptor.sha256, digest.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil else { throw MangaExtensionError.checksumUnavailable }
         self.descriptor = descriptor; sources = inspection.sources; self.installedAt = installedAt; self.enabled = enabled
+        self.languages = Self.normalized(languages, available: Self.selectableLanguages(inspection.sources.map(\.language)))
+    }
+    public static func selectableLanguages(_ values: [String]) -> [String] {
+        Array(Set(values)).filter { $0 != "all" && !$0.isEmpty }.sorted()
+    }
+    /// A selection covering every language is stored as `nil`, so languages a
+    /// later update adds stay visible. An empty selection is never stored.
+    public static func normalized(_ selection: Set<String>?, available: [String]) -> Set<String>? {
+        guard let selection, available.count > 1 else { return nil }
+        let kept = selection.intersection(available)
+        if kept.isEmpty || kept.count == available.count { return nil }
+        return kept
     }
 }
 

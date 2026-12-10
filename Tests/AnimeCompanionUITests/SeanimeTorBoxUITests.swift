@@ -246,13 +246,13 @@ final class SeanimeTorBoxUITests: XCTestCase {
             app.navigationBars.buttons.firstMatch.tap()
         }
         app.buttons["Done"].tap()
-        XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout:10))
+        XCTAssertTrue(app.waitForExplore(timeout: 10))
     }
     @MainActor private func launch(_ extra: [String] = []) -> XCUIApplication {
         continueAfterFailure = false; XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launchArguments = ["--ui-phase2-preview", "--ui-multiple-addons-preview", "--ui-seanime-preview", "--ui-reset-content-preferences"] + extra
-        app.launch(); XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 15)); return app
+        app.launch(); XCTAssertTrue(app.waitForExplore(timeout: 15)); return app
     }
     @MainActor private func openSettings(_ app: XCUIApplication) {
         app.openExploreControl("explore-settings")

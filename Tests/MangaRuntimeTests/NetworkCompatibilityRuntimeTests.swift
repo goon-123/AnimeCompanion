@@ -10,7 +10,7 @@ final class NetworkCompatibilityRuntimeTests: XCTestCase {
     }
 
     func testDigitalComicMuseumMultipartBytesAndLazyReaderThroughTheNativeBridge() throws {
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.digitalcomicmuseum-v1.6.0.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.digitalcomicmuseum-v1.6.1.apk", responses: [
             "https://digitalcomicmuseum.com/stats.php": try fixture("dcm-catalog.html"),
             "https://digitalcomicmuseum.com/index.php": try fixture("dcm-catalog.html"),
             "https://digitalcomicmuseum.com/owned-book": try fixture("dcm-book.html"),
@@ -42,7 +42,7 @@ final class NetworkCompatibilityRuntimeTests: XCTestCase {
     func testRawkumaNonceMultipartDTOsAndReaderThroughTheNativeBridge() throws {
         let book = try fixture("natsuid-book.json")
         let listing = Data("[".utf8) + book + Data("]".utf8)
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-ja.rawkuma-v1.6.41.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-ja.rawkuma-v1.6.44.apk", responses: [
             "https://rawkuma.net/wp-admin/admin-ajax.php?type=search_form&action=get_nonce": try fixture("natsuid-nonce.html"),
             "https://rawkuma.net/wp-admin/admin-ajax.php?action=advanced_search": try fixture("natsuid-catalog.html"),
             "https://rawkuma.net/wp-json/wp/v2/manga": listing,
@@ -61,7 +61,7 @@ final class NetworkCompatibilityRuntimeTests: XCTestCase {
     }
 
     func testManhuawuHeaderFactoriesAndImageRequestThroughTheNativeBridge() throws {
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-zh.manhuawu-v1.6.0.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-zh.manhuawu-v1.6.4.apk", responses: [
             "https://www.mhua5.com/category/order/hits/page/1": try fixture("mccms-catalog.html"),
             "https://www.mhua5.com/comic/owned": try fixture("mccms-book.html"),
             "https://www.mhua5.com/read/owned/2": try fixture("mccms-pages.html"),

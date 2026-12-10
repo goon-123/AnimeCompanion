@@ -68,7 +68,7 @@ final class OwnedExtensionFixtureHTTP {
     var bodiesByURL: [String: Data] = [:]
     var methodsByURL: [String: String] = [:]
 
-    init(apkName: String = "tachiyomi-en.weebcentral-v1.6.25.apk", responses: [String: Data]? = nil, responseHeaders: [[String]] = [], graphQLResponses: [String: Data] = [:]) throws {
+    init(apkName: String = "tachiyomi-en.weebcentral-v1.6.27.apk", responses: [String: Data]? = nil, responseHeaders: [[String]] = [], graphQLResponses: [String: Data] = [:]) throws {
         self.responseHeaders = responseHeaders
         self.graphQLResponses = graphQLResponses
         let bundle = Bundle(for: WeebCentralRuntimeTests.self)

@@ -88,7 +88,7 @@ struct SourceSetupSummary: View {
         SourceSetupStatus(streamAddons: playback.enabledAddons.filter { $0.addon.supportsAnime }.count,
             torrentProviders: SeanimeProviderAvailability(seanime.installations, allowAdult: app.includeAdult).searchable.count,
             torBoxConnected: seanime.hasTorBoxKey, playerConfirmed: playerConfirmed,
-            mangaSources: manga.state.installations.filter { $0.enabled }.reduce(0) { $0 + $1.sources.count })
+            mangaSources: manga.state.installations.filter { $0.enabled }.reduce(0) { $0 + $1.activeSources.count })
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {

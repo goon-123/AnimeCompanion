@@ -212,7 +212,7 @@ fn local_epoch_seconds(vm: &mut Vm, args: &[JValue]) -> ResultValue {
     let offset = offset_seconds(vm, &args[1..])?.as_int();
     Ok(JValue::Long(millis.div_euclid(1000) - i64::from(offset)))
 }
-fn local_instant(vm: &mut Vm, args: &[JValue]) -> ResultValue {
+pub(super) fn local_instant(vm: &mut Vm, args: &[JValue]) -> ResultValue {
     let Some(Native::EpochMillis(millis)) = vm.payload_of(args[0]) else {
         return Err(exception(
             vm,
@@ -246,6 +246,37 @@ fn json_quote(vm: &mut Vm, args: &[JValue]) -> ResultValue {
         .map_err(|e| NatErr::Fatal(JvmError::Resolution(e.to_string())))?;
     Ok(vm.alloc_string(&quoted))
 }
+/// `StringBuilder.insert(int, char)` at a UTF-16 offset, as Java counts it.
+fn string_builder_insert_char(vm: &mut Vm, args: &[JValue]) -> ResultValue {
+    let offset = args[1].as_int();
+    let unit = args[2].as_int() as u16;
+    let Some(Native::StringBuilder(value)) =
+        vm.arena.objects[args[0].as_obj() as usize].native.as_ref()
+    else {
+        return Err(exception(
+            vm,
+            "Ljava/lang/IllegalStateException;",
+            "Invalid string builder",
+        ));
+    };
+    let mut units: Vec<u16> = value.encode_utf16().collect();
+    if offset < 0 || offset as usize > units.len() {
+        return Err(exception(
+            vm,
+            "Ljava/lang/StringIndexOutOfBoundsException;",
+            "offset out of range",
+        ));
+    }
+    units.insert(offset as usize, unit);
+    let text = String::from_utf16_lossy(&units);
+    if let Some(Native::StringBuilder(value)) =
+        vm.arena.objects[args[0].as_obj() as usize].native.as_mut()
+    {
+        *value = text;
+    }
+    Ok(args[0])
+}
+
 fn string_builder_append(vm: &mut Vm, args: &[JValue]) -> ResultValue {
     let text = if args[1].is_null_ref() {
         "null".into()
@@ -272,14 +303,35 @@ fn app_version(vm: &mut Vm, _args: &[JValue]) -> ResultValue {
 fn duration_infinite(_vm: &mut Vm, _args: &[JValue]) -> ResultValue {
     Ok(JValue::Long(i64::MAX))
 }
+/// `Mutex.lock` suspends while another coroutine holds the lock, as in
+/// kotlinx. Coroutines share one guest thread here: a managed coroutine parks
+/// its continuation until the lock is free (Comix's book step runs details
+/// and chapters side by side, and both wait on one key fetch); a plain call
+/// runs other ready coroutines until the holder unlocks.
 fn mutex_lock(vm: &mut Vm, args: &[JValue]) -> ResultValue {
-    let acquired = mutex_try_lock(vm, args)?;
-    if acquired.as_int() == 0 {
-        return Err(exception(
-            vm,
-            "Ljava/lang/IllegalStateException;",
-            "Mutex would suspend the single guest thread",
-        ));
+    let owner = args.get(1).copied().unwrap_or(JValue::Null);
+    let continuation = args.get(2).copied().unwrap_or(JValue::Null);
+    while mutex_try_lock(vm, &[args[0], owner])?.is_zero() {
+        if !continuation.is_null_ref() && super::coroutine_event_compat::driving(vm)? {
+            let waiter = vm
+                .alloc_native(MUTEX_WAITER, Native::Opaque)
+                .map_err(NatErr::Fatal)?;
+            vm.arena.objects[waiter.as_obj() as usize].fields = vec![args[0], owner];
+            return super::coroutine_event_compat::schedule(
+                vm,
+                continuation,
+                super::coroutine_event_compat::MUTEX,
+                waiter,
+                0,
+            );
+        }
+        if !super::coroutine_event_compat::pump(vm)? {
+            return Err(exception(
+                vm,
+                "Ljava/lang/IllegalStateException;",
+                "Mutex would wait without another coroutine to release it",
+            ));
+        }
     }
     let field = dexvm::vm::FieldRef {
         class_desc: vm.intern("Lkotlin/Unit;"),
@@ -287,6 +339,21 @@ fn mutex_lock(vm: &mut Vm, args: &[JValue]) -> ResultValue {
         ty: vm.intern("Lkotlin/Unit;"),
     };
     vm.static_field_get(field).map_err(NatErr::Fatal)
+}
+const MUTEX_WAITER: &str = "Lapp/animecompanion/MutexWaiter;";
+/// For a parked `lock`: takes the mutex for the waiter if it is free now.
+pub(super) fn mutex_waiter_acquire(vm: &mut Vm, waiter: JValue) -> Result<bool, NatErr> {
+    let (mutex, owner) = match vm.arena.objects[waiter.as_obj() as usize].fields.as_slice() {
+        [mutex, owner] => (*mutex, *owner),
+        _ => {
+            return Err(exception(
+                vm,
+                "Ljava/lang/IllegalStateException;",
+                "Invalid mutex waiter",
+            ))
+        }
+    };
+    Ok(!mutex_try_lock(vm, &[mutex, owner])?.is_zero())
 }
 fn mutex_try_lock(vm: &mut Vm, args: &[JValue]) -> ResultValue {
     let id = args[0].as_obj() as usize;
@@ -709,6 +776,13 @@ const TABLE: &[NativeEntry] = &[
         string_builder_append
     ),
     entry!(
+        "Ljava/lang/StringBuilder;",
+        "insert",
+        "(IC)Ljava/lang/StringBuilder;",
+        true,
+        string_builder_insert_char
+    ),
+    entry!(
         "Leu/kanade/tachiyomi/AppInfo;",
         "getVersionName",
         "()Ljava/lang/String;",
@@ -1008,6 +1082,14 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     for &entry in TABLE {
         vm.register_native(entry)?;
     }
+    // Parked `Mutex.lock` calls keep their mutex and owner in one of these.
+    vm.register_native(NativeEntry {
+        class: MUTEX_WAITER,
+        name: "__marker",
+        sig: "()V",
+        instance: true,
+        f: super::abstract_function,
+    })?;
     let uint = vm.ensure_class_by_desc("Lkotlin/UInt;")?;
     let comparable = vm.ensure_class_by_desc("Ljava/lang/Comparable;")?;
     if !vm.classes[uint as usize].interfaces.contains(&comparable) {
@@ -1303,6 +1385,8 @@ mod tests {
     #[test]
     fn suspend_mutex_lock_runs_inline_without_claiming_reentrancy() {
         let mut vm = vm();
+        super::super::coroutine_event_compat::install(&mut vm).unwrap();
+        super::super::browser_compat::install(&mut vm).unwrap();
         let mutex = vm
             .alloc_native(
                 "Lkotlinx/coroutines/sync/Mutex;",
@@ -1311,10 +1395,46 @@ mod tests {
             .unwrap();
         let result = mutex_lock(&mut vm, &[mutex, JValue::Null, JValue::Null]).unwrap();
         assert!(matches!(result, JValue::Obj(_)));
-        assert!(mutex_lock(&mut vm, &[mutex, JValue::Null, JValue::Null]).is_err());
+        // Held, and no other coroutine could release it: a clear failure.
+        let Err(NatErr::Throw(error)) = mutex_lock(&mut vm, &[mutex, JValue::Null, JValue::Null])
+        else {
+            panic!("a second lock must not succeed");
+        };
+        let message = match vm.payload_of(JValue::Obj(error)) {
+            Some(Native::Throwable {
+                message: Some(message),
+                ..
+            }) => message,
+            _ => String::new(),
+        };
+        assert!(message.contains("without another coroutine"), "{message}");
         vm.invoke_virtual_args(mutex, "unlock", "(Ljava/lang/Object;)V", vec![JValue::Null])
             .unwrap();
         assert!(mutex_lock(&mut vm, &[mutex, JValue::Null, JValue::Null]).is_ok());
+    }
+    #[test]
+    fn a_parked_lock_takes_the_mutex_once_its_holder_unlocks() {
+        let mut vm = vm();
+        let mutex = vm
+            .alloc_native(
+                "Lkotlinx/coroutines/sync/Mutex;",
+                Native::Mutex { locked: false },
+            )
+            .unwrap();
+        let holder = vm.alloc_string("details");
+        let waiter_owner = vm.alloc_string("chapters");
+        assert_eq!(
+            mutex_try_lock(&mut vm, &[mutex, holder]).unwrap(),
+            JValue::Int(1)
+        );
+        let waiter = vm.alloc_native(MUTEX_WAITER, Native::Opaque).unwrap();
+        vm.arena.objects[waiter.as_obj() as usize].fields = vec![mutex, waiter_owner];
+        assert!(!mutex_waiter_acquire(&mut vm, waiter).unwrap());
+        mutex_unlock(&mut vm, &[mutex, holder]).unwrap();
+        assert!(mutex_waiter_acquire(&mut vm, waiter).unwrap());
+        // The waiter now holds it: only its owner may unlock.
+        assert!(mutex_unlock(&mut vm, &[mutex, holder]).is_err());
+        mutex_unlock(&mut vm, &[mutex, waiter_owner]).unwrap();
     }
     #[test]
     fn instance_of_preserves_the_full_16_bit_type_index() {

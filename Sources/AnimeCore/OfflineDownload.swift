@@ -42,6 +42,9 @@ public struct OfflineDownload: Codable, Identifiable, Sendable {
     public var issue: OfflineDownloadIssue?
     public var failure: OfflineDownloadFailure?
     public var compatibilityMode: Bool?
+    /// Whether the current request may use cellular data, recorded when it was
+    /// created; `nil` for requests from before 0.62.28, which were Wi-Fi only.
+    public var allowsCellular: Bool?
     public init(url: URL, title: String, filename: String, provider: String, animeID: Int? = nil,
                 episode: Int? = nil, adult: Bool = false, id: UUID = UUID()) throws {
         try OfflineDownloadPolicy.validate(url: url, filename: filename)

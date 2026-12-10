@@ -10,7 +10,7 @@ final class DateCompatibilityRuntimeTests: XCTestCase {
 
     func testFoolSlideCalendarDefaultsAndOrderedReaderThroughTheNativeBridge() throws {
         let bytes = Data([0, 255, 23, 128])
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.deathtollscans-v1.6.6.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.deathtollscans-v1.6.7.apk", responses: [
             "https://reader.deathtollscans.net/directory/1/": try fixture("foolslide-catalog.html"),
             "https://reader.deathtollscans.net/series/owned": try fixture("foolslide-book.html"),
             "https://reader.deathtollscans.net/read/owned/2": try fixture("foolslide-pages.html"),
@@ -40,7 +40,7 @@ final class DateCompatibilityRuntimeTests: XCTestCase {
     func testDynastyFormatterKeepsItsUTCZoneThroughTheNativeBridge() throws {
         let bytes = Data([0, 255, 23, 128])
         let home = try fixture("dynasty-catalog.html")
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.dynasty-v1.6.1.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.dynasty-v1.6.3.apk", responses: [
             "https://dynasty-scans.com": home,
             "https://dynasty-scans.com/": home,
             "https://dynasty-scans.com/chapters/owned_story.json": try fixture("dynasty-chapter.json"),
@@ -63,7 +63,7 @@ final class DateCompatibilityRuntimeTests: XCTestCase {
         formatter.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
         formatter.dateFormat = "EEEE"
         let url = "https://hiveworkscomics.com/home/update-day/\(formatter.string(from: Date()).lowercased())"
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.hiveworks-v1.6.2.apk", responses: [url: try fixture("hiveworks-latest.html")])
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.hiveworks-v1.6.4.apk", responses: [url: try fixture("hiveworks-latest.html")])
         let catalog: SourceMangaPage = try host.execute(["op": "latest", "timeZoneID": "UTC"])
         XCTAssertEqual(catalog.mangas.map(\.title), ["Owned story"])
         XCTAssertEqual(host.urls, [url])

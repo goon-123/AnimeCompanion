@@ -135,7 +135,7 @@ final class WebtoonReaderUITests: XCTestCase {
         resetSourceSettings(app)
         app.buttons["source-settings-cancel"].tap()
         app.terminate(); app.launch()
-        XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.waitForExplore(timeout: 15))
         app.openMangaCollection("sources")
         XCTAssertTrue(source.waitForExistence(timeout: 15)); source.tap()
         openSourceSettings(app)
@@ -224,7 +224,7 @@ final class WebtoonReaderUITests: XCTestCase {
         if failure { app.launchArguments.append("--ui-webtoon-failed-page") }
         if chapterFailure { app.launchArguments.append("--ui-webtoon-chapter-runtime-error") }
         app.launch()
-        XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.waitForExplore(timeout: 15))
         app.openMangaCollection("sources")
         return app
     }

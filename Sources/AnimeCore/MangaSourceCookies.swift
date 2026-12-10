@@ -7,7 +7,28 @@ import FoundationNetworking
 /// shared cookie store; a source's cookies only go to matching HTTPS origins.
 public final class MangaSourceCookieJar: @unchecked Sendable {
     public static let shared = MangaSourceCookieJar()
-    public static let browserUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1"
+    /// The user agent of the app's own web views. Website checks (Cloudflare)
+    /// bind a cleared session to the browser that passed them, so source
+    /// requests carrying that session must present the same string.
+    public static var browserUserAgent: String { agent.value }
+    public static let fallbackUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1"
+    /// Adopts the user agent a web view reported; malformed values are ignored.
+    @discardableResult
+    public static func adoptBrowserUserAgent(_ value: String) -> Bool {
+        let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.hasPrefix("Mozilla/5.0 ("), text.count <= 400, text.contains("AppleWebKit/"),
+              text.unicodeScalars.allSatisfy({ $0.value >= 0x20 && $0.value < 0x7f }) else { return false }
+        agent.set(text)
+        return true
+    }
+    private static let agent = AgentBox(fallbackUserAgent)
+    private final class AgentBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: String
+        init(_ value: String) { stored = value }
+        var value: String { lock.lock(); defer { lock.unlock() }; return stored }
+        func set(_ value: String) { lock.lock(); stored = value; lock.unlock() }
+    }
     private let lock = NSLock()
     private var sessions: [String: [HTTPCookie]] = [:]
     public init() {}

@@ -39,7 +39,7 @@ fn image(apk: &[u8], source: usize, page: &Value) {
 
 #[test]
 fn comicfury_catalog_dated_chapters_ordered_pages_and_images() {
-    let apk = apk("tachiyomi-all.comicfury-v1.6.0.apk");
+    let apk = apk("tachiyomi-all.comicfury-v1.6.1.apk");
     let catalog = run(
         &apk,
         json!({"op":"popular","source":1,"modern":true}),
@@ -97,7 +97,7 @@ fn comicfury_catalog_dated_chapters_ordered_pages_and_images() {
 
 #[test]
 fn comicskingdom_catalog_compact_and_individual_chapters_pages_and_images() {
-    let apk = apk("tachiyomi-all.comicskingdom-v1.6.0.apk");
+    let apk = apk("tachiyomi-all.comicskingdom-v1.6.1.apk");
     let source = run(&apk, json!({"op":"inspect"}), |_| {
         panic!("Inspection must not network")
     })["sources"][0]
@@ -165,7 +165,7 @@ fn comicskingdom_catalog_compact_and_individual_chapters_pages_and_images() {
 
 #[test]
 fn projectsuki_delegates_catalog_and_sorted_posted_chapter_pages() {
-    let apk = apk("tachiyomi-all.projectsuki-v1.6.0.apk");
+    let apk = apk("tachiyomi-all.projectsuki-v1.6.2.apk");
     let catalog = run(&apk, json!({"op":"popular","modern":true}), |_| {
         HttpResp::ok(include_str!(
             "../../../Tests/MangaRuntimeTests/OwnedFixtures/projectsuki-catalog.html"
@@ -202,7 +202,7 @@ fn projectsuki_delegates_catalog_and_sorted_posted_chapter_pages() {
 
 #[test]
 fn mangabuddy_catalog_and_nextjs_chapter_pages_keep_source_order() {
-    let apk = apk("tachiyomi-en.mangabuddy-v1.6.34.apk");
+    let apk = apk("tachiyomi-en.mangabuddy-v1.6.41.apk");
     let catalog = run(&apk, json!({"op":"popular","modern":true}), |_| {
         HttpResp::ok(include_str!(
             "../../../Tests/MangaRuntimeTests/OwnedFixtures/mangabuddy-catalog.json"

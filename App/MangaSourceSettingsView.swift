@@ -48,6 +48,9 @@ struct MangaSourceSettingsView: View {
         Form {
             Section {
                 Label(source.name, systemImage: "puzzlepiece.extension").font(.headline)
+                NavigationLink { MangaSourceCheckView(source: source) } label: {
+                    Label("Check this source", systemImage: "stethoscope")
+                }.accessibilityIdentifier("source-check-open")
             } footer: {
                 Text("Options are provided by this source. Saved values stay on this device and are available whenever the source runs.")
             }

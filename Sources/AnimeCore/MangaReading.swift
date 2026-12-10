@@ -127,6 +127,11 @@ public struct MangaReadingState: Codable, Sendable {
     public mutating func clearHistory() {
         for index in records.indices { records[index].lastReadAt = nil }
     }
+    /// Hide one title from history; its saved state and resume positions stay.
+    public mutating func removeFromHistory(_ id: String) {
+        guard let index = records.firstIndex(where: { $0.id == id }) else { return }
+        records[index].lastReadAt = nil
+    }
     public mutating func record(_ title: MangaTitleReference, position: MangaReadingPosition) {
         guard !position.chapterURL.isEmpty, position.pageCount > 0 else { return }
         let i = ensure(title)

@@ -20,7 +20,7 @@ final class TabletPresentationUITests: XCTestCase {
         // Enter text before rotation; the hosted iPad simulator can miss native
         // keyboard focus immediately after its landscape navigation transition.
         if UIDevice.current.userInterfaceIdiom == .pad { rotate(.portrait, app: app) }
-        app.appTab("Explore").tap(); app.buttons["explore-search"].tap()
+        app.appTab("Explore").tap(); app.openExploreSearch()
         let search = app.textFields["discovery-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         // Confirm focus after rotation rather than sending keys to an unfocused
@@ -98,7 +98,7 @@ final class TabletPresentationUITests: XCTestCase {
         continueAfterFailure = false; XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launchArguments = ["--ui-phase2-preview", "--ui-reset-content-preferences"]
-        app.launch(); XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 15))
+        app.launch(); XCTAssertTrue(app.waitForExplore(timeout: 15))
         return app
     }
     @MainActor private func setSplit(_ enabled: Bool, app: XCUIApplication) {

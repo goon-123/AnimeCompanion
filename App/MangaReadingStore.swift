@@ -64,6 +64,7 @@ final class MangaReadingStore: ObservableObject {
     }
     func preferences(_ preferences: WebtoonPreferences) async { await change { $0.preferences = preferences } }
     func clearHistory() async { await change { $0.clearHistory() } }
+    func removeFromHistory(_ id: String) async { await change { $0.removeFromHistory(id) } }
     func applyDeviceSync(expected: [String: Data], desired: [String: Data]) async throws {
         guard !loading, !unreadable else { throw MangaReadingStorageError.unreadable }
         let value = try await storage.update { state in

@@ -11,6 +11,8 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
     @Published private(set) var installing: String?
     @Published private(set) var updatingAll = false
     @Published private(set) var updateProgress = ""
+    /// Progress of a bulk remove or turn-off from the sources page.
+    @Published private(set) var bulkProgress: String?
     @Published private(set) var notice: String?
     @Published private(set) var loading = true
     @Published private(set) var unreadableState = false
@@ -34,7 +36,7 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
         #endif
         storage = MangaExtensionStorage(directory: directory)
     }
-    var busy: Bool { loading || refreshing || installing != nil || updatingAll || unreadableState || writingSettings }
+    var busy: Bool { loading || refreshing || installing != nil || updatingAll || unreadableState || writingSettings || bulkProgress != nil }
     var updates: [MangaExtensionDescriptor] { catalog?.updates(for: state.installations) ?? [] }
     func installed(_ id: String) -> InstalledMangaExtension? { state.installations.first { $0.id == id } }
     func update(for entry: InstalledMangaExtension) -> MangaExtensionDescriptor? {
@@ -74,9 +76,12 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
             self.error = "Saved manga extensions could not be read. Existing files have been kept. Reopen the app before changing them."
         }
     }
-    func refresh(link: String = "https://keiyoushi.github.io") async {
+    /// `quiet` is the automatic launch check: it leaves the extension
+    /// manager's notice and error alone, and a failure (offline) is silent.
+    func refresh(link: String = "https://keiyoushi.github.io", quiet: Bool = false) async {
         guard !refreshing, installing == nil, !updatingAll, !unreadableState, !loading else { return }
-        refreshing = true; error = nil; notice = nil
+        refreshing = true
+        if !quiet { error = nil; notice = nil }
         defer { refreshing = false }
         do {
             let repository = try MangaRepository(link)
@@ -85,16 +90,38 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
             let cached = CachedMangaCatalog(catalog: value)
             state = try await storage.saveCatalog(cached)
             catalog = value; lastRefresh = cached.fetchedAt
-            notice = updates.isEmpty ? "Extensions are up to date." : "\(updates.count) extension update(s) available."
-        } catch is CancellationError {} catch { self.error = error.localizedDescription }
+            if !quiet { notice = updates.isEmpty ? "Extensions are up to date." : "\(updates.count) extension update(s) available." }
+        } catch is CancellationError {} catch { if !quiet { self.error = error.localizedDescription } }
     }
-    func install(_ entry: MangaExtensionDescriptor) async {
+    /// Checks the repository for newer versions of installed extensions when
+    /// the app starts or returns after a while, at most every 30 minutes.
+    func checkForUpdates() async {
+        await load(refreshCatalog: false)
+        #if DEBUG
+        if MangaReaderPreview.active { return }
+        #endif
+        guard state.repositoryAdded, !state.installations.isEmpty, !unreadableState,
+              Date().timeIntervalSince(lastRefresh ?? .distantPast) > 30 * 60 else { return }
+        await refresh(quiet: true)
+    }
+    /// Updates the Home banner offers: ones this runtime can run, without
+    /// mature extensions unless the person shows them.
+    func availableUpdates(includeAdult: Bool) -> [MangaExtensionDescriptor] {
+        updates.filter { $0.supportsRuntime && (includeAdult || !$0.adult) }
+    }
+    /// `languages` applies to a new installation; `nil` keeps every language.
+    /// Updates keep whatever languages the person already chose.
+    func install(_ entry: MangaExtensionDescriptor, languages: Set<String>? = nil) async {
         guard !busy else { return }
         error = nil; notice = nil
-        do { try await installPackage(entry); notice = "\(entry.name) is ready." }
+        do { try await installPackage(entry, languages: languages); notice = "\(entry.name) is ready." }
         catch is CancellationError {} catch { self.error = error.localizedDescription }
     }
-    private func installPackage(_ entry: MangaExtensionDescriptor) async throws {
+    func setLanguages(_ id: String, _ languages: Set<String>?) async {
+        guard !busy else { return }
+        do { state = try await storage.setLanguages(id, languages: languages) } catch { self.error = error.localizedDescription }
+    }
+    private func installPackage(_ entry: MangaExtensionDescriptor, languages: Set<String>? = nil) async throws {
         installing = entry.id; defer { installing = nil }
         var descriptor = try await client.verifiedDescriptor(entry)
         var apk = try await client.package(descriptor)
@@ -108,12 +135,16 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
         }
         let inspection = try await MangaRuntime.inspect(apk, modern: descriptor.modernAPI)
         try Task.checkCancellation()
-        let installation = try InstalledMangaExtension(descriptor: descriptor, inspection: inspection, enabled: installed(entry.id)?.enabled ?? true)
+        let previous = installed(entry.id)
+        let installation = try InstalledMangaExtension(descriptor: descriptor, inspection: inspection, enabled: previous?.enabled ?? true,
+                                                       languages: previous.map(\.languages) ?? languages)
         state = try await storage.commit(installation, apk: apk)
+        MangaRuntime.releaseKeptSources()
     }
-    func updateAll(includeAdult: Bool) async {
+    /// `only` limits the run to those extensions (the page's selection).
+    func updateAll(includeAdult: Bool, only: Set<String>? = nil) async {
         guard !busy else { return }
-        let pending = updates.filter { $0.supportsRuntime && (includeAdult || !$0.adult) }
+        let pending = updates.filter { $0.supportsRuntime && (includeAdult || !$0.adult) && (only?.contains($0.id) ?? true) }
         guard !pending.isEmpty else { return }
         updatingAll = true; error = nil; notice = nil
         defer { updatingAll = false; updateProgress = "" }
@@ -137,11 +168,44 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
         guard !busy else { return }
         do { state = try await storage.setEnabled(id, enabled: enabled) } catch { self.error = error.localizedDescription }
     }
+    /// Turns several extensions on or off, one write at a time.
+    func setEnabled(_ ids: [String], _ enabled: Bool) async {
+        guard !busy, !ids.isEmpty else { return }
+        error = nil; notice = nil
+        defer { bulkProgress = nil }
+        var failures: [String] = []
+        for (index, id) in ids.enumerated() {
+            bulkProgress = "\(enabled ? "Turning on" : "Turning off") \(index + 1) of \(ids.count)"
+            do { state = try await storage.setEnabled(id, enabled: enabled) }
+            catch { failures.append("\(installed(id)?.descriptor.name ?? id): \(error.localizedDescription)") }
+        }
+        notice = "\(enabled ? "Turned on" : "Turned off") \(ids.count - failures.count) of \(ids.count) extensions."
+        if !failures.isEmpty { error = failures.joined(separator: "\n") }
+    }
+    /// Removes several extensions with their sessions, caches and settings links.
+    func remove(_ ids: [String]) async {
+        guard !busy, !ids.isEmpty else { return }
+        error = nil; notice = nil
+        defer { bulkProgress = nil }
+        var failures: [String] = []
+        for (index, id) in ids.enumerated() {
+            bulkProgress = "Removing \(index + 1) of \(ids.count)"
+            let name = installed(id)?.descriptor.name ?? id
+            do { try await removePackage(id) } catch { failures.append("\(name): \(error.localizedDescription)") }
+        }
+        let removed = ids.count - failures.count
+        notice = removed == 1 ? "Removed 1 extension." : "Removed \(removed) extensions."
+        if !failures.isEmpty { error = failures.joined(separator: "\n") }
+    }
     func remove(_ id: String) async {
         guard !busy else { return }
+        do { try await removePackage(id) } catch { self.error = error.localizedDescription }
+    }
+    private func removePackage(_ id: String) async throws {
         let previous = installed(id)
         do {
             state = try await storage.remove(id)
+            MangaRuntime.releaseKeptSources()
             if let previous, let digest = previous.descriptor.sha256 {
                 for source in previous.sources {
                     let key = MangaRuntime.sessionKey(apkSHA256: digest, sourceID: source.id)
@@ -149,7 +213,24 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
                     MangaWebsiteProfiles.stores[key] = nil
                 }
             }
-        } catch { self.error = error.localizedDescription }
+            for source in previous?.sources ?? [] { MangaRuntime.removeCache(sourceID: source.id) }
+        }
+    }
+    /// A catalog extension downloaded and verified exactly as an installation
+    /// would be, and inspected, but kept only in memory: nothing is saved and
+    /// the package is gone when the caller lets go of it.
+    func temporaryPackage(_ entry: MangaExtensionDescriptor) async throws -> (InstalledMangaExtension, Data) {
+        var descriptor = try await client.verifiedDescriptor(entry)
+        var apk = try await client.package(descriptor)
+        do { try verify(apk, descriptor: descriptor) }
+        catch MangaExtensionError.checksumMismatch {
+            descriptor = try await client.verifiedDescriptor(entry, refresh: true)
+            apk = try await client.package(descriptor)
+            try verify(apk, descriptor: descriptor)
+        }
+        let inspection = try await MangaRuntime.inspect(apk, modern: descriptor.modernAPI)
+        try Task.checkCancellation()
+        return (try InstalledMangaExtension(descriptor: descriptor, inspection: inspection, enabled: true, languages: nil), apk)
     }
     func removeRepository() async {
         guard !busy else { return }
@@ -192,16 +273,28 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
         }
         return failures.isEmpty ? nil : "Still to restore: \(failures.joined(separator: ", ")). Sync again to retry. Older packages that are no longer published need a manual update."
     }
-    func browse(extensionID: String, sourceID: String, mode: String, query: String, page: Int) async throws -> SourceMangaPage {
+    func browse(extensionID: String, sourceID: String, mode: String, query: String, page: Int, filters: [MangaSourceFilter]) async throws -> SourceMangaPage {
         #if DEBUG
-        if MangaReaderPreview.owns(extensionID) { return try await MangaReaderPreview.browse(query: query, page: page) }
+        if MangaReaderPreview.owns(extensionID) { return try await MangaReaderPreview.browse(query: query, page: page, filters: filters) }
         #endif
         let (entry, apk) = try await storage.package(extensionID)
         guard let source = entry.sources.first(where: { $0.id == sourceID }) else { throw MangaExtensionError.sourceUnavailable }
         try verify(apk, descriptor: entry.descriptor)
         let reference = MangaSourceReference(installation: entry, source: source)
         let settings = try await sourceConfiguration(reference)
-        return try await MangaRuntime.browse(apk, source: source, modern: entry.descriptor.modernAPI, mode: mode, query: query, page: page, settings: settings)
+        return try await MangaRuntime.browse(apk, source: source, modern: entry.descriptor.modernAPI, mode: mode, query: query, page: page,
+            filters: filters, settings: settings)
+    }
+    func browse(extensionID: String, sourceID: String, mode: String, query: String, page: Int) async throws -> SourceMangaPage {
+        try await browse(extensionID: extensionID, sourceID: sourceID, mode: mode, query: query, page: page, filters: [])
+    }
+    func filters(_ source: MangaSourceReference) async throws -> [MangaSourceFilter] {
+        #if DEBUG
+        if MangaReaderPreview.owns(source.extensionID) { return try await MangaReaderPreview.filters() }
+        #endif
+        let (entry, runtimeSource, apk) = try await context(source)
+        let settings = try await sourceConfiguration(source)
+        return try await MangaRuntime.filters(apk, source: runtimeSource, modern: entry.descriptor.modernAPI, settings: settings)
     }
     func book(_ title: MangaTitleReference) async throws -> MangaBook {
         #if DEBUG
@@ -233,7 +326,12 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
         let session = sessionVersions[source.id] ?? "initial"
         return [package, settings, session].joined(separator: ":")
     }
-    func sourceSessionChanged(_ source: MangaSourceReference) { sessionVersions[source.id] = UUID().uuidString }
+    func sourceSessionChanged(_ source: MangaSourceReference) {
+        sessionVersions[source.id] = UUID().uuidString
+        // New cookies: let the extension start over rather than reuse what it
+        // remembered from the old session (a failed key fetch, for example).
+        MangaRuntime.releaseKeptSources()
+    }
     func sourceConfiguration(_ source: MangaSourceReference) async throws -> MangaSourceSettings {
         if let value = settingsCache[source.id] { return value }
         #if DEBUG

@@ -33,7 +33,7 @@ final class PolishedDesignUITests: XCTestCase {
     @MainActor
     func testExploreGenreShortcutReplacesStaleSearchAndSurvivesDetailBackNavigation() throws {
         let app = launchPreview()
-        app.appTab("Explore").tap(); app.buttons["explore-search"].tap()
+        app.appTab("Explore").tap(); app.openExploreSearch()
         let search = app.textFields["discovery-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         if app.buttons["discovery-layout"].label.contains("Grid") {
@@ -61,7 +61,7 @@ final class PolishedDesignUITests: XCTestCase {
     @MainActor
     func testExploreGridGenreSwipeOnlyScrollsAndTapsOpenFreshResults() throws {
         let app = launchPreview()
-        app.appTab("Explore").tap(); app.buttons["explore-search"].tap()
+        app.appTab("Explore").tap(); app.openExploreSearch()
         let search = app.textFields["discovery-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         app.buttons["discovery-layout"].tap(); app.buttons["discovery-layout-option-grid"].tap()

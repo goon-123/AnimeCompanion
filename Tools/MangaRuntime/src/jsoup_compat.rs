@@ -8,8 +8,11 @@ use fancy_regex::{Regex, RegexBuilder};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 
-static ORIGINALS: OnceLock<[NativeFn; 5]> = OnceLock::new();
+static ORIGINALS: OnceLock<[NativeFn; 8]> = OnceLock::new();
 static NEXT_MARKER: AtomicU64 = AtomicU64::new(0);
+/// Bytes of element text one text selector may read. A response is at most
+/// 16 MB; whole-text tests read nested elements' text again.
+const TEXT_LIMIT: usize = 32_000_000;
 
 fn document_select(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     select(vm, args, 0)
@@ -25,6 +28,15 @@ fn element_first(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
 }
 fn elements_first(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
     select(vm, args, 4)
+}
+fn element_closest(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    select(vm, args, 5)
+}
+fn elements_not(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    select(vm, args, 6)
+}
+fn element_is(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    select(vm, args, 7)
 }
 
 static ENTRIES: &[NativeEntry] = &[
@@ -63,9 +75,144 @@ static ENTRIES: &[NativeEntry] = &[
         instance: true,
         f: elements_first,
     },
+    NativeEntry {
+        class: "Lorg/jsoup/nodes/Element;",
+        name: "closest",
+        sig: "(Ljava/lang/String;)Lorg/jsoup/nodes/Element;",
+        instance: true,
+        f: element_closest,
+    },
+    NativeEntry {
+        class: "Lorg/jsoup/select/Elements;",
+        name: "not",
+        sig: "(Ljava/lang/String;)Lorg/jsoup/select/Elements;",
+        instance: true,
+        f: elements_not,
+    },
+    NativeEntry {
+        class: "Lorg/jsoup/nodes/Element;",
+        name: "is",
+        sig: "(Ljava/lang/String;)Z",
+        instance: true,
+        f: element_is,
+    },
 ];
 
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    // In jsoup an Element (and so a Document) is a Node. Extensions pass
+    // elements to helpers declared on Node, such as Keiyoushi's
+    // MarkdownDescription, which check-cast them. Node's natives already
+    // accept element payloads.
+    let node = vm.ensure_class_by_desc("Lorg/jsoup/nodes/Node;")?;
+    let element = vm.ensure_class_by_desc("Lorg/jsoup/nodes/Element;")?;
+    vm.classes[element as usize].superclass = Some(node);
+    for (class, name, sig, f) in [
+        (
+            "Lorg/jsoup/nodes/Element;",
+            "childNodes",
+            "()Ljava/util/List;",
+            child_nodes as NativeFn,
+        ),
+        (
+            "Lorg/jsoup/nodes/Element;",
+            "insertChildren",
+            "(ILjava/util/Collection;)Lorg/jsoup/nodes/Element;",
+            insert_children,
+        ),
+        (
+            "Lorg/jsoup/nodes/Element;",
+            "before",
+            "(Lorg/jsoup/nodes/Node;)Lorg/jsoup/nodes/Element;",
+            insert_sibling_before,
+        ),
+        (
+            "Lorg/jsoup/nodes/Element;",
+            "after",
+            "(Lorg/jsoup/nodes/Node;)Lorg/jsoup/nodes/Element;",
+            insert_sibling_after,
+        ),
+        (
+            "Lorg/jsoup/nodes/Node;",
+            "before",
+            "(Lorg/jsoup/nodes/Node;)Lorg/jsoup/nodes/Node;",
+            insert_sibling_before,
+        ),
+        (
+            "Lorg/jsoup/nodes/Node;",
+            "after",
+            "(Lorg/jsoup/nodes/Node;)Lorg/jsoup/nodes/Node;",
+            insert_sibling_after,
+        ),
+        (
+            "Lorg/jsoup/nodes/Element;",
+            "ownText",
+            "()Ljava/lang/String;",
+            element_own_text,
+        ),
+        (
+            "Lorg/jsoup/nodes/TextNode;",
+            "text",
+            "()Ljava/lang/String;",
+            text_node_value,
+        ),
+        (
+            "Lorg/jsoup/nodes/TextNode;",
+            "getWholeText",
+            "()Ljava/lang/String;",
+            text_node_value,
+        ),
+        (
+            "Lorg/jsoup/nodes/Comment;",
+            "getData",
+            "()Ljava/lang/String;",
+            comment_data,
+        ),
+    ] {
+        vm.register_native(NativeEntry {
+            class,
+            name,
+            sig,
+            instance: true,
+            f,
+        })?;
+    }
+    for class in ["Lorg/jsoup/nodes/TextNode;", "Lorg/jsoup/nodes/Comment;"] {
+        let id = vm.ensure_class_by_desc(class)?;
+        vm.classes[id as usize].superclass = Some(node);
+    }
+    vm.register_native(NativeEntry {
+        class: "Lorg/jsoup/nodes/Element;",
+        name: "textNodes",
+        sig: "()Ljava/util/List;",
+        instance: true,
+        f: text_nodes,
+    })?;
+    for (name, f) in [
+        ("nextElementSibling", node_next_element_sibling as NativeFn),
+        ("previousElementSibling", node_previous_element_sibling),
+    ] {
+        vm.register_native(NativeEntry {
+            class: "Lorg/jsoup/nodes/Node;",
+            name,
+            sig: "()Lorg/jsoup/nodes/Element;",
+            instance: true,
+            f,
+        })?;
+    }
+    vm.register_native(NativeEntry {
+        class: "Lorg/jsoup/nodes/Node;",
+        name: "siblingIndex",
+        sig: "()I",
+        instance: true,
+        f: sibling_index,
+    })?;
+    vm.register_native(NativeEntry {
+        class: "Lorg/jsoup/nodes/Element;",
+        name: "isBlock",
+        sig: "()Z",
+        instance: true,
+        f: element_is_block,
+    })?;
     for class in [
         "Lorg/jsoup/select/Evaluator$Class;",
         "Lorg/jsoup/select/Evaluator$Id;",
@@ -176,10 +323,277 @@ fn outer_string(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
 enum Test {
     Attribute { attribute: String, pattern: Regex },
     Data(String),
+    Text { scope: Scope, test: TextTest },
 }
 struct Predicate {
     test: Test,
     marker: String,
+}
+
+/// Which of an element's texts a jsoup text selector reads: `text()`,
+/// `ownText()`, `wholeText()` or `wholeOwnText()`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Scope {
+    All,
+    Own,
+    Whole,
+    WholeOwn,
+}
+enum TextTest {
+    /// `:containsOwn`: lower-cased text holds the lower-cased, whitespace
+    /// collapsed argument.
+    Contains(String),
+    /// `:containsWholeText`, `:containsWholeOwnText`: the text as written.
+    ContainsExact(String),
+    /// `:matches` and its own and whole forms: the pattern is found anywhere.
+    Regex(Regex),
+}
+
+/// jsoup selectors that test text, which dom_query lacks. `:contains` itself
+/// is left to dom_query. A selector that dom_query cannot parse selects
+/// nothing, so before these were added `div:matchesOwn(^\d+ pages$)` found no
+/// element at all.
+const TEXT_PSEUDOS: &[(&str, Scope, bool)] = &[
+    (":containsWholeOwnText(", Scope::WholeOwn, false),
+    (":containsWholeText(", Scope::Whole, false),
+    (":containsOwn(", Scope::Own, false),
+    (":matchesWholeOwnText(", Scope::WholeOwn, true),
+    (":matchesWholeText(", Scope::Whole, true),
+    (":matchesOwn(", Scope::Own, true),
+    (":matches(", Scope::All, true),
+];
+/// jsoup's sibling index tests, written as the CSS `:nth-child` they mean.
+const INDEX_PSEUDOS: &[&str] = &[":eq(", ":lt(", ":gt("];
+
+fn needs_rewrite(selector: &str) -> bool {
+    selector.contains("~=")
+        || selector.contains(":containsData(")
+        || TEXT_PSEUDOS
+            .iter()
+            .any(|(name, ..)| selector.contains(name))
+        || INDEX_PSEUDOS.iter().any(|name| selector.contains(name))
+}
+
+fn starts_at(chars: &[char], i: usize, name: &str) -> bool {
+    (i..)
+        .zip(name.chars())
+        .all(|(j, c)| chars.get(j) == Some(&c))
+}
+
+/// jsoup's `chompBalanced`: the argument up to the matching `)`, with quotes
+/// and backslash escapes kept as written, and the index after the `)`.
+fn balanced_argument(chars: &[char], mut i: usize) -> Option<(String, usize)> {
+    let mut depth = 1;
+    let mut quote = None;
+    let mut argument = String::new();
+    while i < chars.len() {
+        let c = chars[i];
+        i += 1;
+        if c == '\\' && i < chars.len() {
+            argument.push(c);
+            argument.push(chars[i]);
+            i += 1;
+            continue;
+        }
+        if let Some(q) = quote {
+            if c == q {
+                quote = None;
+            }
+        } else if c == '\'' || c == '"' {
+            quote = Some(c);
+        } else if c == '(' {
+            depth += 1;
+        } else if c == ')' {
+            depth -= 1;
+            if depth == 0 {
+                return Some((argument, i));
+            }
+        }
+        argument.push(c);
+    }
+    None
+}
+
+/// jsoup's `TokenQueue.unescape`, then one pair of surrounding quotes off,
+/// as the interpreter already does for `:contains`.
+fn text_argument(argument: &str) -> String {
+    let mut text = String::new();
+    let mut chars = argument.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            if let Some(next) = chars.next() {
+                text.push(next);
+            }
+        } else {
+            text.push(c);
+        }
+    }
+    let trimmed = text.trim();
+    for q in ['"', '\''] {
+        if trimmed.len() >= 2 && trimmed.starts_with(q) && trimmed.ends_with(q) {
+            return trimmed[1..trimmed.len() - 1].to_string();
+        }
+    }
+    text
+}
+
+fn is_tag(node: &NodeRef, tag: &str) -> bool {
+    node.node_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case(tag))
+}
+fn is_block(node: &NodeRef) -> bool {
+    node.node_name()
+        .is_some_and(|name| BLOCK_TAGS.contains(&name.to_lowercase().as_str()))
+}
+/// jsoup keeps whitespace as written inside these, up to five levels down.
+fn preserves_whitespace(node: NodeRef) -> bool {
+    let mut current = Some(node);
+    for _ in 0..6 {
+        let Some(element) = current else {
+            return false;
+        };
+        if ["pre", "textarea", "plaintext", "title"]
+            .iter()
+            .any(|tag| is_tag(&element, tag))
+        {
+            return true;
+        }
+        current = element.parent();
+    }
+    false
+}
+/// jsoup's `appendNormalisedWhitespace`: runs of whitespace (no-break space
+/// included) become one space, none after a space already written, and
+/// zero-width spaces and soft hyphens are dropped.
+fn push_normalised(out: &mut String, text: &str) {
+    let mut last_white = out.ends_with(' ');
+    for c in text.chars() {
+        if matches!(c, ' ' | '\t' | '\n' | '\u{c}' | '\r' | '\u{a0}') {
+            if !last_white {
+                out.push(' ');
+                last_white = true;
+            }
+        } else if !matches!(c, '\u{200b}' | '\u{ad}') {
+            out.push(c);
+            last_white = false;
+        }
+    }
+}
+/// Java's `String.trim`: everything up to and including U+0020.
+fn java_trim(text: &str) -> &str {
+    text.trim_matches(|c: char| c <= ' ')
+}
+fn is_raw_text(node: &NodeRef) -> bool {
+    node.parent()
+        .is_some_and(|parent| is_tag(&parent, "script") || is_tag(&parent, "style"))
+}
+
+/// jsoup's `Element.ownText()`: the element's own text nodes with
+/// whitespace collapsed, a space for each `<br>`, trimmed.
+fn own_text(node: NodeRef) -> String {
+    let preserve = preserves_whitespace(node);
+    let mut out = String::new();
+    for child in node.children() {
+        if child.is_text() {
+            if is_raw_text(&child) {
+                continue;
+            }
+            if preserve {
+                out.push_str(&child.text());
+            } else {
+                push_normalised(&mut out, &child.text());
+            }
+        } else if is_tag(&child, "br") && !out.ends_with(' ') {
+            out.push(' ');
+        }
+    }
+    java_trim(&out).to_string()
+}
+
+/// The text a jsoup text selector reads, and the nodes visited for it.
+/// `None` when it would pass `cap` bytes.
+fn scoped_text(node: NodeRef, scope: Scope, cap: usize) -> Option<(String, usize)> {
+    match scope {
+        Scope::Own => Some((own_text(node), node.children().len() + 1)),
+        Scope::WholeOwn => {
+            let mut out = String::new();
+            let children = node.children();
+            for child in &children {
+                if child.is_text() {
+                    if !is_raw_text(child) {
+                        out.push_str(&child.text());
+                    }
+                } else if is_tag(child, "br") {
+                    out.push('\n');
+                }
+            }
+            Some((out, children.len() + 1))
+        }
+        Scope::All | Scope::Whole => {
+            let whole = scope == Scope::Whole;
+            let mut out = String::new();
+            let mut visited = 0usize;
+            let mut stack = vec![(node, false)];
+            while let Some((current, leaving)) = stack.pop() {
+                visited += 1;
+                if leaving {
+                    // jsoup's TextAccumulator.tail: a block followed by text.
+                    if is_block(&current)
+                        && current.next_sibling().is_some_and(|next| next.is_text())
+                        && !out.ends_with(' ')
+                    {
+                        out.push(' ');
+                    }
+                    continue;
+                }
+                if current.is_text() {
+                    if is_raw_text(&current) {
+                        continue;
+                    }
+                    let preserve = current.parent().is_some_and(preserves_whitespace);
+                    if whole || preserve {
+                        out.push_str(&current.text());
+                    } else {
+                        push_normalised(&mut out, &current.text());
+                    }
+                    if out.len() > cap {
+                        return None;
+                    }
+                    continue;
+                }
+                if !current.is_element() {
+                    continue;
+                }
+                if whole {
+                    if is_tag(&current, "br") {
+                        out.push('\n');
+                    }
+                } else {
+                    if !out.is_empty()
+                        && (is_block(&current) || is_tag(&current, "br"))
+                        && !out.ends_with(' ')
+                    {
+                        out.push(' ');
+                    }
+                    stack.push((current, true));
+                }
+                for child in current.children().into_iter().rev() {
+                    stack.push((child, false));
+                }
+            }
+            if whole {
+                Some((out, visited))
+            } else {
+                Some((java_trim(&out).to_string(), visited))
+            }
+        }
+    }
+}
+
+fn element_own_text(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let (doc, id) = node_handle(vm, args[0])?;
+    let text = own_text(NodeRef::new(id, &doc.doc.tree));
+    Ok(vm.alloc_string(&text))
 }
 
 // dom_query represents script/style data as text nodes. Ordinary visible text
@@ -204,26 +618,347 @@ fn raw_data(vm: &mut Vm, node: NodeRef, inspected: &mut usize) -> Result<String,
             .flatten();
         if let Some(data) = data {
             *inspected += data.len();
-            if *inspected > 2_000_000 {
+            // A response is at most 16 MB; one inline script (a site's whole
+            // gallery state) may be most of it. Copying is charged per 8 bytes.
+            if *inspected > 16_000_000 {
                 return Err(invalid(vm, "Jsoup data exceeds text limit"));
             }
-            consume_budget(vm, data.len())?;
+            consume_budget(vm, data.len() / 8 + 1)?;
             result.push_str(&data);
         }
     }
     Ok(result)
 }
-fn element_data(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
-    let (doc, id) = match vm.payload_of(args[0]) {
+fn node_handle(vm: &mut Vm, receiver: JValue) -> Result<(JsoupDocRef, NodeId), NatErr> {
+    match vm.payload_of(receiver) {
         Some(Native::JsoupDoc(doc)) => {
             let id = doc.doc.root().id;
-            (doc, id)
+            Ok((doc, id))
         }
-        Some(Native::JsoupElement { doc, id }) => (doc, id),
-        _ => return Err(invalid(vm, "Invalid Jsoup data receiver")),
+        Some(Native::JsoupElement { doc, id }) => Ok((doc, id)),
+        _ => Err(invalid(vm, "Invalid Jsoup node receiver")),
+    }
+}
+
+// Keep a reference to the original DOM node for every child. A string copy
+// of a text node cannot be detached and moved by insertChildren.
+fn child_nodes(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let (doc, id) = node_handle(vm, args[0])?;
+    let mut children = Vec::new();
+    for child in NodeRef::new(id, &doc.doc.tree).children_it(false) {
+        consume_budget(vm, 1)?;
+        let class = if child.is_element() {
+            "Lorg/jsoup/nodes/Element;"
+        } else if child.is_text() {
+            "Lorg/jsoup/nodes/TextNode;"
+        } else if child.is_comment() {
+            "Lorg/jsoup/nodes/Comment;"
+        } else {
+            "Lorg/jsoup/nodes/Node;"
+        };
+        children.push(
+            vm.alloc_native(
+                class,
+                Native::JsoupElement {
+                    doc: doc.clone(),
+                    id: child.id,
+                },
+            )
+            .map_err(NatErr::Fatal)?,
+        );
+    }
+    vm.alloc_native("Ljava/util/ArrayList;", Native::List(children))
+        .map_err(NatErr::Fatal)
+}
+
+fn comment_data(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let Some(Native::JsoupElement { doc, id }) = vm.payload_of(args[0]) else {
+        return Err(NatErr::Throw(vm.err_npe()));
     };
+    let text = NodeRef::new(id, &doc.doc.tree)
+        .query(|node| match &node.data {
+            NodeData::Comment { contents } => Some(contents.to_string()),
+            _ => None,
+        })
+        .flatten()
+        .ok_or_else(|| invalid(vm, "Invalid Jsoup comment"))?;
+    Ok(vm.alloc_string(&text))
+}
+
+fn text_node_value(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let text = match vm.payload_of(args[0]) {
+        Some(Native::JsoupElement { doc, id }) => {
+            NodeRef::new(id, &doc.doc.tree).text().to_string()
+        }
+        Some(Native::Str(text)) => text,
+        _ => return Err(NatErr::Throw(vm.err_npe())),
+    };
+    Ok(vm.alloc_string(&text))
+}
+
+fn insert_children(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    use std::collections::HashSet;
+    let (doc, id) = node_handle(vm, args[0])?;
+    let items = match vm.payload_of(args[2]) {
+        Some(Native::List(items) | Native::Set(items)) => items,
+        _ => return Err(invalid(vm, "Unsupported Jsoup node collection")),
+    };
+    let parent = NodeRef::new(id, &doc.doc.tree);
+    let mut existing = Vec::new();
+    for child in parent.children_it(false) {
+        consume_budget(vm, 1)?;
+        existing.push(child.id);
+    }
+    let mut index = i64::from(args[1].as_int());
+    if index < 0 {
+        index += existing.len() as i64 + 1;
+    }
+    if !(0..=existing.len() as i64).contains(&index) {
+        return Err(invalid(vm, "Child insertion index out of bounds"));
+    }
+    let mut ancestors = HashSet::from([id]);
+    for ancestor in parent.ancestors_it(None) {
+        consume_budget(vm, 1)?;
+        ancestors.insert(ancestor.id);
+    }
+    let mut ordered = Vec::new();
+    let mut moving = HashSet::new();
+    for item in items {
+        consume_budget(vm, 1)?;
+        let child = match vm.payload_of(item) {
+            Some(Native::JsoupElement { doc: owner, id })
+                if std::rc::Rc::ptr_eq(&doc.doc, &owner.doc) =>
+            {
+                id
+            }
+            _ => {
+                return Err(NatErr::Fatal(JvmError::Resolution(
+                    "unsupported Jsoup insertion from another document".into(),
+                )))
+            }
+        };
+        if ancestors.contains(&child) || !moving.insert(child) {
+            return Err(invalid(vm, "Invalid child insertion"));
+        }
+        ordered.push(child);
+    }
+    let anchor = existing[index as usize..]
+        .iter()
+        .find(|id| !moving.contains(*id))
+        .map(|id| NodeRef::new(*id, &doc.doc.tree));
+    for child in ordered {
+        if let Some(anchor) = anchor {
+            anchor.insert_before(&child);
+        } else {
+            parent.append_child(&child);
+        }
+    }
+    Ok(args[0])
+}
+
+/// `node.before(other)` / `node.after(other)`: moves `other` (a node of the
+/// same document, often one of a child list being unwrapped) next to `node`.
+fn insert_sibling(vm: &mut Vm, args: &[JValue], after: bool) -> Result<JValue, NatErr> {
+    let (doc, id) = node_handle(vm, args[0])?;
+    let child = match vm.payload_of(args[1]) {
+        Some(Native::JsoupElement { doc: owner, id })
+            if std::rc::Rc::ptr_eq(&doc.doc, &owner.doc) =>
+        {
+            id
+        }
+        Some(Native::JsoupElement { .. } | Native::JsoupDoc(_)) => {
+            return Err(NatErr::Fatal(JvmError::Resolution(
+                "unsupported Jsoup insertion from another document".into(),
+            )))
+        }
+        _ => return Err(NatErr::Throw(vm.err_npe())),
+    };
+    let node = NodeRef::new(id, &doc.doc.tree);
+    if node.parent().is_none() {
+        return Err(invalid(vm, "Object must not be null"));
+    }
+    if child == id {
+        return Ok(args[0]);
+    }
+    for ancestor in node.ancestors_it(None) {
+        consume_budget(vm, 1)?;
+        if ancestor.id == child {
+            return Err(invalid(vm, "Invalid sibling insertion"));
+        }
+    }
+    if after {
+        node.insert_after(&child);
+    } else {
+        node.insert_before(&child);
+    }
+    Ok(args[0])
+}
+fn insert_sibling_before(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    insert_sibling(vm, args, false)
+}
+fn insert_sibling_after(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    insert_sibling(vm, args, true)
+}
+
+/// `Element.textNodes()` as handles on the document's own text nodes, like
+/// `childNodes()`, so a text node can find the elements beside it.
+fn text_nodes(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let (doc, id) = node_handle(vm, args[0])?;
+    let mut texts = Vec::new();
+    for child in NodeRef::new(id, &doc.doc.tree).children_it(false) {
+        consume_budget(vm, 1)?;
+        if child.is_text() {
+            let id = child.id;
+            let doc = doc.clone();
+            texts.push(
+                vm.alloc_native(
+                    "Lorg/jsoup/nodes/TextNode;",
+                    Native::JsoupElement { doc, id },
+                )
+                .map_err(NatErr::Fatal)?,
+            );
+        }
+    }
+    vm.alloc_native("Ljava/util/ArrayList;", Native::List(texts))
+        .map_err(NatErr::Fatal)
+}
+
+/// jsoup 1.19+ `Node.nextElementSibling`/`previousElementSibling`: the
+/// nearest element beside any node, text nodes included (Manga Drama).
+fn element_beside(vm: &mut Vm, receiver: JValue, forward: bool) -> Result<JValue, NatErr> {
+    let (doc, id) = node_handle(vm, receiver)?;
+    let mut node = NodeRef::new(id, &doc.doc.tree);
+    loop {
+        consume_budget(vm, 1)?;
+        let Some(next) = (if forward {
+            node.next_sibling()
+        } else {
+            node.prev_sibling()
+        }) else {
+            return Ok(JValue::Null);
+        };
+        if next.is_element() {
+            let id = next.id;
+            return vm
+                .alloc_native(
+                    "Lorg/jsoup/nodes/Element;",
+                    Native::JsoupElement { doc, id },
+                )
+                .map_err(NatErr::Fatal);
+        }
+        node = next;
+    }
+}
+fn node_next_element_sibling(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    element_beside(vm, args[0], true)
+}
+fn node_previous_element_sibling(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    element_beside(vm, args[0], false)
+}
+
+fn sibling_index(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let (doc, id) = node_handle(vm, args[0])?;
+    let mut node = NodeRef::new(id, &doc.doc.tree);
+    let mut index = 0;
+    while let Some(previous) = node.prev_sibling() {
+        consume_budget(vm, 1)?;
+        index += 1;
+        node = previous;
+    }
+    Ok(JValue::Int(index))
+}
+
+fn element_data(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let (doc, id) = node_handle(vm, args[0])?;
     let data = raw_data(vm, NodeRef::new(id, &doc.doc.tree), &mut 0)?;
     Ok(vm.alloc_string(&data))
+}
+
+/// jsoup's block-level tags (`Tag.blockTags`); other and unknown tags are inline.
+const BLOCK_TAGS: &[&str] = &[
+    "html",
+    "head",
+    "body",
+    "frameset",
+    "script",
+    "noscript",
+    "style",
+    "meta",
+    "link",
+    "title",
+    "frame",
+    "noframes",
+    "section",
+    "nav",
+    "aside",
+    "hgroup",
+    "header",
+    "footer",
+    "p",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "ul",
+    "ol",
+    "pre",
+    "div",
+    "blockquote",
+    "hr",
+    "address",
+    "figure",
+    "figcaption",
+    "form",
+    "fieldset",
+    "ins",
+    "del",
+    "dl",
+    "dt",
+    "dd",
+    "li",
+    "table",
+    "caption",
+    "thead",
+    "tfoot",
+    "tbody",
+    "colgroup",
+    "col",
+    "tr",
+    "th",
+    "td",
+    "video",
+    "audio",
+    "canvas",
+    "details",
+    "menu",
+    "plaintext",
+    "template",
+    "article",
+    "main",
+    "svg",
+    "math",
+    "center",
+    "dir",
+    "applet",
+    "marquee",
+    "listing",
+];
+
+fn element_is_block(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let block = match vm.payload_of(args[0]) {
+        Some(Native::JsoupDoc(_)) => true,
+        Some(Native::JsoupElement { doc, id }) => {
+            let name = NodeRef::new(id, &doc.doc.tree)
+                .node_name()
+                .unwrap_or_default()
+                .to_lowercase();
+            BLOCK_TAGS.contains(&name.as_str())
+        }
+        _ => return Err(invalid(vm, "Invalid Jsoup element receiver")),
+    };
+    Ok(JValue::Int(i32::from(block)))
 }
 
 fn invalid(vm: &mut Vm, reason: &str) -> NatErr {
@@ -262,7 +997,7 @@ fn select(vm: &mut Vm, args: &[JValue], entry: usize) -> Result<JValue, NatErr> 
     let selector = vm
         .str_of_jvalue(args[1])
         .ok_or_else(|| invalid(vm, "Invalid Jsoup selector"))?;
-    if !selector.contains("~=") && !selector.contains(":containsData(") {
+    if !needs_rewrite(&selector) {
         return original(vm, args);
     }
     if selector.len() > 16_384 {
@@ -270,7 +1005,11 @@ fn select(vm: &mut Vm, args: &[JValue], entry: usize) -> Result<JValue, NatErr> 
     }
     let (rewritten, predicates) = rewrite(&selector).map_err(|e| invalid(vm, &e))?;
     if predicates.is_empty() {
-        return original(vm, args);
+        if rewritten == selector {
+            return original(vm, args);
+        }
+        let rewritten = vm.alloc_string(&rewritten);
+        return original(vm, &[args[0], rewritten]);
     }
     let doc = match vm.payload_of(args[0]) {
         Some(Native::JsoupDoc(doc))
@@ -287,6 +1026,7 @@ fn select(vm: &mut Vm, args: &[JValue], entry: usize) -> Result<JValue, NatErr> 
         return Err(invalid(vm, "Jsoup regex selection exceeds node limit"));
     }
     let mut inspected = 0usize;
+    let mut text_inspected = 0usize;
     for predicate in &predicates {
         for node in elements.nodes() {
             consume_budget(vm, 1)?;
@@ -310,6 +1050,26 @@ fn select(vm: &mut Vm, args: &[JValue], entry: usize) -> Result<JValue, NatErr> 
                 Test::Data(needle) => raw_data(vm, *node, &mut inspected)?
                     .to_lowercase()
                     .contains(needle),
+                Test::Text { scope, test } => {
+                    // Own text adds up to the page's text once; an element's
+                    // whole text repeats its children's, so it is capped.
+                    let cap = TEXT_LIMIT.saturating_sub(text_inspected);
+                    let Some((text, visited)) = scoped_text(*node, *scope, cap) else {
+                        return Err(invalid(vm, "Jsoup text selection exceeds text limit"));
+                    };
+                    text_inspected += text.len();
+                    if text_inspected > TEXT_LIMIT {
+                        return Err(invalid(vm, "Jsoup text selection exceeds text limit"));
+                    }
+                    consume_budget(vm, visited + text.len() / 8)?;
+                    match test {
+                        TextTest::Contains(needle) => text.to_lowercase().contains(needle.as_str()),
+                        TextTest::ContainsExact(needle) => text.contains(needle.as_str()),
+                        TextTest::Regex(pattern) => pattern.is_match(&text).map_err(|_| {
+                            invalid(vm, "Jsoup text regex exceeded its execution limit")
+                        })?,
+                    }
+                }
             };
             if matched {
                 if markers.changed.len() >= 50_000 {
@@ -393,6 +1153,66 @@ fn rewrite(selector: &str) -> Result<(String, Vec<Predicate>), String> {
             predicates.push(Predicate {
                 test: Test::Data(needle.to_lowercase()),
                 marker,
+            });
+            continue;
+        }
+        if let Some(&(name, scope, regex)) = TEXT_PSEUDOS
+            .iter()
+            .find(|(name, ..)| starts_at(&chars, i, name))
+        {
+            let (argument, next) = balanced_argument(&chars, i + name.chars().count())
+                .ok_or("Unclosed Jsoup text selector")?;
+            i = next;
+            if argument.len() > 4096 || predicates.len() >= 32 {
+                return Err("Jsoup text selector exceeds limits".into());
+            }
+            let test = if regex {
+                if argument.is_empty() {
+                    return Err("Jsoup regex selector must not be empty".into());
+                }
+                TextTest::Regex(
+                    RegexBuilder::new(&argument)
+                        .backtrack_limit(10_000)
+                        .build()
+                        .map_err(|_| "Invalid Jsoup text regex")?,
+                )
+            } else {
+                let text = text_argument(&argument);
+                if text.is_empty() {
+                    return Err("Jsoup text selector must not be empty".into());
+                }
+                if scope == Scope::Own {
+                    let mut needle = String::new();
+                    push_normalised(&mut needle, &text);
+                    TextTest::Contains(needle.to_lowercase())
+                } else {
+                    TextTest::ContainsExact(text)
+                }
+            };
+            let marker = format!("data-animecompanion-regex-{nonce}-{}", predicates.len());
+            out.push_str(&format!("[{marker}]"));
+            predicates.push(Predicate {
+                test: Test::Text { scope, test },
+                marker,
+            });
+            continue;
+        }
+        if let Some(name) = INDEX_PSEUDOS.iter().find(|name| starts_at(&chars, i, name)) {
+            let (argument, next) =
+                balanced_argument(&chars, i + name.len()).ok_or("Unclosed Jsoup index selector")?;
+            i = next;
+            let index: u32 = argument
+                .trim()
+                .parse()
+                .ok()
+                .filter(|index| *index <= 1_000_000)
+                .ok_or("Jsoup index selector must be a number")?;
+            // jsoup counts element siblings from 0; :nth-child counts from 1.
+            out.push_str(&match *name {
+                ":eq(" => format!(":nth-child({})", index + 1),
+                ":lt(" if index == 0 => ":not(*)".into(),
+                ":lt(" => format!(":nth-child(-n+{index})"),
+                _ => format!(":nth-child(n+{})", index + 2),
             });
             continue;
         }
@@ -534,6 +1354,288 @@ mod tests {
                     .to_string()
             })
             .collect()
+    }
+
+    fn query_in(html: &str, selector: &str) -> Vec<String> {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let doc = JsoupDocRef::new(Document::from(html));
+        let root = vm
+            .alloc_native("Lorg/jsoup/nodes/Document;", Native::JsoupDoc(doc))
+            .unwrap();
+        let result = query(&mut vm, root, selector, false);
+        let found = ids(&vm, result);
+        assert!(
+            !vm.payload_of(root).is_some_and(|p| match p {
+                Native::JsoupDoc(doc) => doc.doc.html().contains("data-animecompanion"),
+                _ => false,
+            }),
+            "markers left behind"
+        );
+        found
+    }
+
+    #[test]
+    fn jsoup_text_selectors_match_own_whole_and_regex_text() {
+        let html = r#"<html><body><div id="info">
+<h1 id="title">Some  Gallery</h1>
+<div id="pages">
+   24 pages
+</div>
+<div id="one">1 page</div>
+<div id="tags">Tags: <a id="tag" href="/t/x">Pages</a></div>
+<p id="split">Status<br>Ongoing</p>
+<dl><dt id="status">Status</dt><dd id="value">Completed</dd>
+<dt id="type"> Type </dt><dd id="kind">Manhwa</dd></dl>
+<ul><li id="l0">a</li><li id="l1">b</li><li id="l2">c</li><li id="l3">d</li></ul>
+<span id="novel">NOVEL</span><span id="nbsp">Artist(s)&nbsp;:</span>
+<script id="js">var pages = "99 pages";</script>
+</div>
+<div id="chapters"><a id="c1" href="/c/1"><div class="text-sm"><span>Chapter 1</span></div></a>
+<div id="c2"><div class="text-sm"><span>Upcoming</span></div></div>
+<a id="c3" href="/c/3"><div class="text-sm"><span>Chapter 3</span></div></a></div>
+</body></html>"#;
+        // Hentai.name and NHentai.website read the page count this way.
+        assert_eq!(
+            query_in(html, r"#info > div:matchesOwn(^\d+ pages?$)"),
+            ["pages", "one"]
+        );
+        assert_eq!(
+            query_in(html, r"#info > div:matchesOwn(^\d+ pages$)"),
+            ["pages"]
+        );
+        // Own text leaves out the children's text; text() includes it.
+        assert_eq!(query_in(html, "div:containsOwn(pages)"), ["pages"]);
+        assert_eq!(query_in(html, "#info > div:matches(Tags: Pages)"), ["tags"]);
+        assert!(query_in(html, "#info > div:matchesOwn(Tags: Pages)").is_empty());
+        // containsOwn ignores case and collapses whitespace, both sides.
+        assert_eq!(query_in(html, "h1:containsOwn(SOME GALLERY)"), ["title"]);
+        assert_eq!(query_in(html, "dt:containsOwn(Status) + dd"), ["value"]);
+        assert_eq!(
+            query_in(html, "dl:has(> dt:containsOwn(type)) dd:last-child"),
+            ["kind"]
+        );
+        assert_eq!(query_in(html, "dt:matchesOwn(^Type$)"), ["type"]);
+        assert_eq!(query_in(html, r"span:matchesOwn((?i)^novel$)"), ["novel"]);
+        assert_eq!(query_in(html, r"span:matchesOwn(Artist\(s\) :)"), ["nbsp"]);
+        assert_eq!(query_in(html, r#"span:containsOwn("artist(s)")"#), ["nbsp"]);
+        // A <br> is a space in own text and a line break in whole text.
+        assert_eq!(query_in(html, "p:matchesOwn(^Status Ongoing$)"), ["split"]);
+        assert_eq!(
+            query_in(html, "p:matchesWholeOwnText(^Status\\nOngoing$)"),
+            ["split"]
+        );
+        assert_eq!(
+            query_in(html, "p:containsWholeText(Status\nOngoing)"),
+            ["split"]
+        );
+        // Whole text keeps case and spacing as written.
+        assert_eq!(
+            query_in(html, "h1:containsWholeOwnText(Some  Gallery)"),
+            ["title"]
+        );
+        assert!(query_in(html, "h1:containsWholeOwnText(some gallery)").is_empty());
+        // Script contents are data, not text.
+        assert!(query_in(html, "script:matchesOwn(pages)").is_empty());
+        assert!(query_in(html, "#info > *:matches(99 pages)").is_empty());
+        // Kewn Scans, Eris Scans and Writer Scans list chapters this way.
+        assert_eq!(
+            query_in(
+                html,
+                "#chapters > :is(a, div):not(:has(.text-sm span:matches(Upcoming)))"
+            ),
+            ["c1", "c3"]
+        );
+        // closest, is and Elements.not read the same selectors.
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let doc = JsoupDocRef::new(Document::from(html));
+        let root = vm
+            .alloc_native("Lorg/jsoup/nodes/Document;", Native::JsoupDoc(doc))
+            .unwrap();
+        let tag = query(&mut vm, root, "#tag", true);
+        let selector = vm.alloc_string("div:matches(^Tags:)");
+        let closest = vm
+            .invoke_virtual_args(
+                tag,
+                "closest",
+                "(Ljava/lang/String;)Lorg/jsoup/nodes/Element;",
+                vec![selector],
+            )
+            .unwrap();
+        assert_eq!(ids(&vm, closest), ["tags"]);
+        let selector = vm.alloc_string("a:containsOwn(pages)");
+        let is = vm
+            .invoke_virtual_args(tag, "is", "(Ljava/lang/String;)Z", vec![selector])
+            .unwrap();
+        assert_eq!(is, JValue::Int(1));
+        let divs = query(&mut vm, root, "#info > div", false);
+        let selector = vm.alloc_string(r":matchesOwn(^\d+ pages?$)");
+        let rest = vm
+            .invoke_virtual_args(
+                divs,
+                "not",
+                "(Ljava/lang/String;)Lorg/jsoup/select/Elements;",
+                vec![selector],
+            )
+            .unwrap();
+        assert_eq!(ids(&vm, rest), ["tags"]);
+        // jsoup's sibling indexes count from 0.
+        assert_eq!(query_in(html, "li:eq(1)"), ["l1"]);
+        assert_eq!(query_in(html, "li:lt(2)"), ["l0", "l1"]);
+        assert_eq!(query_in(html, "li:gt(1)"), ["l2", "l3"]);
+        assert!(query_in(html, "li:lt(0)").is_empty());
+        // Selector text inside quotes or attribute values is not rewritten.
+        assert!(query_in(html, r#"a[title=":containsOwn(x)"]"#).is_empty());
+        for bad in [
+            "div:matchesOwn()",
+            "div:containsOwn()",
+            "div:matchesOwn((unclosed)",
+            "li:eq(x)",
+            "div:matches([)",
+        ] {
+            let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+            install(&mut vm).unwrap();
+            let doc = JsoupDocRef::new(Document::from(html));
+            let root = vm
+                .alloc_native("Lorg/jsoup/nodes/Document;", Native::JsoupDoc(doc))
+                .unwrap();
+            let selector = vm.alloc_string(bad);
+            assert!(
+                vm.invoke_virtual_args(
+                    root,
+                    "select",
+                    "(Ljava/lang/String;)Lorg/jsoup/select/Elements;",
+                    vec![selector],
+                )
+                .is_err(),
+                "{bad} should be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn own_text_collapses_whitespace_like_jsoup() {
+        let html = "<html><body><div id=\"pages\">\n   24\u{a0} pages\n</div>\
+<p id=\"br\">Status<br>Ongoing <b>bold</b> end</p><pre id=\"pre\">  keep\n  this </pre></body></html>";
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let doc = JsoupDocRef::new(Document::from(html));
+        let root = vm
+            .alloc_native("Lorg/jsoup/nodes/Document;", Native::JsoupDoc(doc))
+            .unwrap();
+        for (selector, expected) in [
+            ("#pages", "24 pages"),
+            ("#br", "Status Ongoing end"),
+            ("#pre", "keep\n  this"),
+        ] {
+            let element = query(&mut vm, root, selector, true);
+            let text = vm
+                .invoke_virtual(element, "ownText", "()Ljava/lang/String;")
+                .unwrap();
+            assert_eq!(vm.str_of_jvalue(text).unwrap(), expected, "{selector}");
+        }
+    }
+
+    #[test]
+    fn text_nodes_find_the_elements_beside_them() {
+        let (mut vm, _, _) = fixture();
+        let doc = JsoupDocRef::new(Document::from(
+            "<div>Author: <a id='a'>X</a> tail <!--c--><i id='i'></i></div>",
+        ));
+        let root = vm
+            .alloc_native("Lorg/jsoup/nodes/Document;", Native::JsoupDoc(doc))
+            .unwrap();
+        let div = query(&mut vm, root, "div", true);
+        let texts = vm
+            .invoke_virtual(div, "textNodes", "()Ljava/util/List;")
+            .unwrap();
+        let Some(Native::List(texts)) = vm.payload_of(texts) else {
+            panic!("Expected text nodes");
+        };
+        let sig = "()Lorg/jsoup/nodes/Element;";
+        let next = vm
+            .invoke_virtual(texts[0], "nextElementSibling", sig)
+            .unwrap();
+        assert_eq!(ids(&vm, next), ["a"]);
+        let after_comment = vm
+            .invoke_virtual(texts[1], "nextElementSibling", sig)
+            .unwrap();
+        assert_eq!(ids(&vm, after_comment), ["i"]);
+        let before = vm
+            .invoke_virtual(texts[1], "previousElementSibling", sig)
+            .unwrap();
+        assert_eq!(ids(&vm, before), ["a"]);
+        let none = vm
+            .invoke_virtual(texts[0], "previousElementSibling", sig)
+            .unwrap();
+        assert!(none.is_null_ref());
+    }
+
+    #[test]
+    fn sibling_index_counts_text_and_comments_as_well_as_elements() {
+        let (mut vm, _, _) = fixture();
+        let doc = JsoupDocRef::new(Document::from(
+            "<main><b id='first'></b> text <!--owned--><i id='last'></i></main>",
+        ));
+        let root = vm
+            .alloc_native("Lorg/jsoup/nodes/Document;", Native::JsoupDoc(doc))
+            .unwrap();
+        for (selector, expected) in [("#first", 0), ("#last", 3)] {
+            let node = query(&mut vm, root, selector, true);
+            assert_eq!(
+                vm.invoke_virtual(node, "siblingIndex", "()I")
+                    .unwrap()
+                    .as_int(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn streamed_children_move_in_order_and_keep_their_original_node_handles() {
+        let (mut vm, _, _) = fixture();
+        let doc = JsoupDocRef::new(Document::from(
+            "<main><b></b><i></i></main><aside>text<!--owned--><p id='card'></p></aside>",
+        ));
+        let root = vm
+            .alloc_native("Lorg/jsoup/nodes/Document;", Native::JsoupDoc(doc))
+            .unwrap();
+        let source = query(&mut vm, root, "aside", true);
+        let parent = query(&mut vm, root, "main", true);
+        let children = vm
+            .invoke_virtual(source, "childNodes", "()Ljava/util/List;")
+            .unwrap();
+        let Some(Native::List(nodes)) = vm.payload_of(children) else {
+            panic!("Expected child nodes");
+        };
+        let sig = "(ILjava/util/Collection;)Lorg/jsoup/nodes/Element;";
+        vm.invoke_virtual_args(
+            parent,
+            "insertChildren",
+            sig,
+            vec![JValue::Int(1), children],
+        )
+        .unwrap();
+        for (i, node) in nodes.iter().enumerate() {
+            assert_eq!(
+                vm.invoke_virtual(*node, "siblingIndex", "()I")
+                    .unwrap()
+                    .as_int(),
+                i as i32 + 1
+            );
+        }
+        let html = vm
+            .invoke_virtual(parent, "html", "()Ljava/lang/String;")
+            .unwrap();
+        assert_eq!(
+            vm.str_of_jvalue(html).unwrap(),
+            r#"<b></b>text<!--owned--><p id="card"></p><i></i>"#
+        );
+        let html = vm
+            .invoke_virtual(source, "html", "()Ljava/lang/String;")
+            .unwrap();
+        assert_eq!(vm.str_of_jvalue(html).unwrap(), "");
     }
 
     #[test]

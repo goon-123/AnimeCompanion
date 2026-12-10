@@ -4,7 +4,7 @@ import AnimeCore
 final class ExtensionCompatibilityRuntimeTests: XCTestCase {
     func testAPKSettingsDriveRequestsAndDoNotLeakIntoAFreshOperation() throws {
         let response = proto(1, proto(10, proto(1, proto(1, proto(1, Data("https://images.example/owned.webp".utf8))))))
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.mangaplus-v1.6.67.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.mangaplus-v1.6.69.apk", responses: [
             "https://jumpg-webapi.tokyo-cdn.com/api/manga_viewer_v3": response
         ])
         let schema: MangaSourceSettingsSchema = try host.execute(["op": "settings"])
@@ -35,7 +35,7 @@ final class ExtensionCompatibilityRuntimeTests: XCTestCase {
         var viewer = proto(1, proto(1, firstImage))
         viewer += proto(1, proto(1, proto(1, Data("https://images.example/owned-1.webp".utf8))))
         viewer += proto(19, Data("owned-view-token".utf8))
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.mangaplus-v1.6.67.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.mangaplus-v1.6.69.apk", responses: [
             "https://jumpg-webapi.tokyo-cdn.com/api/manga_viewer_v3": proto(1, proto(10, viewer)),
             "https://images.example/owned-2.webp": Data([15, 239, 189, 143])
         ])
@@ -56,7 +56,7 @@ final class ExtensionCompatibilityRuntimeTests: XCTestCase {
     }
 
     func testTruncatedProtobufRemainsAnError() throws {
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.mangaplus-v1.6.67.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.mangaplus-v1.6.69.apk", responses: [
             "https://jumpg-webapi.tokyo-cdn.com/api/manga_viewer_v3": Data([0x0a, 0x7f, 0x52])
         ])
         XCTAssertThrowsError(try host.execute([
@@ -68,7 +68,7 @@ final class ExtensionCompatibilityRuntimeTests: XCTestCase {
         let plain = Data((0..<16_391).map { UInt8($0 % 251) })
         let key: [UInt8] = [0x0f, 0x10, 0xaa]
         let encrypted = Data(plain.enumerated().map { $0.element ^ key[$0.offset % key.count] })
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.mangaplus-v1.6.67.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.mangaplus-v1.6.69.apk", responses: [
             "https://images.example/owned.webp": encrypted
         ])
         let image: ImageResponse = try host.execute([

@@ -108,7 +108,7 @@ final class AddonDirectoryUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-phase2-preview", "--ui-multiple-addons-preview", "--ui-addon-browser-preview", "--ui-reset-content-preferences"]
         app.launch()
-        XCTAssertTrue(app.buttons["explore-search"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.waitForExplore(timeout: 15))
         return app
     }
     @MainActor private func openSettings(_ app: XCUIApplication) {

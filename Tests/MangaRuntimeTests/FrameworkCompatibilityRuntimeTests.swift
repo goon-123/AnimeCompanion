@@ -31,7 +31,7 @@ final class FrameworkCompatibilityRuntimeTests: XCTestCase {
     }
     func testLANraragiConfiguredServerAndCompleteReaderThroughTheNativeBridge() throws {
         let archive = "1111111111111111111111111111111111111111"
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.lanraragi-v1.6.1.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.lanraragi-v1.6.3.apk", responses: [
             "https://library.example/api/search": try fixture("lanraragi-catalog.json"),
             "https://library.example/api/archives/\(archive)/metadata": try fixture("lanraragi-book.json"),
             "https://library.example/api/archives/\(archive)/files": try fixture("lanraragi-pages.json"),
@@ -42,7 +42,7 @@ final class FrameworkCompatibilityRuntimeTests: XCTestCase {
                  expectedImages: ["https://library.example/owned-page-2.webp", "https://library.example/owned-page-1.webp"])
     }
     func testMangoKeepsTheSavedURLAndAuthenticatesEachFreshRuntime() throws {
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.mango-v1.6.0.apk", responses: [
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.mango-v1.6.1.apk", responses: [
             "https://library.example/login": Data(),
             "https://library.example/api/library": try fixture("mango-catalog.json"),
             "https://library.example/api/book/owned": try fixture("mango-book.json"),
@@ -56,7 +56,7 @@ final class FrameworkCompatibilityRuntimeTests: XCTestCase {
         XCTAssertTrue(host.urls.allSatisfy { $0.hasPrefix("https://library.example/") })
     }
     func testStashAppEnumGraphQLAndCompleteReaderThroughTheNativeBridge() throws {
-        let apk = "tachiyomi-all.stashapp-v1.6.0.apk", api = "https://library.example/graphql"
+        let apk = "tachiyomi-all.stashapp-v1.6.2.apk", api = "https://library.example/graphql"
         let catalogHost = try OwnedExtensionFixtureHTTP(apkName: apk, responses: [api: try fixture("stash-catalog.json")])
         let bookHost = try OwnedExtensionFixtureHTTP(apkName: apk, responses: [api: try fixture("stash-book.json")])
         let readerHost = try OwnedExtensionFixtureHTTP(apkName: apk, responses: [
@@ -72,8 +72,8 @@ final class FrameworkCompatibilityRuntimeTests: XCTestCase {
         XCTAssertEqual(filter["direction"] as? String, "DESC")
     }
     func testKomgaCoroutineContextTypedSetsReflectionAndCompleteReader() throws {
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.komga-v1.6.74.apk", responses: [
-            "https://library.example/api/v1/series": try fixture("komga-catalog.json"),
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-all.komga-v1.6.76.apk", responses: [
+            "https://library.example/api/v1/series/list": try fixture("komga-catalog.json"),
             "https://library.example/api/v1/series/owned": try fixture("komga-series.json"),
             "https://library.example/api/v1/series/owned/books": try fixture("komga-books.json"),
             "https://library.example/api/v1/books/chapter2/pages": try fixture("komga-pages.json"),
@@ -89,20 +89,16 @@ final class FrameworkCompatibilityRuntimeTests: XCTestCase {
             headers.contains { $0.count == 2 && $0[0].lowercased() == "x-api-key" && $0[1] == "owned-key" }
         })
     }
-    func testJinmanTypedArraySettingsAndUnscrambledReadingFlow() throws {
-        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-zh.jinmantiantang-v1.6.59.apk", responses: [
-            "https://18comic.vip/albums": try fixture("jinman-catalog.html"),
-            "https://18comic.vip/album/1/": try fixture("jinman-book.html"),
-            "https://18comic.vip/photo/1/": try fixture("jinman-pages.html"),
-            "https://images.example/media/photos/1/owned-page-2.webp": bytes
-        ])
+    func testJinmanMirrorChoiceSettings() throws {
+        // Reading uses the app API's encrypted, time-keyed answers, which a fixed response
+        // table cannot serve: the Rust test jinman_app_api_with_encrypted_server_list_and_responses
+        // covers that flow.
+        let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-zh.jinmantiantang-v1.6.66.apk", responses: [:])
         let schema: SettingsSchema = try host.execute(["op": "settings"])
-        let mirror = try XCTUnwrap(schema.settings.first { $0.key == "useMirrorWebsitePreference" })
+        let mirror = try XCTUnwrap(schema.settings.first { $0.key == "preferred_mirror" })
         XCTAssertEqual(mirror.control, "choice")
-        XCTAssertEqual(mirror.choices.count, 7)
+        XCTAssertEqual(mirror.choices.map(\.value), ["0", "1", "2", "3"])
         XCTAssertTrue(host.urls.isEmpty)
-        try flow(catalogHost: host, bookHost: host, readerHost: host, id: "6286738698187452081", settings: [:],
-                 expectedImages: ["https://images.example/media/photos/1/owned-page-2.webp", "https://images.example/media/photos/1/owned-page-1.webp"])
     }
     private func pixel(_ image: CGImage, y: Int) throws -> [UInt8] {
         let sample = try XCTUnwrap(image.cropping(to: CGRect(x: 16, y: y, width: 1, height: 1)))
@@ -119,7 +115,7 @@ final class FrameworkCompatibilityRuntimeTests: XCTestCase {
         let url = "https://images.example/media/photos/260000/owned.webp"
         for name in ["owned-bands.png", "owned-bands.jpg", "owned-bands.webp", "owned-bands.webp.gz"] {
             let compressed = name.hasSuffix(".gz")
-            let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-zh.jinmantiantang-v1.6.59.apk",
+            let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-zh.jinmantiantang-v1.6.66.apk",
                 responses: [url: try fixture(name)], responseHeaders: compressed ? [["Content-Encoding", "gzip"]] : [])
             let payload: ImagePayload = try host.execute(["op": "image", "image": ["index": 0, "url": "", "imageURL": url]])
             let data = try XCTUnwrap(Data(base64Encoded: payload.bodyBase64))
@@ -145,7 +141,7 @@ final class FrameworkCompatibilityRuntimeTests: XCTestCase {
         let url = "https://images.example/media/photos/300000/owned.webp"
         let expected = try fixture("owned-animation.gif")
         for name in ["owned-animation.gif", "owned-animation.gif.gz"] {
-            let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-zh.jinmantiantang-v1.6.59.apk",
+            let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-zh.jinmantiantang-v1.6.66.apk",
                 responses: [url: try fixture(name)], responseHeaders: name.hasSuffix(".gz") ? [["Content-Encoding", "gzip"]] : [])
             let payload: ImagePayload = try host.execute(["op": "image", "image": ["index": 0, "url": "", "imageURL": url]])
             XCTAssertEqual(Data(base64Encoded: payload.bodyBase64), expected, name)
