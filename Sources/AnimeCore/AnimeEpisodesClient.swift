@@ -149,7 +149,8 @@ public actor AnimeEpisodesClient {
     private let transport: any HTTPTransport
     private let cache: HomeContentCache
     private let requests = RequestCoalescer<String, AnimeEpisodePage>()
-    private var nextRequest = Date.distantPast
+    private var observers: [String: [UUID: AsyncThrowingStream<AnimeEpisodePage, Error>.Continuation]] = [:]
+    private var nextRequest: [String: Date] = [:]
     private let interval: TimeInterval
     public init(transport: any HTTPTransport = AnimeVisualsClient.publicTransport(), cache: HomeContentCache = HomeContentCache(), minimumRequestInterval: TimeInterval = 1.1) {
         self.transport = transport; self.cache = cache; interval = max(0, minimumRequestInterval)
@@ -178,6 +179,42 @@ public actor AnimeEpisodesClient {
         let key = pageKey(anime, page)
         return try await requests.value(for: key) { try await self.fetch(anime, page: page, refresh: refresh) }
     }
+    /// Show usable titles and dates as each provider responds. The final
+    /// value includes any stills and retains the normal disk cache behavior.
+    public func firstPageUpdates(for anime: Anime, refresh: Bool = false) -> AsyncThrowingStream<AnimeEpisodePage, Error> {
+        let (stream, continuation) = AsyncThrowingStream<AnimeEpisodePage, Error>.makeStream(bufferingPolicy: .bufferingNewest(2))
+        let key = pageKey(anime, 1), id = UUID()
+        observers[key, default: [:]][id] = continuation
+        let task = Task {
+            defer {
+                observers[key]?.removeValue(forKey: id)
+                if observers[key]?.isEmpty == true { observers[key] = nil }
+            }
+            do {
+                let final = try await page(for: anime, refresh: refresh)
+                continuation.yield(final)
+                continuation.finish()
+            } catch { continuation.finish(throwing: error) }
+        }
+        continuation.onTermination = { @Sendable _ in task.cancel() }
+        return stream
+    }
+
+    private func publish(_ page: AnimeEpisodePage, forKey key: String, preserving cached: AnimeEpisodePage?) {
+        guard !page.episodes.isEmpty, let waiting = observers[key] else { return }
+        let value = AnimeEpisodePage(
+            episodes: AnimeEpisodeDecoding.merged(primary: page.episodes, supplement: cached?.episodes ?? []),
+            hasMore: page.hasMore || cached?.hasMore == true,
+            source: page.source, sourceURL: page.sourceURL, notice: page.notice
+        )
+        for observer in waiting.values { observer.yield(value) }
+    }
+
+    private enum ProviderResult: Sendable {
+        case mapping(MappingResult)
+        case listing(([AnimeEpisodeMetadata], Bool)?)
+    }
+
     private func mappedPage(_ values: [AnimeEpisodeMetadata], anime: Anime, page: Int) -> AnimeEpisodePage {
         let start = (page - 1) * 100
         return AnimeEpisodePage(episodes: Array(values.dropFirst(start).prefix(100)), hasMore: values.count > start + 100,
@@ -186,27 +223,56 @@ public actor AnimeEpisodesClient {
     private func fetch(_ anime: Anime, page: Int, refresh: Bool) async throws -> AnimeEpisodePage {
         let saved = await cache.load(AnimeEpisodePage.self, key: pageKey(anime, page))
         if !refresh, let saved, Date().timeIntervalSince(saved.savedAt) < 3600 { return saved.value }
-        async let mapping = mapping(for: anime, refresh: refresh)
-        async let listing = listing(for: anime, page: page)
-        let (mappingResult, listed) = try await (mapping, listing)
-        let mapped = mappingResult.values
+        let key = pageKey(anime, page)
         let start = (page - 1) * 100
-        let local = Array(mapped.dropFirst(start).prefix(100))
-        var values = AnimeEpisodeDecoding.merged(primary: listed?.0 ?? [], supplement: local)
         let streamed = AnimeEpisodeDecoding.streaming(anime.streamingEpisodes ?? [], anime: anime)
             .filter { $0.number > start && $0.number <= start + 100 }
-        values = AnimeEpisodeDecoding.merged(primary: values, supplement: streamed)
-        var sources: [String] = []
-        if !local.isEmpty { sources.append("ani.zip") }
-        if listed != nil { sources.append("MyAnimeList") }
-        if !streamed.isEmpty { sources.append("AniList streaming artwork") }
+        var mappingResult = MappingResult(values: [], stale: false)
+        var listed: ([AnimeEpisodeMetadata], Bool)?
+        func assembled() -> AnimeEpisodePage {
+            let mapped = mappingResult.values
+            let local = Array(mapped.dropFirst(start).prefix(100))
+            var values = AnimeEpisodeDecoding.merged(primary: listed?.0 ?? [], supplement: local)
+            values = AnimeEpisodeDecoding.merged(primary: values, supplement: streamed)
+            var sources: [String] = []
+            if !local.isEmpty { sources.append("ani.zip") }
+            if listed != nil { sources.append("MyAnimeList") }
+            if !streamed.isEmpty { sources.append("AniList streaming artwork") }
+            let url = listed != nil ? anime.idMal.map { "https://myanimelist.net/anime/\($0)/_/episode" } : nil
+            return AnimeEpisodePage(episodes: values, hasMore: listed?.1 == true || mapped.count > start + 100,
+                source: sources.joined(separator: " · "),
+                sourceURL: URL(string: url ?? (!local.isEmpty
+                    ? "https://api.ani.zip/mappings?anilist_id=\(anime.id)"
+                    : "https://anilist.co/anime/\(anime.id)"))!,
+                notice: mappingResult.stale && listed == nil ? "Showing saved episode details · Refresh unavailable" : nil)
+        }
+        publish(assembled(), forKey: key, preserving: saved?.value)
+        try await withThrowingTaskGroup(of: ProviderResult.self) { group in
+            group.addTask { .mapping(try await self.mapping(for: anime, refresh: refresh)) }
+            group.addTask { .listing(try await self.listing(for: anime, page: page)) }
+            for try await reply in group {
+                try Task.checkCancellation()
+                switch reply {
+                case .mapping(let result): mappingResult = result
+                case .listing(let result): listed = result
+                }
+                publish(assembled(), forKey: key, preserving: saved?.value)
+            }
+        }
+        let combined = assembled()
+        var values = combined.episodes
+        var source = combined.source
+        var sourceURL = combined.sourceURL
         if values.contains(where: { $0.imageURL == nil }), let mal = anime.idMal, mal > 0 {
             do {
                 let data = try await get(URL(string: "https://api.jikan.moe/v4/anime/\(mal)/videos/episodes?page=\(page)")!)
                 let thumbnails = try AnimeEpisodeDecoding.jikanVideos(data, anime: anime)
                     .filter { $0.number > start && $0.number <= start + 100 }
                 values = AnimeEpisodeDecoding.merged(primary: values, supplement: thumbnails)
-                if !thumbnails.isEmpty && !sources.contains("MyAnimeList") { sources.append("MyAnimeList") }
+                if !thumbnails.isEmpty && listed == nil {
+                    source = source.isEmpty ? "MyAnimeList" : source + " · MyAnimeList"
+                    sourceURL = URL(string: "https://myanimelist.net/anime/\(mal)/_/episode")!
+                }
             } catch is CancellationError { throw CancellationError() } catch { }
         }
         try Task.checkCancellation()
@@ -214,11 +280,8 @@ public actor AnimeEpisodesClient {
             // A refresh cannot discard previously retrieved stills/plots when a
             // provider temporarily returns only numbered placeholders.
             values = AnimeEpisodeDecoding.merged(primary: values, supplement: saved?.value.episodes ?? [])
-            let more = listed?.1 == true || mapped.count > start + 100
-            let result = AnimeEpisodePage(episodes: values, hasMore: more,
-                source: sources.joined(separator: " · "),
-                sourceURL: URL(string: anime.idMal.map { "https://myanimelist.net/anime/\($0)/_/episode" } ?? "https://anilist.co/anime/\(anime.id)")!,
-                notice: mappingResult.stale && listed == nil ? "Showing saved episode details · Refresh unavailable" : nil)
+            let result = AnimeEpisodePage(episodes: values, hasMore: combined.hasMore,
+                source: source, sourceURL: sourceURL, notice: combined.notice)
             await cache.save(HomeContentSnapshot(result), key: pageKey(anime, page))
             return result
         }
@@ -250,10 +313,12 @@ public actor AnimeEpisodesClient {
         } catch is CancellationError { throw CancellationError() } catch { return nil }
     }
     private func get(_ url: URL) async throws -> Data {
-        let start = max(Date(), nextRequest)
-        nextRequest = start.addingTimeInterval(interval)
-        let delay = start.timeIntervalSinceNow
-        if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
+        if let host = url.host {
+            let start = max(Date(), nextRequest[host] ?? .distantPast)
+            nextRequest[host] = start.addingTimeInterval(interval)
+            let delay = start.timeIntervalSinceNow
+            if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
+        }
         try Task.checkCancellation()
         var request = URLRequest(url: url); request.timeoutInterval = 9
         request.setValue("application/json", forHTTPHeaderField: "Accept")

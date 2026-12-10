@@ -6,6 +6,7 @@ struct MangaBakaSourceLinkSection: View {
     @EnvironmentObject private var links: MangaSourceLinkStore
     @EnvironmentObject private var navigation: AppNavigationStore
     let series: MangaBakaSeries
+    var showsChapterList = false
     @State private var removing: MangaSourceLinkTarget?
     private var target: MangaSourceLinkTarget? { account.sourceLinkTarget(for: series) }
     private var link: MangaSourceLink? { target.flatMap { links.link(for: $0) } }
@@ -16,14 +17,18 @@ struct MangaBakaSourceLinkSection: View {
                 Text(link.title.source.name + " · " + link.title.manga.title)
                     .font(.subheadline).foregroundStyle(.secondary)
                     .accessibilityIdentifier("manga-linked-source-name")
-                NavigationLink {
-                    MangaTitleDetailView(title: link.title, linkingTo: target, resumeOnOpen: true)
-                } label: {
-                    Label("Continue reading", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 7)
-                }.buttonStyle(.borderedProminent).tint(.mint).foregroundStyle(.black)
-                    .accessibilityIdentifier("manga-linked-source-continue")
+                if !showsChapterList {
+                    NavigationLink {
+                        MangaTitleDetailView(title: link.title, linkingTo: target, resumeOnOpen: true)
+                    } label: {
+                        Label("Continue reading", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 7)
+                    }.buttonStyle(.borderedProminent).tint(.mint).foregroundStyle(.black)
+                        .accessibilityIdentifier("manga-linked-source-continue")
+                }
                 HStack(spacing: 18) {
-                    NavigationLink("Chapters") { MangaTitleDetailView(title: link.title, linkingTo: target) }
+                    if !showsChapterList {
+                        NavigationLink("Chapters") { MangaTitleDetailView(title: link.title, linkingTo: target) }
+                    }
                     Button("Change source") { find(target) }.accessibilityIdentifier("manga-change-source-link")
                     Spacer(minLength: 0)
                     Button(role: .destructive) { removing = target } label: { Image(systemName: "xmark.circle") }

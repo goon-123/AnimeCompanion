@@ -47,6 +47,8 @@ struct MangaTitleDetailView: View {
     let title: MangaTitleReference
     let linkingTo: MangaSourceLinkTarget?
     let resumeOnOpen: Bool
+    let chaptersOnly: Bool
+    let refreshID: Int
     @StateObject private var model: MangaBookModel
     @State private var expanded = false
     @State private var searchChapters = false
@@ -65,8 +67,10 @@ struct MangaTitleDetailView: View {
     @State private var manageExtensions = false
     @State private var resumed = false
     @State private var navigationTitleVisible = true
-    init(title: MangaTitleReference, linkingTo: MangaSourceLinkTarget? = nil, resumeOnOpen: Bool = false) {
+    init(title: MangaTitleReference, linkingTo: MangaSourceLinkTarget? = nil, resumeOnOpen: Bool = false,
+         chaptersOnly: Bool = false, refreshID: Int = 0) {
         self.title = title; self.linkingTo = linkingTo; self.resumeOnOpen = resumeOnOpen
+        self.chaptersOnly = chaptersOnly; self.refreshID = refreshID
         _model = StateObject(wrappedValue: MangaBookModel(title))
     }
     private var installed: InstalledMangaExtension? { extensions.installed(title.source.extensionID) }
@@ -97,21 +101,8 @@ struct MangaTitleDetailView: View {
     private var nextChapter: SourceMangaChapter? { MangaChapterSequence.nextToRead(model.chapters, record: record) }
     var body: some View {
         Group {
-            if matureSource && !showMature { ContentUnavailableView("Collection hidden", systemImage: "eye.slash") }
-            else if !sourceReady && !extensions.loading { unavailableSource }
-            else { content }
-        }.background(Theme.background).navigationBarTitleDisplayMode(.inline).tint(MangaStyle.accent)
-            .navigationTitle(showMature || !matureSource ? model.manga.title : "")
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text(showMature || !matureSource ? model.manga.title : "").font(.headline).lineLimit(1)
-                        .opacity(navigationTitleVisible ? 1 : 0)
-                        .accessibilityHidden(!navigationTitleVisible)
-                        .accessibilityIdentifier("manga-navigation-title")
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: navigationTitleVisible)
-                }
-                ToolbarItem(placement: .topBarTrailing) { if showMature || !matureSource { seriesOptions } }
-            }
+            if chaptersOnly { presentation } else { standalone }
+        }
             .onChange(of: title.id) { _, _ in navigationTitleVisible = true }
             .sheet(isPresented: $sourceSettings) { MangaSourceSettingsView(source: source) { Task { await loadChapters(force: true) } } }
             .sheet(isPresented: $arranging) { AppNavigationStack { SeriesLayoutEditor(page: .reader) } }
@@ -128,6 +119,9 @@ struct MangaTitleDetailView: View {
                 await reading.load()
                 await loadChapters()
             }
+            .onChange(of: refreshID) { _, _ in
+                if chaptersOnly { Task { await loadChapters(force: true) } }
+            }
             .fullScreenCover(item: $reader) { WebtoonReaderView(route: $0) }
             .sheet(isPresented: $showWebsite) {
                 MangaSourceSessionView(source: source, verifying: model.needsVerification) {
@@ -140,6 +134,28 @@ struct MangaTitleDetailView: View {
                 showWebsite = true
             }
             .sheet(isPresented: $manageExtensions) { MangaExtensionSheet() }
+    }
+    private var presentation: some View {
+        Group {
+            if matureSource && !showMature { ContentUnavailableView("Collection hidden", systemImage: "eye.slash") }
+            else if !sourceReady && !extensions.loading { unavailableSource }
+            else if chaptersOnly { embeddedChapters }
+            else { content }
+        }.tint(MangaStyle.accent)
+    }
+    private var standalone: some View {
+        presentation.background(Theme.background).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(showMature || !matureSource ? model.manga.title : "")
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(showMature || !matureSource ? model.manga.title : "").font(.headline).lineLimit(1)
+                        .opacity(navigationTitleVisible ? 1 : 0)
+                        .accessibilityHidden(!navigationTitleVisible)
+                        .accessibilityIdentifier("manga-navigation-title")
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: navigationTitleVisible)
+                }
+                ToolbarItem(placement: .topBarTrailing) { if showMature || !matureSource { seriesOptions } }
+            }
     }
     private var content: some View {
         ScrollViewReader { proxy in
@@ -262,6 +278,28 @@ struct MangaTitleDetailView: View {
         } label: { Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44) }
             .accessibilityLabel("Series options").accessibilityIdentifier("manga-series-options")
     }
+    private var embeddedChapters: some View {
+        LazyVStack(alignment: .leading, spacing: 12) {
+            if extensions.loading || model.loading {
+                ProgressView("Loading chapters…")
+            }
+            if let error = model.error {
+                NoticeView(message: error) { Task { await loadChapters(force: true) } }
+                MangaSourceUpdateButton(source: source) { await loadChapters(force: true) }
+                Button(model.needsVerification ? "Verify on website" : "Open source website") { showWebsite = true }
+            }
+            if !extensions.loading && (!model.loading || !model.chapters.isEmpty) {
+                Button {
+                    Task { await reading.save(current, saved: record?.saved != true) }
+                } label: {
+                    Label(record?.saved == true ? "Saved series" : "Save series",
+                          systemImage: record?.saved == true ? "bookmark.fill" : "bookmark")
+                }.buttonStyle(.bordered).disabled(reading.loading || reading.unreadable)
+                    .accessibilityIdentifier("manga-save-title")
+                chapterSection
+            }
+        }.accessibilityIdentifier("mangabaka-linked-chapters")
+    }
     private var chapterSection: some View {
         LazyVStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -274,7 +312,7 @@ struct MangaTitleDetailView: View {
                     .accessibilityLabel("Search chapters")
                 Menu {
                     Toggle("Newest first", isOn: $newestFirst)
-                    if let nextChapter { Button("Show current chapter", systemImage: "bookmark") { jump(to: nextChapter) } }
+                    if !chaptersOnly, let nextChapter { Button("Show current chapter", systemImage: "bookmark") { jump(to: nextChapter) } }
                     Button("Mark all as read", systemImage: "checkmark.circle") { confirmRead(model.chapters) }
                         .disabled(model.chapters.isEmpty || updatingChapters || reading.loading || reading.unreadable)
                 } label: { Image(systemName: "line.3.horizontal.decrease").frame(width: 40, height: 44) }.accessibilityLabel("Chapter order and actions")

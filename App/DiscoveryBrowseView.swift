@@ -308,7 +308,7 @@ struct DiscoveryAnimeRow: View {
     private var coverWidth: CGFloat { textSize.isAccessibilitySize ? min(posterWidth, 100) : posterWidth }
     var body: some View {
       ZStack(alignment: .bottomTrailing) {
-        AnimeLink(id: anime.id) {
+        AnimeLink(id: anime.id, preview: anime) {
                 VStack(alignment: .leading, spacing: 7) {
                     Text(anime.displayTitle).font(.headline).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
                     DiscoveryLibraryBadge(anime: anime)
@@ -333,7 +333,7 @@ struct DiscoveryAnimeTile: View {
     var posterWidth: CGFloat = 360
     var body: some View {
       VStack(alignment: .leading, spacing: 4) {
-        AnimeLink(id: anime.id) {
+        AnimeLink(id: anime.id, preview: anime) {
             VStack(alignment: .leading, spacing: 7) {
                 AnimePoster(anime: anime, cornerRadius: 8).aspectRatio(1 / 1.45, contentMode: .fit)
                 Text(anime.displayTitle).font(.subheadline.bold()).lineLimit(2, reservesSpace: true)

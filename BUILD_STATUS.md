@@ -1,3 +1,17 @@
+## Linked saved stories and faster episodes — 0.62.47 (202)
+
+Linked titles in Saved Stories open the MangaBaka page with Chapters
+selected. The linked source supplies the chapter rows and reading progress.
+Pick a chapter to open the reader. More Info still holds the catalog details.
+
+Anime episode titles and dates can show as soon as a provider answers.
+Thumbnails and other fields fill in as they arrive. Titles opened from Explore or the
+AniList library can show their known artwork while the page loads.
+
+On a phone, open a linked saved manga and choose a chapter. Then open an anime
+you have not viewed recently and check that episode information appears while
+some of its artwork is still loading.
+
 ## Manga search, cover caching and reader transitions — 0.62.46 (201)
 
 MangaCloud 1.6.2 now sends a title and page for ordinary searches. The old
