@@ -223,6 +223,22 @@ final class MangaSourceCheckTests: XCTestCase {
         await check.run(source, using: quiet, imageSize: { _ in CGSize(width: 1, height: 1) })
         XCTAssertEqual(check.outcome(.search), .passed("No results for “A”"))
         XCTAssertTrue(check.allPassed)
+
+        // An extension that has no text search reads all the same.
+        for refusal in [MangaRuntimeIssue(kind: "notOffered", api: "java.lang.UnsupportedOperationException", location: "i0.getSearchManga"),
+                        MangaRuntimeIssue(kind: "sourceError", api: "java.lang.Exception", message: "Search not available for this source"),
+                        MangaRuntimeIssue(kind: "sourceError", api: "java.lang.Exception", message: "No search")] {
+            let webcomic = OwnedSource()
+            webcomic.searchError = refusal
+            await check.run(source, using: webcomic, imageSize: { _ in CGSize(width: 1, height: 1) })
+            XCTAssertEqual(check.outcome(.search), .passed("The source doesn’t offer search"), "\(refusal)")
+            XCTAssertTrue(check.allPassed)
+        }
+        let said = OwnedSource()
+        said.searchError = MangaRuntimeIssue(kind: "sourceError", api: "java.lang.Exception", message: "Log in to search")
+        await check.run(source, using: said, imageSize: { _ in CGSize(width: 1, height: 1) })
+        guard case .failed = check.outcome(.search) else { return XCTFail("\(check.outcome(.search))") }
+        XCTAssertEqual(check.origin, .source)
         XCTAssertEqual(MangaSourceCheck.searchQuery("Solo Leveling: Ragnarok"), "Solo")
         XCTAssertEqual(MangaSourceCheck.searchQuery("A Returner's Magic"), "Returner")
         XCTAssertEqual(MangaSourceCheck.searchQuery("鬼滅の刃"), "鬼滅の刃")

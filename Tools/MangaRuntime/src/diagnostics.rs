@@ -69,6 +69,53 @@ pub(super) fn throw_location(site: &str) -> Option<String> {
     Some(text)
 }
 
+/// Source API methods an extension overrides; their names survive
+/// minifying ("searchManga" covers searchMangaRequest, searchMangaParse…).
+const SOURCE_API: [&str; 18] = [
+    "getSearchManga",
+    "fetchSearchManga",
+    "searchManga",
+    "getPopularManga",
+    "fetchPopularManga",
+    "popularManga",
+    "getLatestUpdates",
+    "fetchLatestUpdates",
+    "latestUpdates",
+    "getMangaDetails",
+    "fetchMangaDetails",
+    "mangaDetails",
+    "getChapterList",
+    "fetchChapterList",
+    "chapterList",
+    "getPageList",
+    "fetchPageList",
+    "pageList",
+];
+
+/// The extension's own code refused the operation right in the Source API
+/// method (`throw UnsupportedOperationException()`, Kotlin's `TODO()`), as
+/// webcomics with one series do for text search: the source does not offer
+/// it, in Mihon too. A throw from a native ("… via …") or from library code
+/// bundled in the package (AndroidX's feature checks) stays AniNext's.
+pub(super) fn refused_by_extension(error: &str, site: &str) -> bool {
+    let refusal = error.starts_with("uncaught java.lang.UnsupportedOperationException:")
+        || error.starts_with("uncaught kotlin.NotImplementedError:");
+    if !refusal || site.contains(" via ") {
+        return false;
+    }
+    // "pkg.Owner.method" from the VM, or "Lpkg/Owner;.method".
+    let (owner, method) = match site.rsplit_once(";.") {
+        Some((owner, method)) => (owner.strip_prefix('L').unwrap_or(owner), method),
+        None => match site.rsplit_once('.') {
+            Some(parts) => parts,
+            None => return false,
+        },
+    };
+    let owner = owner.replace('.', "/");
+    !PLATFORM.iter().any(|package| owner.starts_with(package))
+        && SOURCE_API.iter().any(|api| method.starts_with(api))
+}
+
 /// Where a host panic happened ("coroutine_compat.rs:613"): the file's name
 /// and line only, never a build path.
 pub(super) fn panic_location(file: &str, line: u32) -> Option<String> {
@@ -309,6 +356,47 @@ fn asks_for_website_check(error: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn an_extension_refusing_an_operation_is_not_offered() {
+        let uoe = "uncaught java.lang.UnsupportedOperationException: ";
+        assert!(refused_by_extension(uoe, "Li0;.getSearchManga"));
+        assert!(refused_by_extension(uoe, "i0.getSearchManga"));
+        assert!(refused_by_extension(
+            uoe,
+            "keiyoushi.source.Generated.getSearchManga"
+        ));
+        assert!(!refused_by_extension(
+            uoe,
+            "androidx.webkit.internal.X.getPageList"
+        ));
+        assert!(!refused_by_extension(
+            uoe,
+            "i0.getSearchManga via java.util.AbstractList.add"
+        ));
+        assert!(refused_by_extension(
+            uoe,
+            "Lkeiyoushi/source/Generated;.getSearchManga"
+        ));
+        assert!(refused_by_extension(
+            "uncaught kotlin.NotImplementedError: An operation is not implemented.",
+            "Leu/kanade/tachiyomi/extension/en/x/X;.latestUpdatesRequest"
+        ));
+        // A native raised it, or bundled library code, or outside the API.
+        assert!(!refused_by_extension(
+            uoe,
+            "Li0;.getSearchManga via Ljava/util/AbstractList;.add"
+        ));
+        assert!(!refused_by_extension(
+            uoe,
+            "Landroidx/webkit/internal/ApiFeature;.getSearchManga"
+        ));
+        assert!(!refused_by_extension(uoe, "Li0;.b"));
+        assert!(!refused_by_extension(
+            "uncaught java.lang.IllegalStateException: x",
+            "Li0;.getSearchManga"
+        ));
+    }
+
     #[test]
     fn throw_sites_read_as_short_code_names() {
         assert_eq!(

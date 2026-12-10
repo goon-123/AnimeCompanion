@@ -175,7 +175,10 @@ fn build(text: &str) -> Document {
                 stack.push((element.id, name));
             }
         } else {
-            let end = rest[1..].find('<').map_or(rest.len(), |i| i + 1);
+            // The run starts with a whole character that may take several
+            // bytes (text such as "’s" right after a tag).
+            let first = rest.chars().next().map_or(1, char::len_utf8);
+            let end = rest[first..].find('<').map_or(rest.len(), |i| i + first);
             append(&stack, tree.new_text(decode_entities(&rest[..end])).id);
             rest = &rest[end..];
         }
@@ -321,5 +324,22 @@ mod tests {
             .invoke_static(PARSER, "htmlParser", "()Lorg/jsoup/parser/Parser;", vec![])
             .unwrap();
         assert!(!is_xml(&vm, html_parser));
+    }
+
+    /// Hentai1.io's search feed can answer with the site's HTML home page;
+    /// the XML parser reads whatever it is given, as Jsoup does.
+    #[test]
+    fn html_with_text_in_any_language_parses_as_xml() {
+        let page = "<!DOCTYPE html><html lang=\"en\"><head><meta charset=utf-8><title>Hentai1 – Read</title>\
+            <script>if (a < b && c > d) { x = '</div>'; }</script></head><body><p>’s <b>é</b>漫画 &hellip; &#8217; < 3\
+            <img src=x alt=\"Ä\"><br><a href='/?s=Stop'>日本語</a>🙂<p>end";
+        let doc = build(page);
+        let root = doc.root();
+        assert!(root.text().contains("漫画"));
+        assert!(root.text().contains("日本語"));
+        for (at, _) in page.char_indices() {
+            build(&page[at..]);
+            build(&page[..at]);
+        }
     }
 }

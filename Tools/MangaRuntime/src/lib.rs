@@ -71,6 +71,7 @@ mod lru_cache_compat;
 mod manga_wire;
 #[cfg(test)]
 mod mangafire_tests;
+mod message_digest_compat;
 mod method_reflection_compat;
 mod multipart_compat;
 mod okio_binary_compat;
@@ -1437,6 +1438,7 @@ fn prepare(apk: &[u8], command: &Command) -> Result<Keiyoushi, String> {
     canvas_text_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     jsoup_xml_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     security_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    message_digest_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     encoder_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     file_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     url_resolve_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
@@ -1833,6 +1835,16 @@ fn install_panic_location_hook() {
 fn failure_diagnostic(error: &str) -> Option<Value> {
     let site = dexvm::keiyoushi::take_last_throw_site();
     let mut diagnostic = diagnostics::diagnostic(error)?;
+    if site
+        .as_deref()
+        .is_some_and(|site| diagnostics::refused_by_extension(error, site))
+    {
+        diagnostic["kind"] = json!("notOffered");
+        if let Some(location) = site.as_deref().and_then(diagnostics::throw_location) {
+            diagnostic["location"] = json!(location);
+        }
+        return Some(diagnostic);
+    }
     // An exception's first throw site, or where a fatal runtime error
     // stopped the run: either names the code that needs AniNext's support.
     if error.starts_with("uncaught ") || diagnostic["kind"] == "runtimeGap" {

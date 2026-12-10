@@ -124,10 +124,16 @@ final class MangaSourceCheck: ObservableObject {
             enter(.search)
             let query = Self.searchQuery(book.manga.title)
             debug.search = query
-            let results = try await store.browse(extensionID: source.extensionID, sourceID: source.sourceID,
-                                                 mode: "search", query: query, page: 1, filters: [])
-            let count = results.mangas.count
-            outcomes[.search] = .passed(count == 0 ? "No results for “\(query)”" : count == 1 ? "1 result" : "\(count) results")
+            do {
+                let results = try await store.browse(extensionID: source.extensionID, sourceID: source.sourceID,
+                                                     mode: "search", query: query, page: 1, filters: [])
+                let count = results.mangas.count
+                outcomes[.search] = .passed(count == 0 ? "No results for “\(query)”" : count == 1 ? "1 result" : "\(count) results")
+            } catch let issue as MangaRuntimeIssue where issue.searchNotOffered {
+                // Webcomics with one series often have no text search; the
+                // source still reads, as it does in Mihon.
+                outcomes[.search] = .passed("The source doesn’t offer search")
+            }
             timed()
             finished = true
         } catch is CancellationError {

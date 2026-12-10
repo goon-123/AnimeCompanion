@@ -34,6 +34,8 @@ public struct MangaRuntimeIssue: Decodable, LocalizedError, Equatable, Sendable 
             return "AniNext's source runtime could not run part of this extension\(detail). This is on AniNext's side; update AniNext to try the latest compatibility fixes."
         case "executionLimit":
             return "This extension exceeded the device’s execution limit. Try again or use another source."
+        case "notOffered":
+            return "This source doesn’t offer this. The extension itself says it isn’t supported, in Mihon too."
         case "websiteVerification":
             return MangaExtensionError.websiteVerification.errorDescription
         case "sourceResponse":
@@ -54,6 +56,16 @@ public struct MangaRuntimeIssue: Decodable, LocalizedError, Equatable, Sendable 
             return "The extension stopped while reading the website\(detail). The website may have changed; check whether the source works in Mihon."
         default: return MangaExtensionError.runtimeFailure.errorDescription
         }
+    }
+    /// The extension does not offer text search: it refused the call itself
+    /// (`notOffered`), or said so in words ("Search not available for this
+    /// source", "No search").
+    public var searchNotOffered: Bool {
+        if kind == "notOffered" { return true }
+        guard kind == "sourceError", let text = safeMessage?.lowercased(), text.contains("search") else { return false }
+        return ["not available", "unavailable", "not supported", "unsupported", "no search", "not implemented",
+                "disabled", "not offered", "isn’t available", "isn't available", "isn’t supported", "isn't supported"]
+            .contains(where: text.contains)
     }
     private var safeAPI: String? {
         guard let api, api.utf8.count <= 180,
@@ -138,7 +150,7 @@ public enum MangaFailureOrigin: String, Codable, Sendable, CaseIterable {
             switch issue.kind {
             case "unsupportedAPI", "runtimeGap", "executionLimit": return .aniNext
             case "httpStatus", "network", "websiteVerification": return .website
-            case "sourceResponse", "sourceError": return .source
+            case "sourceResponse", "sourceError", "notOffered": return .source
             default: return .unknown
             }
         }

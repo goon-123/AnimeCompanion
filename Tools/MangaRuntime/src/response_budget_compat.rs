@@ -20,8 +20,14 @@ use std::sync::OnceLock;
 type R = Result<JValue, NatErr>;
 
 /// Instructions granted per byte received. Decoding and sorting a 31 MB
-/// list of 160,000 creators took more than 8.
-const PER_BYTE: i64 = 12;
+/// list of 160,000 creators took more than 8. Next.js pages take far more:
+/// Keiyoushi's shared reader for them (Toonkotsu 1.6.8, Toon Hub) expands
+/// every `$id` reference to a shared row again. Toonkotsu's 292 KB series
+/// page ran out at about 115 per byte; 160 gives it 2.3 times what it had.
+/// Pages that share rows heavily can need more than any linear grant (a
+/// synthetic 50 KB page whose chapters each point back to the series took
+/// over 600 per byte), so `CAP` stays the bound.
+const PER_BYTE: i64 = 160;
 /// The most an operation can earn in all, beyond its base budget: about
 /// 15 seconds of guest code on a phone.
 const CAP: i64 = 600_000_000;

@@ -61,14 +61,116 @@ fn manga_update_strategy(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr>
     }
 }
 
+const FILTER_LIST: &str = "Leu/kanade/tachiyomi/source/model/FilterList;";
+static FILTER_LIST_INIT: std::sync::OnceLock<dexvm::vm::NativeFn> = std::sync::OnceLock::new();
+static FILTER_LIST_GET: std::sync::OnceLock<dexvm::vm::NativeFn> = std::sync::OnceLock::new();
+
+/// `FilterList(list)` keeps the list it was given, as Kotlin's
+/// `FilterList(val list)` does. Pixiv passes its own `List` class (a Kotlin
+/// `List by delegate` with a field per filter) and casts `filters.list`
+/// back to it; the filters themselves are read through its List methods.
+fn filter_list_init(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let JValue::Obj(this) = args[0] else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
+    let own_list = !args[1].is_null_ref()
+        && !matches!(
+            vm.payload_of(args[1]),
+            Some(Native::List(_)) | Some(Native::SFilterList(_))
+        );
+    if own_list {
+        let items = list_items(vm, args[1])?;
+        vm.arena.objects[this as usize].native = Some(Native::SFilterList(items));
+    } else {
+        let Some(init) = FILTER_LIST_INIT.get().copied() else {
+            return Err(NatErr::Fatal(JvmError::Resolution(format!(
+                "no method <init> (Ljava/util/List;)V in {FILTER_LIST}"
+            ))));
+        };
+        init(vm, args)?;
+    }
+    vm.arena.objects[this as usize].fields = vec![args[1]];
+    Ok(JValue::Null)
+}
+
+/// The elements of an extension's own `java.util.List`, by `size()` and
+/// `get(i)`.
+fn list_items(vm: &mut Vm, list: JValue) -> Result<Vec<JValue>, NatErr> {
+    const LIMIT: i32 = 10_000;
+    let size = super::continuation_compat::invoke(vm, list, "size", "()I", vec![])?;
+    let size = match size {
+        JValue::Int(size) if (0..=LIMIT).contains(&size) => size,
+        _ => return Err(NatErr::Throw(vm.err_iae("Filter list is too long"))),
+    };
+    (0..size)
+        .map(|index| {
+            super::continuation_compat::invoke(
+                vm,
+                list,
+                "get",
+                "(I)Ljava/lang/Object;",
+                vec![JValue::Int(index)],
+            )
+        })
+        .collect()
+}
+
+/// `filters.list`: the list it was built from. A list of the runtime's own
+/// is given back while it still holds the same filters; otherwise a copy.
+fn filter_list_get(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    if let JValue::Obj(this) = args[0] {
+        let original = vm.arena.objects[this as usize].fields.first().copied();
+        if let Some(original @ JValue::Obj(_)) = original {
+            let same = match (vm.payload_of(args[0]), vm.payload_of(original)) {
+                (Some(Native::SFilterList(kept)), Some(Native::List(given))) => kept == given,
+                (_, Some(Native::SFilterList(_))) => false,
+                (_, Some(Native::List(_))) => false,
+                _ => true,
+            };
+            if same {
+                return Ok(original);
+            }
+        }
+    }
+    match FILTER_LIST_GET.get().copied() {
+        Some(get) => get(vm, args),
+        None => Err(NatErr::Fatal(JvmError::Resolution(format!(
+            "no method getList ()Ljava/util/List; in {FILTER_LIST}"
+        )))),
+    }
+}
+
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    for (name, sig, slot) in [
+        ("<init>", "(Ljava/util/List;)V", &FILTER_LIST_INIT),
+        ("getList", "()Ljava/util/List;", &FILTER_LIST_GET),
+    ] {
+        let key = (vm.intern(FILTER_LIST), vm.intern(name), vm.intern(sig));
+        if let Some(f) = vm.natives.get(&key).copied() {
+            let _ = slot.set(f);
+        }
+    }
     for (class, name, sig, instance, f) in [
+        (
+            FILTER_LIST,
+            "<init>",
+            "(Ljava/util/List;)V",
+            true,
+            filter_list_init as dexvm::vm::NativeFn,
+        ),
+        (
+            FILTER_LIST,
+            "getList",
+            "()Ljava/util/List;",
+            true,
+            filter_list_get,
+        ),
         (
             "Leu/kanade/tachiyomi/source/model/SManga;",
             "getUpdate_strategy",
             "()Leu/kanade/tachiyomi/source/model/UpdateStrategy;",
             true,
-            manga_update_strategy as dexvm::vm::NativeFn,
+            manga_update_strategy,
         ),
         (
             UPDATE_STRATEGY,
@@ -120,6 +222,27 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_filter_list_gives_back_the_list_it_was_built_from() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        install(&mut vm).unwrap();
+        let filter = vm.alloc_string("stands in for a filter");
+        // An extension's own ArrayList subclass holds its filters the same way.
+        let own = vm
+            .alloc_native("Ljava/util/ArrayList;", Native::List(vec![filter]))
+            .unwrap();
+        let list = vm
+            .alloc_native(FILTER_LIST, Native::SFilterList(vec![]))
+            .unwrap();
+        filter_list_init(&mut vm, &[list, own]).unwrap();
+        assert_eq!(filter_list_get(&mut vm, &[list]).unwrap(), own);
+        // Changed afterwards: a copy of what the filter list holds.
+        vm.arena.objects[own.as_obj() as usize].native = Some(Native::List(vec![]));
+        let copy = filter_list_get(&mut vm, &[list]).unwrap();
+        assert_ne!(copy, own);
+        assert!(matches!(vm.payload_of(copy), Some(Native::List(items)) if items == vec![filter]));
+    }
     #[test]
     fn source_marker_and_update_constants_preserve_inheritance_identity_and_order() {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
