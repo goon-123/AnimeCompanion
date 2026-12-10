@@ -6,6 +6,20 @@ import AnimeMangaRuntime
 
 final class BrowserExtensionRuntimeTests: XCTestCase {
     @MainActor
+    func testUnattendedSiteCheckDefersBeforeCreatingWebsiteProfile() async throws {
+        let key = UUID().uuidString
+        let browser = MangaRuntimeBrowser(sourceKey: key, showsChecks: false)
+        let input = Data(#"{"op":"load","id":1,"url":"https://owned.example","check":true}"#.utf8)
+        let deferred = await Task.detached {
+            do { _ = try browser.request(input, remaining: 5); return false }
+            catch { return MangaExtensionError.needsWebsiteVerification(error) }
+        }.value
+        XCTAssertTrue(deferred)
+        XCTAssertNil(MangaWebsiteProfiles.stores[key])
+        browser.finish()
+    }
+
+    @MainActor
     func testBrowserCompletionImportsItsCookiesWithoutDroppingNewerNativeHTTPCookies() async throws {
         let key = "owned-cookie-handoff-" + UUID().uuidString
         let url = try XCTUnwrap(URL(string: "https://owned.example/"))

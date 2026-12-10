@@ -15,6 +15,7 @@ enum MangaRuntime {
     /// Whether someone is watching these calls. Check runs over many sources
     /// clear it, so a source's own site check never interrupts them.
     @TaskLocal static var attended = true
+    @TaskLocal static var bulkSearch = false
     /// Where a check notes each website request, for its report's debug part.
     @TaskLocal static var trail: MangaRequestTrail?
     static func sessionKey(apkSHA256: String, sourceID: String) -> String { apkSHA256 + ":" + sourceID }
@@ -32,11 +33,35 @@ enum MangaRuntime {
         guard let folder = cacheDirectory(sourceID: sourceID) else { return }
         try? FileManager.default.removeItem(at: folder)
     }
-    private static let queue = DispatchQueue(label: "com.animecompanion.manga-runtime", qos: .userInitiated)
+    // Only bulk searches overlap. Other calls are barriers, preserving ordering
+    // for foreground checks, cache files and changes to website sessions.
+    private static let queue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "com.animecompanion.manga-runtime"
+        queue.qualityOfService = .userInitiated
+        queue.maxConcurrentOperationCount = 2
+        return queue
+    }()
+    private static let submissionLock = NSLock()
+
+    static func schedule(bulkSource: String?, work: @escaping @Sendable () -> Void) {
+        submissionLock.lock()
+        defer { submissionLock.unlock() }
+        guard let bulkSource else {
+            queue.addBarrierBlock(work)
+            return
+        }
+        let operation = BlockOperation(block: work)
+        operation.name = bulkSource
+        for earlier in queue.operations where earlier.name == bulkSource {
+            operation.addDependency(earlier)
+        }
+        queue.addOperation(operation)
+    }
     /// Drops every loaded source; the next call for each starts it again.
-    /// Returns at once. For memory warnings, resets, extension changes and a
-    /// changed website session.
+    /// Returns at once. For memory warnings and resets.
     static func releaseKeptSources() { ac_manga_release_sessions() }
+    static func releaseKeptSource(_ id: String) { id.withCString { ac_manga_release_source($0) } }
     static func inspect(_ apk: Data, modern: Bool) async throws -> MangaExtensionInspection {
         try await run(apk, command: ["op": "inspect", "modern": modern], networking: false)
     }
@@ -105,16 +130,18 @@ enum MangaRuntime {
             command["settings"] = object["values"]
             if let folder = cacheDirectory(sourceID: sourceID) { command["cacheDirectory"] = folder.path }
             // Check runs over many sources start each one fresh and keep none.
-            if networking && attended { command["keepSession"] = true }
+            if bulkSearch { command["bulkSearch"] = true }
+            else if networking && attended { command["keepSession"] = true }
         }
         let input = try JSONSerialization.data(withJSONObject: command)
         guard let json = String(data: input, encoding: .utf8) else { throw MangaExtensionError.runtimeFailure }
         let digest = SHA256.hash(data: apk).map { String(format: "%02x", $0) }.joined()
+        let searchingSources = bulkSearch
         let host = MangaRuntimeHTTP(networking: networking, sourceKey: sessionKey(apkSHA256: digest, sourceID: sourceID ?? "inspection"),
-                                    showsChecks: attended, trail: trail)
+                                    showsChecks: attended && !bulkSearch, trail: trail)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                queue.async {
+                schedule(bulkSource: searchingSources ? sourceID : nil) {
                     defer { host.finish() }
                     do {
                         try host.checkCancellation()
@@ -128,6 +155,7 @@ enum MangaRuntime {
                             }
                         }
                         try host.checkCancellation()
+                        if searchingSources && host.deferredSiteCheck { throw MangaExtensionError.websiteVerification }
                         let envelope = try JSONDecoder().decode(MangaRuntimeEnvelope<T>.self, from: response)
                         guard envelope.ok, let value = envelope.data else {
                             // Raw VM errors can contain credentials. The diagnostic
@@ -187,6 +215,8 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
     }
     private var stopped = false
     private var storedFailure: Error?
+    private var siteCheckRequested = false
+    var deferredSiteCheck: Bool { lock.lock(); defer { lock.unlock() }; return siteCheckRequested }
     private var requestCount = 0
     private var transferred = 0
     /// One response's size. Kemono-style sources (Coomer, Pawchive) load a
@@ -311,7 +341,12 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
                     asked = "Web view \(step.op)" + (step.url.map { " " + MangaRequestTrail.address($0) } ?? "")
                     if step.op == "load" { trail.add(asked ?? "") }
                 }
-                let data = try browser.request(body, remaining: deadline.timeIntervalSinceNow)
+                let data: Data
+                do { data = try browser.request(body, remaining: deadline.timeIntervalSinceNow) }
+                catch MangaExtensionError.websiteVerification {
+                    lock.lock(); siteCheckRequested = true; lock.unlock()
+                    throw MangaExtensionError.websiteVerification
+                }
                 let result = try JSONSerialization.data(withJSONObject: ["code": 200, "headers": [], "bodyBase64": data.base64EncodedString()])
                 return String(decoding: result, as: UTF8.self).withCString { strdup($0) }
             }

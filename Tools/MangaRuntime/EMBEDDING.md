@@ -28,13 +28,14 @@ char *ac_manga_execute(const uint8_t *apk, size_t apk_length, const char *comman
                        ACMangaHTTP http, ACMangaReleaseHTTP release_http, void *context);
 void ac_manga_free_string(char *string);
 void ac_manga_release_sessions(void);
+void ac_manga_release_source(const char *source_id);
 ```
 
-- Every call is synchronous and, unless the command sets `keepSession`, builds
-  a fresh, sandboxed VM that shares no state with other calls. Run it off the
-  main thread, one call at a time.
+- Run synchronous calls off the main thread. AniNext allows up to two bulk
+  searches against different sources at once and serializes all other operations.
+  Calls sharing a source ID or cache directory must run in order.
 - `http` is called once per request the extension makes and must block until
-  the response is ready: on the calling thread, or with `keepSession` on the
+  the response is ready: on the calling thread, or for a retained source on the
   runtime's session thread while the call waits. Return a heap string you
   own; the runtime hands it back to `release_http` once read.
 - `keepSession: true` keeps the source loaded for the next call with the same
@@ -44,7 +45,11 @@ void ac_manga_release_sessions(void);
   check or a signing key; without it they redo that work on every call. A
   source that a runtime limit or a missing API stopped is never reused.
   `ac_manga_release_sessions` drops every kept source at once (memory
-  warnings, resets, extension updates); it returns without waiting.
+  warnings and resets) and returns without waiting.
+- `bulkSearch: true` borrows a matching loaded source. A cold bulk search
+  uses a temporary VM. The host defers interactive checks until the reader
+  opens the source. `ac_manga_release_source` invalidates the specified
+  source when its extension or website session changes.
 - Free the returned result with `ac_manga_free_string`.
 - Each call is limited in instructions, call depth, requests (64), memory and
   time. A call that hits a limit fails cleanly; it never takes the app down.
@@ -66,6 +71,7 @@ void ac_manga_release_sessions(void);
 | `settingsSourceID` | string | the source `id`; required when passing `settings` |
 | `settings` | object | the extension's SharedPreferences values: string, bool, int, long, float or string-array |
 | `keepSession` | bool | keep this source loaded for later calls (see above); for screens someone is using, not for bulk checks |
+| `bulkSearch` | bool | search using a matching warm session if available |
 | `cacheDirectory` | string | an absolute folder you keep for this source; `Context.getCacheDir()` points there, file access is allowed only inside it, and it is trimmed to 64 MB after each call |
 
 ## Results

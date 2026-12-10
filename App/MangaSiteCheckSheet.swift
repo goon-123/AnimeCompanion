@@ -54,7 +54,7 @@ private final class MangaSiteCheckController: UIViewController {
         navigationItem.leftBarButtonItem = cancel
 
         let notice = UILabel()
-        notice.text = "This source asks for a quick check before it can load. If a box appears, tap it. The check closes on its own when it is done."
+        notice.text = "Tap the checkbox if one appears. This window closes when the source finishes verifying."
         notice.font = .preferredFont(forTextStyle: .footnote)
         notice.adjustsFontForContentSizeCategory = true
         notice.numberOfLines = 0

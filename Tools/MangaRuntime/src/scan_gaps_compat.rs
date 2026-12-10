@@ -130,7 +130,7 @@ fn encode_to_string(vm: &mut Vm, args: &[JValue]) -> R {
     let encode = *ENCODE_STRING
         .get()
         .ok_or_else(|| NatErr::Throw(vm.err_npe()))?;
-    encode(vm, args)
+    super::json_compat::with_encoder(vm, args, encode)
 }
 fn encode_to_element(vm: &mut Vm, args: &[JValue]) -> R {
     if args[2].is_null_ref() {
@@ -139,25 +139,35 @@ fn encode_to_element(vm: &mut Vm, args: &[JValue]) -> R {
     let encode = *ENCODE_ELEMENT
         .get()
         .ok_or_else(|| NatErr::Throw(vm.err_npe()))?;
-    encode(vm, args)
+    super::json_compat::with_encoder(vm, args, encode)
 }
+static ENCODE_SINK: OnceLock<NativeFn> = OnceLock::new();
+fn encode_to_sink(vm: &mut Vm, args: &[JValue]) -> R {
+    let encode = *ENCODE_SINK
+        .get()
+        .ok_or_else(|| NatErr::Throw(vm.err_npe()))?;
+    super::json_compat::with_encoder(vm, args, encode)
+}
+
 fn wrap(
     vm: &mut Vm,
+    class: &'static str,
+    instance: bool,
     sig: &'static str,
     slot: &OnceLock<NativeFn>,
     name: &'static str,
     f: NativeFn,
 ) -> Result<(), JvmError> {
-    let key = (vm.intern(JSON), vm.intern(name), vm.intern(sig));
+    let key = (vm.intern(class), vm.intern(name), vm.intern(sig));
     let Some(previous) = vm.natives.get(&key).copied() else {
         return Ok(());
     };
     let _ = slot.set(previous);
     vm.register_native(NativeEntry {
-        class: JSON,
+        class,
         name,
         sig,
-        instance: true,
+        instance,
         f,
     })
 }
@@ -165,6 +175,8 @@ fn wrap(
 pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     wrap(
         vm,
+        JSON,
+        true,
         ENCODE_TO_STRING,
         &ENCODE_STRING,
         "encodeToString",
@@ -172,11 +184,16 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     )?;
     wrap(
         vm,
+        JSON,
+        true,
         ENCODE_TO_ELEMENT,
         &ENCODE_ELEMENT,
         "encodeToJsonElement",
         encode_to_element,
     )?;
+    wrap(vm, "Lkotlinx/serialization/json/okio/OkioStreamsKt;", false,
+        "(Lkotlinx/serialization/json/Json;Lkotlinx/serialization/SerializationStrategy;Ljava/lang/Object;Lokio/BufferedSink;)V",
+        &ENCODE_SINK, "encodeToBufferedSink", encode_to_sink)?;
     let entries: [(&'static str, &'static str, &'static str, NativeFn); 8] = [
         (HTTP_EXCEPTION, "getCode", "()I", http_exception_code),
         (

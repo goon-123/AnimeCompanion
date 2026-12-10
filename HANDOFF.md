@@ -1,3 +1,19 @@
+## Installed-source search and MangaCloud request encoding — 0.62.46 (201)
+
+The streaming JSON encoder now respects kotlinx's encodeDefaults setting for
+strings, elements and buffered sinks. The MangaCloud 1.6.2 replay checks the
+outgoing JSON and returned series across Popular, Latest and Search.
+
+Bulk calls borrow compatible foreground VMs. Cold bulk calls run on their
+caller threads and occupy no retained slots. The host queue admits two bulk
+calls, orders calls for the same source and uses barriers for other operations.
+Ordinary settings reads no longer restart search. Only the affected source's
+VM is released on extension update, removal or website session change. Catalog checks
+continue to use fresh VMs.
+
+Verify live MangaCloud title search, verification frequency and search latency
+on a phone. Offline fixtures cannot establish the site's response or timings.
+
 # Handoff: manga extension compatibility work (branch `claude/0.62.6`)
 
 Written 2026-12-05 so another assistant can continue. Everything listed under

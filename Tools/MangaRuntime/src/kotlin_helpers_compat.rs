@@ -443,7 +443,7 @@ fn long_highest_one_bit(_vm: &mut Vm, args: &[JValue]) -> R {
 }
 fn long_lowest_one_bit(_vm: &mut Vm, args: &[JValue]) -> R {
     let value = args[0].as_long();
-    Ok(JValue::Long(value & value.wrapping_neg()))
+    Ok(JValue::Long(value.isolate_lowest_one()))
 }
 fn int_reverse(_vm: &mut Vm, args: &[JValue]) -> R {
     Ok(JValue::Int(args[0].as_int().reverse_bits()))

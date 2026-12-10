@@ -54,7 +54,9 @@ pub(crate) fn copy_tags(vm: &mut Vm, from: JValue, to: JValue) {
 }
 
 fn position(vm: &Vm, tags: &[JValue], kind: ClassOrPrim) -> Option<usize> {
-    tags.chunks_exact(2)
+    tags.as_chunks::<2>()
+        .0
+        .iter()
         .position(|pair| class_of(vm, pair[0]) == Some(kind))
 }
 

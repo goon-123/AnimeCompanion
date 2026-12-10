@@ -1,3 +1,20 @@
+## MangaCloud search and fewer site checks — 0.62.46 (201)
+
+MangaCloud 1.6.2 now sends a title and page for ordinary searches. The old
+request included five unused filter fields. The published extension returns
+the fixture title with the corrected body in an offline replay.
+
+Searching installed sources can run two independent cold searches together.
+A source that asks for a check offers a link to open it while other results
+continue to arrive. Bulk searches can use a session you completed earlier
+without evicting sources you opened. Updating an unrelated extension or
+changing its website session also preserves your active source.
+
+On a phone, search MangaCloud for a known title of at least three characters.
+Try the same title across installed sources, open a source that asks for
+verification, then search again. A site can request another check when its
+session expires. Live HTTP 400 behavior and device timings need a phone check.
+
 ## jsoup text selectors, webcomics without search, and six more fixes — version 0.62.45 / build 200
 
 From your 0.62.44 catalog check (500 of 714 read; 9 on AniNext's side).

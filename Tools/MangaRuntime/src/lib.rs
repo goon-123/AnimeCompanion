@@ -771,6 +771,9 @@ struct Command {
     /// points there and file access is granted inside it only.
     #[serde(default, rename = "cacheDirectory")]
     cache_directory: Option<String>,
+    /// Bulk search may borrow a warm source without filling the reader's cache.
+    #[serde(default)]
+    bulk_search: bool,
     /// The reader's filter choices for a search, shaped as `filters`
     /// described them; absent means the source's own defaults.
     #[serde(default)]
@@ -783,6 +786,10 @@ struct Command {
 struct KeepFlag {
     #[serde(default, rename = "keepSession")]
     keep: bool,
+    #[serde(default, rename = "bulkSearch")]
+    bulk: bool,
+    #[serde(default, rename = "settingsSourceID")]
+    source_id: Option<String>,
 }
 
 /// Trims a source's cache folder once its operation ends, however it ends.
@@ -1696,8 +1703,16 @@ pub unsafe extern "C" fn ac_manga_execute(
         context,
     };
     let keep = !command_json.is_null()
-        && serde_json::from_slice::<KeepFlag>(CStr::from_ptr(command_json).to_bytes())
-            .is_ok_and(|flag| flag.keep);
+        && serde_json::from_slice::<KeepFlag>(CStr::from_ptr(command_json).to_bytes()).is_ok_and(
+            |flag| {
+                flag.keep
+                    || (flag.bulk
+                        && flag
+                            .source_id
+                            .as_deref()
+                            .is_some_and(session_cache::is_warm))
+            },
+        );
     let response = if keep {
         // SAFETY: this call blocks until the session thread answers.
         session_cache::on_worker(move |sessions| unsafe { call.respond(Some(sessions)) })
@@ -1717,7 +1732,20 @@ pub unsafe extern "C" fn ac_manga_execute(
 /// changes. Returns at once, without waiting for a running operation.
 #[no_mangle]
 pub extern "C" fn ac_manga_release_sessions() {
-    session_cache::release();
+    session_cache::release(None);
+}
+
+/// Drops just the source whose website session the reader changed.
+///
+/// # Safety
+/// source_id is a NUL-terminated UTF-8 string, valid for this call.
+#[no_mangle]
+pub unsafe extern "C" fn ac_manga_release_source(source_id: *const c_char) {
+    if !source_id.is_null() {
+        if let Ok(id) = CStr::from_ptr(source_id).to_str() {
+            session_cache::release(Some(id.to_owned()));
+        }
+    }
 }
 
 /// One host call's arguments, as `ac_manga_execute` received them.

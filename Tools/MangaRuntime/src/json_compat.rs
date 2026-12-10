@@ -334,6 +334,48 @@ fn stringify(vm: &mut Vm, args: &[JValue]) -> R {
     Ok(vm.alloc_string(&value.to_string()))
 }
 
+// The engine and its builder are native objects. Keep encodeDefaults on
+// each instance so constructing a derived Json cannot mutate its parent.
+fn encode_defaults(vm: &Vm, engine: JValue) -> bool {
+    let JValue::Obj(id) = engine else {
+        return false;
+    };
+    matches!(
+        vm.arena.objects[id as usize].fields.first(),
+        Some(JValue::Int(1))
+    )
+}
+fn set_encode_defaults(vm: &mut Vm, args: &[JValue]) -> R {
+    vm.arena.objects[args[0].as_obj() as usize].fields = vec![args[1]];
+    Ok(JValue::Null)
+}
+
+thread_local! {
+    // The pinned encoder creates a new streaming encoder for each nested
+    // value. All of them belong to the Json call running on this VM thread.
+    static ENCODE_DEFAULTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn should_encode_default(_: &mut Vm, _: &[JValue]) -> R {
+    Ok(JValue::Int(i32::from(ENCODE_DEFAULTS.get())))
+}
+
+pub(super) fn with_encoder(vm: &mut Vm, args: &[JValue], encode: dexvm::vm::NativeFn) -> R {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            ENCODE_DEFAULTS.set(self.0);
+        }
+    }
+    let _restore = Restore(ENCODE_DEFAULTS.replace(encode_defaults(vm, args[0])));
+    encode(vm, args)
+}
+
+pub(super) fn inherit_encoder_options(vm: &mut Vm, json: JValue) {
+    vm.arena.objects[json.as_obj() as usize].fields =
+        vec![JValue::Int(i32::from(ENCODE_DEFAULTS.get()))];
+}
+
 // Both overloads run the actual configuration lambda. Allocate a distinct
 // engine so assigning a serializers module cannot mutate Json.Default.
 fn factory(vm: &mut Vm, args: &[JValue]) -> R {
@@ -350,6 +392,8 @@ fn factory(vm: &mut Vm, args: &[JValue]) -> R {
             Native::SerializersModule { polys: inherited },
         )
         .map_err(thrown)?;
+    let defaults = encode_defaults(vm, args[0]);
+    set_encode_defaults(vm, &[builder, JValue::Int(i32::from(defaults))])?;
     vm.invoke_virtual_args(
         args[1],
         "invoke",
@@ -364,11 +408,15 @@ fn factory(vm: &mut Vm, args: &[JValue]) -> R {
     let module = vm
         .alloc_native("Lkotlinx/serialization/modules/SerializersModule;", payload)
         .map_err(thrown)?;
-    vm.alloc_native(
-        "Lkotlinx/serialization/json/Json;",
-        Native::JsonWithModule { module },
-    )
-    .map_err(thrown)
+    let defaults = encode_defaults(vm, builder);
+    let engine = vm
+        .alloc_native(
+            "Lkotlinx/serialization/json/Json;",
+            Native::JsonWithModule { module },
+        )
+        .map_err(thrown)?;
+    set_encode_defaults(vm, &[engine, JValue::Int(i32::from(defaults))])?;
+    Ok(engine)
 }
 fn factory_default(vm: &mut Vm, args: &[JValue]) -> R {
     let from = if args[2].as_int() & 1 != 0 {
@@ -652,6 +700,8 @@ pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
         ("Lkotlinx/serialization/SealedClassSerializer;", "<init>", "(Ljava/lang/String;Lkotlin/reflect/KClass;[Lkotlin/reflect/KClass;[Lkotlinx/serialization/KSerializer;[Ljava/lang/annotation/Annotation;)V", true, sealed_init as dexvm::vm::NativeFn),
         ("Lkotlinx/serialization/SealedClassSerializer;", "<init>", "(Ljava/lang/String;Lkotlin/reflect/KClass;[Lkotlin/reflect/KClass;[Lkotlinx/serialization/KSerializer;)V", true, sealed_init),
         ("Lkotlinx/serialization/SealedClassSerializer;", "deserialize", "(Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;", true, sealed_deserialize),
+        ("Lkotlinx/serialization/json/internal/StreamingJsonEncoder;", "shouldEncodeElementDefault", "(Lkotlinx/serialization/descriptors/SerialDescriptor;I)Z", true, should_encode_default),
+        ("Lkotlinx/serialization/json/JsonBuilder;", "setEncodeDefaults", "(Z)V", true, set_encode_defaults),
         ("Lkotlinx/serialization/json/JsonBuilder;", "getSerializersModule", "()Lkotlinx/serialization/modules/SerializersModule;", true, builder_module),
         (ELEMENT, "getJsonPrimitive", "(Lkotlinx/serialization/json/JsonElement;)Lkotlinx/serialization/json/JsonPrimitive;", false, primitive as dexvm::vm::NativeFn),
         ("Lkotlinx/serialization/json/JsonPrimitive;", "getContent", "()Ljava/lang/String;", true, content),
@@ -869,6 +919,33 @@ mod tests {
             Some(Native::SerializersModule { polys });
         Ok(JValue::Null)
     }
+    #[test]
+    fn json_encode_defaults_are_inherited_and_scoped_to_the_engine() {
+        let mut vm = vm();
+        vm.register_native(NativeEntry {
+            class: "LOwnedConfigure;",
+            name: "invoke",
+            sig: "(Ljava/lang/Object;)Ljava/lang/Object;",
+            instance: true,
+            f: configure,
+        })
+        .unwrap();
+        let action = vm.alloc_native("LOwnedConfigure;", Native::Opaque).unwrap();
+        let original = factory(&mut vm, &[JValue::Null, action]).unwrap();
+        assert_eq!(
+            with_encoder(&mut vm, &[original], should_encode_default).unwrap(),
+            JValue::Int(0)
+        );
+        set_encode_defaults(&mut vm, &[original, JValue::Int(1)]).unwrap();
+        let derived = factory(&mut vm, &[original, action]).unwrap();
+        set_encode_defaults(&mut vm, &[original, JValue::Int(0)]).unwrap();
+        assert_eq!(
+            with_encoder(&mut vm, &[derived], should_encode_default).unwrap(),
+            JValue::Int(1)
+        );
+        assert_eq!(should_encode_default(&mut vm, &[]).unwrap(), JValue::Int(0));
+    }
+
     #[test]
     fn json_factories_inherit_but_never_mutate_the_original_module() {
         let mut vm = vm();
