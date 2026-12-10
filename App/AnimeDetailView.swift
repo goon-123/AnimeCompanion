@@ -18,6 +18,7 @@ struct AnimeDetailView: View {
     @AppStorage("series.layout.anime.v1") private var sectionOrder = ""
     @Namespace private var tabIndicator
     let mediaID: Int
+    private let preview: Anime?
     @State private var anime: Anime?
     @State private var loading = false
     @State private var error: String?
@@ -41,17 +42,22 @@ struct AnimeDetailView: View {
     private var style: AnimeSeriesStyle { AnimeSeriesStyle(preference: savedStyle) }
     private var moreInfo: SeriesMoreInfoPreferences { .init(saved: moreInfoSaved) }
     private var tabs: [SeriesTab] { style == .classic ? [.info, .episodes] : SeriesTab.allCases }
-    init(mediaID: Int) {
-        self.mediaID = mediaID
+    init(mediaID: Int, preview: Anime? = nil) {
+        self.mediaID = mediaID; self.preview = preview
         let style = AnimeSeriesStyle(preference: UserDefaults.standard.string(forKey: AnimeSeriesStyle.storageKey) ?? "")
         _selectedTab = State(initialValue: style == .classic ? .info : .episodes)
     }
 
     // A cold detail has no title yet; a library entry can supply its known title
     // immediately. Never show a generic word that changes during the push.
+    private var knownPreview: Anime? {
+        guard let media = preview ?? store.entry(for: mediaID)?.media, media.id == mediaID,
+              store.includeAdult || media.isAdult == false else { return nil }
+        return media
+    }
     private var knownNavigationTitle: String {
         if let anime { return anime.displayTitle }
-        if let media = store.entry(for: mediaID)?.media, store.isVisible(media) { return media.displayTitle }
+        if let knownPreview { return knownPreview.displayTitle }
         return ""
     }
 
@@ -92,6 +98,15 @@ struct AnimeDetailView: View {
     private var seriesScroll: some View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    if anime == nil, let knownPreview {
+                        if style == .classic {
+                            ClassicAnimeDetailHero(anime: knownPreview) { imagePreview = AnimeImagePreview(url: $0, title: knownPreview.displayTitle) }
+                        } else {
+                            CinematicAnimeHero(anime: knownPreview, artwork: SeriesArtwork(), artworkResolved: true, trailer: {}) {
+                                imagePreview = AnimeImagePreview(url: $0, title: knownPreview.displayTitle)
+                            }
+                        }
+                    }
                     if loading && anime == nil { ProgressView("Loading anime…").frame(maxWidth: .infinity).padding(40) }
                     if let error { NoticeView(message: error) { Task { await load() } }.padding(.horizontal) }
                     if let anime, !store.isVisible(anime) {

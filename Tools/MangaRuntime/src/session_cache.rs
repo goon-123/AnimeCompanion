@@ -13,8 +13,8 @@
 //! fault in reuse never needs a manual retry.
 //!
 //! VMs are not `Send`, so every kept source lives on one worker thread and
-//! each of its operations runs there; the host makes these calls one at a
-//! time anyway. Unattended runs (Check sources, the catalog check) do not
+//! each of its operations runs there. Cold bulk searches can run independently
+//! on their caller threads. Unattended runs (Check sources, the catalog check) do not
 //! ask to keep sources.
 
 use super::{
@@ -44,6 +44,7 @@ struct Kept {
     /// `slot` plus the settings and device context it was built with.
     key: u64,
     used: Instant,
+    source_id: Option<String>,
 }
 
 #[derive(Default)]
@@ -55,6 +56,25 @@ pub(super) struct Sessions {
 
 type Job = Box<dyn FnOnce(&mut Sessions) + Send>;
 static WORKER: OnceLock<Mutex<mpsc::Sender<Job>>> = OnceLock::new();
+
+// A routing hint only. The worker still validates the full source identity.
+// Looking up a cold source must not wait for another source's network I/O.
+static WARM: Mutex<Vec<(String, Instant)>> = Mutex::new(Vec::new());
+
+pub(super) fn is_warm(source_id: &str) -> bool {
+    WARM.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .any(|(id, used)| id == source_id && used.elapsed() < IDLE)
+}
+
+fn publish_warm(sessions: &Sessions) {
+    *WARM.lock().unwrap_or_else(PoisonError::into_inner) = sessions
+        .kept
+        .iter()
+        .filter_map(|k| Some((k.source_id.clone()?, k.used)))
+        .collect();
+}
 
 fn worker() -> mpsc::Sender<Job> {
     WORKER
@@ -81,6 +101,7 @@ fn serve(receiver: &mpsc::Receiver<Job>) {
                 // A job catches its own panics; this only keeps the thread.
                 if catch_unwind(AssertUnwindSafe(|| job(&mut sessions))).is_err() {
                     sessions.kept.clear();
+                    publish_warm(&sessions);
                 }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -97,17 +118,25 @@ pub(super) fn on_worker<R: Send + 'static>(
 ) -> Option<R> {
     let (answer, receiver) = mpsc::sync_channel(1);
     let job: Job = Box::new(move |sessions| {
-        let _ = answer.send(job(sessions));
+        let result = job(sessions);
+        publish_warm(sessions);
+        let _ = answer.send(result);
     });
     worker().send(job).ok()?;
     receiver.recv().ok()
 }
 
-/// Releases every kept source (memory warning, reset). Returns at once: the
-/// session thread clears them when any operation it is running ends, that
-/// operation's source included.
-pub(super) fn release() {
-    let _ = worker().send(Box::new(|sessions: &mut Sessions| sessions.kept.clear()));
+/// Releases one source, or all of them on reset or memory pressure. The
+/// worker performs the release after any operation in progress.
+pub(super) fn release(source_id: Option<String>) {
+    let _ = worker().send(Box::new(move |sessions| {
+        if let Some(id) = source_id {
+            sessions.kept.retain(|k| k.source_id.as_ref() != Some(&id));
+        } else {
+            sessions.kept.clear();
+        }
+        publish_warm(sessions);
+    }));
 }
 
 /// `execute`, reusing the source a previous operation kept.
@@ -129,12 +158,13 @@ where
     let found = sessions
         .kept
         .iter()
-        .position(|kept| kept.slot == slot)
+        .position(|kept| kept.slot == slot && (!command.bulk_search || kept.key == key))
         .map(|index| sessions.kept.remove(index))
-        .filter(|kept| kept.key == key)
+        .filter(|kept| kept.key == key && kept.used.elapsed() < IDLE)
         .and_then(|mut kept| kept.ext.ctx().vm().frames.is_empty().then_some(kept));
     let http = Rc::new(http);
     let reused = found.is_some();
+    let retain = reused || !command.bulk_search;
     let mut kept = match found {
         Some(mut kept) => {
             begin(&mut kept, &command)?;
@@ -151,7 +181,7 @@ where
         result = perform(&mut kept.ext, &kept.opened, command);
     }
     disconnect(&mut kept.ext);
-    if keeps(&result) {
+    if retain && keeps(&result) {
         kept.used = Instant::now();
         sessions.kept.insert(0, kept);
         sessions.kept.truncate(KEPT);
@@ -190,6 +220,7 @@ where
         slot,
         key,
         used: Instant::now(),
+        source_id: command.settings_source_id.clone(),
     })
 }
 
@@ -335,6 +366,16 @@ mod tests {
                 if request.url.ends_with("/auth/handshake") {
                     return HttpResp::ok("{}");
                 }
+                if request.url.ends_with("/comic/library") {
+                    // Match the generated serializer with kotlinx JSON defaults.
+                    // The API can reject explicit null optional filters.
+                    let body: Value =
+                        serde_json::from_slice(request.body_bytes.as_deref().unwrap()).unwrap();
+                    assert_eq!(body, json!({"title":"Blue & White","page":1}));
+                    return HttpResp::ok(
+                        r#"{"data":[{"id":"abc","title":"Owned story","cover":{"id":"c1","f":"webp"}}]}"#,
+                    );
+                }
                 HttpResp::ok(catalog)
             }
         };
@@ -347,11 +388,13 @@ mod tests {
 
         let log = Rc::new(RefCell::new(Vec::new()));
         let mut sessions = Sessions::default();
-        for op in ["popular", "latest", "popular"] {
+        for op in ["popular", "latest", "search", "popular"] {
             let result = execute(
                 &mut sessions,
                 &apk,
-                command(json!({"op":op,"page":1})),
+                command(
+                    json!({"op":op,"page":1,"query":"Blue & White","bulkSearch":op == "search"}),
+                ),
                 host(log.clone()),
             )
             .unwrap();
@@ -364,7 +407,21 @@ mod tests {
             "{kept:?}"
         );
         assert_eq!(handshakes(&kept), 1, "{kept:?}");
-        assert_eq!(kept.len(), 1 + 1 + 3, "{kept:?}");
+        assert_eq!(kept.len(), 1 + 1 + 4, "{kept:?}");
+
+        // A cold bulk call must not install another VM or evict the reader's.
+        let original_key = sessions.kept[0].key;
+        let mut cold = command(json!({"op":"search","query":"Blue & White","bulkSearch":true}));
+        cold.locale_id = "de-DE".into();
+        execute(
+            &mut sessions,
+            &apk,
+            cold,
+            host(Rc::new(RefCell::new(Vec::new()))),
+        )
+        .unwrap();
+        assert_eq!(sessions.kept.len(), 1);
+        assert_eq!(sessions.kept[0].key, original_key);
 
         // The same screens without a kept source check the site every time.
         let log = Rc::new(RefCell::new(Vec::new()));

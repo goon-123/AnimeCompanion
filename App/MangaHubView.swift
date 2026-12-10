@@ -4,6 +4,8 @@ import AnimeCore
 struct MangaHubView: View {
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var reading: MangaReadingStore
+    @EnvironmentObject private var account: MangaBakaStore
+    @EnvironmentObject private var links: MangaSourceLinkStore
     @EnvironmentObject private var contentPreferences: AppStore
     private var showMature: Bool { contentPreferences.mangaBakaContent.allowsMatureSources }
     var destination: MangaReadingDestination = .saved
@@ -60,8 +62,10 @@ struct MangaHubView: View {
                 Text("Removes all titles from History and Continue reading, including hidden titles. Saved stories and chapter progress are kept.")
             }
             .task {
-                await reading.load()
-                await extensions.load(refreshCatalog: false)
+                async let saved: Void = reading.load()
+                async let sources: Void = extensions.load(refreshCatalog: false)
+                async let linked: Void = links.load()
+                _ = await (saved, sources, linked)
             }
             .alert("Manga", isPresented: Binding(get: { reading.error != nil }, set: { if !$0 { reading.error = nil } })) {
                 Button("OK") { reading.error = nil }
@@ -94,7 +98,7 @@ struct MangaHubView: View {
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 12)], spacing: 12) {
                         ForEach(Array(saved.enumerated()), id: \.element.id) { index, entry in
-                            NavigationLink { MangaTitleDetailView(title: entry.title) } label: {
+                            NavigationLink { savedStory(entry) } label: {
                                 MangaTitleCard(title: entry.title, saved: true)
                             }.buttonStyle(.plain).accessibilityIdentifier("manga-saved-title-\(index)")
                         }
@@ -103,6 +107,14 @@ struct MangaHubView: View {
                 discoverCard
             }.padding(18).frame(maxWidth: 1100).frame(maxWidth: .infinity)
         }.accessibilityIdentifier("manga-library")
+    }
+    @ViewBuilder private func savedStory(_ entry: MangaReadingRecord) -> some View {
+        if let link = MangaProgressPolicy.link(for: entry.id, accountID: account.connected ? account.profile?.id : nil,
+                                              links: Array(links.state.links.values)) {
+            LinkedSavedStoryView(link: link)
+        } else {
+            MangaTitleDetailView(title: entry.title)
+        }
     }
     private func pageHeading(_ title: String, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {

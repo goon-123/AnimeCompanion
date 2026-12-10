@@ -219,14 +219,26 @@ struct AnimeEpisodesSection: View {
             rows = saved.episodes; source = saved; more = saved.hasMore; page = 1
         }
         do {
-            let result = try await store.episodeMetadata.page(for: anime, page: next, refresh: refresh)
-            try Task.checkCancellation(); guard requestID == attempt else { return }
-            var ids = Set(reset ? [] : rows.map(\.number))
-            let incoming = result.episodes.filter { ids.insert($0.number).inserted }
-            rows = reset ? incoming : rows + incoming; rows.sort { $0.number < $1.number }
-            source = result; page = next; more = result.hasMore
-            if reset { appliedRefreshID = refreshID }
-            if !reset { displayLimit += 24 }
+            if reset {
+                for try await result in await store.episodeMetadata.firstPageUpdates(for: anime, refresh: refresh) {
+                    try Task.checkCancellation()
+                    guard requestID == attempt else { return }
+                    rows = result.episodes
+                    source = result; page = 1; more = result.hasMore
+                }
+                try Task.checkCancellation()
+                guard requestID == attempt else { return }
+                appliedRefreshID = refreshID
+            } else {
+                let result = try await store.episodeMetadata.page(for: anime, page: next, refresh: refresh)
+                try Task.checkCancellation()
+                guard requestID == attempt else { return }
+                var ids = Set(rows.map(\.number))
+                rows += result.episodes.filter { ids.insert($0.number).inserted }
+                rows.sort { $0.number < $1.number }
+                source = result; page = next; more = result.hasMore
+                displayLimit += 24
+            }
         } catch is CancellationError {} catch { if requestID == attempt { self.error = error.localizedDescription } }
     }
 }

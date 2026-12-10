@@ -23,7 +23,7 @@ struct WebtoonCanvas: UIViewRepresentable {
     let scrollingAllowed: Bool
     let hasNext: Bool
     let loader: @Sendable (SourceMangaImage) async throws -> Data
-    let onPosition: (Int, Double, Bool) -> Void
+    let onPosition: (Int, Double, Bool, Int) -> Void
     let onChapterEnd: (String, Bool) -> Void
     let onTap: () -> Void
     let onDrag: () -> Void
@@ -281,11 +281,14 @@ struct WebtoonCanvas: UIViewRepresentable {
                 cell.updateVisibleTiles(in: visible.offsetBy(dx: -cell.frame.minX, dy: -cell.frame.minY))
             }
         }
+        private func imageWidth(_ scroll: UIScrollView) -> Int {
+            Int(columnWidth(scroll) * min(3, scroll.window?.screen.scale ?? UIScreen.main.scale))
+        }
         private func load(_ index: Int, refresh: Bool) {
             guard let scroll, index < pages.count else { return }
             let token = generation, flight = UUID(), page = pages[index], loader = parent.loader
             let key = MangaImageKey(source: parent.source.id, version: parent.version, page: page)
-            let width = Int(columnWidth(scroll) * min(3, scroll.window?.screen.scale ?? UIScreen.main.scale))
+            let width = imageWidth(scroll)
             cells[index]?.loading()
             let task = Task { [weak self] in
                 do {
@@ -331,7 +334,7 @@ struct WebtoonCanvas: UIViewRepresentable {
             DispatchQueue.main.async { [weak self] in
                 guard let self, let scroll = self.scroll, self.generation == token, self.pending == nil,
                       self.index(at: max(0, scroll.contentOffset.y / scroll.zoomScale)) == page else { return }
-                self.parent.onPosition(page, Double(fraction), complete)
+                self.parent.onPosition(page, Double(fraction), complete, self.imageWidth(scroll))
                 let bottom = max(0, scroll.contentOffset.y / scroll.zoomScale) + scroll.bounds.height / scroll.zoomScale
                 let atEnd = bottom >= (self.offsets.last ?? .greatestFiniteMagnitude) + 60
                 if self.continuation.claim(chapter: self.chapter, enabled: self.parent.preferences.autoLoadNextChapter,

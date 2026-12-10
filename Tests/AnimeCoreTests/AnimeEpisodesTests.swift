@@ -92,6 +92,25 @@ final class AnimeEpisodesTests: XCTestCase {
         XCTAssertEqual(row.rating, 8.4); XCTAssertTrue(row.filler)
         XCTAssertTrue(result.hasMore)
     }
+    func testFirstPageShowsTitlesBeforeSlowSupplementalMetadata() async throws {
+        let mapping = Data(#"{"mappings":{"anilist_id":1,"mal_id":7},"episodes":{"1":{"episode":"1","episodeNumber":1,"summary":"A later synopsis"}}}"#.utf8)
+        let listing = Data(#"{"data":[{"mal_id":1,"title":"A fast episode title"}]}"#.utf8)
+        let stills = Data(#"{"data":[{"episode":"Episode 1","images":{"jpg":{"image_url":"https://art.example/1.jpg"}}}]}"#.utf8)
+        let transport = EpisodeTransport(mapping: mapping, jikan: listing, stills: stills, delaySupplemental: true)
+        let client = AnimeEpisodesClient(transport: transport, cache: HomeContentCache(directory: nil), minimumRequestInterval: 0)
+        let updates = await client.firstPageUpdates(for: try anime())
+        var iterator = updates.makeAsyncIterator()
+        let first = try await iterator.next()
+        XCTAssertEqual(first?.episodes.first?.title, "A fast episode title")
+        XCTAssertNil(first?.episodes.first?.overview)
+        XCTAssertNil(first?.episodes.first?.imageURL)
+        var final = first
+        while let next = try await iterator.next() { final = next }
+        XCTAssertEqual(final?.episodes.first?.overview, "A later synopsis")
+        XCTAssertEqual(final?.episodes.first?.imageURL?.lastPathComponent, "1.jpg")
+        let cached = await client.cached(for: try anime())
+        XCTAssertEqual(cached?.episodes.first, final?.episodes.first)
+    }
     func testStreamingArtworkRequiresExplicitEntryLocalEpisodeNumbers() throws {
         let series = try JSONDecoder().decode(Anime.self, from: Data(#"{"id":1,"episodes":12,"streamingEpisodes":[{"title":"Episode 2 - A title","thumbnail":"https://art.example/2.jpg"},{"title":"Episode 25 - A different cour","thumbnail":"https://art.example/wrong.jpg"},{"title":"Episode 0 - Special"},{"title":"A random unnumbered trailer"}]}"#.utf8))
         let rows = AnimeEpisodeDecoding.streaming(series.streamingEpisodes ?? [], anime: series)
@@ -107,12 +126,20 @@ final class AnimeEpisodesTests: XCTestCase {
 private actor EpisodeTransport: HTTPTransport {
     let mapping: Data
     let jikan: Data
+    let stills: Data
+    let delaySupplemental: Bool
     private(set) var requests: [URLRequest] = []
     var count: Int { requests.count }
-    init(mapping: Data, jikan: Data = Data("{}".utf8)) { self.mapping = mapping; self.jikan = jikan }
+    init(mapping: Data, jikan: Data = Data("{}".utf8), stills: Data? = nil, delaySupplemental: Bool = false) {
+        self.mapping = mapping; self.jikan = jikan; self.stills = stills ?? jikan
+        self.delaySupplemental = delaySupplemental
+    }
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         requests.append(request)
-        return (request.url?.host == "api.ani.zip" ? mapping : jikan,
+        let isMapping = request.url?.host == "api.ani.zip"
+        let isStills = request.url?.path.hasSuffix("/videos/episodes") == true
+        if delaySupplemental && (isMapping || isStills) { try await Task.sleep(for: .milliseconds(500)) }
+        return (isMapping ? mapping : isStills ? stills : jikan,
                 HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
     }
 }

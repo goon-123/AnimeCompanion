@@ -1,3 +1,41 @@
+## Linked saved stories and faster episodes — 0.62.47 (202)
+
+Linked titles in Saved Stories open the MangaBaka page with Chapters
+selected. The linked source supplies the chapter rows and reading progress.
+Pick a chapter to open the reader. More Info still holds the catalog details.
+
+Anime episode titles and dates can show as soon as a provider answers.
+Thumbnails and other fields fill in as they arrive. Titles opened from Explore or the
+AniList library can show their known artwork while the page loads.
+
+On a phone, open a linked saved manga and choose a chapter. Then open an anime
+you have not viewed recently and check that episode information appears while
+some of its artwork is still loading.
+
+## Manga search, cover caching and reader transitions — 0.62.46 (201)
+
+MangaCloud 1.6.2 now sends a title and page for ordinary searches. The old
+request included five unused filter fields. The published extension returns
+the fixture title with the corrected body in an offline replay.
+
+Searching installed sources can run two independent cold searches together.
+A source that asks for a check offers a link to open it while other results
+continue to arrive. Bulk searches can use a session you completed earlier
+without evicting sources you opened. Updating an unrelated extension or
+changing its website session also preserves your active source.
+
+Cover artwork has its own bounded cache so reading pages does not displace
+recent covers. The reader prepares the next chapter and up to two of its
+images once the current chapter is underway. The back button and swipe
+dismiss immediately, with reading progress saved as you leave.
+
+On a phone, search MangaCloud for a known title of at least three characters.
+Try the same title across installed sources, open a source that asks for
+verification, then search again. A site can request another check when its
+session expires. Live HTTP 400 behavior and device timings need a phone check. Scroll back to
+recent covers, continue to the next chapter, and close and reopen the reader
+to confirm your progress was saved.
+
 ## jsoup text selectors, webcomics without search, and six more fixes — version 0.62.45 / build 200
 
 From your 0.62.44 catalog check (500 of 714 read; 9 on AniNext's side).

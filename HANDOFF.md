@@ -1,3 +1,38 @@
+## Linked story routing and progressive episode details — 0.62.47 (202)
+
+Saved Stories resolves source links by the active MangaBaka account and
+the saved title identity. The MangaBaka page uses the existing chapter UI
+with its normal reader, filters and progress. The saved source remains
+available if the catalog lookup fails.
+
+Episode metadata publishes partial pages from the first available provider,
+then merges the other provider and optional video artwork. Provider pacing
+is independent per host. Only the completed page replaces the disk snapshot.
+A delayed transport fixture checks that episode titles arrive before the
+additional metadata and stills.
+
+## Installed-source search and MangaCloud request encoding — 0.62.46 (201)
+
+The streaming JSON encoder now respects kotlinx's encodeDefaults setting for
+strings, elements and buffered sinks. The MangaCloud 1.6.2 replay checks the
+outgoing JSON and returned series across Popular, Latest and Search.
+
+Bulk calls borrow compatible foreground VMs. Cold bulk calls run on their
+caller threads and occupy no retained slots. The host queue admits two bulk
+calls, orders calls for the same source and uses barriers for other operations.
+Ordinary settings reads no longer restart search. Only the affected source's
+VM is released on extension update, removal or website session change. Catalog checks
+continue to use fresh VMs.
+
+Cover thumbnails use a separate bounded cache keyed by source, package,
+settings and website session. The reader prefetches the next chapter and up
+to two page images at the canvas width. A prepared page list is installed
+in place. Dismissal starts immediately and saves from the disappearance
+handler.
+
+Verify live MangaCloud title search, verification frequency and search latency
+on a phone. Offline fixtures cannot establish the site's response or timings.
+
 # Handoff: manga extension compatibility work (branch `claude/0.62.6`)
 
 Written 2026-12-05 so another assistant can continue. Everything listed under

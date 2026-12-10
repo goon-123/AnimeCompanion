@@ -369,6 +369,7 @@ fn encode(vm: &mut Vm, serializer: JValue, value: JValue) -> Result<JsonVal, Nat
     let json = vm
         .alloc_native("Lkotlinx/serialization/json/Json;", Native::Opaque)
         .map_err(thrown)?;
+    super::json_compat::inherit_encoder_options(vm, json);
     let element = vm.invoke_virtual_args(json, "encodeToJsonElement", "(Lkotlinx/serialization/SerializationStrategy;Ljava/lang/Object;)Lkotlinx/serialization/json/JsonElement;", vec![serializer,value]).map_err(thrown)?;
     match vm.payload_of(element) {
         Some(Native::Json(v)) => Ok(v),

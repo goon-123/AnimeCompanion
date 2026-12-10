@@ -40,17 +40,29 @@ final class InstalledMangaSearchModel: ObservableObject {
         }
         guard !sources.isEmpty else { return }
         queued = Set(sources.map(\.id))
-        do { try await Task.sleep(for: .milliseconds(500)); try Task.checkCancellation() }
+        do {
+            if !forced { try await Task.sleep(for: .milliseconds(250)) }
+            try Task.checkCancellation()
+        }
         catch { if generation == token { queued = [] }; return }
+        let revisions = Dictionary(sources.map { ($0.id, extensions.searchRevision($0)) }, uniquingKeysWith: { first, _ in first })
         await MangaBulkSearch.run(query: query, sources: sources, search: { source, text in
-            let page = try await extensions.browse(extensionID: source.extensionID, sourceID: source.sourceID, mode: "search", query: text, page: 1)
-            Self.remember(page, for: Self.cacheKey(source, query, extensions))
-            return page
+            do {
+                return try await MangaRuntime.$quietSourceLoad.withValue(true) {
+                    try await extensions.browse(extensionID: source.extensionID, sourceID: source.sourceID, mode: "search", query: text, page: 1)
+                }
+            } catch where MangaExtensionError.needsWebsiteVerification(error) {
+                throw ServiceError.message("Open this source to complete its verification.")
+            }
         }) { event in
             guard token == self.generation else { return }
             switch event {
             case .started(let source): self.queued.remove(source.id); self.loading.insert(source.id)
-            case .results(let source, let page): self.loading.remove(source.id); self.results[source.id] = page
+            case .results(let source, let page):
+                self.loading.remove(source.id)
+                guard revisions[source.id] == extensions.searchRevision(source) else { return }
+                Self.remember(page, for: Self.cacheKey(source, query, extensions))
+                self.results[source.id] = page
             case .failed(let source, let error): self.loading.remove(source.id); self.errors[source.id] = error
             }
         }
@@ -85,7 +97,7 @@ struct InstalledMangaSearchView: View {
             pinned: reading.state.pinnedSources, pinnedOnly: pinnedOnly)
     }
     private var key: InstalledSearchKey {
-        .init(query: search, versions: sources.map { $0.id + ":" + (extensions.installed($0.extensionID)?.descriptor.sha256 ?? "") + ":" + extensions.imageVersion($0) }.sorted(), refresh: refresh, localRefresh: localRefresh)
+        .init(query: search, versions: sources.map { $0.id + ":" + extensions.searchRevision($0) }.sorted(), refresh: refresh, localRefresh: localRefresh)
     }
     private var pending: Int { model.loading.count + model.queued.count }
     private var preview: [MangaTitleReference] {

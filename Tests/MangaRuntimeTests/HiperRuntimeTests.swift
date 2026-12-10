@@ -4,6 +4,30 @@ import AnimeMangaRuntime
 @testable import AnimeCompanion
 
 final class HiperRuntimeTests: XCTestCase {
+    func testBulkRuntimeRunsIndependentSourcesTogetherAndOrdersRepeatedSourceCalls() {
+        let started = expectation(description: "Independent sources both started")
+        started.expectedFulfillmentCount = 2
+        let firstSourceFinished = expectation(description: "First call to source A finished")
+        let sameSourceFinished = expectation(description: "Second call to source A finished")
+        let foreground = expectation(description: "Foreground call follows bulk searches")
+        let gate = DispatchSemaphore(value: 0)
+        MangaRuntime.schedule(bulkSource: "a") {
+            started.fulfill()
+            XCTAssertEqual(gate.wait(timeout: .now() + 5), .success)
+            firstSourceFinished.fulfill()
+        }
+        MangaRuntime.schedule(bulkSource: "a") { sameSourceFinished.fulfill() }
+        MangaRuntime.schedule(bulkSource: "b") {
+            started.fulfill()
+            XCTAssertEqual(gate.wait(timeout: .now() + 5), .success)
+        }
+        MangaRuntime.schedule(bulkSource: nil) { foreground.fulfill() }
+        wait(for: [started], timeout: 3)
+        gate.signal()
+        gate.signal()
+        wait(for: [firstSourceFinished, sameSourceFinished, foreground], timeout: 3, enforceOrder: true)
+    }
+
     func testFractionalChapterRPCDoesNotExpandFloatRoundingError() throws {
         let root = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "OwnedFixtures", withExtension: nil))
         let host = try OwnedExtensionFixtureHTTP(apkName: "tachiyomi-en.hiperdex-v1.6.92.apk", responses: [

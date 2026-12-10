@@ -21,12 +21,20 @@ struct MangaImageKey: Hashable, Sendable {
 /// off-main, with separate bounded byte/bitmap caches and cancellation coalescing.
 actor MangaImagePipeline {
     static let shared = MangaImagePipeline()
+    static let covers = MangaImagePipeline(coverArtwork: true)
+    private let lifetime: TimeInterval
     private struct Variant: Hashable, Sendable { let key: MangaImageKey; let width: Int }
-    private var bytes = BoundedCache<MangaImageKey, Data>(maximumCount: 64, maximumCost: 32_000_000)
-    private var images = BoundedCache<Variant, MangaBitmap>(maximumCount: 32, maximumCost: 64_000_000)
+    private var bytes: BoundedCache<MangaImageKey, Data>
+    private var images: BoundedCache<Variant, MangaBitmap>
     private let downloads = RequestCoalescer<MangaImageKey, Data>()
     private let decodes = RequestCoalescer<Variant, MangaBitmap>()
     private var generation: UInt64 = 0
+    init(coverArtwork: Bool = false) {
+        lifetime = coverArtwork ? 1800 : 300
+        bytes = .init(maximumCount: coverArtwork ? 256 : 64, maximumCost: coverArtwork ? 24_000_000 : 32_000_000)
+        images = .init(maximumCount: coverArtwork ? 160 : 32, maximumCost: coverArtwork ? 32_000_000 : 64_000_000)
+    }
+
     func image(key: MangaImageKey, width: Int, refresh: Bool = false,
                loader: @escaping @Sendable () async throws -> Data) async throws -> MangaBitmap {
         let variant = Variant(key: key, width: [256, 512, 800, 1200, 1600].first { $0 >= width } ?? 1600)
@@ -34,15 +42,18 @@ actor MangaImagePipeline {
             generation &+= 1; bytes.remove(key); images.remove { $0.key == key }
         } else if let value = images.value(for: variant) { return value }
         let started = generation
-        let data: Data
-        if let cached = bytes.value(for: key) { data = cached }
-        else {
-            data = try await downloads.value(for: key, operation: loader)
-            try Task.checkCancellation()
-            guard !data.isEmpty, data.count <= 16_000_000 else { throw ArtworkError.tooLarge }
-            if generation == started { bytes.insert(data, for: key, cost: data.count, expiresAt: Date().addingTimeInterval(300)) }
-        }
+        let data = try await sourceBytes(for: key, loader: loader)
         return try await decodes.value(for: variant) { try await self.decode(data, variant: variant, generation: started) }
+    }
+
+    private func sourceBytes(for key: MangaImageKey, loader: @escaping @Sendable () async throws -> Data) async throws -> Data {
+        if let cached = bytes.value(for: key) { return cached }
+        let started = generation
+        let data = try await downloads.value(for: key, operation: loader)
+        try Task.checkCancellation()
+        guard !data.isEmpty, data.count <= 16_000_000 else { throw ArtworkError.tooLarge }
+        if generation == started { bytes.insert(data, for: key, cost: data.count, expiresAt: Date().addingTimeInterval(lifetime)) }
+        return data
     }
     private func decode(_ data: Data, variant: Variant, generation started: UInt64) throws -> MangaBitmap {
         try Task.checkCancellation()
@@ -77,7 +88,7 @@ actor MangaImagePipeline {
         // Later frames decode on demand at the same size as frame 0.
         let animation = MangaAnimation(source: source, maxPixelSize: maxPixelSize, first: image)
         let value = MangaBitmap(image: image, tiles: tiles, animation: animation)
-        if generation == started { images.insert(value, for: variant, cost: value.cost, expiresAt: Date().addingTimeInterval(300)) }
+        if generation == started { images.insert(value, for: variant, cost: value.cost, expiresAt: Date().addingTimeInterval(lifetime)) }
         return value
     }
     func clearMemory() { generation &+= 1; bytes.removeAll(); images.removeAll() }
@@ -89,14 +100,15 @@ struct MangaCover: View {
     let title: MangaTitleReference
     var width: CGFloat = 180
     @Environment(\.displayScale) private var scale
-    @State private var bitmap: MangaBitmap?
+    @State private var loaded: (key: MangaImageKey, bitmap: MangaBitmap)?
+    private var bitmap: MangaBitmap? { loaded?.key == key ? loaded?.bitmap : nil }
     @AppStorage(MangaAnimation.enabledKey) private var animatedImages = true
     private var image: SourceMangaImage {
         let raw = title.manga.thumbnailURL
         let url = URL(string: raw, relativeTo: URL(string: title.source.homeURL))?.absoluteURL.absoluteString ?? ""
         return SourceMangaImage(index: 0, imageURL: raw.isEmpty ? "" : url)
     }
-    private var key: MangaImageKey { MangaImageKey(source: title.source.id, version: extensions.imageVersion(title.source), page: image) }
+    private var key: MangaImageKey { MangaImageKey(source: title.source.id, version: extensions.searchRevision(title.source), page: image) }
     var body: some View {
         GeometryReader { geometry in
             Group {
@@ -110,16 +122,19 @@ struct MangaCover: View {
             }.frame(width: geometry.size.width, height: geometry.size.height).clipped()
         }.accessibilityHidden(true)
             .task(id: key) {
-                bitmap = nil
+                guard loaded?.key != key else { return }
+                loaded = nil
                 guard !image.imageURL.isEmpty else { return }
                 let request = image, source = title.source, requested = key, store = extensions
                 do {
-                    let value = try await MangaImagePipeline.shared.image(key: requested, width: Int(width * scale)) {
-                        try await store.imageData(source, image: request)
+                    let value = try await MangaImagePipeline.covers.image(key: requested, width: Int(width * scale)) {
+                        try await MangaRuntime.$quietSourceLoad.withValue(true) {
+                            try await store.imageData(source, image: request)
+                        }
                     }
-                    guard !Task.isCancelled, requested == key else { return }; bitmap = value
+                    guard !Task.isCancelled, requested == key else { return }; loaded = (requested, value)
                 } catch {}
             }
-            .onDisappear { bitmap = nil }
+            .onDisappear { loaded = nil }
     }
 }

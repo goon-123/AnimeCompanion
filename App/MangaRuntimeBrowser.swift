@@ -68,11 +68,11 @@ final class MangaRuntimeBrowser: @unchecked Sendable {
                 if command.op == "load" {
                     guard let text = command.url, let url = URL(string: text), MangaBrowserPolicy.allowed(url),
                           Self.sessions[owner]?[command.id] == nil else { throw MangaExtensionError.sourceUnavailable }
+                    if command.check == true && !showsChecks { throw MangaExtensionError.websiteVerification }
                     let session = try MangaBrowserSession(sourceKey: sourceKey, command: command, url: url)
                     session.documentLoader = documentLoader
                     if command.check == true {
                         // A page that draws a captcha only ever runs where the person sees it.
-                        guard showsChecks else { throw MangaExtensionError.websiteVerification }
                         try session.presentCheck(onCheck: onCheck)
                     }
                     Self.sessions[owner, default: [:]][command.id] = session

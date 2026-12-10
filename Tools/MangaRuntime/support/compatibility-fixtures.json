@@ -613,7 +613,7 @@
     },
     {
       "name": "tachiyomi-en.weebcentral-v1.6.27.apk",
-      "sha256": "35bf8f15a6f724279bc75a5a0b6b7df8b0d5ea8b6dcbda1cee22d582cf034d4d",
+      "sha256": "ae35bbc00e513b7b673524ad002a8e2b5a4a60574cf6d7520c472565efdea545",
       "url": "https://github.com/keiyoushi/extensions/releases/download/b4f9106-1/tachiyomi-en.weebcentral-v1.6.27.apk",
       "package": "eu.kanade.tachiyomi.extension.en.weebcentral",
       "cases": [
@@ -723,7 +723,8 @@
           ],
           "stages": [
             "popular",
-            "latest"
+            "latest",
+            "search"
           ]
         }
       ]
@@ -1886,6 +1887,163 @@
           ],
           "sources": [
             0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tachiyomi-en.onemangaco-v1.6.41.apk",
+      "sha256": "483f50f8f39f33aacd2c4e4eb081f2a744dfdfaf6de2a618c729e7cdec3db1dc",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/2dab490-1/tachiyomi-en.onemangaco-v1.6.41.apk",
+      "package": "eu.kanade.tachiyomi.extension.en.onemangaco",
+      "cases": [
+        {
+          "test": "requested_source_tests::rebuilt_sources_copy_the_default_update_strategy_and_keep_the_title_url",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "details",
+            "chapters"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tachiyomi-en.schalescans-v1.6.1.apk",
+      "sha256": "4763c5dba13c71e84915906bf2f65194b0e80cadd5ea1a05bc7015ca1ecc012f",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/2dab490-1/tachiyomi-en.schalescans-v1.6.1.apk",
+      "package": "eu.kanade.tachiyomi.extension.en.schalescans",
+      "cases": [
+        {
+          "test": "requested_source_tests::rebuilt_sources_decode_kotlin_instants_with_the_instant_serializer",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "popular"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tachiyomi-all.toonlook-v1.6.2.apk",
+      "sha256": "be1435cbf69b5feac654328583472629b07376de91ccbec3afa49ac9a8c86c7b",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/2dab490-0/tachiyomi-all.toonlook-v1.6.2.apk",
+      "package": "eu.kanade.tachiyomi.extension.all.toonlook",
+      "cases": [
+        {
+          "test": "requested_source_tests::scrambled_pages_fall_back_from_missing_native_decoders_and_reencode",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "images"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tachiyomi-en.toonz-v1.6.8.apk",
+      "sha256": "ae84ef4709700c93405fe94b780e52f84d8400ffd674ca3f0072d8123010b600",
+      "url": "https://github.com/goon-123/AnimeCompanion/raw/1d9aba8129d34e9856478b8cd7de9594de5d4e75/Tools/MangaRuntime/test-support/pinned-apks/tachiyomi-en.toonz-v1.6.8.apk",
+      "package": "eu.kanade.tachiyomi.extension.en.toonz",
+      "cases": [
+        {
+          "test": "requested_source_tests::toonz_popular_moves_a_streamed_card_into_its_placeholder",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "popular"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tachiyomi-en.thedrawplay-v1.6.0.apk",
+      "sha256": "31d313fd1af048c2ee2d35d084ec51c38731ffdb87571be93211b049e8fb563d",
+      "url": "https://github.com/goon-123/AnimeCompanion/raw/1d9aba8129d34e9856478b8cd7de9594de5d4e75/Tools/MangaRuntime/test-support/pinned-apks/tachiyomi-en.thedrawplay-v1.6.0.apk",
+      "package": "eu.kanade.tachiyomi.extension.en.thedrawplay",
+      "cases": [
+        {
+          "test": "requested_source_tests::draw_play_hover_text_adds_an_escaped_caption_page",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "pages"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tachiyomi-all.peppercarrot-v1.6.1.apk",
+      "sha256": "dbb6250988414e079a74482925bbd9855cc9ca62f6d1c6f0ee921b083e276368",
+      "url": "https://github.com/goon-123/AnimeCompanion/raw/48aa545782670b5fbe9d00c1371b51ce3eac38b0/Tools/MangaRuntime/test-support/pinned-apks/tachiyomi-all.peppercarrot-v1.6.1.apk",
+      "package": "eu.kanade.tachiyomi.extension.all.peppercarrot",
+      "cases": [
+        {
+          "test": "requested_source_tests::pepper_carrot_lists_the_comic_in_the_device_language",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "popular"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tachiyomi-en.infinitescan-v1.6.1.apk",
+      "sha256": "b83d7efa4bed2a4538ff518ba3e3d2bbad27810ae92d4da956d6ada6fb594e5d",
+      "url": "https://github.com/goon-123/AnimeCompanion/raw/48aa545782670b5fbe9d00c1371b51ce3eac38b0/Tools/MangaRuntime/test-support/pinned-apks/tachiyomi-en.infinitescan-v1.6.1.apk",
+      "package": "eu.kanade.tachiyomi.extension.en.infinitescan",
+      "cases": [
+        {
+          "test": "requested_source_tests::infinite_scan_reads_titles_from_the_site_script_and_skips_missing_books",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "popular",
+            "chapters",
+            "pages"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tachiyomi-en.leslievictims-v1.6.1.apk",
+      "sha256": "65d789e06e218bdcb64e9685fa95493abadfa848e1e2688bbe8ce08c2aea1adf",
+      "url": "https://github.com/goon-123/AnimeCompanion/raw/48aa545782670b5fbe9d00c1371b51ce3eac38b0/Tools/MangaRuntime/test-support/pinned-apks/tachiyomi-en.leslievictims-v1.6.1.apk",
+      "package": "eu.kanade.tachiyomi.extension.en.leslievictims",
+      "cases": [
+        {
+          "test": "requested_source_tests::leslie_victims_builds_pages_from_counted_and_listed_chapter_roots",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "chapters",
+            "pages"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tachiyomi-en.dcuniverseinfinite-v1.6.2.apk",
+      "sha256": "a153e7a30ffd79b2359bf8d9f0138ac3c7ca5fefda390f407921ed580cffb10a",
+      "url": "https://github.com/goon-123/AnimeCompanion/raw/213ac6e6dc0d0302245ef570d88e77bbc3a40a2b/Tools/MangaRuntime/test-support/pinned-apks/tachiyomi-en.dcuniverseinfinite-v1.6.2.apk",
+      "package": "eu.kanade.tachiyomi.extension.en.dcuniverseinfinite",
+      "cases": [
+        {
+          "test": "requested_source_tests::dc_universe_pages_decrypt_after_the_size_header_on_one_body_stream",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "images"
           ]
         }
       ]

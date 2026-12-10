@@ -17,7 +17,7 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
     @Published private(set) var loading = true
     @Published private(set) var unreadableState = false
     @Published private var settingsVersions: [String: String] = [:]
-    @Published private var sessionVersions: [String: String] = [:]
+    @Published private var sourceRevisions: [String: String] = [:]
     @Published var error: String?
     private let client = MangaRepositoryClient()
     private let storage: MangaExtensionStorage
@@ -139,7 +139,7 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
         let installation = try InstalledMangaExtension(descriptor: descriptor, inspection: inspection, enabled: previous?.enabled ?? true,
                                                        languages: previous.map(\.languages) ?? languages)
         state = try await storage.commit(installation, apk: apk)
-        MangaRuntime.releaseKeptSources()
+        for source in previous?.sources ?? [] { MangaRuntime.releaseKeptSource(source.id) }
     }
     /// `only` limits the run to those extensions (the page's selection).
     func updateAll(includeAdult: Bool, only: Set<String>? = nil) async {
@@ -205,7 +205,6 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
         let previous = installed(id)
         do {
             state = try await storage.remove(id)
-            MangaRuntime.releaseKeptSources()
             if let previous, let digest = previous.descriptor.sha256 {
                 for source in previous.sources {
                     let key = MangaRuntime.sessionKey(apkSHA256: digest, sourceID: source.id)
@@ -213,7 +212,10 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
                     MangaWebsiteProfiles.stores[key] = nil
                 }
             }
-            for source in previous?.sources ?? [] { MangaRuntime.removeCache(sourceID: source.id) }
+            for source in previous?.sources ?? [] {
+                MangaRuntime.releaseKeptSource(source.id)
+                MangaRuntime.removeCache(sourceID: source.id)
+            }
         }
     }
     /// A catalog extension downloaded and verified exactly as an installation
@@ -320,17 +322,22 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
         let settings = try await sourceConfiguration(source)
         return try await MangaRuntime.image(apk, source: runtimeSource, modern: entry.descriptor.modernAPI, image: image, settings: settings)
     }
+    /// Changes only when a package, saved setting or website session changes.
+    /// Reading settings for the first time must not restart a running search.
+    func searchRevision(_ source: MangaSourceReference) -> String {
+        [installed(source.extensionID)?.descriptor.sha256 ?? "unavailable", sourceRevisions[source.id] ?? "initial"].joined(separator: ":")
+    }
     func imageVersion(_ source: MangaSourceReference) -> String {
         let package = installed(source.extensionID)?.descriptor.sha256 ?? "unavailable"
         let settings = settingsVersions[source.id] ?? "unloaded"
-        let session = sessionVersions[source.id] ?? "initial"
+        let session = sourceRevisions[source.id] ?? "initial"
         return [package, settings, session].joined(separator: ":")
     }
     func sourceSessionChanged(_ source: MangaSourceReference) {
-        sessionVersions[source.id] = UUID().uuidString
+        sourceRevisions[source.id] = UUID().uuidString
         // New cookies: let the extension start over rather than reuse what it
         // remembered from the old session (a failed key fetch, for example).
-        MangaRuntime.releaseKeptSources()
+        MangaRuntime.releaseKeptSource(source.sourceID)
     }
     func sourceConfiguration(_ source: MangaSourceReference) async throws -> MangaSourceSettings {
         if let value = settingsCache[source.id] { return value }
@@ -377,6 +384,9 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
     }
     private func cacheSettings(_ settings: MangaSourceSettings, source: MangaSourceReference) throws {
         let data = try settings.encoded()
+        if let previous = settingsCache[source.id], previous != settings {
+            sourceRevisions[source.id] = UUID().uuidString
+        }
         settingsCache[source.id] = settings
         settingsVersions[source.id] = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
