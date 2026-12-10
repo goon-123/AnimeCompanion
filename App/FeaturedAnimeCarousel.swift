@@ -274,7 +274,7 @@ private struct FeaturedAnimePanel: View {
             .sheet(item: $playbackAnime) { target in WatchAnimeView(anime: target) }
     }
     private func artwork(width: CGFloat, height: CGFloat, wide: Bool) -> some View {
-        return AnimeLink(id: anime.id) {
+        return AnimeLink(id: anime.id, preview: anime) {
             ZStack {
                 background.color
                 if let hero {
@@ -332,7 +332,7 @@ private struct FeaturedAnimePanel: View {
         }.buttonStyle(.plain).disabled(AnimePremiere.defersEpisodes(for: anime)).accessibilityIdentifier("featured-watch-\(anime.id)")
     }
     private var detailsAction: some View {
-            AnimeLink(id: anime.id) {
+            AnimeLink(id: anime.id, preview: anime) {
                 Image(systemName: "info.circle").font(.headline).frame(width: 48, height: 48).silverGlass(in: Circle())
             }.buttonStyle(.plain).accessibilityLabel("View details for \(anime.displayTitle)").accessibilityIdentifier("featured-details-\(anime.id)")
     }

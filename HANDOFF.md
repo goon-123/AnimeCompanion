@@ -1,3 +1,16 @@
+## Linked story routing and progressive episode details — 0.62.47 (202)
+
+Saved Stories resolves source links by the active MangaBaka account and
+the saved title identity. The MangaBaka page uses the existing chapter UI
+with its normal reader, filters and progress. The saved source remains
+available if the catalog lookup fails.
+
+Episode metadata publishes partial pages from the first available provider,
+then merges the other provider and optional video artwork. Provider pacing
+is independent per host. Only the completed page replaces the disk snapshot.
+A delayed transport fixture checks that episode titles arrive before the
+additional metadata and stills.
+
 ## Installed-source search and MangaCloud request encoding — 0.62.46 (201)
 
 The streaming JSON encoder now respects kotlinx's encodeDefaults setting for

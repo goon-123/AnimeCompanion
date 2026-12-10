@@ -331,7 +331,7 @@ struct ExploreStoryLink<Content: View>: View {
     var body: some View {
         Group {
             switch item {
-            case .anime(let value): AnimeLink(id: value.id, label: content)
+            case .anime(let value): AnimeLink(id: value.id, preview: value, label: content)
             case .reading(let value): NavigationLink(value: MangaBakaSeriesRoute(series: value), label: content)
             }
         }.buttonStyle(.plain).accessibilityIdentifier("explore-story-" + item.id)

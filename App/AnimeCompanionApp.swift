@@ -216,7 +216,12 @@ struct AppSessionView: View {
     }
 }
 
-struct AnimeRoute: Identifiable, Hashable { let id: Int }
+struct AnimeRoute: Identifiable, Hashable {
+    let id: Int
+    var preview: Anime? = nil
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
 struct AnimeVisualsRoute: Hashable { let anime: Anime? }
 struct MangaSearchRoute: Hashable {
     let id = UUID()
@@ -262,10 +267,14 @@ final class TabNavigationState: ObservableObject {
     @Published var path = NavigationPath()
     @Published var detailPath = NavigationPath()
     @Published var animeID: Int?
+    private(set) var animePreview: Anime?
     @Published var column: NavigationSplitViewColumn = .sidebar
     @Published var visibility: NavigationSplitViewVisibility = .all
 
-    func open(_ id: Int) { detailPath = NavigationPath(); animeID = id; column = .detail }
+    func open(_ id: Int, preview: Anime? = nil) {
+        animePreview = preview
+        detailPath = NavigationPath(); animeID = id; column = .detail
+    }
 }
 
 /// Selection has its own narrow publisher. Routing consumers elsewhere in the
@@ -615,7 +624,7 @@ private struct AnimeTabPane<Content: View>: View {
             AppNavigationStack(path: $state.detailPath, rootBack: state.animeID == nil ? nil : backToBrowsing) {
                 Group {
                     if let id = state.animeID {
-                        AnimeDetailView(mediaID: id).id(id)
+                        AnimeDetailView(mediaID: id, preview: state.animePreview).id(id)
                             .navigationBarBackButtonHidden(sizeClass == .regular)
                             .toolbar {
                                 if sizeClass == .regular {
@@ -665,17 +674,20 @@ struct AnimeLink<Content: View>: View {
     @Environment(\.animeSplitPresentation) private var usesSplit
     let id: Int
     let content: Content
-    init(id: Int, @ViewBuilder label: () -> Content) { self.id = id; content = label() }
+    let preview: Anime?
+    init(id: Int, preview: Anime? = nil, @ViewBuilder label: () -> Content) {
+        self.id = id; self.preview = preview; content = label()
+    }
     var body: some View {
-        if inDetail || !usesSplit { NavigationLink(value: AnimeRoute(id: id)) { content } }
-        else { Button { navigation.state(for: navigation.selectedTab).open(id) } label: { content } }
+        if inDetail || !usesSplit { NavigationLink(value: AnimeRoute(id: id, preview: preview)) { content } }
+        else { Button { navigation.state(for: navigation.selectedTab).open(id, preview: preview) } label: { content } }
     }
 }
 
 struct AnimeNavigation: ViewModifier {
     func body(content: Content) -> some View {
         content.navigationDestination(for: AnimeRoute.self) {
-            AnimeDetailView(mediaID: $0.id).id($0.id).environment(\.animeDetailContext, true).toolbar(.visible, for: .navigationBar)
+            AnimeDetailView(mediaID: $0.id, preview: $0.preview).id($0.id).environment(\.animeDetailContext, true).toolbar(.visible, for: .navigationBar)
         }
             .navigationDestination(for: RelatedMangaBakaRoute.self) { route in
                 RelatedMangaBakaView(media: route.media).id(route.media.id)

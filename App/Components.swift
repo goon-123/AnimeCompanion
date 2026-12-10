@@ -35,7 +35,7 @@ struct AnimeCard: View {
     var posterWidth: CGFloat = 150
     var body: some View {
       VStack(alignment: .leading, spacing: 4) {
-        AnimeLink(id: anime.id) {
+        AnimeLink(id: anime.id, preview: anime) {
             VStack(alignment: .leading, spacing: 8) {
                 AnimeCover(anime: anime, width: posterWidth)
                 Text(anime.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true)
