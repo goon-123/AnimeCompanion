@@ -5,7 +5,7 @@ Written 2026-12-05 so another assistant can continue. Everything listed under
 
 ## 0.62.45 / build 200 (jsoup text selectors, notOffered, 0.62.44 catalog fixes)
 
-IPA: pending (CI run not yet dispatched when this was written).
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48440595476/artifacts/16353437474) (run 48440595476; every job passed, Swift manga runtime tests 140 of 140; Rust 421 passed, 6 ignored).
 
 - `src/jsoup_compat.rs`: jsoup's `:containsOwn`, `:containsWholeText`,
   `:containsWholeOwnText`, `:matches`, `:matchesOwn`, `:matchesWholeText`,

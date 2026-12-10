@@ -61,6 +61,18 @@ and stand-in pages (no requests to the sites).
 Build 200 re-checks everything that failed or asked for verification on
 earlier builds, so the next export reflects these fixes.
 
+Tests: `jsoup_text_selectors_match_own_whole_and_regex_text`,
+`own_text_collapses_whitespace_like_jsoup`,
+`html_with_text_in_any_language_parses_as_xml`,
+`an_extension_refusing_an_operation_is_not_offered`,
+`pairs_round_trip_as_first_and_second`,
+`a_subclass_names_its_own_algorithm_and_built_ins_still_check_theirs`,
+`a_filter_list_gives_back_the_list_it_was_built_from`; 421 runtime tests
+pass. Swift: `testSearchErrorsFailTheCheckButNoResultsDoNot` covers the
+search step.
+
+IPA: [AniNext-unsigned-IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48440595476/artifacts/16353437474) (run 48440595476; every job passed, Swift manga runtime tests 140 of 140).
+
 ## MangaMachina page images; faster Needs verification — version 0.62.44 / build 199
 
 **MangaMachina** (the last AniNext-side failure in your build 198 results:
