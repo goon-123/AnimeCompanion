@@ -363,6 +363,7 @@ struct WebtoonReaderView: View {
                 else if model.nextError != nil { model.prepareNext(extensions: extensions, retry: true) }
                 else { Task { if model.hasNext { await model.move(1) } else { await close() } } }
             })
+    }
     private var chrome: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
