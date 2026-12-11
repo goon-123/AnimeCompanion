@@ -1,6 +1,24 @@
 #if DEBUG
 import UIKit
+import SwiftUI
 import AnimeCore
+
+struct ReaderLaunchPreview: View {
+    @State private var route: MangaReaderRoute?
+
+    var body: some View {
+        MangaReaderPresentation(route: $route)
+            .onAppear {
+                let source = MangaSourceReference(installation: MangaReaderPreview.extensionState.installations[0],
+                                                  source: MangaReaderPreview.runtimeSource)
+                let book = MangaReaderPreview.book(MangaReaderPreview.titles[0])
+                let chapters = MangaChapterSequence.readingOrder(book.chapters)
+                route = MangaReaderRoute(title: .init(source: source, manga: book.manga),
+                                         chapters: chapters, chapter: chapters[0])
+            }
+    }
+}
+
 
 /// Owned artwork and stories for native UI/image tests. Excluded from Release.
 @MainActor

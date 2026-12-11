@@ -1,5 +1,7 @@
 ## Reader scrolling and chapter loading (0.62.54, build 209)
 
+[Unsigned IPA for build 209](https://github.com/goon-123/AnimeCompanion/actions/runs/48876845942/artifacts/16572358276)
+
 Hold a page to scroll and lift to stop. Try Auto-scroll at 45 and 480 pt/s, then scroll manually through the chapter divider. Leaving the app pauses scrolling.
 
 ## Shared main and webtoon reader fixes (0.62.53, build 208)

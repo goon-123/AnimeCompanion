@@ -234,7 +234,7 @@ if [[ "$test_scope" == runtime ]]; then
   # Exercise the actual reader presentation as well as the isolated canvas.
   test_arguments=(
     -only-testing:MangaRuntimeTests
-    -only-testing:AnimeCompanionUITests/WebtoonReaderUITests/testHoldScrollingStopsOnReleaseAndSpeedCanBeChanged
+    -only-testing:AnimeCompanionUITests/LibraryCustomizationUITests/testPresentedReaderHoldAndRelease
     -only-testing:AnimeCompanionUITests/LibraryCustomizationUITests/testAutoScrollAdvancesThroughPresentedReader
     -only-testing:AnimeCompanionUITests/LibraryCustomizationUITests/testScrollingCrossesChapterBoundaryInBothDirections
   )

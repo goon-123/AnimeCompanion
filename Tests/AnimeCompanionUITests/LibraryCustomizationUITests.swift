@@ -112,8 +112,32 @@ final class LibraryCustomizationUITests: XCTestCase {
         return app.scrollViews["webtoon-canvas"]
     }
     @MainActor private func chapter(_ canvas: XCUIElement) -> String { canvas.value as? String ?? "" }
+    @MainActor private func launchReader() -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-phase2-preview", "--ui-customization-preview", "--ui-webtoon-preview",
+                               "--ui-open-reader", "--ui-webtoon-session", UUID().uuidString]
+        app.launch()
+        XCTAssertTrue(app.images["webtoon-page-image-0"].waitForExistence(timeout: 30))
+        return app
+    }
+    @MainActor func testPresentedReaderHoldAndRelease() {
+        let app = launchReader()
+        let page = app.images["webtoon-page-image-0"]
+        let start = page.frame.minY
+        app.scrollViews["webtoon-canvas"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+            .press(forDuration: 2)
+        let released = page.frame.minY
+        XCTAssertGreaterThan(start - released, 12)
+        let stopped = expectation(description: "Releasing the page stops scrolling")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            XCTAssertEqual(page.frame.minY, released, accuracy: 3)
+            stopped.fulfill()
+        }
+        wait(for: [stopped], timeout: 5)
+    }
     @MainActor func testAutoScrollAdvancesThroughPresentedReader() {
-        let app = launch(), canvas = openReader(app)
+        let app = launchReader(), canvas = app.scrollViews["webtoon-canvas"]
         XCTAssertTrue(chapter(canvas).hasSuffix("/chapter/1"))
         app.buttons["webtoon-scroll-speed"].tap()
         app.buttons["480 pt/s"].tap()
@@ -127,7 +151,7 @@ final class LibraryCustomizationUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "Paused")
     }
     @MainActor func testScrollingCrossesChapterBoundaryInBothDirections() {
-        let app = launch(), canvas = openReader(app)
+        let app = launchReader(), canvas = app.scrollViews["webtoon-canvas"]
         XCTAssertTrue(chapter(canvas).hasSuffix("/chapter/1"))
         swipeThrough("/chapter/2", canvas: canvas)
         XCTAssertFalse(app.buttons["webtoon-end-action"].exists)

@@ -206,7 +206,8 @@ struct AppSessionView: View {
     }
     @ViewBuilder private var root: some View {
         #if DEBUG
-        if artworkPreview { ArtworkPerformancePreview() }
+        if ProcessInfo.processInfo.arguments.contains("--ui-open-reader") { ReaderLaunchPreview() }
+        else if artworkPreview { ArtworkPerformancePreview() }
         else if firstRun.showOnLaunch { FirstRunSetupView { firstRun.finish() } }
         else { AppTabs() }
         #else

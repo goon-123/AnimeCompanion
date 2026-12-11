@@ -1,5 +1,7 @@
 ## Reader scrolling and chapter loading (0.62.54, build 209)
 
+[Unsigned IPA for build 209](https://github.com/goon-123/AnimeCompanion/actions/runs/48876845942/artifacts/16572358276)
+
 The custom reader host now receives the presenting scene phase at presentation and on lifecycle changes. Hold, auto-scroll and continuation all use this phase. The manual simulator run includes presented-reader checks for hold and release, auto-scroll into chapter two and manual chapter crossing in both directions.
 
 ## Shared main and webtoon reader fixes (0.62.53, build 208)
