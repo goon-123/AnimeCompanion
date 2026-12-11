@@ -4,6 +4,7 @@ public enum MangaBulkSearchEvent: Sendable {
     case started(MangaSourceReference)
     case results(MangaSourceReference, SourceMangaPage)
     case failed(MangaSourceReference, String)
+    case verificationRequired(MangaSourceReference)
 }
 
 /// Streams independent first pages while keeping active source requests bounded.
@@ -46,7 +47,10 @@ public enum MangaBulkSearch {
                         return .results(source, .init(mangas: page.mangas.filter {
                             !$0.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && urls.insert($0.url).inserted
                         }, hasNext: page.hasNext))
-                    } catch { return .failed(source, error.localizedDescription) }
+                    } catch {
+                        if MangaExtensionError.needsWebsiteVerification(error) { return .verificationRequired(source) }
+                        return .failed(source, error.localizedDescription)
+                    }
                 }
             }
             for _ in 0..<maximumConcurrentSources { if let source = iterator.next() { enqueue(source) } }

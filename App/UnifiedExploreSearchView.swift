@@ -1,7 +1,7 @@
 import SwiftUI
 import AnimeCore
 
-private struct UnifiedSearchKey: Equatable {
+private struct UnifiedSearchKey: Hashable {
     let text: String
     let adult: Bool
     let contentFilter: MangaBakaContentFilter
@@ -17,6 +17,7 @@ private final class UnifiedExploreSearchModel: ObservableObject {
     @Published var errors: [Provider: String] = [:]
     @Published var more = Set<Provider>()
     private var pages: [Provider: Int] = [:]
+    func page(_ provider: Provider) -> Int { pages[provider] ?? 0 }
     private var key: UnifiedSearchKey?
     private var generation = UUID()
     func prepare(_ key: UnifiedSearchKey) {
@@ -111,11 +112,10 @@ struct UnifiedExploreSearchView: View {
                         ContentUnavailableView.search(text: key.text)
                     }
                     ForEach(activeProviders, id: \.self) { provider in
-                        if model.more.contains(provider) {
-                            Button(provider == .anime ? "More anime" : "More manga & novels") { Task { await load(provider, next: true) } }
-                                .buttonStyle(.bordered).disabled(model.loading.contains(provider)).frame(maxWidth: .infinity)
-                                .accessibilityIdentifier("unified-search-more-" + provider.rawValue)
-                        }
+                        AutomaticPageFooter(cursor: model.page(provider),
+                            ready: key == modelKey && model.more.contains(provider) && !model.loading.contains(provider) && model.errors[provider] == nil) {
+                            await load(provider, next: true)
+                        }.id(key).id(sourceRefresh)
                     }
                 }
                 VStack(alignment: .leading, spacing: 12) {

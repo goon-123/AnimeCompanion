@@ -1,3 +1,22 @@
+## Sharp reader pages and automatic list paging — 0.62.49 (204)
+
+The reader uses the regular page image throughout scrubbing. It decodes
+nearby pages ahead of time and caches original downloads for more distant
+scrub targets. The selected page gets priority while the slider moves.
+
+Explore results, source catalogs, libraries, episode lists, and discussions
+request the next page as you approach the bottom. A failed request shows a
+retry action.
+
+Search shows a Verify action next to the affected source while other results
+keep arriving. Complete the check in the visible source sheet. AniNext can
+reuse that session while it remains valid.
+
+On a phone, open a chapter with at least 20 pages. Scrub ahead, then return
+to the first page and check that sharp pages stay sharp. Scroll through a
+catalog and an episode list to confirm that the next pages load on their own.
+Verify a source from search and try the same search again.
+
 ## Live reader scrubber and Explore search — 0.62.48 (203)
 
 Dragging the reader scrubber moves the page immediately. The reader prepares

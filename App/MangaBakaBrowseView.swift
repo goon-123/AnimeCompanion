@@ -13,10 +13,12 @@ private final class MangaBakaBrowseModel: ObservableObject {
     private var key: MBBrowseKey?
     private var generation = UUID()
     private var page = 0
+    var nextCursor: String { "\(generation):\(page)" }
     func load(api: MangaBakaClient, key: MBBrowseKey, refresh: Bool = false, next: Bool = false) async {
-        if self.key != key || refresh {
-            generation = UUID(); loading = false; page = 0
-            if self.key != key { items = []; total = nil; hasMore = false }
+        guard !next || self.key == key else { return }
+        if self.key != key || (refresh && !next) {
+            generation = UUID(); loading = false; page = 0; hasMore = false
+            if self.key != key { items = []; total = nil }
             self.key = key
         }
         guard !loading, !next || hasMore else { return }
@@ -31,7 +33,7 @@ private final class MangaBakaBrowseModel: ObservableObject {
             guard attempt == generation else { return }
             var known = Set(next ? items.map(\.id) : [])
             let additions = response.items.filter { known.insert($0.id).inserted }
-            guard !next || !additions.isEmpty || !response.hasNext else { throw MangaBakaError.message("No new titles on this page. Pull to refresh the catalog.") }
+            guard !next || !additions.isEmpty || !response.hasNext else { throw MangaBakaError.message("No new titles on this page. Try again.") }
             items = next ? items + additions : additions
             total = response.total; hasMore = response.hasNext; page = requested
         } catch is CancellationError {} catch { if attempt == generation { self.error = error.localizedDescription } }
@@ -64,7 +66,7 @@ struct MangaBakaBrowseView: View {
                     if let total = model.total {
                         Text("\(total.formatted()) catalog matches").font(.caption).foregroundStyle(.secondary)
                     } else if query.shelf.isCurated { Text("A curated selection from MangaBaka").font(.caption).foregroundStyle(.secondary) }
-                    if let error = model.error { NoticeView(message: error) { Task { await load(refresh: !model.hasMore, next: model.hasMore) } } }
+                    if let error = model.error { NoticeView(message: error) { Task { await load(refresh: true, next: model.hasMore) } } }
                     if visible.isEmpty && !model.loading && model.error == nil {
                         ContentUnavailableView.search(text: query.text)
                     }
@@ -86,7 +88,9 @@ struct MangaBakaBrowseView: View {
                         }
                     }
                     if model.loading { ProgressView("Loading stories…").frame(maxWidth: .infinity).padding() }
-                    else if model.hasMore { Button("Load more titles") { Task { await load(next: true) } }.buttonStyle(.bordered).frame(maxWidth: .infinity) }
+                    AutomaticPageFooter(cursor: model.nextCursor, ready: model.hasMore && !model.loading && model.error == nil) {
+                        await load(next: true)
+                    }.id(key)
                     MangaBakaAttribution().padding(.top, 12)
                 }.padding(20).frame(maxWidth: 1180).frame(maxWidth: .infinity)
             }.refreshable { await load(refresh: true) }

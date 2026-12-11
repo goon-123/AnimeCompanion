@@ -36,6 +36,7 @@ final class MangaBulkSearchTests: XCTestCase {
         var active = 0, maximum = 0
         var finished: [String] = []
         var failed: [String] = []
+        var verification: [String] = []
         var started: [String] = []
         let sources = (0..<8).map { source(String($0)) }
         await MangaBulkSearch.run(query: "  Harbor  ", sources: sources + [sources[0]], search: { source, query in
@@ -44,11 +45,13 @@ final class MangaBulkSearchTests: XCTestCase {
             defer { active -= 1 }
             try await Task.sleep(for: .milliseconds(source.sourceID == "0" ? 100 : 5))
             if source.sourceID == "2" { throw URLError(.notConnectedToInternet) }
+            if source.sourceID == "3" { throw MangaExtensionError.websiteVerification }
             return .init(mangas: [.init(url: "/one", title: "One"), .init(url: "", title: "Invalid"), .init(url: "/one", title: "Duplicate")], hasNext: true)
         }) { event in
             switch event {
             case .started(let source): started.append(source.id)
             case .failed(let source, _): failed.append(source.sourceID)
+            case .verificationRequired(let source): verification.append(source.sourceID)
             case .results(let source, let page):
                 finished.append(source.sourceID)
                 XCTAssertEqual(page.mangas.map(\.url), ["/one"])
@@ -59,7 +62,8 @@ final class MangaBulkSearchTests: XCTestCase {
         XCTAssertEqual(active, 0)
         XCTAssertEqual(started.count, 8)
         XCTAssertEqual(Set(started).count, 8)
-        XCTAssertEqual(finished.count, 7)
+        XCTAssertEqual(finished.count, 6)
+        XCTAssertEqual(verification, ["3"])
         XCTAssertEqual(failed, ["2"])
         XCTAssertNotEqual(finished.first, "0", "A slow first source must not hold back other results")
     }

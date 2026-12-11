@@ -13,6 +13,7 @@ struct AnimeEpisodesSection: View {
     @State private var more = false
     @State private var loading = false
     @State private var error: String?
+    @State private var nextPageFailed = false
     @State private var source: AnimeEpisodePage?
     @State private var requestID = UUID()
     @State private var displayLimit = 12
@@ -116,7 +117,7 @@ struct AnimeEpisodesSection: View {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "info.circle").foregroundStyle(.secondary)
                     Text(error).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                    Button("Retry") { Task { await load(reset: true, refresh: true) } }.font(.caption.weight(.semibold)).disabled(loading)
+                    Button("Retry") { Task { await load(reset: !nextPageFailed, refresh: true) } }.font(.caption.weight(.semibold)).disabled(loading)
                 }.padding(.vertical, 6)
             }
             if let trackingError { Text(trackingError).font(.caption).foregroundStyle(.orange).accessibilityIdentifier("episode-tracking-error") }
@@ -135,7 +136,7 @@ struct AnimeEpisodesSection: View {
             if let released = anime.releasedEpisodeCount(), watched >= released {
                 return "You're caught up. Use the filters to view watched episodes."
             }
-            if more { return "No unwatched episodes are loaded yet. Load more episode details below." }
+            if more { return "No unwatched episodes in the pages loaded so far." }
         }
         return "No released episodes match these filters."
     }
@@ -179,13 +180,12 @@ struct AnimeEpisodesSection: View {
         }.padding(.top, 12)
     }
     @ViewBuilder private func pagination(visibleCount: Int) -> some View {
-        if visibleCount > displayLimit {
-            Button("Show more episodes") { displayLimit += 24 }.frame(maxWidth: .infinity, minHeight: 44).buttonStyle(.bordered)
-        }
-        if more {
-            Button("Load more episode details") { Task { await load(reset: false) } }
-                .frame(maxWidth: .infinity, minHeight: 44).buttonStyle(.bordered).disabled(loading)
-        }
+        if loading && !rows.isEmpty { ProgressView("Loading episode details…").font(.caption) }
+        AutomaticPageFooter(cursor: "\(page)-\(displayLimit)",
+            ready: !loading && (visibleCount > displayLimit || (more && error == nil))) {
+            if visibleCount > displayLimit { displayLimit += 24 }
+            else { await load(reset: false) }
+        }.id("\(anime.id)-\(refreshID)-\(activeFilter)-\(query)-\(newest)")
     }
     @ViewBuilder private var attribution: some View {
         if let source {
@@ -212,7 +212,7 @@ struct AnimeEpisodesSection: View {
             appliedRefreshID = refreshID; return
         }
         guard !loading || reset else { return }
-        let attempt = UUID(); requestID = attempt; loading = true; error = nil
+        let attempt = UUID(); requestID = attempt; loading = true; error = nil; nextPageFailed = false
         let next = reset ? 1 : page + 1
         defer { if requestID == attempt { loading = false } }
         if reset, let saved = await store.episodeMetadata.cached(for: anime), requestID == attempt, !Task.isCancelled {
@@ -234,12 +234,16 @@ struct AnimeEpisodesSection: View {
                 try Task.checkCancellation()
                 guard requestID == attempt else { return }
                 var ids = Set(rows.map(\.number))
-                rows += result.episodes.filter { ids.insert($0.number).inserted }
+                let additions = result.episodes.filter { ids.insert($0.number).inserted }
+                if additions.isEmpty && result.hasMore { throw ServiceError.message("No new episode details were returned. Try again.") }
+                rows += additions
                 rows.sort { $0.number < $1.number }
                 source = result; page = next; more = result.hasMore
                 displayLimit += 24
             }
-        } catch is CancellationError {} catch { if requestID == attempt { self.error = error.localizedDescription } }
+        } catch is CancellationError {} catch {
+            if requestID == attempt { nextPageFailed = !reset; self.error = error.localizedDescription }
+        }
     }
 }
 

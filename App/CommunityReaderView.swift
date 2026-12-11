@@ -63,7 +63,9 @@ struct CommunityThreadReader: View {
                     ForEach(comments) { comment in CommunityCommentBranch(comment: comment).id("\(thread.id)-\(comment.id)") }
                     if loading { ProgressView("Loading comments…").frame(maxWidth: .infinity).padding() }
                     else if comments.isEmpty && error == nil { Text("No comments yet. You can check the original discussion for updates.").font(.subheadline).foregroundStyle(.secondary).companionPanel() }
-                    if hasMore && !loading { Button("Load more comments") { Task { await load(reset: false) } }.buttonStyle(.bordered).frame(maxWidth: .infinity) }
+                    AutomaticPageFooter(cursor: page, ready: canLoad && hasMore && !loading && error == nil) {
+                        await load(reset: false)
+                    }.id("\(thread.id)-\(sort.rawValue)")
                     CommunityWebButton(title: "Read or reply on \(thread.source.title)", url: thread.url)
                 }
             }.padding(16).frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
@@ -103,6 +105,9 @@ struct CommunityThreadReader: View {
             }
             var ids = Set(reset ? [] : comments.map(\.id))
             let incoming = result.comments.filter { ids.insert($0.id).inserted }
+            if !reset && incoming.isEmpty && result.hasNextPage {
+                throw ServiceError.message("This page repeated the same comments. Try again.")
+            }
             comments = reset ? incoming : comments + incoming
             opening = result.body; page = requestedPage; hasMore = result.hasNextPage
         } catch is CancellationError {} catch { if attempt == current { self.error = error.localizedDescription } }

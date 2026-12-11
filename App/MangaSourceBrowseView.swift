@@ -195,16 +195,13 @@ struct MangaSourceBrowseView: View {
                     .accessibilityIdentifier("manga-catalog-next-page")
             } else if model.mangas.isEmpty && model.pagination.page > 0 {
                 ContentUnavailableView("No titles found", systemImage: "magnifyingglass", description: Text(filters.isEmpty ? "Try another search or browse Popular." : "Try fewer filters, or clear them to browse Popular."))
-            } else if model.hasNext && model.pagination.page > 0 {
-                Button("Load more") { Task { await more() } }.accessibilityIdentifier("manga-catalog-load-more")
-            } else if !model.mangas.isEmpty {
+            } else if !model.hasNext && !model.mangas.isEmpty {
                 Text("End of results").font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("manga-catalog-end")
             }
-        }.frame(maxWidth: .infinity).padding(.vertical, 20)
-            .task(id: model.paginationID) {
-                guard model.pagination.page > 0 else { return }
+            AutomaticPageFooter(cursor: model.paginationID, ready: model.pagination.page > 0 && model.hasNext && !model.loading && model.error == nil) {
                 await more(automatic: true)
             }
+        }.frame(maxWidth: .infinity).padding(.vertical, 20)
     }
     private func modeButton(_ label: String, icon: String, value: String) -> some View {
         Button { mode = value } label: {

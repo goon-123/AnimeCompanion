@@ -5,6 +5,7 @@ import AnimeCore
 final class InstalledMangaSearchModel: ObservableObject {
     @Published private(set) var results: [String: SourceMangaPage] = [:]
     @Published private(set) var errors: [String: String] = [:]
+    @Published private(set) var verificationRequired = Set<String>()
     @Published private(set) var loading = Set<String>()
     @Published private(set) var queued = Set<String>()
     private var generation = UUID()
@@ -23,7 +24,7 @@ final class InstalledMangaSearchModel: ObservableObject {
     }
     /// Stops searches in flight but keeps what was found.
     func stop() { generation = UUID(); loading = []; queued = [] }
-    func cancel() { stop(); results = [:]; errors = [:] }
+    func cancel() { stop(); results = [:]; errors = [:]; verificationRequired = [] }
     func search(_ query: String, sources allSources: [MangaSourceReference], extensions: MangaExtensionStore, refresh: String = "") async {
         let forced = lastRefresh != nil && lastRefresh != refresh
         lastRefresh = refresh
@@ -47,14 +48,10 @@ final class InstalledMangaSearchModel: ObservableObject {
         catch { if generation == token { queued = [] }; return }
         let revisions = Dictionary(sources.map { ($0.id, extensions.searchRevision($0)) }, uniquingKeysWith: { first, _ in first })
         await MangaBulkSearch.run(query: query, sources: sources, search: { source, text in
-            do {
-                return try await MangaRuntime.$bulkSearch.withValue(true) {
-                    try await MangaRuntime.$quietSourceLoad.withValue(true) {
-                        try await extensions.browse(extensionID: source.extensionID, sourceID: source.sourceID, mode: "search", query: text, page: 1)
-                    }
+            try await MangaRuntime.$bulkSearch.withValue(true) {
+                try await MangaRuntime.$quietSourceLoad.withValue(true) {
+                    try await extensions.browse(extensionID: source.extensionID, sourceID: source.sourceID, mode: "search", query: text, page: 1)
                 }
-            } catch where MangaExtensionError.needsWebsiteVerification(error) {
-                throw ServiceError.message("Open this source to complete its verification.")
             }
         }) { event in
             guard token == self.generation else { return }
@@ -65,6 +62,9 @@ final class InstalledMangaSearchModel: ObservableObject {
                 guard revisions[source.id] == extensions.searchRevision(source) else { return }
                 Self.remember(page, for: Self.cacheKey(source, query, extensions))
                 self.results[source.id] = page
+            case .verificationRequired(let source):
+                self.loading.remove(source.id)
+                self.verificationRequired.insert(source.id)
             case .failed(let source, let error): self.loading.remove(source.id); self.errors[source.id] = error
             }
         }
@@ -86,6 +86,7 @@ struct InstalledMangaSearchView: View {
     @AppStorage(MangaBulkSearch.pinnedOnlyKey) private var pinnedOnly = false
     @StateObject private var model = InstalledMangaSearchModel()
     @State private var managing = false
+    @State private var verifying: MangaSourceReference?
     @State private var localRefresh = 0
     let query: String
     let compact: Bool
@@ -141,7 +142,12 @@ struct InstalledMangaSearchView: View {
                 if !preview.isEmpty { posters(preview) }
                 summary
                 if !model.errors.isEmpty { Button("Some sources need attention · See all", action: showAll).font(.caption).foregroundStyle(.orange) }
-                if preview.isEmpty && pending == 0 && model.errors.isEmpty { Text("No installed-source matches.").font(.caption).foregroundStyle(.secondary) }
+                if let blocked = sources.first(where: { model.verificationRequired.contains($0.id) }) {
+                    verificationAction(blocked)
+                }
+                if preview.isEmpty && pending == 0 && model.errors.isEmpty && model.verificationRequired.isEmpty {
+                    Text("No installed-source matches.").font(.caption).foregroundStyle(.secondary)
+                }
             } else {
                 summary
                 LazyVStack(alignment: .leading, spacing: 24) {
@@ -158,6 +164,11 @@ struct InstalledMangaSearchView: View {
             .task(id: key) { await model.search(search, sources: sources, extensions: extensions, refresh: "\(refresh):\(localRefresh)") }
             .onDisappear { model.stop() }
             .sheet(isPresented: $managing) { MangaExtensionSheet() }
+            .sheet(item: $verifying) { source in
+                // Saving the session changes the source's revision, which retries
+                // its search. Other successful pages use the cache.
+                MangaSourceSessionView(source: source, verifying: true, continuesWhenPassed: true, onContinue: {})
+            }
     }
     private var summary: some View {
         HStack(spacing: 8) {
@@ -185,14 +196,29 @@ struct InstalledMangaSearchView: View {
             }
             if model.loading.contains(source.id) { ProgressView("Searching…").font(.caption) }
             else if model.queued.contains(source.id) { Text("Waiting to search…").font(.caption).foregroundStyle(.secondary) }
+            else if model.verificationRequired.contains(source.id) { verificationAction(source) }
             else if let error = model.errors[source.id] {
                 Text(error).font(.caption).foregroundStyle(.orange)
-                NavigationLink("Open source to retry or verify") { MangaSourceBrowseView(source: source, initialQuery: search, linkingTo: linkingTo) }.font(.caption)
+                NavigationLink("Open source to retry") { MangaSourceBrowseView(source: source, initialQuery: search, linkingTo: linkingTo) }.font(.caption)
             } else if let page = model.results[source.id] {
                 if page.mangas.isEmpty { Text("No results found").font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 12) }
                 else { posters(Array(page.mangas.prefix(8)).map { .init(source: source, manga: $0) }) }
             }
         }.accessibilityIdentifier("manga-search-group-" + source.id)
+    }
+    @ViewBuilder private func verificationAction(_ source: MangaSourceReference) -> some View {
+        let label = "Verify " + source.name
+        if let digest = extensions.installed(source.extensionID)?.descriptor.sha256,
+           MangaRuntime.challengedPage(source: MangaRuntime.sessionKey(apkSHA256: digest, sourceID: source.sourceID)) != nil {
+            Button(label, systemImage: "checkmark.shield") { verifying = source }
+                .font(.caption).buttonStyle(.bordered)
+        } else {
+            // Some extensions draw their own check inside the foreground
+            // search. Let that source show its interactive sheet.
+            NavigationLink {
+                MangaSourceBrowseView(source: source, initialQuery: search, linkingTo: linkingTo)
+            } label: { Label(label, systemImage: "checkmark.shield") }.font(.caption)
+        }
     }
     private func posters(_ titles: [MangaTitleReference]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {

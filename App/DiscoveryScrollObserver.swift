@@ -78,3 +78,36 @@ struct DiscoveryScrollObserver: UIViewRepresentable {
         }
     }
 }
+
+/// Requests the next page once for each cursor near the end of a scroll view.
+/// Showing a spinner or scrolling away leaves an in-flight request running.
+struct AutomaticPageFooter<Cursor: Equatable>: View {
+    let cursor: Cursor
+    let ready: Bool
+    let load: @MainActor () async -> Void
+    @State private var nearEnd = false
+    @State private var requested: Cursor?
+    @State private var task: Task<Void, Never>?
+
+    var body: some View {
+        Color.clear.frame(height: 1)
+            .accessibilityHidden(true)
+            .background {
+                DiscoveryScrollObserver { nearEnd, _ in
+                    if self.nearEnd != nearEnd { self.nearEnd = nearEnd }
+                }
+            }
+            .onChange(of: nearEnd && ready ? cursor : nil, initial: true) { _, next in
+                guard let next, requested != next else { return }
+                requested = next
+                task?.cancel()
+                task = Task { await load() }
+            }
+            .onDisappear {
+                task?.cancel()
+                task = nil
+                requested = nil
+                nearEnd = false
+            }
+    }
+}
