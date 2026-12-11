@@ -6,6 +6,8 @@ screen. Reopening the chapter restores the same scroll position. Pages load
 further ahead, and the next chapter opens below the Finished and Current divider.
 Auto-scroll continues through that divider while automatic loading is enabled.
 
+[Unsigned IPA for build 208](https://github.com/goon-123/AnimeCompanion/actions/runs/48865069698/artifacts/16567958108)
+
 Phone checklist
 
 1. At the end of the 46-page chapter, check for 46 / 46 and a fully filled

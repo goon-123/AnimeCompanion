@@ -15,6 +15,8 @@ opening image. Farther pages warm the bounded byte cache. Leaving the cell
 window releases decoded tiles and only distant requests are canceled. Learned
 image heights and the existing scroll offset are preserved across appends.
 
+[Unsigned IPA for build 208](https://github.com/goon-123/AnimeCompanion/actions/runs/48865069698/artifacts/16567958108)
+
 ## Inline chapter breaks and continuation recovery — 0.62.52 (207)
 
 The reader starts the next page-list request when the first page is displayed.
