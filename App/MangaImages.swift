@@ -34,6 +34,14 @@ actor MangaImagePipeline {
             generation &+= 1; bytes.remove(key); images.remove { $0.key == key }
         } else if let value = images.value(for: variant) { return value }
         let started = generation
+        let data = try await imageBytes(for: key, loader: loader)
+        return try await decodes.value(for: variant) { try await self.decode(data, variant: variant, generation: started) }
+    }
+    func prefetchBytes(for key: MangaImageKey, loader: @escaping @Sendable () async throws -> Data) async throws {
+        _ = try await imageBytes(for: key, loader: loader)
+    }
+    private func imageBytes(for key: MangaImageKey, loader: @escaping @Sendable () async throws -> Data) async throws -> Data {
+        let started = generation
         let data: Data
         if let cached = bytes.value(for: key) { data = cached }
         else {
@@ -42,7 +50,7 @@ actor MangaImagePipeline {
             guard !data.isEmpty, data.count <= 16_000_000 else { throw ArtworkError.tooLarge }
             if generation == started { bytes.insert(data, for: key, cost: data.count, expiresAt: Date().addingTimeInterval(300)) }
         }
-        return try await decodes.value(for: variant) { try await self.decode(data, variant: variant, generation: started) }
+        return data
     }
     private func decode(_ data: Data, variant: Variant, generation started: UInt64) throws -> MangaBitmap {
         try Task.checkCancellation()

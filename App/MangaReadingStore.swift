@@ -40,8 +40,10 @@ final class MangaReadingStore: ObservableObject {
         guard state.record(title.id) != nil else { return }
         await change { $0.updateMetadata(title) }
     }
-    func progress(_ title: MangaTitleReference, position: MangaReadingPosition) async {
-        await change { $0.record(title, position: position) }
+    func progress(_ title: MangaTitleReference, positions: [MangaReadingPosition]) async -> Bool {
+        await change { state in
+            for position in positions { state.record(title, position: position) }
+        }
     }
     func mark(_ title: MangaTitleReference, chapter: SourceMangaChapter, read: Bool) async {
         await change { $0.mark(title, chapter: chapter, read: read) }
@@ -78,12 +80,17 @@ final class MangaReadingStore: ObservableObject {
         if value.revision >= state.revision { state = value }
     }
     nonisolated private static func isReadingKey(_ key: String) -> Bool { key.hasPrefix("reader.") || key.hasPrefix("book.") }
-    private func change(_ mutation: @escaping @Sendable (inout MangaReadingState) -> Void) async {
-        guard !unreadable else { return }
+    @discardableResult
+    private func change(_ mutation: @escaping @Sendable (inout MangaReadingState) -> Void) async -> Bool {
+        guard !unreadable else { return false }
         do {
             let value = try await storage.update(mutation)
             if value.revision >= state.revision { state = value }
-        } catch { self.error = "Your reading changes could not be saved. Try again." }
+            return true
+        } catch {
+            self.error = "Your reading changes could not be saved. Try again."
+            return false
+        }
     }
 }
 

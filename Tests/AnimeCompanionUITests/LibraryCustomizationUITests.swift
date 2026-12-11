@@ -133,21 +133,13 @@ final class LibraryCustomizationUITests: XCTestCase {
         XCTAssertTrue(chapter(canvas).hasSuffix("/chapter/2"), "Turning automatic loading off must leave the next chapter manual")
         capture("Manual-Chapter-Option", app)
     }
-    @MainActor func testMissingImagePreventsAutomaticAdvanceUntilRetried() {
+    @MainActor func testFailedImageBehindViewportDoesNotBlockTheNextChapter() {
         let app = launch(failedPage: true), canvas = openReader(app)
-        for _ in 0..<7 { canvas.swipeUp(velocity: .slow) }
-        XCTAssertTrue(chapter(canvas).hasSuffix("/chapter/1"))
-        for _ in 0..<7 {
-            if app.buttons["webtoon-retry-1"].isHittable { break }
-            canvas.swipeDown(velocity: .slow)
-        }
-        tapWhenVisible(app.buttons["webtoon-retry-1"], in: app)
-        for _ in 0..<14 {
-            if chapter(canvas).hasSuffix("/chapter/2") { break }
-            canvas.swipeUp(velocity: .slow)
-        }
-        let advanced = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in (canvas.value as? String ?? "").hasSuffix("/chapter/2") }, object: nil)
+        for _ in 0..<20 where !chapter(canvas).hasSuffix("/chapter/2") { canvas.swipeUp(velocity: .slow) }
+        let advanced = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (canvas.value as? String ?? "").hasSuffix("/chapter/2")
+        }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [advanced], timeout: 15), .completed)
-        capture("Retry-Then-Automatic-Chapter", app)
+        capture("Automatic-Chapter-After-Failed-Page", app)
     }
 }

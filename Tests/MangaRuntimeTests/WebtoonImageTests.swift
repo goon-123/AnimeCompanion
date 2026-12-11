@@ -7,6 +7,72 @@ import AnimeCore
 
 final class WebtoonImageTests: XCTestCase {
     @MainActor
+    func testAppendingChapterPreservesTheLiveOffset() {
+        var strip = WebtoonPageStrip()
+        let first = SourceMangaChapter(url: "/first", name: "Chapter 1")
+        let next = SourceMangaChapter(url: "/next", name: "Chapter 2")
+        let page = SourceMangaImage(index: 0, imageURL: "https://owned.example/image")
+        let layoutID = UUID()
+        func canvas(_ strip: WebtoonPageStrip) -> WebtoonCanvas {
+            WebtoonCanvas(source: readerSource, version: "one", layoutID: layoutID, activeChapterURL: first.url, strip: strip,
+                initial: nil, jump: nil, preferences: .init(), autoScroll: false, scrollingAllowed: true, scrubbing: false,
+                hasNext: true, prepared: nil, preparingNext: false, nextError: nil, nextNeedsVerification: false,
+                loader: { _ in throw URLError(.notConnectedToInternet) }, onPosition: { _, _, _, _, _ in }, onChapterEnd: { _ in },
+                onTap: {}, onDrag: {}, onHoldChanged: { _ in }, onAutoStop: {}, onNext: {})
+        }
+        strip.append(first, pages: [page, page])
+        let initial = canvas(strip)
+        let coordinator = initial.makeCoordinator()
+        let scroll = WebtoonScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
+        scroll.delegate = coordinator
+        coordinator.attach(scroll)
+        defer { coordinator.stop() }
+        coordinator.update(initial)
+        coordinator.scrollViewWillBeginDragging(scroll)
+        scroll.contentOffset.y = 740
+        XCTAssertEqual(scroll.contentOffset.y, 740, accuracy: 0.5)
+        let height = scroll.contentSize.height
+        strip.append(next, pages: [page, page])
+        coordinator.update(canvas(strip))
+        XCTAssertGreaterThan(scroll.contentSize.height, height)
+        XCTAssertEqual(scroll.contentOffset.y, 740, accuracy: 0.5)
+    }
+    @MainActor
+    func testReaderRequestsPageNineWhileStillOnPageOne() async throws {
+        var strip = WebtoonPageStrip()
+        let chapter = SourceMangaChapter(url: "/prefetch", name: "Chapter 1")
+        let images = (0..<12).map { SourceMangaImage(index: $0, imageURL: "https://owned.example/ahead/\($0)") }
+        strip.append(chapter, pages: images)
+        let requests = PageRequests()
+        let data = drawing(width: 100, height: 220)
+        let canvas = WebtoonCanvas(source: readerSource, version: UUID().uuidString, layoutID: UUID(), activeChapterURL: chapter.url,
+            strip: strip, initial: nil, jump: nil, preferences: .init(), autoScroll: false, scrollingAllowed: true, scrubbing: false,
+            hasNext: false, prepared: nil, preparingNext: false, nextError: nil, nextNeedsVerification: false,
+            loader: { image in await requests.add(image.index); return data }, onPosition: { _, _, _, _, _ in }, onChapterEnd: { _ in },
+            onTap: {}, onDrag: {}, onHoldChanged: { _ in }, onAutoStop: {}, onNext: {})
+        let coordinator = canvas.makeCoordinator()
+        let scroll = WebtoonScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
+        scroll.delegate = coordinator
+        coordinator.attach(scroll)
+        defer { coordinator.stop() }
+        coordinator.update(canvas)
+        for _ in 0..<200 {
+            if await requests.contains(8) { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let requested = await requests.contains(8)
+        XCTAssertTrue(requested)
+        XCTAssertEqual(scroll.contentOffset.y, 0, accuracy: 0.5)
+    }
+    private var readerSource: MangaSourceReference {
+        .init(extensionID: "owned", sourceID: "reader-tests", name: "Reader fixture", language: "en", homeURL: "https://owned.example")
+    }
+    private actor PageRequests {
+        var indexes = Set<Int>()
+        func add(_ index: Int) { indexes.insert(index) }
+        func contains(_ index: Int) -> Bool { indexes.contains(index) }
+    }
+    @MainActor
     func testRepositoryPNGIconDecodesAndReusesThePublicImageCache() async throws {
         let pipeline = MangaReaderPreview.iconPipeline
         let url = try XCTUnwrap(MangaReaderPreview.descriptor.iconURL)

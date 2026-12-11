@@ -1,3 +1,18 @@
+## Webtoon display positions, gated append and image scheduling — 0.62.46 (201)
+
+The display page follows a reading line between the top and bottom of the
+viewport. Saves retain the top-page index and fraction. The continuation gate
+requires reading intent and a loaded tail with no visible Retry. It appends
+prepared chapter pages to the same scroll view and leaves auto-scroll active.
+Chapter progress is buffered by chapter. The auto-load switch still controls
+whether upcoming chapters append.
+
+The viewport keeps its small tile window. The image scheduler reads at least
+eight pages or four screens ahead, with a longer distance at high auto-scroll
+speeds. Five page tasks and one opening-image task share the existing bounded
+cache. Owned fixtures cover the 46-page counter, gate conditions, append
+geometry and fetching before a page has a cell.
+
 # Handoff: manga extension compatibility work (branch `claude/0.62.6`)
 
 Written 2026-12-05 so another assistant can continue. Everything listed under

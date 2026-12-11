@@ -1,3 +1,21 @@
+## Webtoon page counter, continuous chapters and read-ahead — 0.62.46 (201)
+
+The counter and scrubber follow the images visible near the end of a chapter.
+AniNext saves the top of the viewport so reopening the same chapter restores
+its position. Prepared chapters appear below the current chapter with
+continuous auto-scroll. A failed image behind you leaves the handoff available.
+The reader prepares pages farther away and keeps image memory bounded.
+
+On a phone, check the source chapter with 46 pages.
+
+1. Scroll to the bottom. Check for 46 / 46 and a fully right scrubber. Close
+   and reopen that chapter to confirm the saved position.
+2. Scrub to the middle and read to the end. The next chapter should appear
+   without a tap.
+3. Auto-scroll through a chapter boundary at 45 pt/s, then at 480 pt/s.
+4. Scroll normally and check that images below you are ready as they enter view.
+5. Turn off automatic chapter loading and scroll to End of chapter.
+
 ## jsoup text selectors, webcomics without search, and six more fixes — version 0.62.45 / build 200
 
 From your 0.62.44 catalog check (500 of 714 read; 9 on AniNext's side).
