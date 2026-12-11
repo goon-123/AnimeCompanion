@@ -1,6 +1,8 @@
 ## Reader scrolling and chapter loading (0.62.54, build 209)
 
-[Unsigned IPA for build 209](https://github.com/goon-123/AnimeCompanion/actions/runs/48876845942/artifacts/16572358276)
+[Unsigned IPA for build 209](https://github.com/goon-123/AnimeCompanion/actions/runs/48888510562/artifacts/16579291452)
+
+All three iPhone simulator checks passed with local chapters. They covered hold and release, auto-scroll at 480 pt/s into chapter two and swiping across chapters in both directions. All 150 runtime tests passed.
 
 Hold a page to scroll and lift to stop. Try Auto-scroll at 45 and 480 pt/s, then scroll manually through the chapter divider. Leaving the app pauses scrolling.
 
