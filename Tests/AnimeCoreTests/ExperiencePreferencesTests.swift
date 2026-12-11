@@ -132,6 +132,8 @@ final class ExperiencePreferencesTests: XCTestCase {
         XCTAssertTrue(LibraryViewPresets(saved: "broken").items.isEmpty)
     }
     func testScopesRequestOnlyTheNeededCatalogs() {
+        XCTAssertTrue(StorySearchScope.catalogs.needsAnime && StorySearchScope.catalogs.needsReading)
+        XCTAssertFalse(StorySearchScope.catalogs.needsInstalledSources)
         XCTAssertTrue(StorySearchScope.all.needsAnime && StorySearchScope.all.needsReading)
         XCTAssertTrue(StorySearchScope.anime.needsAnime); XCTAssertFalse(StorySearchScope.anime.needsReading)
         XCTAssertFalse(StorySearchScope.manga.needsAnime); XCTAssertTrue(StorySearchScope.manga.needsReading)

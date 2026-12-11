@@ -21,6 +21,8 @@ struct WebtoonCanvas: UIViewRepresentable {
     let preferences: WebtoonPreferences
     let autoScroll: Bool
     let scrollingAllowed: Bool
+    let scrubbing: Bool
+    let preloadingAllowed: Bool
     let hasNext: Bool
     let loader: @Sendable (SourceMangaImage) async throws -> Data
     let onPosition: (Int, Double, Bool, Int) -> Void
@@ -58,6 +60,8 @@ struct WebtoonCanvas: UIViewRepresentable {
         private var offsets: [CGFloat] = []
         private var cells: [Int: WebtoonPageView] = [:]
         private var tasks: [Int: (UUID, Task<Void, Never>)] = [:]
+        private var warmTask: (page: Int, task: Task<Void, Never>)?
+        private var warmed = Set<Int>()
         private var failures = Set<Int>()
         private var succeeded = Set<Int>()
         private var generation = UUID()
@@ -97,15 +101,17 @@ struct WebtoonCanvas: UIViewRepresentable {
         func update(_ value: WebtoonCanvas) {
             let appearanceChanged = parent.preferences.sidePadding != value.preferences.sidePadding || parent.preferences.background != value.preferences.background
             let interrupted = parent.scrollingAllowed && !value.scrollingAllowed
+            let endedScrub = parent.scrubbing && !value.scrubbing
+            let sourceChanged = parent.version != value.version
             parent = value
             if interrupted { continuation.reset(chapter: chapter) }
             scroll?.accessibilityValue = value.chapterKey
-            if chapter != value.chapterKey || pages != value.pages {
+            if chapter != value.chapterKey || pages != value.pages || sourceChanged {
                 endHold()
                 stopLoads(); generation = UUID()
                 cells.values.forEach { $0.removeFromSuperview() }; cells.removeAll()
                 chapter = value.chapterKey; continuation.reset(chapter: chapter); pages = value.pages; ratios = Array(repeating: 1.7, count: pages.count)
-                offsets = []; failures.removeAll(); succeeded.removeAll(); lastJump = nil
+                offsets = []; failures.removeAll(); succeeded.removeAll(); warmed.removeAll(); lastJump = nil
                 layoutScheduled = false; windowDirty = true; windowRange = nil
                 pending = (min(max(0, value.initial?.pageIndex ?? 0), max(0, pages.count - 1)), value.initial?.fraction ?? 0)
                 scroll?.setZoomScale(1, animated: false); lastWidth = 0
@@ -113,14 +119,18 @@ struct WebtoonCanvas: UIViewRepresentable {
             } else if appearanceChanged { layout(preserving: anchor()) }
             if let jump = value.jump, jump.id != lastJump, !pages.isEmpty {
                 lastJump = jump.id; pending = (min(max(0, jump.page), pages.count - 1), min(1, max(0, jump.fraction)))
+                if let warmTask, abs(warmTask.page - jump.page) > 1 { stopPreloading() }
                 windowDirty = true
                 applyPending(); window()
             }
             end.button.setTitle(value.hasNext ? "Next chapter" : "Back to chapters", for: .normal)
             holdGesture?.isEnabled = value.scrollingAllowed && value.preferences.holdToScroll
             if !value.scrollingAllowed || !value.preferences.holdToScroll { endHold() }
+            if !value.preloadingAllowed { stopPreloading() }
+            if endedScrub { windowDirty = true }
             updateMotion()
             window()
+            if endedScrub { report(force: true) }
         }
         private func updateMotion() {
             if parent.scrollingAllowed && (parent.autoScroll || holding) && displayLink == nil {
@@ -272,9 +282,40 @@ struct WebtoonCanvas: UIViewRepresentable {
                     content.insertSubview(cell, belowSubview: end); cells[index] = cell
                     if failures.contains(index) { cell.failed() }
                 }
-                if cells[index]?.hasImage == false, !failures.contains(index), tasks[index] == nil, tasks.count < 3 { load(index, refresh: false) }
+                if let cell = cells[index], !cell.hasFullImage, !(parent.scrubbing && cell.hasImage),
+                   !failures.contains(index), tasks[index] == nil, tasks.count < 3 {
+                    load(index, refresh: false)
+                }
             }
             updateTiles(in: visible)
+            if tasks.isEmpty { preload(around: current) }
+        }
+        private func preload(around current: Int) {
+            guard parent.preloadingAllowed, warmTask == nil else { return }
+            let strideSize = max(1, (pages.count + 23) / 24)
+            let nearby = (1...3).flatMap { [current + $0, current - $0] }
+            let range = stride(from: 0, to: pages.count, by: strideSize)
+            let candidates = nearby + Array(range) + [pages.count - 1]
+            guard let index = candidates.first(where: { index in
+                pages.indices.contains(index) && index != current && !warmed.contains(index) && !failures.contains(index)
+            }) else { return }
+            let token = generation, page = pages[index], loader = parent.loader
+            let key = MangaImageKey(source: parent.source.id, version: parent.version, page: page)
+            let task = Task(priority: .utility) { [weak self] in
+                try? await MangaImagePipeline.shared.warmPreview(for: key) {
+                    try await MangaRuntime.$quietSourceLoad.withValue(true) { try await loader(page) }
+                }
+                guard let self, !Task.isCancelled, self.generation == token else { return }
+                self.warmTask = nil
+                self.warmed.insert(index)
+                self.windowDirty = true
+                self.window()
+            }
+            warmTask = (index, task)
+        }
+        private func stopPreloading() {
+            warmTask?.task.cancel()
+            warmTask = nil
         }
         private func updateTiles(in visible: CGRect) {
             for cell in cells.values {
@@ -289,25 +330,39 @@ struct WebtoonCanvas: UIViewRepresentable {
             let token = generation, flight = UUID(), page = pages[index], loader = parent.loader
             let key = MangaImageKey(source: parent.source.id, version: parent.version, page: page)
             let width = imageWidth(scroll)
-            cells[index]?.loading()
+            let previewOnly = parent.scrubbing && !refresh
+            if cells[index]?.hasImage == false || refresh { cells[index]?.loading() }
             let task = Task { [weak self] in
                 do {
-                    let bitmap = try await MangaImagePipeline.shared.image(key: key, width: width, refresh: refresh) { try await loader(page) }
-                    guard let self, !Task.isCancelled, self.generation == token, self.tasks[index]?.0 == flight else { return }
-                    self.tasks.removeValue(forKey: index)
-                    let changedSize = abs(self.ratios[index] - bitmap.ratio) > 0.0001
-                    self.ratios[index] = bitmap.ratio; self.failures.remove(index); self.succeeded.insert(index)
-                    self.cells[index]?.show(bitmap)
-                    self.windowDirty = true
-                    if changedSize || self.layoutScheduled { self.scheduleLayout() }
-                    else { self.applyPending(); self.window(); self.report(force: true) }
-                    self.end.subtitle.text = self.succeeded.count == self.pages.count ? "You reached the end." : "Some pages have not loaded yet."
+                    if !refresh, self?.cells[index]?.hasImage == false,
+                       let preview = await MangaImagePipeline.shared.cachedPreview(for: key) {
+                        guard self?.isCurrent(index, token: token, flight: flight) == true else { return }
+                        self?.show(preview, at: index, full: false)
+                    }
+                    if previewOnly {
+                        if self?.cells[index]?.hasImage == false {
+                            try await MangaImagePipeline.shared.warmPreview(for: key) { try await loader(page) }
+                        }
+                        let preview = await MangaImagePipeline.shared.cachedPreview(for: key)
+                        guard let self, self.isCurrent(index, token: token, flight: flight) else { return }
+                        self.tasks.removeValue(forKey: index)
+                        if self.cells[index]?.hasImage == false {
+                            if let preview { self.show(preview, at: index, full: false) }
+                            else { self.cells[index]?.failed(); self.failures.insert(index) }
+                        }
+                        self.windowDirty = true; self.window()
+                    } else {
+                        let bitmap = try await MangaImagePipeline.shared.image(key: key, width: width, refresh: refresh) { try await loader(page) }
+                        guard let self, self.isCurrent(index, token: token, flight: flight) else { return }
+                        self.tasks.removeValue(forKey: index)
+                        self.show(bitmap, at: index, full: true)
+                    }
                 } catch is CancellationError {
                     guard let self, self.generation == token, self.tasks[index]?.0 == flight else { return }
                     self.tasks.removeValue(forKey: index)
                     self.windowDirty = true
                 } catch {
-                    guard let self, !Task.isCancelled, self.generation == token, self.tasks[index]?.0 == flight else { return }
+                    guard let self, self.isCurrent(index, token: token, flight: flight) else { return }
                     self.tasks.removeValue(forKey: index); self.failures.insert(index)
                     self.cells[index]?.failed()
                     self.windowDirty = true
@@ -315,6 +370,20 @@ struct WebtoonCanvas: UIViewRepresentable {
                 }
             }
             tasks[index] = (flight, task)
+        }
+        private func isCurrent(_ index: Int, token: UUID, flight: UUID) -> Bool {
+            !Task.isCancelled && generation == token && tasks[index]?.0 == flight
+        }
+        private func show(_ bitmap: MangaBitmap, at index: Int, full: Bool) {
+            let changedSize = abs(ratios[index] - bitmap.ratio) > 0.0001
+            ratios[index] = bitmap.ratio
+            failures.remove(index)
+            if full { succeeded.insert(index) }
+            cells[index]?.show(bitmap, full: full)
+            windowDirty = true
+            if changedSize || layoutScheduled { scheduleLayout() }
+            else { applyPending(); window(); report(force: true) }
+            end.subtitle.text = succeeded.count == pages.count ? "You reached the end." : "Some pages have not loaded yet."
         }
         private func retry(_ index: Int) {
             failures.remove(index); tasks.removeValue(forKey: index)?.1.cancel(); windowDirty = true; load(index, refresh: true)
@@ -407,7 +476,7 @@ struct WebtoonCanvas: UIViewRepresentable {
             scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: CGFloat(next)), animated: false)
             if next >= Double(maximum) - 0.5 { endHold(); stopMotion(); parent.onAutoStop(); report(force: true) }
         }
-        private func stopLoads() { tasks.values.forEach { $0.1.cancel() }; tasks.removeAll() }
+        private func stopLoads() { stopPreloading(); tasks.values.forEach { $0.1.cancel() }; tasks.removeAll() }
         func stop() {
             generation = UUID(); layoutScheduled = false; windowRange = nil
             endHold(); stopMotion(); stopLoads()
@@ -441,6 +510,7 @@ private final class WebtoonPageView: UIView {
     private var visibleRect = CGRect.null
     var retry: (() -> Void)?
     private(set) var hasImage = false
+    private(set) var hasFullImage = false
     init(number: Int) {
         self.number = number; super.init(frame: .zero)
         clipsToBounds = true
@@ -456,12 +526,12 @@ private final class WebtoonPageView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
     func loading() { message.isHidden = true; button.isHidden = true; spinner.startAnimating(); setNeedsLayout() }
     func failed() { spinner.stopAnimating(); message.isHidden = false; button.isHidden = false; setNeedsLayout() }
-    func show(_ bitmap: MangaBitmap) {
+    func show(_ bitmap: MangaBitmap, full: Bool) {
         recycleTiles(except: nil)
         removeAnimation()
         self.bitmap = bitmap; tileRange = nil
         spinner.stopAnimating(); message.isHidden = true; button.isHidden = true
-        hasImage = true
+        hasImage = true; hasFullImage = full
         updateVisibleTiles(in: visibleRect)
         setNeedsLayout()
     }

@@ -32,7 +32,7 @@ final class MangaBulkSearchTests: XCTestCase {
         XCTAssertTrue(DeviceSyncPreferences.keys.contains(MangaBulkSearch.pinnedOnlyKey))
     }
     @MainActor
-    func testBulkSearchStreamsFastResultsAndContinuesPastFailureWithTwoRequestsAtATime() async {
+    func testBulkSearchStreamsFastResultsAndContinuesPastFailureWithBoundedConcurrency() async {
         var active = 0, maximum = 0
         var finished: [String] = []
         var failed: [String] = []
@@ -55,13 +55,13 @@ final class MangaBulkSearchTests: XCTestCase {
                 XCTAssertTrue(page.hasNext)
             }
         }
-        XCTAssertEqual(maximum, 2)
+        XCTAssertEqual(maximum, MangaBulkSearch.maximumConcurrentSources)
         XCTAssertEqual(active, 0)
         XCTAssertEqual(started.count, 8)
         XCTAssertEqual(Set(started).count, 8)
         XCTAssertEqual(finished.count, 7)
         XCTAssertEqual(failed, ["2"])
-        XCTAssertEqual(finished.first, "1", "A slow first source must not hold back other results")
+        XCTAssertNotEqual(finished.first, "0", "A slow first source must not hold back other results")
     }
     @MainActor
     func testCancellationDoesNotPublishLatePagesOrStartQueuedSources() async {
@@ -78,13 +78,13 @@ final class MangaBulkSearchTests: XCTestCase {
             }
         }
         for _ in 0..<10000 {
-            if starts == 2 { break }
+            if starts == MangaBulkSearch.maximumConcurrentSources { break }
             await Task.yield()
         }
-        XCTAssertEqual(starts, 2)
+        XCTAssertEqual(starts, MangaBulkSearch.maximumConcurrentSources)
         task.cancel()
         await task.value
-        XCTAssertEqual(starts, 2)
+        XCTAssertEqual(starts, MangaBulkSearch.maximumConcurrentSources)
         XCTAssertEqual(completions, 0)
     }
     @MainActor

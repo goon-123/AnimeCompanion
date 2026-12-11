@@ -3,7 +3,7 @@ import AnimeCore
 
 struct MangaBakaSeriesRoute: Hashable { let series: MangaBakaSeries }
 struct MangaBakaBrowseRoute: Hashable { let query: MangaBakaQuery }
-struct ExploreSearchRoute: Hashable {}
+struct ExploreSearchRoute: Hashable { var scope: StorySearchScope = .catalogs }
 
 private struct MangaBakaNavigation: ViewModifier {
     func body(content: Content) -> some View {
@@ -93,8 +93,13 @@ struct MediaExploreView: View {
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.background.ignoresSafeArea())
             .safeAreaInset(edge: .top, spacing: 0) {
-            if design == .classic { classicHeader }
-        }.mangaBakaNavigation().mangaReadingNavigation()
+                if design == .classic { classicHeader }
+            }.overlay(alignment: .bottomTrailing) {
+                if design != .classic || mode == "anime" {
+                    searchLink(.catalogs, identifier: "unified-explore-search")
+                        .padding(.trailing, 18).padding(.bottom, 16)
+                }
+            }.mangaBakaNavigation().mangaReadingNavigation()
             .task(id: "\(design.rawValue)-\(preferences.mangaBakaContent.saved)", priority: .utility) {
                 guard design == .classic else { return }
                 do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
@@ -102,8 +107,8 @@ struct MediaExploreView: View {
             }
             .appAccountSwitcherSheet(isPresented: $accounts)
             .appSettingsSheet(isPresented: $settings)
-            .navigationDestination(for: ExploreSearchRoute.self) { _ in
-                UnifiedExploreSearchView().animeNavigation().mangaBakaNavigation()
+            .navigationDestination(for: ExploreSearchRoute.self) { route in
+                UnifiedExploreSearchView(initialScope: route.scope).animeNavigation().mangaBakaNavigation()
             }
             .sheet(isPresented: $customizing) {
                 AppNavigationStack {
@@ -127,13 +132,12 @@ struct MediaExploreView: View {
                 .accessibilityLabel(mode == "anime" ? "Switch to Manga & Novels" : "Switch to Anime")
                 .accessibilityValue(mode == "anime" ? "Anime" : "Manga & Novels")
                 .accessibilityIdentifier("explore-media-switch")
+            if mode == "written" { searchLink(.manga, identifier: "explore-search") }
             Menu {
                 if mode == "written" {
                     NavigationLink(value: MangaReadingDestination.sources) { Label("Installed sources", systemImage: "square.stack.3d.up") }
                     NavigationLink(value: MangaReadingDestination.saved) { Label("Saved series", systemImage: "books.vertical") }
                 }
-                NavigationLink(value: ExploreSearchRoute()) { Label("Search", systemImage: "magnifyingglass") }
-                    .accessibilityIdentifier("explore-search")
                 Button("Customize Explore", systemImage: "slider.horizontal.3") { customizing = true }
                 Button("Settings", systemImage: "gearshape") { settings = true }
             } label: {
@@ -144,6 +148,15 @@ struct MediaExploreView: View {
             // gaps. Scrolled artwork must never receive a missed header tap.
             .background { Color.clear.contentShape(Rectangle()).onTapGesture {} }
             .zIndex(1)
+    }
+    private func searchLink(_ scope: StorySearchScope, identifier: String) -> some View {
+        NavigationLink(value: ExploreSearchRoute(scope: scope)) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 21, weight: .semibold))
+                .frame(width: 48, height: 48)
+                .contentShape(Circle()).floatingHeaderGlass(in: Circle())
+        }.buttonStyle(.plain).accessibilityLabel("Search")
+            .accessibilityIdentifier(identifier)
     }
     private func switchMedia() {
         var transaction = Transaction(animation: nil); transaction.disablesAnimations = true

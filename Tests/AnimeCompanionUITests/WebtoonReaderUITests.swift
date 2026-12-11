@@ -2,6 +2,23 @@ import XCTest
 
 final class WebtoonReaderUITests: XCTestCase {
     @MainActor
+    func testShortReaderEdgeSwipeCancelsAndFullSwipeReturnsToChapters() {
+        let app = launch()
+        openFirstTitle(app)
+        app.buttons["manga-read"].tap()
+        let page = app.images["webtoon-page-image-0"]
+        XCTAssertTrue(page.waitForExistence(timeout: 20))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
+        let short = start.withOffset(CGVector(dx: 45, dy: 0))
+        start.press(forDuration: 0.1, thenDragTo: short, withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertTrue(page.waitForExistence(timeout: 5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(app.buttons["manga-read"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.scrollViews["webtoon-canvas"].exists)
+    }
+
+    @MainActor
     func testLibraryLinkIsAtTheTopAndReaderCanJumpToASpecificPage() {
         let app = launch()
         openFirstTitle(app)

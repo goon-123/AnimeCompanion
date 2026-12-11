@@ -1,3 +1,24 @@
+## Live reader scrubber and Explore search — 0.62.48 (203)
+
+Dragging the reader scrubber moves the page immediately. The reader prepares
+small previews near the current page and across the chapter while the screen
+is idle. It upgrades the selected page to full quality using the cached bytes
+when available. A swipe right from the left edge slides the reader over the chapter list
+and snaps back if released early.
+
+Anime Explore has a floating Search button and starts with All catalogs.
+Manga Explore has a toolbar Search button and starts with Manga. Both open
+the search screen with the keyboard focused.
+
+Installed-source search runs up to four sources at once and streams results
+as they return. Each search has a short time limit. Sources that require
+verification offer an action to open the source. Active website sessions can
+be reused across searches.
+
+On a phone, scrub slowly and quickly across a long chapter. Try a short edge
+swipe, then a full one. Check both Explore search buttons after scrolling and
+run an installed-source search with a slow or verification-required source.
+
 ## Linked saved stories and faster episodes — 0.62.47 (202)
 
 Linked titles in Saved Stories open the MangaBaka page with Chapters

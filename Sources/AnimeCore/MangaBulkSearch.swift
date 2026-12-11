@@ -8,6 +8,7 @@ public enum MangaBulkSearchEvent: Sendable {
 
 /// Streams independent first pages while keeping active source requests bounded.
 public enum MangaBulkSearch {
+    public static let maximumConcurrentSources = 4
     public static let pinnedOnlyKey = "manga.search.pinnedOnly.v1"
 
     public static func sources(in installations: [InstalledMangaExtension], allowMature: Bool,
@@ -48,7 +49,7 @@ public enum MangaBulkSearch {
                     } catch { return .failed(source, error.localizedDescription) }
                 }
             }
-            for _ in 0..<2 { if let source = iterator.next() { enqueue(source) } }
+            for _ in 0..<maximumConcurrentSources { if let source = iterator.next() { enqueue(source) } }
             for await event in group {
                 guard !Task.isCancelled else { group.cancelAll(); return }
                 receive(event)

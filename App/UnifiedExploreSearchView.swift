@@ -63,7 +63,12 @@ struct UnifiedExploreSearchView: View {
     @EnvironmentObject private var reading: MangaBakaStore
     @StateObject private var model = UnifiedExploreSearchModel()
     @State private var text = ""
-    @State private var scope = StorySearchScope.all
+    @State private var scope: StorySearchScope
+    @State private var searchPresented = false
+    @State private var focusedOnce = false
+    init(initialScope: StorySearchScope = .all) {
+        _scope = State(initialValue: initialScope)
+    }
     @State private var sourceRefresh = 0
     private var key: UnifiedSearchKey { .init(text: String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300)), adult: anime.includeAdult, contentFilter: anime.mangaBakaContent, scope: scope) }
     private var results: [ExploreStory] { ExploreStory.mix(anime: model.anime, reading: model.reading, includeAdult: anime.includeAdult, contentFilter: anime.mangaBakaContent).filter(scope.includes) }
@@ -91,7 +96,7 @@ struct UnifiedExploreSearchView: View {
                 } else {
                     if scope != .sources {
                         Text("Catalog matches").font(.headline)
-                        Text(scope == .all ? "\(model.anime.filter { anime.isVisible($0) }.count) anime · \(model.reading.filter { $0.isVisible(contentFilter: anime.mangaBakaContent) }.count) manga & novels loaded" : "\(results.count) \(scope.label.lowercased()) loaded")
+                        Text((scope == .all || scope == .catalogs) ? "\(model.anime.filter { anime.isVisible($0) }.count) anime · \(model.reading.filter { $0.isVisible(contentFilter: anime.mangaBakaContent) }.count) manga & novels loaded" : "\(results.count) \(scope.label.lowercased()) loaded")
                         .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("unified-search-counts") }
                     ForEach(activeProviders, id: \.self) { provider in
                         if let error = model.errors[provider] {
@@ -122,9 +127,16 @@ struct UnifiedExploreSearchView: View {
             }.padding(20).frame(maxWidth: 1180).frame(maxWidth: .infinity)
         }.background(Theme.background).navigationTitle("Search stories").navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar).scrollDismissesKeyboard(.immediately)
-            .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Anime, manga & novels")
+            .searchable(text: $text, isPresented: $searchPresented, placement: .navigationBarDrawer(displayMode: .always), prompt: "Anime, manga & novels")
             .textInputAutocapitalization(.never).autocorrectionDisabled()
             .accessibilityIdentifier("unified-search")
+            .task {
+                guard !focusedOnce else { return }
+                // Wait for the push to attach the navigation search controller.
+                do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+                focusedOnce = true
+                searchPresented = true
+            }
             .task(id: key) {
                 let requested = key
                 model.prepare(requested); modelKey = nil
