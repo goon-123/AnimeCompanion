@@ -72,7 +72,9 @@ final class LibraryCustomizationTests: XCTestCase {
         XCTAssertEqual(WebtoonReadingPosition.page(at: 150, offsets: offsets, pages: 0..<4), 1)
     }
     func testDisplayPageAtMaximumScrollShowsPage46AcrossShortCredits() {
-        let offsets = (0...39).map { CGFloat($0 * 100) } + (1...7).map { CGFloat(3900 + $0 * 20) }
+        let fullPages: [CGFloat] = (0...39).map { index in CGFloat(index) * 100 }
+        let credits: [CGFloat] = (1...7).map { index in 3900 + CGFloat(index) * 20 }
+        let offsets = fullPages + credits
         let maxScroll = CGFloat(3850)
         XCTAssertEqual(WebtoonReadingPosition.page(at: maxScroll, offsets: offsets, pages: 0..<46), 38)
         XCTAssertEqual(WebtoonReadingPosition.displayPage(top: maxScroll, viewport: 370, maxScrollY: maxScroll,
