@@ -6,44 +6,49 @@ import AnimeCore
 final class WebtoonReaderModel: ObservableObject {
     let title: MangaTitleReference
     let chapters: [SourceMangaChapter]
-    @Published var chapter: SourceMangaChapter
-    @Published var pages: [SourceMangaImage] = []
+    @Published private(set) var chapter: SourceMangaChapter
+    @Published private(set) var strip = WebtoonPageStrip()
     @Published var loading = false
-    @Published private(set) var advancing = false
     @Published var error: String?
     @Published var needsVerification = false
+    @Published private(set) var nextError: String?
+    @Published private(set) var nextNeedsVerification = false
     @Published var controls = true
     @Published var autoScroll = false
     @Published var currentPage = 0
     @Published var jump: WebtoonJump?
     private(set) var initial: MangaReadingPosition?
-    private var confirmed: MangaReadingPosition?
+    private(set) var layoutID = UUID()
     private var reading: MangaReadingStore?
     private var generation = UUID()
     var onCompleted: ((MangaTitleReference, SourceMangaChapter) -> Void)?
     private var completedReports = Set<String>()
+    private var unsaved: [String: MangaReadingPosition] = [:]
     private var saveTask: Task<Void, Never>?
-    private var prefetchTask: (url: String, task: Task<Void, Never>)?
-    private var warmPagesTask: (url: String, task: Task<Void, Never>)?
-    private var prefetched: (url: String, revision: String, pages: [SourceMangaImage])?
-    private var nextOpeningWidth: Int?
+    private var nextTask: (id: UUID, chapter: SourceMangaChapter, task: Task<Void, Never>)?
     private var startAtBeginning = false
-    var chapterIndex: Int { chapters.firstIndex(of: chapter) ?? 0 }
+    private var chapterIndex: Int { chapters.firstIndex(of: chapter) ?? 0 }
+    var pageCount: Int { strip.chapter(url: chapter.url)?.count ?? 0 }
     var hasNext: Bool { chapterIndex + 1 < chapters.count }
     var hasPrevious: Bool { chapterIndex > 0 }
-    init(_ route: MangaReaderRoute) { title = route.title; chapters = route.chapters; chapter = route.chapter; startAtBeginning = route.startAtBeginning }
+    var hasNextAtEnd: Bool { followingChapter != nil }
+    private var followingChapter: SourceMangaChapter? {
+        guard let tail = strip.chapters.last, let index = chapters.firstIndex(of: tail.chapter),
+              chapters.indices.contains(index + 1) else { return nil }
+        return chapters[index + 1]
+    }
+    init(_ route: MangaReaderRoute) {
+        title = route.title; chapters = route.chapters; chapter = route.chapter; startAtBeginning = route.startAtBeginning
+    }
     func load(extensions: MangaExtensionStore, reading: MangaReadingStore) async {
-        guard !loading, pages.isEmpty else { return }
+        guard !loading, strip.pages.isEmpty else { return }
         self.reading = reading
         let token = UUID(); generation = token
         loading = true; error = nil; needsVerification = false
         defer { if generation == token { loading = false } }
         do {
-            let list = try await extensions.pages(title.source, chapter: chapter)
-            try Task.checkCancellation()
+            let list = try await loadPages(chapter, extensions: extensions)
             guard generation == token else { return }
-            guard !list.isEmpty else { throw WebtoonReaderError.empty }
-            guard list.count <= 5000 else { throw MangaExtensionError.oversized }
             showPages(list)
         } catch is CancellationError {} catch {
             if generation == token {
@@ -52,123 +57,108 @@ final class WebtoonReaderModel: ObservableObject {
             }
         }
     }
+    private func loadPages(_ chapter: SourceMangaChapter, extensions: MangaExtensionStore) async throws -> [SourceMangaImage] {
+        let list = try await extensions.pages(title.source, chapter: chapter)
+        try Task.checkCancellation()
+        guard !list.isEmpty else { throw WebtoonReaderError.empty }
+        guard list.count <= 5000 else { throw MangaExtensionError.oversized }
+        return list
+    }
     private func showPages(_ list: [SourceMangaImage]) {
         let saved = reading?.record(title.id)?.position(for: chapter.url)
         initial = !startAtBeginning && saved?.completed == false ? saved?.clamped(to: list.count) : nil
         currentPage = initial?.pageIndex ?? 0
-        pages = list
+        var pages = WebtoonPageStrip()
+        pages.append(chapter, pages: list)
+        strip = pages
         startAtBeginning = false
     }
-    func position(page: Int, fraction: Double, complete: Bool) {
-        guard !pages.isEmpty, pages.indices.contains(page) else { return }
-        // Fractional progress stays local to the model. Publishing the same
-        // page on every scroll report redraws the entire reader unnecessarily.
+    func position(in segment: WebtoonPageStrip.Chapter, page: Int, fraction: Double, complete: Bool,
+                  finished: WebtoonPageStrip.Chapter?) {
+        guard let current = strip.chapter(url: segment.chapter.url), current.range == segment.range else { return }
+        if let finished, unsaved[finished.chapter.url]?.completed != true, !completedReports.contains(finished.chapter.url) {
+            remember(finished, page: finished.count - 1, fraction: 1, complete: true)
+        }
+        if chapter != segment.chapter { chapter = segment.chapter; jump = nil }
         if currentPage != page { currentPage = page }
-        let point = MangaReadingPosition(chapterURL: chapter.url, chapterName: chapter.name, pageIndex: page,
-            pageCount: pages.count, fraction: fraction, completed: complete)
-        confirmed = point
-        if complete && completedReports.insert(chapter.url).inserted { onCompleted?(title, chapter) }
+        remember(segment, page: page, fraction: fraction, complete: complete)
         guard saveTask == nil else { return }
         saveTask = Task { [weak self] in
-            // Keep disk writes and library publications out of the scroll hot
-            // path. Chapter changes, backgrounding and closing still flush.
             do { try await Task.sleep(for: .seconds(2)); try Task.checkCancellation() } catch { return }
-            guard let self, let reading = self.reading, let latest = self.confirmed else { return }
+            guard let self else { return }
             self.saveTask = nil
-            await reading.progress(self.title, position: latest)
+            await self.savePositions()
         }
     }
+    private func remember(_ segment: WebtoonPageStrip.Chapter, page: Int, fraction: Double, complete: Bool) {
+        let whereRead = segment.chapter
+        let point = MangaReadingPosition(chapterURL: whereRead.url, chapterName: whereRead.name, pageIndex: page,
+            pageCount: segment.count, fraction: fraction, completed: complete || completedReports.contains(whereRead.url))
+        unsaved[whereRead.url] = point
+        if complete && completedReports.insert(whereRead.url).inserted { onCompleted?(title, whereRead) }
+    }
     func goToPage(_ index: Int) {
-        guard !pages.isEmpty else { return }
+        guard let segment = strip.chapter(url: chapter.url) else { return }
         autoScroll = false
-        currentPage = min(max(0, index), pages.count - 1)
-        jump = WebtoonJump(page: currentPage, fraction: 0)
+        currentPage = min(max(0, index), segment.count - 1)
+        jump = WebtoonJump(page: segment.range.lowerBound + currentPage, fraction: 0)
     }
     func flush() async {
         saveTask?.cancel(); saveTask = nil
-        if let reading, let confirmed { await reading.progress(title, position: confirmed) }
+        await savePositions()
     }
-    func select(_ value: SourceMangaChapter, extensions: MangaExtensionStore, automatically: Bool = false, keepScrolling: Bool = false, canAdvance: () -> Bool = { true }) async {
+    private func savePositions() async {
+        guard let reading, !unsaved.isEmpty else { return }
+        let points = unsaved.values.sorted { $0.updatedAt < $1.updatedAt }
+        unsaved.removeAll()
+        if !(await reading.progress(title, positions: points)) {
+            for point in points where unsaved[point.chapterURL] == nil { unsaved[point.chapterURL] = point }
+        }
+    }
+    func select(_ value: SourceMangaChapter, extensions: MangaExtensionStore) async {
         guard value != chapter else { return }
         let token = generation
-        if let pending = prefetchTask, pending.url == value.url {
-            await pending.task.value
-            guard generation == token, value != chapter else { return }
-        }
-        guard canAdvance(), !Task.isCancelled else { return }
+        if let pending = nextTask, pending.chapter == value { await pending.task.value }
+        guard generation == token, value != chapter, !Task.isCancelled else { return }
         await flush()
-        guard generation == token, canAdvance(), !Task.isCancelled else { return }
-        let ready = prefetched.flatMap { saved in
-            saved.url == value.url && saved.revision == extensions.imageVersion(title.source) ? saved.pages : nil
-        }
-        cancelPrefetch(keepingOpeningOf: ready == nil ? nil : value.url)
-        startAtBeginning = automatically
-        autoScroll = automatically && keepScrolling; controls = !automatically
-        initial = nil; confirmed = nil; currentPage = 0; jump = nil; error = nil; needsVerification = false
-        generation = UUID(); loading = false; chapter = value
-        if let ready { showPages(ready) } else { pages = [] }
+        guard generation == token, !Task.isCancelled else { return }
+        let ready = strip.chapter(url: value.url).map { Array(strip.pages[$0.range]) }
+        cancelPrefetch()
+        nextError = nil; nextNeedsVerification = false
+        autoScroll = false; controls = true
+        initial = nil; currentPage = 0; jump = nil; error = nil; needsVerification = false
+        generation = UUID(); layoutID = UUID(); loading = false; chapter = value
+        if let ready { showPages(ready) } else { strip = WebtoonPageStrip() }
     }
-    func prefetchNext(extensions: MangaExtensionStore, pixelWidth: Int, nearEnd: Bool) {
-        guard hasNext, !loading, !pages.isEmpty, nearEnd || currentPage >= min(2, pages.count - 1) else { return }
-        if nearEnd { nextOpeningWidth = pixelWidth }
-        let next = chapters[chapterIndex + 1]
-        if prefetched?.url == next.url {
-            warmNextOpening(extensions: extensions)
-            return
-        }
-        guard prefetchTask == nil else { return }
-        let token = generation
+    func prepareNext(extensions: MangaExtensionStore, approaching tailURL: String? = nil, retry: Bool = false) {
+        guard let tail = strip.chapters.last, let next = followingChapter, nextTask == nil,
+              retry || (nextError == nil && (tailURL == tail.chapter.url || (chapter == tail.chapter && currentPage >= 2))) else { return }
+        nextError = nil; nextNeedsVerification = false
+        let id = UUID()
+        let revision = extensions.imageVersion(title.source)
         let task = Task(priority: .utility) { [weak self] in
             guard let self else { return }
+            defer { if self.nextTask?.id == id { self.nextTask = nil } }
             do {
-                let revision = extensions.imageVersion(title.source)
                 let values = try await MangaRuntime.$quietSourceLoad.withValue(true) {
-                    try await extensions.pages(title.source, chapter: next)
+                    try await self.loadPages(next, extensions: extensions)
                 }
-                guard !Task.isCancelled, generation == token, !values.isEmpty, values.count <= 5000 else { return }
-                prefetched = (next.url, revision, values)
-                warmNextOpening(extensions: extensions)
-            } catch { /* The current chapter remains readable; a failed next load offers Retry. */ }
-        }
-        prefetchTask = (next.url, task)
-    }
-    private func warmNextOpening(extensions: MangaExtensionStore) {
-        guard let saved = prefetched, let width = nextOpeningWidth, warmPagesTask?.url != saved.url,
-              saved.revision == extensions.imageVersion(title.source) else { return }
-        let source = title.source
-        let resume = reading?.record(title.id)?.position(for: saved.url)
-        let start = resume?.completed == false ? resume?.clamped(to: saved.pages.count).pageIndex ?? 0 : 0
-        let opening = start == 0 ? Array(saved.pages.prefix(2)) : [saved.pages[0], saved.pages[start]]
-        warmPagesTask?.task.cancel()
-        let task = Task(priority: .utility) {
-            for page in opening {
-                guard !Task.isCancelled else { return }
-                let key = MangaImageKey(source: source.id, version: saved.revision, page: page)
-                _ = try? await MangaImagePipeline.shared.image(key: key, width: width, prefetch: true) {
-                    try await MangaRuntime.$quietSourceLoad.withValue(true) {
-                        try await extensions.imageData(source, image: page)
-                    }
-                }
+                guard self.nextTask?.id == id, !Task.isCancelled, revision == extensions.imageVersion(self.title.source) else { return }
+                self.strip.append(next, pages: values)
+            } catch is CancellationError {} catch {
+                guard self.nextTask?.id == id, !Task.isCancelled else { return }
+                self.nextNeedsVerification = MangaExtensionError.needsWebsiteVerification(error)
+                self.nextError = error.localizedDescription
             }
         }
-        warmPagesTask = (saved.url, task)
+        nextTask = (id, next, task)
     }
     func leave() {
         generation = UUID()
         cancelPrefetch()
     }
-    func cancelPrefetch(keepingOpeningOf chapterURL: String? = nil) {
-        prefetchTask?.task.cancel(); prefetchTask = nil
-        if warmPagesTask?.url != chapterURL {
-            warmPagesTask?.task.cancel(); warmPagesTask = nil
-        }
-        prefetched = nil; nextOpeningWidth = nil
-    }
-    func advanceAutomatically(from chapterURL: String, extensions: MangaExtensionStore, keepScrolling: Bool, isAllowed: () -> Bool) async {
-        guard chapter.url == chapterURL, hasNext, !loading, !advancing else { return }
-        advancing = true
-        defer { advancing = false }
-        await select(chapters[chapterIndex + 1], extensions: extensions, automatically: true, keepScrolling: keepScrolling, canAdvance: isAllowed)
+    func cancelPrefetch() {
+        nextTask?.task.cancel(); nextTask = nil
     }
     func move(_ offset: Int, extensions: MangaExtensionStore) async {
         let index = chapterIndex + offset
@@ -217,7 +207,7 @@ struct WebtoonReaderView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if !model.pages.isEmpty { canvas.ignoresSafeArea() }
+            if model.pageCount > 0 { canvas.ignoresSafeArea() }
             else if model.loading { ProgressView("Loading chapter…").foregroundStyle(.white) }
             else if let error = model.error {
                 ContentUnavailableView {
@@ -235,22 +225,18 @@ struct WebtoonReaderView: View {
                         .accessibilityIdentifier("webtoon-source-website")
                 }.foregroundStyle(.white)
             }
-            if model.controls || model.pages.isEmpty { chrome.transition(.opacity) }
-            if model.advancing {
-                VStack { Spacer(); ProgressView("Loading next chapter…").padding(16).readerControlSurface(in: Capsule()).padding(.bottom, 28) }
-                    .allowsHitTesting(false)
-            }
+            if model.controls || model.pageCount == 0 { chrome.transition(.opacity) }
             if holdScrolling {
                 VStack { Spacer(); Label("\(Int(preferences.autoScrollSpeed)) pt/s · Lift to stop", systemImage: "hand.point.up.left.fill")
                     .font(.caption.monospacedDigit().bold()).padding(.horizontal, 16).padding(.vertical, 10)
                     .readerControlSurface(in: Capsule()).padding(.bottom, 24)
                 }.allowsHitTesting(false).accessibilityHidden(true)
             }
-        }.environment(\.colorScheme, .dark).tint(MangaStyle.accent).statusBarHidden(!model.controls && !model.pages.isEmpty)
+        }.environment(\.colorScheme, .dark).tint(MangaStyle.accent).statusBarHidden(!model.controls && model.pageCount > 0)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.controls)
             .accessibilityAction(.escape) { close() }
             .persistentSystemOverlays(model.controls ? .visible : .hidden)
-            .task(id: model.chapter.url) {
+            .task(id: model.layoutID) {
                 await reading.load()
                 await links.load()
                 let tracker = progressSync, accountStore = account, linkStore = links
@@ -283,9 +269,9 @@ struct WebtoonReaderView: View {
             .alert("Go to page", isPresented: $pageJump) {
                 TextField("Page number", text: $pageNumber).keyboardType(.numberPad)
                 Button("Go") { if let page = Int(pageNumber) { model.goToPage(page - 1) } }
-                    .disabled(Int(pageNumber).map { !(1...max(1, model.pages.count)).contains($0) } ?? true)
+                    .disabled(Int(pageNumber).map { !(1...max(1, model.pageCount)).contains($0) } ?? true)
                 Button("Cancel", role: .cancel) {}
-            } message: { Text("Enter a page from 1 to \(model.pages.count).") }
+            } message: { Text("Enter a page from 1 to \(model.pageCount).") }
             .confirmationDialog("Read this chapter from the beginning?", isPresented: $restarting, titleVisibility: .visible) {
                 Button("Start at page 1") { model.goToPage(0) }
                 Button("Cancel", role: .cancel) {}
@@ -300,8 +286,9 @@ struct WebtoonReaderView: View {
             }
             .sheet(isPresented: $chapters) { chapterPicker }
             .sheet(isPresented: $website) {
-                MangaSourceSessionView(source: model.title.source, verifying: model.needsVerification) {
-                    Task { await model.load(extensions: extensions, reading: reading) }
+                MangaSourceSessionView(source: model.title.source, verifying: model.needsVerification || model.nextNeedsVerification) {
+                    if model.nextNeedsVerification { model.prepareNext(extensions: extensions, retry: true) }
+                    else { Task { await model.load(extensions: extensions, reading: reading) } }
                 }
             }
             .onChange(of: model.needsVerification) { _, needed in
@@ -311,28 +298,22 @@ struct WebtoonReaderView: View {
             }
     }
     private var canvas: some View {
-        let store = extensions, source = model.title.source, chapterURL = model.chapter.url
+        let store = extensions, source = model.title.source, layoutID = model.layoutID
         return WebtoonCanvas(source: source, version: extensions.imageVersion(source),
-            chapterKey: model.chapter.url, pages: model.pages, initial: model.initial, jump: model.jump,
+            layoutID: layoutID, activeChapterURL: model.chapter.url, strip: model.strip, initial: model.initial, jump: model.jump,
             preferences: preferences, autoScroll: model.autoScroll,
             scrollingAllowed: readerInteractionAllowed && !scrubbing,
             scrubbing: scrubbing,
             preloadingAllowed: readerInteractionAllowed,
-            hasNext: model.hasNext,
+            hasNext: model.hasNextAtEnd, nextError: model.nextError, nextNeedsVerification: model.nextNeedsVerification,
             loader: { try await store.imageData(source, image: $0) },
-            onPosition: { page, fraction, complete, pixelWidth, nearEnd in
-                guard !closing, !scrubbing, model.chapter.url == chapterURL else { return }
-                model.position(page: page, fraction: fraction, complete: complete)
-                if readerInteractionAllowed { model.prefetchNext(extensions: extensions, pixelWidth: pixelWidth, nearEnd: nearEnd) }
+            onPosition: { segment, page, fraction, complete, finished in
+                guard !closing, !scrubbing, model.layoutID == layoutID else { return }
+                model.position(in: segment, page: page, fraction: fraction, complete: complete, finished: finished)
+                if readerInteractionAllowed { model.prepareNext(extensions: extensions) }
             },
-            onChapterEnd: { chapter, scrolling in
-                guard preferences.autoLoadNextChapter, readerInteractionAllowed else { return }
-                Task {
-                    await model.advanceAutomatically(from: chapter, extensions: extensions, keepScrolling: scrolling) {
-                        preferences.autoLoadNextChapter && readerInteractionAllowed
-                    }
-                    if scene != .active || closing { model.autoScroll = false }
-                }
+            onApproachTail: { chapterURL in
+                if readerInteractionAllowed && !scrubbing { model.prepareNext(extensions: extensions, approaching: chapterURL) }
             },
             onTap: { model.controls.toggle() },
             onDrag: { model.controls = false; model.autoScroll = false },
@@ -341,7 +322,10 @@ struct WebtoonReaderView: View {
                 if active { model.autoScroll = false; model.controls = false }
             },
             onAutoStop: { model.autoScroll = false; model.controls = true },
-            onNext: { Task { if model.hasNext { await model.move(1, extensions: extensions) } else { close() } } })
+            onRetryNext: {
+                if model.nextNeedsVerification { website = true }
+                else { model.prepareNext(extensions: extensions, retry: true) }
+            })
     }
     private var chrome: some View {
         VStack(spacing: 0) {
@@ -372,7 +356,7 @@ struct WebtoonReaderView: View {
                 }.padding(12).readerControlSurface(in: Capsule()).padding(.horizontal, 16).padding(.top, 8)
             }
             Spacer()
-            if !model.pages.isEmpty {
+            if model.pageCount > 0 {
                 readingPanel.padding(.horizontal, 16).padding(.bottom, 12)
             }
         }.foregroundStyle(.white).environment(\.colorScheme, .dark)
@@ -392,11 +376,11 @@ struct WebtoonReaderView: View {
                 Spacer(minLength: 0)
                 Button { pageNumber = String(model.currentPage + 1); pageJump = true } label: {
                     VStack(spacing: 3) {
-                        Text("\(controlPage + 1) / \(model.pages.count)").font(.subheadline.monospacedDigit().bold())
+                        Text("\(controlPage + 1) / \(model.pageCount)").font(.subheadline.monospacedDigit().bold())
                             .accessibilityIdentifier("webtoon-page-counter")
                         Text("Go to page").font(.caption2).foregroundStyle(.secondary)
                     }.frame(minHeight: 44)
-                }.accessibilityLabel("Go to page").accessibilityValue("\(controlPage + 1) / \(model.pages.count)").accessibilityIdentifier("webtoon-go-to-page")
+                }.accessibilityLabel("Go to page").accessibilityValue("\(controlPage + 1) / \(model.pageCount)").accessibilityIdentifier("webtoon-go-to-page")
                 Spacer(minLength: 0)
                 Button { Task { await model.move(1, extensions: extensions) } } label: { Image(systemName: "forward.end.fill").frame(width: 44, height: 44) }
                     .disabled(!model.hasNext).accessibilityLabel("Next chapter").accessibilityIdentifier("webtoon-next-chapter")
@@ -405,11 +389,11 @@ struct WebtoonReaderView: View {
             Slider(value: Binding(get: { scrubbing ? scrubPage : Double(model.currentPage) }, set: {
                 scrubPage = $0
                 model.goToPage(Int($0.rounded()))
-            }), in: 0...Double(max(1, model.pages.count - 1)), step: 1, onEditingChanged: { editing in
+            }), in: 0...Double(max(1, model.pageCount - 1)), step: 1, onEditingChanged: { editing in
                 if editing { scrubPage = Double(model.currentPage); scrubbing = true; model.autoScroll = false }
                 else { scrubbing = false }
-            }).disabled(model.pages.count == 1).accessibilityLabel("Page")
-                .accessibilityValue("Page \(controlPage + 1) of \(model.pages.count)").accessibilityIdentifier("webtoon-page-scrubber")
+            }).disabled(model.pageCount == 1).accessibilityLabel("Page")
+                .accessibilityValue("Page \(controlPage + 1) of \(model.pageCount)").accessibilityIdentifier("webtoon-page-scrubber")
             Divider().overlay(.white.opacity(0.08))
             scrollControls
         }.padding(.horizontal, 16).padding(.vertical, 10).frame(maxWidth: 620)
@@ -518,11 +502,6 @@ private struct WebtoonSettingsView: View {
                 } header: { Text("Display") }
                 footer: { Text("Animated GIF, WebP and PNG pages and covers play while they are on screen.") }
                 Section {
-                    Toggle("Automatically load next chapter", isOn: $preferences.autoLoadNextChapter)
-                        .accessibilityIdentifier("webtoon-auto-next")
-                } header: { Text("Chapter flow") }
-                footer: { Text("Continue into the next chapter after reaching the end. Missing images pause automatic chapter loading.") }
-                Section {
                     Toggle("Hold to scroll", isOn: $preferences.holdToScroll).accessibilityIdentifier("webtoon-hold-to-scroll")
                     Toggle("Auto-scroll", isOn: $autoScroll).accessibilityIdentifier("webtoon-auto-scroll")
                     VStack(alignment: .leading, spacing: 10) {
@@ -531,7 +510,7 @@ private struct WebtoonSettingsView: View {
                             .accessibilityLabel("Scroll speed").accessibilityIdentifier("webtoon-scroll-speed-slider")
                     }
                 } header: { Text("Scrolling") }
-                footer: { Text("Hold to scroll stops when you lift your finger. Auto-scroll continues until paused. Dragging, opening a reader sheet, changing chapters or leaving the app pauses it.") }
+                footer: { Text("Hold to scroll stops when you lift your finger. Auto-scroll continues until paused. Dragging, opening a reader sheet or leaving the app pauses it.") }
                 Section {
                     Toggle("Keep screen awake", isOn: $preferences.keepAwake)
                     Label("Tap to show or hide controls", systemImage: "hand.tap")

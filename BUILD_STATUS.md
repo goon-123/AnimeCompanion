@@ -1,3 +1,14 @@
+## Continuous source reader — 0.62.51 (206)
+
+AniNext starts loading the next source chapter before you reach the bottom.
+Its pages appear directly after the current chapter. Keep scrolling to read
+on, or scroll back up across the same boundary. The page counter and saved
+position follow the chapter in view. A source failure leaves a retry action.
+
+On a phone, open a series with three consecutive chapters. Scroll from the
+first into the second, back into the first, then onward into the third.
+Reopen the reader and check that it resumes in the chapter you last read.
+
 ## Directional reader caching — 0.62.50 (205)
 
 The reader gives recently displayed pages priority over speculative loads in

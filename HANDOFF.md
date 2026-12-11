@@ -1,3 +1,11 @@
+## Continuous chapter scroll — 0.62.51 (206)
+
+The source reader appends chapters to its existing scroll view, preserving
+the live offset, cells and zoom. The strip maps global offsets back to local
+page numbers. Progress is buffered per chapter and flushed in reading order.
+Chapter prefetch and scrolling work independently of any individual page
+failure. The footer shows loading, retry, or the end of the series.
+
 ## Directional reader caching — 0.62.50 (205)
 
 Speculative image cache inserts preserve up to three recently displayed page

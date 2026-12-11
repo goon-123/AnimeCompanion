@@ -31,33 +31,29 @@ final class LibraryCustomizationTests: XCTestCase {
         XCTAssertEqual(hidden.visible, [.home])
         XCTAssertEqual(AppTabPreferences(saved: "invalid"), AppTabPreferences())
     }
-    func testContinuationRequiresReadingIntentAndLoadedImagesAndOnlyAdvancesOnce() {
-        var gate = WebtoonChapterContinuation(); gate.reset(chapter: "one")
-        func claim(_ gate: inout WebtoonChapterContinuation, ready: Bool = true) -> Bool {
-            gate.claim(chapter: "one", enabled: true, hasNext: true, atEnd: true, imagesComplete: ready, allowed: true, zoomed: false)
-        }
-        XCTAssertFalse(claim(&gate), "Layout and restored offsets must not auto-skip a short chapter")
-        gate.didScroll(); XCTAssertFalse(claim(&gate, ready: false), "Missing/failed image pages must prevent advancing")
-        XCTAssertTrue(claim(&gate)); XCTAssertFalse(claim(&gate), "Repeated delegate callbacks must not skip multiple chapters")
-        gate.reset(chapter: "two")
-        XCTAssertFalse(claim(&gate), "An old chapter callback must not advance the new chapter")
-        XCTAssertFalse(gate.claim(chapter: "two", enabled: true, hasNext: true, atEnd: true, imagesComplete: true, allowed: true, zoomed: false))
+    func testAppendingChapterKeepsExistingPagesAndRestartsChapterPageNumbers() throws {
+        var strip = WebtoonPageStrip()
+        let first = SourceMangaChapter(url: "/one", name: "Chapter 1")
+        let second = SourceMangaChapter(url: "/two", name: "Chapter 2")
+        let a = SourceMangaImage(index: 19, imageURL: "https://owned.example/one")
+        let b = SourceMangaImage(index: 3, imageURL: "https://owned.example/two")
+        XCTAssertTrue(strip.append(first, pages: [a, a]))
+        XCTAssertTrue(strip.append(second, pages: [b]))
+        XCTAssertFalse(strip.append(second, pages: [b]))
+        XCTAssertFalse(strip.append(.init(url: "/empty", name: "Empty"), pages: []))
+        XCTAssertEqual(strip.pages, [a, a, b])
+        XCTAssertEqual(strip.chapter(url: first.url)?.range, 0..<2)
+        XCTAssertEqual(strip.chapter(at: 1)?.localPage(1), 1)
+        let next = try XCTUnwrap(strip.chapter(at: 2))
+        XCTAssertEqual(next.chapter, second)
+        XCTAssertEqual(next.localPage(2), 0)
+        XCTAssertNil(strip.chapter(at: 3))
     }
-    func testDisabledLastChapterZoomSheetsAndBackgroundDoNotConsumeContinuation() {
-        var gate = WebtoonChapterContinuation(); gate.reset(chapter: "one"); gate.didScroll()
-        for values in [(false, true, true, true, false), (true, false, true, true, false),
-                       (true, true, false, true, false), (true, true, true, false, false), (true, true, true, true, true)] {
-            XCTAssertFalse(gate.claim(chapter: "one", enabled: values.0, hasNext: values.1, atEnd: values.2,
-                imagesComplete: true, allowed: values.3, zoomed: values.4))
-        }
-        XCTAssertTrue(gate.claim(chapter: "one", enabled: true, hasNext: true, atEnd: true, imagesComplete: true, allowed: true, zoomed: false))
-    }
-    func testAutomaticNextDefaultsOnForOldSavedReaderSettingsAndSavesAnOptOut() throws {
-        var old = try JSONDecoder().decode(WebtoonPreferences.self, from: Data(#"{"autoScrollSpeed":120,"holdToScroll":false}"#.utf8))
-        XCTAssertTrue(old.autoLoadNextChapter); XCTAssertEqual(old.autoScrollSpeed, 120); XCTAssertFalse(old.holdToScroll)
-        old.autoLoadNextChapter = false
-        let restored = try JSONDecoder().decode(WebtoonPreferences.self, from: JSONEncoder().encode(old))
-        XCTAssertFalse(restored.autoLoadNextChapter); XCTAssertEqual(restored.autoScrollSpeed, 120)
+    func testLegacyReaderSettingsKeepOtherPreferences() throws {
+        let bytes = Data(#"{"autoLoadNextChapter":false,"autoScrollSpeed":120,"holdToScroll":false}"#.utf8)
+        let old = try JSONDecoder().decode(WebtoonPreferences.self, from: bytes)
+        XCTAssertEqual(old.autoScrollSpeed, 120)
+        XCTAssertFalse(old.holdToScroll)
     }
     private func anime(_ id: Int = 73, adult: Bool = false, status: String = "CURRENT") throws -> LibraryEntry {
         try JSONDecoder().decode(LibraryEntry.self, from: Data("{\"id\":\(id),\"mediaId\":\(id),\"status\":\"\(status)\",\"progress\":3,\"media\":{\"id\":\(id),\"title\":{\"english\":\"Harbor Anime\",\"romaji\":\"Owned alternate alias\"},\"isAdult\":\(adult)}}".utf8))
