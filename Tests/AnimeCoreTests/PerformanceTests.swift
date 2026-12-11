@@ -34,6 +34,20 @@ final class PerformanceTests: XCTestCase {
         XCTAssertNil(cache.value(for: "b", now: expiry))
         XCTAssertEqual(cache.totalCost, 0)
     }
+    func testSpeculativeCacheWritesPreserveProtectedEntriesAndCostLimit() {
+        var cache = BoundedCache<String, Int>(maximumCount: 2, maximumCost: 10)
+        let expiry = now.addingTimeInterval(60)
+        cache.insert(1, for: "displayed", cost: 6, expiresAt: expiry, now: now)
+        cache.insert(2, for: "previous-prefetch", cost: 4, expiresAt: expiry, now: now)
+        cache.insert(3, for: "too-large", cost: 5, expiresAt: expiry, now: now, retaining: ["displayed"])
+        XCTAssertEqual(cache.value(for: "previous-prefetch", now: now), 2)
+        XCTAssertNil(cache.value(for: "too-large", now: now))
+        cache.insert(4, for: "next-prefetch", cost: 4, expiresAt: expiry, now: now, retaining: ["displayed"])
+        XCTAssertEqual(cache.value(for: "displayed", now: now), 1)
+        XCTAssertNil(cache.value(for: "previous-prefetch", now: now))
+        XCTAssertEqual(cache.value(for: "next-prefetch", now: now), 4)
+        XCTAssertEqual(cache.totalCost, 10)
+    }
     func testCachePrunesExpiredEntriesAndCanClearSelectedVariants() {
         var cache = BoundedCache<String, Int>(maximumCount: 4, maximumCost: 100)
         cache.insert(1, for: "old", cost: 1, expiresAt: now.addingTimeInterval(1), now: now)

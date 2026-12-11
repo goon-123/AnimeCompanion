@@ -25,13 +25,17 @@ public struct BoundedCache<Key: Hashable & Sendable, Value: Sendable>: Sendable 
         clock &+= 1; entry.lastUse = clock; entries[key] = entry
         return entry.value
     }
-    public mutating func insert(_ value: Value, for key: Key, cost: Int, expiresAt: Date, now: Date = Date()) {
+    public mutating func insert(_ value: Value, for key: Key, cost: Int, expiresAt: Date, now: Date = Date(),
+                                retaining retained: Set<Key> = []) {
         remove(key)
         guard maximumCount > 0, cost >= 0, cost <= maximumCost, expiresAt > now else { return }
         for key in Array(entries.keys) where entries[key]!.expiresAt <= now { remove(key) }
         // Subtract before comparing to avoid overflowing when a caller supplies a large cost.
+        let retainedEntries = retained.compactMap { entries[$0] }
+        guard retainedEntries.count < maximumCount, retainedEntries.reduce(0, { $0 + $1.cost }) <= maximumCost - cost else { return }
         while entries.count >= maximumCount || totalCost > maximumCost - cost {
-            guard let oldest = entries.min(by: { $0.value.lastUse < $1.value.lastUse })?.key else { break }
+            guard let oldest = entries.lazy.filter({ !retained.contains($0.key) })
+                .min(by: { $0.value.lastUse < $1.value.lastUse })?.key else { return }
             remove(oldest)
         }
         clock &+= 1

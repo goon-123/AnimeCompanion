@@ -1,3 +1,17 @@
+## Directional reader caching — 0.62.50 (205)
+
+The reader gives recently displayed pages priority over speculative loads in
+its existing memory budget. It prepares nearby pages at reading quality in
+the direction you move and warms more distant downloads for scrubbing.
+
+The reader gets the next chapter's page list in advance. Near the end of
+the current chapter, it prioritizes the next chapter's opening images.
+Image downloads already underway can continue into that chapter.
+
+On a phone, read ahead in a long chapter, scrub back to recently viewed
+pages, and then continue across the chapter boundary. Check that recent pages
+stay sharp and that the opening of the next chapter appears promptly.
+
 ## Sharp reader pages and automatic list paging — 0.62.49 (204)
 
 The reader uses the regular page image throughout scrubbing. It decodes

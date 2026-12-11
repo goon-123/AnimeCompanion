@@ -41,6 +41,22 @@ final class WebtoonImageTests: XCTestCase {
         XCTAssertEqual(revisited.image.height, 1000)
     }
     @MainActor
+    func testReadAheadKeepsRecentlyDisplayedStripsDecodedWithinBudget() async throws {
+        let pipeline = MangaImagePipeline()
+        let data = drawing(width: 1000, height: 6000)
+        let keys = (0...2).map { index in
+            MangaImageKey(source: "owned", version: "one", page: .init(index: index, imageURL: "https://example.invalid/\(index)"))
+        }
+        let previous = try await pipeline.image(key: keys[0], width: 1200) { data }
+        await pipeline.didDisplay(keys[0], width: 1200)
+        let current = try await pipeline.image(key: keys[1], width: 1200) { data }
+        await pipeline.didDisplay(keys[1], width: 1200)
+        let ahead = try await pipeline.image(key: keys[2], width: 1200, prefetch: true) { data }
+        XCTAssertGreaterThan(previous.cost + current.cost + ahead.cost, 64_000_000)
+        let back = try await pipeline.image(key: keys[0], width: 1200) { throw URLError(.notConnectedToInternet) }
+        XCTAssertTrue(back.image === previous.image)
+    }
+    @MainActor
     func testLongStripKeepsItsAspectRatioWithinDecodedMemoryBudget() async throws {
         let data = drawing(width: 1000, height: 12000)
         let key = MangaImageKey(source: "owned", version: "one", page: SourceMangaImage(index: 0, imageURL: "https://example.invalid/strip"))

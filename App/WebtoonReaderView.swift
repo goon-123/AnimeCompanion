@@ -23,11 +23,11 @@ final class WebtoonReaderModel: ObservableObject {
     var onCompleted: ((MangaTitleReference, SourceMangaChapter) -> Void)?
     private var completedReports = Set<String>()
     private var saveTask: Task<Void, Never>?
-    private var prefetchTask: Task<Void, Never>?
-    private var warmPagesTask: Task<Void, Never>?
+    private var prefetchTask: (url: String, task: Task<Void, Never>)?
+    private var warmPagesTask: (url: String, task: Task<Void, Never>)?
     private var prefetched: (url: String, revision: String, pages: [SourceMangaImage])?
+    private var nextOpeningWidth: Int?
     private var startAtBeginning = false
-    private var prefetchAttemptedURL: String?
     var chapterIndex: Int { chapters.firstIndex(of: chapter) ?? 0 }
     var hasNext: Bool { chapterIndex + 1 < chapters.count }
     var hasPrevious: Bool { chapterIndex > 0 }
@@ -91,8 +91,8 @@ final class WebtoonReaderModel: ObservableObject {
     func select(_ value: SourceMangaChapter, extensions: MangaExtensionStore, automatically: Bool = false, keepScrolling: Bool = false, canAdvance: () -> Bool = { true }) async {
         guard value != chapter else { return }
         let token = generation
-        if prefetchAttemptedURL == value.url, let pending = prefetchTask {
-            await pending.value
+        if let pending = prefetchTask, pending.url == value.url {
+            await pending.task.value
             guard generation == token, value != chapter else { return }
         }
         guard canAdvance(), !Task.isCancelled else { return }
@@ -101,20 +101,24 @@ final class WebtoonReaderModel: ObservableObject {
         let ready = prefetched.flatMap { saved in
             saved.url == value.url && saved.revision == extensions.imageVersion(title.source) ? saved.pages : nil
         }
-        cancelPrefetch()
+        cancelPrefetch(keepingOpeningOf: ready == nil ? nil : value.url)
         startAtBeginning = automatically
         autoScroll = automatically && keepScrolling; controls = !automatically
         initial = nil; confirmed = nil; currentPage = 0; jump = nil; error = nil; needsVerification = false
         generation = UUID(); loading = false; chapter = value
         if let ready { showPages(ready) } else { pages = [] }
     }
-    func prefetchNext(extensions: MangaExtensionStore, pixelWidth: Int) {
-        guard hasNext, !loading, !pages.isEmpty, currentPage >= min(2, pages.count - 1), prefetchTask == nil else { return }
+    func prefetchNext(extensions: MangaExtensionStore, pixelWidth: Int, nearEnd: Bool) {
+        guard hasNext, !loading, !pages.isEmpty, nearEnd || currentPage >= min(2, pages.count - 1) else { return }
+        if nearEnd { nextOpeningWidth = pixelWidth }
         let next = chapters[chapterIndex + 1]
-        guard prefetched?.url != next.url, prefetchAttemptedURL != next.url else { return }
-        prefetchAttemptedURL = next.url
+        if prefetched?.url == next.url {
+            warmNextOpening(extensions: extensions)
+            return
+        }
+        guard prefetchTask == nil else { return }
         let token = generation
-        prefetchTask = Task { [weak self] in
+        let task = Task(priority: .utility) { [weak self] in
             guard let self else { return }
             do {
                 let revision = extensions.imageVersion(title.source)
@@ -123,32 +127,42 @@ final class WebtoonReaderModel: ObservableObject {
                 }
                 guard !Task.isCancelled, generation == token, !values.isEmpty, values.count <= 5000 else { return }
                 prefetched = (next.url, revision, values)
-                let source = title.source
-                let resume = reading?.record(title.id)?.position(for: next.url)
-                let start = resume?.completed == false ? resume?.clamped(to: values.count).pageIndex ?? 0 : 0
-                let opening = start == 0 ? Array(values.prefix(2)) : [values[0], values[start]]
-                warmPagesTask = Task(priority: .utility) {
-                    for page in opening {
-                        guard !Task.isCancelled else { return }
-                        let key = MangaImageKey(source: source.id, version: revision, page: page)
-                        _ = try? await MangaImagePipeline.shared.image(key: key, width: pixelWidth) {
-                            try await MangaRuntime.$quietSourceLoad.withValue(true) {
-                                try await extensions.imageData(source, image: page)
-                            }
-                        }
-                    }
-                }
+                warmNextOpening(extensions: extensions)
             } catch { /* The current chapter remains readable; a failed next load offers Retry. */ }
         }
+        prefetchTask = (next.url, task)
+    }
+    private func warmNextOpening(extensions: MangaExtensionStore) {
+        guard let saved = prefetched, let width = nextOpeningWidth, warmPagesTask?.url != saved.url,
+              saved.revision == extensions.imageVersion(title.source) else { return }
+        let source = title.source
+        let resume = reading?.record(title.id)?.position(for: saved.url)
+        let start = resume?.completed == false ? resume?.clamped(to: saved.pages.count).pageIndex ?? 0 : 0
+        let opening = start == 0 ? Array(saved.pages.prefix(2)) : [saved.pages[0], saved.pages[start]]
+        warmPagesTask?.task.cancel()
+        let task = Task(priority: .utility) {
+            for page in opening {
+                guard !Task.isCancelled else { return }
+                let key = MangaImageKey(source: source.id, version: saved.revision, page: page)
+                _ = try? await MangaImagePipeline.shared.image(key: key, width: width, prefetch: true) {
+                    try await MangaRuntime.$quietSourceLoad.withValue(true) {
+                        try await extensions.imageData(source, image: page)
+                    }
+                }
+            }
+        }
+        warmPagesTask = (saved.url, task)
     }
     func leave() {
         generation = UUID()
         cancelPrefetch()
     }
-    func cancelPrefetch() {
-        prefetchTask?.cancel(); prefetchTask = nil
-        warmPagesTask?.cancel(); warmPagesTask = nil
-        prefetched = nil; prefetchAttemptedURL = nil
+    func cancelPrefetch(keepingOpeningOf chapterURL: String? = nil) {
+        prefetchTask?.task.cancel(); prefetchTask = nil
+        if warmPagesTask?.url != chapterURL {
+            warmPagesTask?.task.cancel(); warmPagesTask = nil
+        }
+        prefetched = nil; nextOpeningWidth = nil
     }
     func advanceAutomatically(from chapterURL: String, extensions: MangaExtensionStore, keepScrolling: Bool, isAllowed: () -> Bool) async {
         guard chapter.url == chapterURL, hasNext, !loading, !advancing else { return }
@@ -306,10 +320,10 @@ struct WebtoonReaderView: View {
             preloadingAllowed: readerInteractionAllowed,
             hasNext: model.hasNext,
             loader: { try await store.imageData(source, image: $0) },
-            onPosition: { page, fraction, complete, pixelWidth in
+            onPosition: { page, fraction, complete, pixelWidth, nearEnd in
                 guard !closing, !scrubbing, model.chapter.url == chapterURL else { return }
                 model.position(page: page, fraction: fraction, complete: complete)
-                if readerInteractionAllowed { model.prefetchNext(extensions: extensions, pixelWidth: pixelWidth) }
+                if readerInteractionAllowed { model.prefetchNext(extensions: extensions, pixelWidth: pixelWidth, nearEnd: nearEnd) }
             },
             onChapterEnd: { chapter, scrolling in
                 guard preferences.autoLoadNextChapter, readerInteractionAllowed else { return }
