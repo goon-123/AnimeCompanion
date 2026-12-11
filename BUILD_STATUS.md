@@ -1,3 +1,22 @@
+## Shared main and webtoon reader fixes (0.62.53, build 208)
+
+`main` includes the work through 0.62.52 and is the shared branch for future work.
+The counter and slider reach the final page even when several short pages fit on
+screen. Reopening the chapter restores the same scroll position. Pages load
+further ahead, and the next chapter opens below the Finished and Current divider.
+Auto-scroll continues through that divider while automatic loading is enabled.
+
+Phone checklist
+
+1. At the end of the 46-page chapter, check for 46 / 46 and a fully filled
+   slider. Close and reopen that chapter and check the same spot.
+2. Scrub to the middle and read to the bottom. Keep scrolling through the
+   divider into the next chapter without tapping.
+3. Try auto-scroll through a chapter end at both 45 pt/s and 480 pt/s.
+4. Scroll normally and check that pages are already visible as they enter view.
+5. Turn off Automatically load next chapter in reader settings and check that
+   the reader stops at End of chapter.
+
 ## Chapter breaks and earlier source loading — 0.62.52 (207)
 
 As soon as a source chapter starts displaying, AniNext fetches the next

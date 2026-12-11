@@ -9,6 +9,9 @@ Read `HANDOFF-CHATGPT.md` before changing anything. It covers:
 
 The essentials:
 
+- Start new work from the latest `origin/main` and land it on `main`,
+  the one shared branch. The user will say when a separate branch or PR is needed.
+
 - Fix AniNext only. Do not patch Keiyoushi's extensions or work around websites.
 - Never bypass Cloudflare, Turnstile or captchas, and never send automated
   requests to manga sites. Reproduce failures with saved or made-up responses.

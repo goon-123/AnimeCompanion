@@ -1,8 +1,7 @@
 # Guidelines for ChatGPT: AniNext manga extension work
 
-Current as of **0.62.45, build 200** (10 December 2026). You are taking over
-from another assistant. Read this file first; `BUILD_STATUS.md` (newest
-section at the top) and `HANDOFF.md` hold the full history, build by build.
+Current as of **0.62.53, build 208**. `BUILD_STATUS.md` and `HANDOFF.md`
+record the build history with the newest entry first.
 
 **The user's rule, in their words: "I only care about covering our side and
 not the repo side."** Fix AniNext. Do not patch Keiyoushi's extensions and do
@@ -12,11 +11,10 @@ not work around websites.
 
 ## 1. Branches
 
-- `main` is the line to work from. It holds everything up to 0.62.45.
-- `claude/0.62.6` is where 0.62.6 to 0.62.45 were built. It was merged into
-  `main` and is no longer needed for new work.
-- Earlier Codex work used a branch per task (`codex/<topic>`) and a pull
-  request into `main`. Keep doing that unless the user asks for something else.
+- All contributors use `main`. Start each task from the latest `origin/main`
+  and land the work on `main`. Use a separate branch or PR when the user asks.
+- The older release and topic branches are historical. Build 0.62.53 brings
+  the stacked work through 0.62.52 into `main`.
 - Pushing to `main` runs `ios-build.yml` and `manga-runtime.yml`.
   `publish-release.yml` runs only when `docs/releases/release.json` changes:
   that publishes a public release, so change that file only when the user asks
@@ -192,15 +190,14 @@ cargo clippy -q --locked --all-targets -- -D warnings
 ## 7. Releasing a build
 
 1. Bump the version:
-   - `project.yml`: `MARKETING_VERSION` (0.62.45) and
-     `CURRENT_PROJECT_VERSION` (200);
+   - `project.yml`: `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`;
    - `SafariExtension/Resources/manifest.json`: `"version"`;
    - `App/MangaCatalogCheck.swift`: set `runtimeSince` to the new build
      number, so the phone re-checks earlier failures.
 2. Add a section at the top of `BUILD_STATUS.md`, written for the user in plain
    language, and a technical section at the top of `HANDOFF.md`.
 3. Push, then dispatch CI:
-   `gh workflow run ios-build.yml --ref <branch> -R goon-123/AnimeCompanion`.
+   `gh workflow run ios-build.yml --ref main -R goon-123/AnimeCompanion`.
    - A new run cancels a running one on the same branch.
    - Use `gh api` (REST) to watch it.
 4. Send the link to the run's `AniNext-unsigned-IPA` artifact:

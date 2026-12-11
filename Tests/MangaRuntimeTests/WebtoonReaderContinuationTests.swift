@@ -29,8 +29,11 @@ final class WebtoonReaderContinuationTests: XCTestCase {
         await model.load(extensions: store, reading: MangaReadingStore())
         XCTAssertEqual(nextRequests, 0, "Reading ahead should not block the first image")
         let visible = try XCTUnwrap(model.strip.chapter(url: first.url))
-        model.position(in: visible, page: 0, fraction: 0, complete: false, finished: nil, preloadWith: store)
-        try await waitUntil { model.strip.chapter(url: upcoming.url) != nil }
+        model.position(in: visible, page: 0, fraction: 0, displayPage: 0, complete: false, finished: nil, preloadWith: store)
+        try await waitUntil { model.preparedChapter(in: store)?.chapter == upcoming }
+        XCTAssertNil(model.strip.chapter(url: upcoming.url))
+        XCTAssertTrue(model.appendPrepared(after: first.url, extensions: store))
+        XCTAssertFalse(model.appendPrepared(after: first.url, extensions: store))
         XCTAssertEqual(nextRequests, 2)
         XCTAssertEqual(model.currentPage, 0)
         XCTAssertEqual(model.chapter, first)
@@ -59,7 +62,10 @@ final class WebtoonReaderContinuationTests: XCTestCase {
         model.prepareNext(extensions: store)
         XCTAssertTrue(model.nextLoad.failed)
         model.prepareNext(extensions: store, retry: true)
-        try await waitUntil { model.strip.chapter(url: upcoming.url) != nil }
+        try await waitUntil { model.preparedChapter(in: store)?.chapter == upcoming }
+        XCTAssertNil(model.strip.chapter(url: upcoming.url))
+        XCTAssertTrue(model.appendPrepared(after: first.url, extensions: store))
+        XCTAssertFalse(model.appendPrepared(after: first.url, extensions: store))
         XCTAssertEqual(attempts, 2)
         XCTAssertEqual(model.nextLoad, .idle)
     }

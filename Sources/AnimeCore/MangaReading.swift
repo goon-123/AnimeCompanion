@@ -87,12 +87,13 @@ public struct WebtoonPreferences: Codable, Equatable, Sendable {
     public var autoScrollSpeed = 45.0
     public var holdToScroll = true
     public var keepAwake = true
+    public var autoLoadNextChapter = true
     public init() {}
     public mutating func normalize() {
         sidePadding = sidePadding.isFinite ? min(0.12, max(0, sidePadding)) : 0
         autoScrollSpeed = autoScrollSpeed.isFinite ? min(Self.scrollSpeedRange.upperBound, max(Self.scrollSpeedRange.lowerBound, autoScrollSpeed)) : 45
     }
-    private enum CodingKeys: String, CodingKey { case background, sidePadding, autoScrollSpeed, holdToScroll, keepAwake }
+    private enum CodingKeys: String, CodingKey { case background, sidePadding, autoScrollSpeed, holdToScroll, keepAwake, autoLoadNextChapter }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         background = try c.decodeIfPresent(Background.self, forKey: .background) ?? .black
@@ -100,6 +101,7 @@ public struct WebtoonPreferences: Codable, Equatable, Sendable {
         autoScrollSpeed = try c.decodeIfPresent(Double.self, forKey: .autoScrollSpeed) ?? 45
         holdToScroll = try c.decodeIfPresent(Bool.self, forKey: .holdToScroll) ?? true
         keepAwake = try c.decodeIfPresent(Bool.self, forKey: .keepAwake) ?? true
+        autoLoadNextChapter = try c.decodeIfPresent(Bool.self, forKey: .autoLoadNextChapter) ?? true
         normalize()
     }
 }

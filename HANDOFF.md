@@ -1,3 +1,20 @@
+## Shared main and webtoon reader fixes (0.62.53, build 208)
+
+`main` contains the topic-branch history through 0.62.52. The reader saves
+its viewport-top anchor independently from the page used by the counter and
+scrubber. At the last scroll position, the display page is the final image.
+
+The next page list is fetched after the first image displays. The opening
+image warms in parallel. At the boundary, reading intent and the loaded tail
+control append. A visible Retry blocks the transition. After crossing the
+inline divider, the reader records the prior chapter as complete and starts
+saving the new chapter's position. Auto-scroll stays active through append.
+
+Read-ahead queues five image requests, with room for the next chapter's
+opening image. Farther pages warm the bounded byte cache. Leaving the cell
+window releases decoded tiles and only distant requests are canceled. Learned
+image heights and the existing scroll offset are preserved across appends.
+
 ## Inline chapter breaks and continuation recovery — 0.62.52 (207)
 
 The reader starts the next page-list request when the first page is displayed.

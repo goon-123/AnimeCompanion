@@ -27,6 +27,12 @@ final class WebtoonReaderModel: ObservableObject {
     @Published var error: String?
     @Published var needsVerification = false
     @Published private(set) var nextLoad = WebtoonNextChapterLoad.idle
+    @Published private(set) var preparedNext: PreparedChapter?
+    struct PreparedChapter {
+        let chapter: SourceMangaChapter
+        let pages: [SourceMangaImage]
+        let revision: String
+    }
     @Published var controls = true
     @Published var autoScroll = false
     @Published var currentPage = 0
@@ -49,6 +55,7 @@ final class WebtoonReaderModel: ObservableObject {
     var hasNext: Bool { chapterIndex + 1 < chapters.count }
     var hasPrevious: Bool { chapterIndex > 0 }
     var hasNextAtEnd: Bool { followingChapter != nil }
+    private var autoLoadNextChapter = true
     private var followingChapter: SourceMangaChapter? {
         guard let tail = strip.chapters.last, let index = chapters.firstIndex(of: tail.chapter),
               chapters.indices.contains(index + 1) else { return nil }
@@ -62,6 +69,7 @@ final class WebtoonReaderModel: ObservableObject {
     func load(extensions: MangaExtensionStore, reading: MangaReadingStore) async {
         guard !loading, strip.pages.isEmpty else { return }
         self.reading = reading
+        setAutoLoad(reading.state.preferences.autoLoadNextChapter)
         let token = UUID(); generation = token
         loading = true; error = nil; needsVerification = false
         defer { if generation == token { loading = false } }
@@ -85,21 +93,23 @@ final class WebtoonReaderModel: ObservableObject {
     }
     private func showPages(_ list: [SourceMangaImage]) {
         let saved = reading?.record(title.id)?.position(for: chapter.url)
-        initial = !startAtBeginning && saved?.completed == false ? saved?.clamped(to: list.count) : nil
+        initial = !startAtBeginning && (saved?.pageCount ?? 0) > 0 ? saved?.clamped(to: list.count) : nil
         currentPage = initial?.pageIndex ?? 0
         var pages = WebtoonPageStrip()
         pages.append(chapter, pages: list)
         strip = pages
         startAtBeginning = false
     }
-    func position(in segment: WebtoonPageStrip.Chapter, page: Int, fraction: Double, complete: Bool,
+    func position(in segment: WebtoonPageStrip.Chapter, page: Int, fraction: Double, displayPage: Int, complete: Bool,
                   finished: WebtoonPageStrip.Chapter?, preloadWith extensions: MangaExtensionStore?) {
         guard let current = strip.chapter(url: segment.chapter.url), current.range == segment.range else { return }
         if let finished, unsaved[finished.chapter.url]?.completed != true, !completedReports.contains(finished.chapter.url) {
-            remember(finished, page: finished.count - 1, fraction: 1, complete: true)
+            let url = finished.chapter.url
+            let anchor = unsaved[url] ?? reading?.record(title.id)?.position(for: url)
+            remember(finished, page: anchor?.pageIndex ?? finished.count - 1, fraction: anchor?.fraction ?? 1, complete: true)
         }
         if chapter != segment.chapter { chapter = segment.chapter; jump = nil }
-        if currentPage != page { currentPage = page }
+        if currentPage != displayPage { currentPage = displayPage }
         remember(segment, page: page, fraction: fraction, complete: complete)
         if let extensions { prepareNext(extensions: extensions) }
         guard saveTask == nil else { return }
@@ -143,6 +153,7 @@ final class WebtoonReaderModel: ObservableObject {
         await flush()
         guard generation == token, !Task.isCancelled else { return }
         let ready = strip.chapter(url: value.url).map { Array(strip.pages[$0.range]) }
+            ?? preparedNext.flatMap { $0.chapter == value && $0.revision == extensions.searchRevision(title.source) ? $0.pages : nil }
         cancelPrefetch()
         nextLoad = .idle
         autoScroll = false; controls = true
@@ -152,7 +163,8 @@ final class WebtoonReaderModel: ObservableObject {
         else { strip = WebtoonPageStrip() }
     }
     func prepareNext(extensions: MangaExtensionStore, approaching tailURL: String? = nil, retry: Bool = false) {
-        guard let tail = strip.chapters.last, let next = followingChapter, nextTask == nil else { return }
+        guard autoLoadNextChapter, let tail = strip.chapters.last, let next = followingChapter,
+              nextTask == nil, preparedNext == nil else { return }
         guard retry || (nextLoad == .idle && (tailURL ?? chapter.url) == tail.chapter.url) else { return }
         requestNext(next, extensions: extensions, restartOnChange: true)
     }
@@ -175,7 +187,7 @@ final class WebtoonReaderModel: ObservableObject {
                     else { self.nextLoad = .failed("The source session changed while loading. Try again.", needsVerification: false) }
                     return
                 }
-                guard self.strip.append(next, pages: values) else { throw WebtoonReaderError.empty }
+                self.preparedNext = PreparedChapter(chapter: next, pages: values, revision: revision)
                 self.finishNext(.idle)
             } catch {
                 guard self.nextTask?.id == id else { return }
@@ -200,9 +212,34 @@ final class WebtoonReaderModel: ObservableObject {
         cancelPrefetch()
     }
     func cancelPrefetch() {
-        guard let nextTask else { return }
-        nextTask.task.cancel()
+        nextTask?.task.cancel()
+        preparedNext = nil
         finishNext(.idle)
+    }
+    func setAutoLoad(_ enabled: Bool) {
+        guard autoLoadNextChapter != enabled else { return }
+        autoLoadNextChapter = enabled
+        if !enabled {
+            cancelPrefetch()
+            strip.truncate(after: chapter.url)
+        }
+    }
+    func preparedChapter(in extensions: MangaExtensionStore) -> PreparedChapter? {
+        guard let preparedNext, preparedNext.revision == extensions.searchRevision(title.source) else { return nil }
+        return preparedNext
+    }
+    @discardableResult
+    func appendPrepared(after url: String, extensions: MangaExtensionStore) -> Bool {
+        guard autoLoadNextChapter, strip.chapters.last?.chapter.url == url,
+              let ready = preparedChapter(in: extensions), strip.append(ready.chapter, pages: ready.pages) else { return false }
+        preparedNext = nil
+        return true
+    }
+    func sourceRevisionChanged(extensions: MangaExtensionStore) {
+        if preparedNext != nil && preparedChapter(in: extensions) == nil {
+            preparedNext = nil
+            prepareNext(extensions: extensions)
+        }
     }
     func move(_ offset: Int, extensions: MangaExtensionStore) async {
         let index = chapterIndex + offset
@@ -295,6 +332,10 @@ struct WebtoonReaderView: View {
                 if !capturedIdleTimer { originalIdleTimer = UIApplication.shared.isIdleTimerDisabled; capturedIdleTimer = true }
                 updateAwake()
             }
+            .onChange(of: preferences.autoLoadNextChapter) { _, enabled in model.setAutoLoad(enabled) }
+            .onChange(of: extensions.searchRevision(model.title.source)) { _, _ in
+                model.sourceRevisionChanged(extensions: extensions)
+            }
             .onChange(of: preferences.keepAwake) { _, _ in updateAwake() }
             .onChange(of: scene) { _, value in
                 if value != .active {
@@ -350,14 +391,19 @@ struct WebtoonReaderView: View {
             scrubbing: scrubbing,
             preloadingAllowed: readerInteractionAllowed,
             hasNext: model.hasNextAtEnd, nextLoad: model.nextLoad,
+            nextOpening: model.preparedChapter(in: extensions)?.pages.first,
             loader: { try await store.imageData(source, image: $0) },
-            onPosition: { segment, page, fraction, complete, finished in
+            onPosition: { segment, page, fraction, displayPage, complete, finished in
                 guard !closing, !scrubbing, model.layoutID == layoutID else { return }
-                model.position(in: segment, page: page, fraction: fraction, complete: complete, finished: finished,
+                model.position(in: segment, page: page, fraction: fraction, displayPage: displayPage, complete: complete, finished: finished,
                     preloadWith: readerInteractionAllowed ? extensions : nil)
             },
             onApproachTail: { chapterURL in
                 if readerInteractionAllowed && !scrubbing { model.prepareNext(extensions: extensions, approaching: chapterURL) }
+            },
+            onAdvance: { chapterURL in
+                guard readerInteractionAllowed && !scrubbing && model.layoutID == layoutID else { return false }
+                return model.appendPrepared(after: chapterURL, extensions: extensions)
             },
             onTap: { model.controls.toggle() },
             onDrag: { model.controls = false; model.autoScroll = false },
@@ -367,7 +413,8 @@ struct WebtoonReaderView: View {
             },
             onAutoStop: { model.autoScroll = false; model.controls = true },
             onRetryNext: {
-                if model.nextLoad.needsVerification { website = true }
+                if !preferences.autoLoadNextChapter { Task { await model.move(1, extensions: extensions) } }
+                else if model.nextLoad.needsVerification { website = true }
                 else { model.prepareNext(extensions: extensions, retry: true) }
             })
     }
@@ -546,6 +593,8 @@ private struct WebtoonSettingsView: View {
                 } header: { Text("Display") }
                 footer: { Text("Animated GIF, WebP and PNG pages and covers play while they are on screen.") }
                 Section {
+                    Toggle("Automatically load next chapter", isOn: $preferences.autoLoadNextChapter)
+                        .accessibilityIdentifier("webtoon-load-next-chapter")
                     Toggle("Hold to scroll", isOn: $preferences.holdToScroll).accessibilityIdentifier("webtoon-hold-to-scroll")
                     Toggle("Auto-scroll", isOn: $autoScroll).accessibilityIdentifier("webtoon-auto-scroll")
                     VStack(alignment: .leading, spacing: 10) {

@@ -29,4 +29,9 @@ public struct WebtoonPageStrip: Sendable {
         guard pages.indices.contains(page) else { return nil }
         return chapters.last { $0.range.lowerBound <= page }
     }
+    public mutating func truncate(after url: String) {
+        guard let index = chapters.firstIndex(where: { $0.chapter.url == url }), index < chapters.count - 1 else { return }
+        pages.removeSubrange(chapters[index].range.upperBound...)
+        chapters.removeSubrange((index + 1)...)
+    }
 }

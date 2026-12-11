@@ -69,7 +69,7 @@ final class WebtoonImageTests: XCTestCase {
                 strip: strip, initial: nil, jump: nil, preferences: .init(), autoScroll: false,
                 scrollingAllowed: true, scrubbing: false, preloadingAllowed: false,
                 hasNext: true, nextLoad: .idle,
-                loader: { _ in throw URLError(.notConnectedToInternet) }, onPosition: { _, _, _, _, _ in },
+                loader: { _ in throw URLError(.notConnectedToInternet) }, onPosition: { _, _, _, _, _, _ in },
                 onApproachTail: { _ in }, onTap: {}, onDrag: {}, onHoldChanged: { _ in }, onAutoStop: {}, onRetryNext: {})
         }
         strip.append(first, pages: [page, page])
@@ -95,6 +95,92 @@ final class WebtoonImageTests: XCTestCase {
         XCTAssertTrue(coordinator.content.subviews.contains { view in
             view !== marker && abs(view.frame.minY - marker.frame.maxY) < 0.5 && view.bounds.height > 0
         }, "The next chapter's opening image should begin just below its break")
+    }
+    @MainActor
+    func testReaderRequestsPageNineWhileStillOnPageOne() async throws {
+        var strip = WebtoonPageStrip()
+        let chapter = SourceMangaChapter(url: "/prefetch", name: "Chapter 1")
+        let images = (0..<12).map { SourceMangaImage(index: $0, imageURL: "https://owned.example/ahead/\($0)") }
+        strip.append(chapter, pages: images)
+        let requests = PageRequests()
+        let data = drawing(width: 100, height: 220)
+        let canvas = WebtoonCanvas(source: readerSource, version: UUID().uuidString, layoutID: UUID(), activeChapterURL: chapter.url,
+            strip: strip, initial: nil, jump: nil, preferences: .init(), autoScroll: false, scrollingAllowed: true, scrubbing: false,
+            preloadingAllowed: true, hasNext: false, nextLoad: .idle,
+            loader: { image in await requests.add(image.index); return data }, onPosition: { _, _, _, _, _, _ in }, onApproachTail: { _ in },
+            onTap: {}, onDrag: {}, onHoldChanged: { _ in }, onAutoStop: {}, onRetryNext: {})
+        let coordinator = canvas.makeCoordinator()
+        let scroll = WebtoonScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
+        scroll.delegate = coordinator
+        coordinator.attach(scroll)
+        defer { coordinator.stop() }
+        coordinator.update(canvas)
+        for _ in 0..<200 {
+            if await requests.contains(8) { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let requested = await requests.contains(8)
+        XCTAssertTrue(requested)
+        XCTAssertEqual(scroll.contentOffset.y, 0, accuracy: 0.5)
+    }
+    @MainActor
+    func testRestoredEndWaitsForReadingAndAutoScrollContinuesAfterAppend() async throws {
+        let chapter = SourceMangaChapter(url: "/reading", name: "Chapter 1")
+        let next = SourceMangaChapter(url: "/upcoming", name: "Chapter 2")
+        let opening = SourceMangaImage(index: 0, imageURL: "https://owned.example/opening")
+        let images = (0..<12).map { SourceMangaImage(index: $0, imageURL: "https://owned.example/reading/\($0)") }
+        let data = drawing(width: 100, height: 220)
+        let layoutID = UUID(), version = UUID().uuidString
+        var preferences = WebtoonPreferences()
+        preferences.autoScrollSpeed = 480
+        let restored = MangaReadingPosition(chapterURL: chapter.url, chapterName: chapter.name,
+                                            pageIndex: 11, pageCount: 12, fraction: 1)
+        var strip = WebtoonPageStrip()
+        strip.append(chapter, pages: images)
+        var claims = 0, stops = 0, renderedLastPage = false
+        func canvas(autoScroll: Bool, appended: Bool = false) -> WebtoonCanvas {
+            WebtoonCanvas(source: readerSource, version: version, layoutID: layoutID, activeChapterURL: chapter.url,
+                strip: strip, initial: restored, jump: nil, preferences: preferences, autoScroll: autoScroll,
+                scrollingAllowed: true, scrubbing: false, preloadingAllowed: true, hasNext: !appended,
+                nextLoad: .idle, nextOpening: appended ? nil : opening,
+                loader: { image in
+                    if image.index == 0 && image != opening { throw URLError(.notConnectedToInternet) }
+                    return data
+                },
+                onPosition: { segment, _, _, display, _, _ in
+                    if segment.chapter == chapter && display == 11 { renderedLastPage = true }
+                }, onApproachTail: { _ in }, onAdvance: { _ in claims += 1; return true },
+                onTap: {}, onDrag: {}, onHoldChanged: { _ in }, onAutoStop: { stops += 1 }, onRetryNext: {})
+        }
+        let initial = canvas(autoScroll: false)
+        let coordinator = initial.makeCoordinator()
+        let scroll = WebtoonScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
+        scroll.delegate = coordinator
+        coordinator.attach(scroll)
+        defer { coordinator.stop() }
+        coordinator.update(initial)
+        for _ in 0..<100 where !renderedLastPage { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(renderedLastPage)
+        XCTAssertEqual(claims, 0, "A restored end position must never advance on its own")
+        coordinator.update(canvas(autoScroll: true))
+        for _ in 0..<100 where claims == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(claims, 1)
+        XCTAssertEqual(stops, 0)
+        let oldOffset = scroll.contentOffset.y
+        strip.append(next, pages: [opening, opening, opening])
+        coordinator.update(canvas(autoScroll: true, appended: true))
+        for _ in 0..<100 where scroll.contentOffset.y < oldOffset + 30 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertGreaterThanOrEqual(scroll.contentOffset.y, oldOffset + 30)
+        XCTAssertEqual(claims, 1)
+        XCTAssertEqual(stops, 0)
+    }
+    private var readerSource: MangaSourceReference {
+        .init(extensionID: "owned", sourceID: "reader-tests", name: "Reader fixture", language: "en", homeURL: "https://owned.example")
+    }
+    private actor PageRequests {
+        var indexes = Set<Int>()
+        func add(_ index: Int) { indexes.insert(index) }
+        func contains(_ index: Int) -> Bool { indexes.contains(index) }
     }
     @MainActor
     func testLongStripKeepsItsAspectRatioWithinDecodedMemoryBudget() async throws {
