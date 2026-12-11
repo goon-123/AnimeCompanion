@@ -57,6 +57,39 @@ final class WebtoonImageTests: XCTestCase {
         XCTAssertTrue(back.image === previous.image)
     }
     @MainActor
+    func testAppendingNextChapterExtendsTheSameCanvasWithoutChangingItsOffset() {
+        var strip = WebtoonPageStrip()
+        let first = SourceMangaChapter(url: "/first", name: "Chapter 1")
+        let next = SourceMangaChapter(url: "/next", name: "Chapter 2")
+        let page = SourceMangaImage(index: 0, imageURL: "https://owned.example/page")
+        let source = MangaSourceReference(extensionID: "owned", sourceID: "fixture", name: "Fixture", language: "en", homeURL: "https://owned.example")
+        let layoutID = UUID()
+        func canvas(_ strip: WebtoonPageStrip) -> WebtoonCanvas {
+            WebtoonCanvas(source: source, version: "1", layoutID: layoutID, activeChapterURL: first.url,
+                strip: strip, initial: nil, jump: nil, preferences: .init(), autoScroll: false,
+                scrollingAllowed: true, scrubbing: false, preloadingAllowed: false,
+                hasNext: true, nextError: nil, nextNeedsVerification: false,
+                loader: { _ in throw URLError(.notConnectedToInternet) }, onPosition: { _, _, _, _, _ in },
+                onApproachTail: { _ in }, onTap: {}, onDrag: {}, onHoldChanged: { _ in }, onAutoStop: {}, onRetryNext: {})
+        }
+        strip.append(first, pages: [page, page])
+        let initial = canvas(strip)
+        let coordinator = initial.makeCoordinator()
+        let scroll = WebtoonScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+        scroll.delegate = coordinator
+        coordinator.attach(scroll)
+        defer { coordinator.stop() }
+        coordinator.update(initial)
+        coordinator.scrollViewWillBeginDragging(scroll)
+        scroll.contentOffset.y = 300
+        let before = scroll.contentOffset
+        let height = scroll.contentSize.height
+        strip.append(next, pages: [page, page])
+        coordinator.update(canvas(strip))
+        XCTAssertGreaterThan(scroll.contentSize.height, height)
+        XCTAssertEqual(scroll.contentOffset.y, before.y, accuracy: 0.5)
+    }
+    @MainActor
     func testLongStripKeepsItsAspectRatioWithinDecodedMemoryBudget() async throws {
         let data = drawing(width: 1000, height: 12000)
         let key = MangaImageKey(source: "owned", version: "one", page: SourceMangaImage(index: 0, imageURL: "https://example.invalid/strip"))

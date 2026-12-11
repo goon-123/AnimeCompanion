@@ -112,42 +112,28 @@ final class LibraryCustomizationUITests: XCTestCase {
         return app.scrollViews["webtoon-canvas"]
     }
     @MainActor private func chapter(_ canvas: XCUIElement) -> String { canvas.value as? String ?? "" }
-    @MainActor func testReachingChapterEndLoadsNextWithoutTappingAndCanBeDisabled() {
+    @MainActor func testScrollingCrossesChapterBoundaryInBothDirections() {
         let app = launch(), canvas = openReader(app)
         XCTAssertTrue(chapter(canvas).hasSuffix("/chapter/1"))
-        for _ in 0..<14 {
-            if chapter(canvas).hasSuffix("/chapter/2") { break }
-            canvas.swipeUp(velocity: .slow)
-        }
-        let advanced = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in (canvas.value as? String ?? "").hasSuffix("/chapter/2") }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [advanced], timeout: 15), .completed)
-        capture("Automatically-Loaded-Chapter-2", app)
-        if !app.buttons["webtoon-settings"].exists { canvas.tap() }
-        XCTAssertTrue(app.buttons["webtoon-settings"].waitForExistence(timeout: 5))
-        app.buttons["webtoon-settings"].tap()
-        let automatic = app.switches["webtoon-auto-next"]
-        tapWhenVisible(automatic, in: app)
-        XCTAssertEqual(automatic.value as? String, "0")
-        app.navigationBars["Webtoon reader"].buttons["Done"].tap()
-        for _ in 0..<10 { canvas.swipeUp(velocity: .slow) }
-        XCTAssertTrue(chapter(canvas).hasSuffix("/chapter/2"), "Turning automatic loading off must leave the next chapter manual")
-        capture("Manual-Chapter-Option", app)
+        swipeThrough("/chapter/2", canvas: canvas)
+        XCTAssertFalse(app.buttons["webtoon-end-action"].exists)
+        capture("Continuous-Chapter-2", app)
+        for _ in 0..<10 where !chapter(canvas).hasSuffix("/chapter/1") { canvas.swipeDown(velocity: .slow) }
+        XCTAssertTrue(chapter(canvas).hasSuffix("/chapter/1"), "The preceding chapter should still be above the current chapter")
+        swipeThrough("/chapter/2", canvas: canvas)
+        swipeThrough("/chapter/3", canvas: canvas)
     }
-    @MainActor func testMissingImagePreventsAutomaticAdvanceUntilRetried() {
+    @MainActor func testAnImageFailureLeavesTheNextChapterScrollable() {
         let app = launch(failedPage: true), canvas = openReader(app)
-        for _ in 0..<7 { canvas.swipeUp(velocity: .slow) }
-        XCTAssertTrue(chapter(canvas).hasSuffix("/chapter/1"))
-        for _ in 0..<7 {
-            if app.buttons["webtoon-retry-1"].isHittable { break }
-            canvas.swipeDown(velocity: .slow)
-        }
-        tapWhenVisible(app.buttons["webtoon-retry-1"], in: app)
-        for _ in 0..<14 {
-            if chapter(canvas).hasSuffix("/chapter/2") { break }
-            canvas.swipeUp(velocity: .slow)
-        }
-        let advanced = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in (canvas.value as? String ?? "").hasSuffix("/chapter/2") }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [advanced], timeout: 15), .completed)
-        capture("Retry-Then-Automatic-Chapter", app)
+        swipeThrough("/chapter/2", canvas: canvas)
+        XCTAssertFalse(app.buttons["webtoon-end-action"].exists)
+        capture("Continuous-Chapter-After-Missing-Image", app)
+    }
+    @MainActor private func swipeThrough(_ chapterURL: String, canvas: XCUIElement) {
+        for _ in 0..<20 where !chapter(canvas).hasSuffix(chapterURL) { canvas.swipeUp(velocity: .slow) }
+        let reached = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (canvas.value as? String ?? "").hasSuffix(chapterURL)
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [reached], timeout: 10), .completed)
     }
 }

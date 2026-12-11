@@ -14,8 +14,9 @@ struct WebtoonJump: Equatable {
 struct WebtoonCanvas: UIViewRepresentable {
     let source: MangaSourceReference
     let version: String
-    let chapterKey: String
-    let pages: [SourceMangaImage]
+    let layoutID: UUID
+    let activeChapterURL: String
+    let strip: WebtoonPageStrip
     let initial: MangaReadingPosition?
     let jump: WebtoonJump?
     let preferences: WebtoonPreferences
@@ -24,14 +25,16 @@ struct WebtoonCanvas: UIViewRepresentable {
     let scrubbing: Bool
     let preloadingAllowed: Bool
     let hasNext: Bool
+    let nextError: String?
+    let nextNeedsVerification: Bool
     let loader: @Sendable (SourceMangaImage) async throws -> Data
-    let onPosition: (Int, Double, Bool, Int, Bool) -> Void
-    let onChapterEnd: (String, Bool) -> Void
+    let onPosition: (WebtoonPageStrip.Chapter, Int, Double, Bool, WebtoonPageStrip.Chapter?) -> Void
+    let onApproachTail: (String) -> Void
     let onTap: () -> Void
     let onDrag: () -> Void
     let onHoldChanged: (Bool) -> Void
     let onAutoStop: () -> Void
-    let onNext: () -> Void
+    let onRetryNext: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIView(context: Context) -> WebtoonScrollView {
@@ -54,7 +57,7 @@ struct WebtoonCanvas: UIViewRepresentable {
         weak var scroll: WebtoonScrollView?
         let content = UIView()
         private let end = WebtoonEndView()
-        private var chapter = ""
+        private var layoutID: UUID?
         private var pages: [SourceMangaImage] = []
         private var ratios: [Double] = []
         private var offsets: [CGFloat] = []
@@ -80,7 +83,8 @@ struct WebtoonCanvas: UIViewRepresentable {
         private var lastReport = 0.0
         private var displayLink: CADisplayLink?
         private var motion = WebtoonScrollMotion()
-        private var continuation = WebtoonChapterContinuation()
+        private var lastReportedChapter: WebtoonPageStrip.Chapter?
+        private var requestedTail: String?
         private weak var holdGesture: UILongPressGestureRecognizer?
         private var holding = false
         init(_ parent: WebtoonCanvas) { self.parent = parent }
@@ -101,29 +105,39 @@ struct WebtoonCanvas: UIViewRepresentable {
             hold.delegate = self; hold.cancelsTouchesInView = false
             scroll.addGestureRecognizer(hold); holdGesture = hold
             tap.require(toFail: hold); double.require(toFail: hold)
-            end.action = { [weak self] in self?.parent.onNext() }
+            end.action = { [weak self] in self?.parent.onRetryNext() }
         }
         func update(_ value: WebtoonCanvas) {
             let appearanceChanged = parent.preferences.sidePadding != value.preferences.sidePadding || parent.preferences.background != value.preferences.background
-            let interrupted = parent.scrollingAllowed && !value.scrollingAllowed
             let endedScrub = parent.scrubbing && !value.scrubbing
             let preloadingChanged = parent.preloadingAllowed != value.preloadingAllowed
             let sourceChanged = parent.version != value.version
+            let reset = layoutID != value.layoutID
+            let previousAnchor = anchor()
             parent = value
-            if interrupted { continuation.reset(chapter: chapter) }
-            scroll?.accessibilityValue = value.chapterKey
-            if chapter != value.chapterKey || pages != value.pages || sourceChanged {
+            scroll?.accessibilityValue = value.activeChapterURL
+            end.configure(hasNext: value.hasNext, error: value.nextError, needsVerification: value.nextNeedsVerification)
+            if reset || sourceChanged {
                 endHold()
                 stopLoads(); generation = UUID()
                 cells.values.forEach { $0.removeFromSuperview() }; cells.removeAll()
-                chapter = value.chapterKey; continuation.reset(chapter: chapter); pages = value.pages; ratios = Array(repeating: 1.7, count: pages.count)
+                layoutID = value.layoutID; pages = value.strip.pages; ratios = Array(repeating: 1.7, count: pages.count)
                 offsets = []; failures.removeAll(); succeeded.removeAll(); warmed.removeAll(); lastJump = nil
                 decodedAhead.removeAll(); prefetchFocus = nil; direction = 1; displayedPage = nil
-                preparingNextChapter = false
+                preparingNextChapter = false; lastReportedChapter = nil; requestedTail = nil
                 layoutScheduled = false; windowDirty = true; windowRange = nil
-                pending = (min(max(0, value.initial?.pageIndex ?? 0), max(0, pages.count - 1)), value.initial?.fraction ?? 0)
+                pending = !reset ? previousAnchor.map { ($0.0, Double($0.1)) } : nil
+                if pending == nil {
+                    pending = (min(max(0, value.initial?.pageIndex ?? 0), max(0, pages.count - 1)), value.initial?.fraction ?? 0)
+                }
                 scroll?.setZoomScale(1, animated: false); lastWidth = 0
                 layout(preserving: nil)
+            } else if pages.count < value.strip.pages.count {
+                // A new chapter extends this scroll view without touching the
+                // displayed cells, zoom level, offset or current gesture.
+                ratios.append(contentsOf: repeatElement(1.7, count: value.strip.pages.count - pages.count))
+                pages = value.strip.pages
+                layout(preserving: previousAnchor)
             } else if appearanceChanged { layout(preserving: anchor()) }
             if let jump = value.jump, jump.id != lastJump, !pages.isEmpty {
                 lastJump = jump.id; pending = (min(max(0, jump.page), pages.count - 1), min(1, max(0, jump.fraction)))
@@ -136,10 +150,9 @@ struct WebtoonCanvas: UIViewRepresentable {
                 windowDirty = true
                 applyPending(); window()
             }
-            end.button.setTitle(value.hasNext ? "Next chapter" : "Back to chapters", for: .normal)
             holdGesture?.isEnabled = value.scrollingAllowed && value.preferences.holdToScroll
             if !value.scrollingAllowed || !value.preferences.holdToScroll { endHold() }
-            if !value.preloadingAllowed { stopPreloading() }
+            if !value.preloadingAllowed { stopPreloading(); requestedTail = nil }
             if endedScrub || preloadingChanged { windowDirty = true }
             updateMotion()
             window()
@@ -204,7 +217,10 @@ struct WebtoonCanvas: UIViewRepresentable {
             let width = columnWidth(scroll)
             offsets = [0]
             for ratio in ratios { offsets.append(offsets.last! + width * CGFloat(ratio)) }
-            let size = CGSize(width: scroll.bounds.width, height: (offsets.last ?? 0) + (pages.isEmpty ? 0 : 180))
+            let tailStart = parent.strip.chapters.last?.range.lowerBound ?? 0
+            let tailHeight = (offsets.last ?? 0) - offsets[tailStart]
+            let footerHeight = pages.isEmpty ? 0 : max(120, scroll.bounds.height / zoom - tailHeight)
+            let size = CGSize(width: scroll.bounds.width, height: (offsets.last ?? 0) + footerHeight)
             // Set bounds/center rather than frame while UIScrollView owns a
             // nonidentity zoom transform.
             content.bounds.size = size
@@ -215,7 +231,7 @@ struct WebtoonCanvas: UIViewRepresentable {
             for (index, cell) in cells where index < pages.count {
                 cell.frame = CGRect(x: x, y: offsets[index], width: width, height: offsets[index + 1] - offsets[index])
             }
-            end.frame = CGRect(x: x + 20, y: offsets.last ?? 0, width: max(0, width - 40), height: 180)
+            end.frame = CGRect(x: x + 20, y: offsets.last ?? 0, width: max(0, width - 40), height: footerHeight)
             let background: UIColor
             switch parent.preferences.background {
             case .black: background = .black
@@ -274,13 +290,16 @@ struct WebtoonCanvas: UIViewRepresentable {
             let focusChanged = prefetchFocus != priority
             if let previous = prefetchFocus, focusChanged { direction = priority > previous ? 1 : -1 }
             prefetchFocus = priority
-            let nearEnd = isNearEnd(top: top, viewport: viewport)
-            let prepareNext = nearEnd && parent.hasNext
+            let segment = parent.strip.chapter(at: current)
+            let nearEnd = segment.map { isNearEnd(of: $0, top: top, viewport: viewport) } ?? false
+            let opening = nearEnd ? segment.flatMap { parent.strip.chapter(at: $0.range.upperBound) } : nil
+            let prepareNext = nearEnd && (opening != nil || parent.hasNext)
             let preparationChanged = preparingNextChapter != prepareNext
             preparingNextChapter = prepareNext
             if let warmTask, !range.contains(warmTask.page), warmTask.page != priority,
+               opening?.range.prefix(2).contains(warmTask.page) != true,
                prepareNext || (focusChanged && (warmTask.page - priority) * direction < -1) {
-                stopPreloading()
+                stopPreloading(); windowDirty = true
             }
             // Per-frame scrolling only updates the small visible tile window.
             // Page allocation, sorting and load scheduling run at boundaries.
@@ -307,7 +326,8 @@ struct WebtoonCanvas: UIViewRepresentable {
             }
             for index in ordered {
                 if cells[index] == nil {
-                    let cell = WebtoonPageView(number: index + 1)
+                    let number = parent.strip.chapter(at: index)?.localPage(index) ?? index
+                    let cell = WebtoonPageView(number: number + 1)
                     cell.frame = CGRect(x: (scroll.bounds.width - width) / 2, y: offsets[index], width: width, height: offsets[index + 1] - offsets[index])
                     cell.retry = { [weak self] in self?.retry(index) }
                     content.insertSubview(cell, belowSubview: end); cells[index] = cell
@@ -320,22 +340,23 @@ struct WebtoonCanvas: UIViewRepresentable {
                 }
             }
             updateTiles(in: visible)
-            if tasks.isEmpty && !prepareNext { preload(around: current) }
+            if tasks.isEmpty, let segment { preload(around: current, segment: segment, opening: opening) }
         }
-        private func isNearEnd(top: CGFloat, viewport: CGFloat) -> Bool {
-            (offsets.last ?? .greatestFiniteMagnitude) - top <= viewport * 2.5
+        private func isNearEnd(of segment: WebtoonPageStrip.Chapter, top: CGFloat, viewport: CGFloat) -> Bool {
+            offsets[segment.range.upperBound] - top <= viewport * 2.5
         }
-        private func preload(around current: Int) {
+        private func preload(around current: Int, segment: WebtoonPageStrip.Chapter, opening: WebtoonPageStrip.Chapter?) {
             guard let scroll, parent.preloadingAllowed, !parent.scrubbing, warmTask == nil else { return }
-            let nearby = [1, 2, 3, -1, 4, -2].map { current + $0 * direction }
+            let openingPages = opening.map { Array($0.range.prefix(2)) } ?? []
+            let nearby = openingPages + [1, 2, 3, -1, 4, -2].map { current + $0 * direction }
             func available(_ index: Int) -> Bool {
                 pages.indices.contains(index) && index != current && !succeeded.contains(index) && !failures.contains(index)
             }
             let nearbyPage = nearby.first { available($0) && !decodedAhead.contains($0) }
-            let strideSize = max(1, (pages.count + 23) / 24)
-            let sample = stride(from: 0, to: pages.count, by: strideSize)
+            let strideSize = max(1, (segment.count + 23) / 24)
+            let sample = stride(from: segment.range.lowerBound, to: segment.range.upperBound, by: strideSize)
             func needsBytes(_ index: Int) -> Bool { available(index) && !warmed.contains(index) }
-            let last = pages.count - 1
+            let last = segment.range.upperBound - 1
             guard let index = nearbyPage ?? sample.first(where: needsBytes) ?? (needsBytes(last) ? last : nil) else { return }
             let token = generation, page = pages[index], loader = parent.loader
             let key = MangaImageKey(source: parent.source.id, version: parent.version, page: page)
@@ -408,7 +429,6 @@ struct WebtoonCanvas: UIViewRepresentable {
             windowDirty = true
             if changedSize || layoutScheduled { scheduleLayout() }
             else { applyPending(); window(); report(force: true) }
-            end.subtitle.text = succeeded.count == pages.count ? "You reached the end." : "Some pages have not loaded yet."
         }
         private func retry(_ index: Int) {
             failures.remove(index); tasks.removeValue(forKey: index)?.1.cancel(); windowDirty = true; load(index, refresh: true)
@@ -417,9 +437,20 @@ struct WebtoonCanvas: UIViewRepresentable {
             guard let scroll, !layingOut, !pages.isEmpty, offsets.count == pages.count + 1 else { return }
             let now = CACurrentMediaTime()
             guard force || now - lastReport > 0.20 else { return }; lastReport = now
-            let viewport = scroll.bounds.height / scroll.zoomScale
             let y = max(0, scroll.contentOffset.y / scroll.zoomScale)
             let page = index(at: y)
+            guard let segment = parent.strip.chapter(at: page) else { return }
+            let token = generation
+            let tail = segment.chapter.url
+            if parent.hasNext && parent.nextError == nil && parent.preloadingAllowed && !parent.scrubbing,
+               segment.range.upperBound == pages.count, requestedTail != tail,
+               isNearEnd(of: segment, top: y, viewport: scroll.bounds.height / scroll.zoomScale) {
+                requestedTail = tail
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.generation == token, self.requestedTail == tail else { return }
+                    self.parent.onApproachTail(tail)
+                }
+            }
             guard cells[page]?.hasImage == true, pending == nil else { return }
             let width = imageWidth(scroll)
             if displayedPage != page {
@@ -427,31 +458,25 @@ struct WebtoonCanvas: UIViewRepresentable {
                 let key = MangaImageKey(source: parent.source.id, version: parent.version, page: pages[page])
                 Task { await MangaImagePipeline.shared.didDisplay(key, width: width) }
             }
-            let fraction = min(1, max(0, (y - offsets[page]) / max(1, offsets[page + 1] - offsets[page])))
-            let complete = y + viewport >= offsets.last! - 2 && succeeded.count == pages.count
-            let token = generation
-            let scrolling = parent.autoScroll
             DispatchQueue.main.async { [weak self] in
                 guard let self, let scroll = self.scroll, self.generation == token, self.pending == nil,
                       self.index(at: max(0, scroll.contentOffset.y / scroll.zoomScale)) == page else { return }
                 let top = max(0, scroll.contentOffset.y / scroll.zoomScale)
                 let viewport = scroll.bounds.height / scroll.zoomScale
-                self.parent.onPosition(page, Double(fraction), complete, self.imageWidth(scroll), self.isNearEnd(top: top, viewport: viewport))
-                let bottom = top + viewport
-                let atEnd = bottom >= (self.offsets.last ?? .greatestFiniteMagnitude) + 60
-                if self.continuation.claim(chapter: self.chapter, enabled: self.parent.preferences.autoLoadNextChapter,
-                    hasNext: self.parent.hasNext, atEnd: atEnd, imagesComplete: self.succeeded.count == self.pages.count,
-                    allowed: self.parent.scrollingAllowed, zoomed: scroll.zoomScale > 1.01) {
-                    self.parent.onChapterEnd(self.chapter, scrolling)
+                let fraction = min(1, max(0, (top - self.offsets[page]) / max(1, self.offsets[page + 1] - self.offsets[page])))
+                let complete = top + viewport >= self.offsets[segment.range.upperBound] - 2 && segment.range.allSatisfy(self.succeeded.contains)
+                var finished: WebtoonPageStrip.Chapter?
+                if let previous = self.lastReportedChapter, previous.range.upperBound == segment.range.lowerBound,
+                   previous.range.allSatisfy(self.succeeded.contains) {
+                    finished = previous
                 }
+                self.lastReportedChapter = segment
+                self.parent.onPosition(segment, segment.localPage(page), Double(fraction), complete, finished)
             }
         }
         func viewForZooming(in scrollView: UIScrollView) -> UIView? { content }
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             guard !layingOut else { return }
-            if pending == nil && (scrollView.isDragging || scrollView.isDecelerating || parent.autoScroll || holding) {
-                continuation.didScroll()
-            }
             window(); report()
         }
         func scrollViewDidZoom(_ scrollView: UIScrollView) { guard !layingOut else { return }; window(); report(force: true) }
@@ -497,8 +522,12 @@ struct WebtoonCanvas: UIViewRepresentable {
         }
         @objc private func tick(_ link: CADisplayLink) {
             guard let scroll, parent.scrollingAllowed, parent.autoScroll || holding, !scroll.isDragging, !scroll.isDecelerating, !scroll.isZooming else { motion.reset(); return }
-            guard !pages.isEmpty, cells[index(at: max(0, scroll.contentOffset.y / scroll.zoomScale))]?.hasImage == true else {
-                endHold(); stopMotion(); parent.onAutoStop(); return
+            guard !pages.isEmpty else { return }
+            let page = index(at: max(0, scroll.contentOffset.y / scroll.zoomScale))
+            guard cells[page]?.hasImage == true else {
+                motion.reset()
+                if failures.contains(page) { endHold(); stopMotion(); parent.onAutoStop() }
+                return
             }
             let maximum = max(0, scroll.contentSize.height - scroll.bounds.height)
             // UIScrollView rounds offsets to physical pixels. Accumulate the
@@ -507,7 +536,10 @@ struct WebtoonCanvas: UIViewRepresentable {
             let next = motion.next(timestamp: link.timestamp, offset: Double(scroll.contentOffset.y),
                 speed: parent.preferences.autoScrollSpeed, maximum: Double(maximum))
             scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: CGFloat(next)), animated: false)
-            if next >= Double(maximum) - 0.5 { endHold(); stopMotion(); parent.onAutoStop(); report(force: true) }
+            if next >= Double(maximum) - 0.5 {
+                if parent.hasNext && parent.nextError == nil { motion.reset(); report() }
+                else { endHold(); stopMotion(); parent.onAutoStop(); report(force: true) }
+            }
         }
         private func stopLoads() { stopPreloading(); tasks.values.forEach { $0.1.cancel() }; tasks.removeAll() }
         func stop() {
@@ -639,23 +671,34 @@ private final class WebtoonPageView: UIView {
 }
 
 private final class WebtoonEndView: UIView {
-    let label = UILabel(), subtitle = UILabel(), button = UIButton(type: .system)
+    let label = UILabel()
+    private let subtitle = UILabel()
+    private let button = UIButton(type: .system)
+    private let spinner = UIActivityIndicatorView(style: .medium)
     var action: (() -> Void)?
     override init(frame: CGRect) {
         super.init(frame: frame)
-        label.text = "End of chapter"; label.textAlignment = .center; label.font = .systemFont(ofSize: 20, weight: .bold)
-        subtitle.textAlignment = .center; subtitle.font = .systemFont(ofSize: 13); subtitle.textColor = .gray
+        label.textAlignment = .center; label.font = .systemFont(ofSize: 17, weight: .semibold)
+        subtitle.textAlignment = .center; subtitle.font = .systemFont(ofSize: 13); subtitle.textColor = .gray; subtitle.numberOfLines = 2
         button.backgroundColor = UIColor(red: 0.69, green: 0.77, blue: 1, alpha: 1); button.setTitleColor(.black, for: .normal)
-        button.layer.cornerRadius = 22; button.accessibilityIdentifier = "webtoon-end-action"
+        button.layer.cornerRadius = 22; button.accessibilityIdentifier = "webtoon-next-retry"
         button.addTarget(self, action: #selector(tapped), for: .touchUpInside)
-        [label, subtitle, button].forEach(addSubview)
+        [label, subtitle, button, spinner].forEach(addSubview)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+    func configure(hasNext: Bool, error: String?, needsVerification: Bool) {
+        label.text = error != nil ? "Couldn’t load the next chapter" : hasNext ? "Loading next chapter…" : "End of series"
+        subtitle.text = error
+        button.isHidden = error == nil
+        button.setTitle(needsVerification ? "Verify on website" : "Retry", for: .normal)
+        if hasNext && error == nil { spinner.startAnimating() } else { spinner.stopAnimating() }
+    }
     override func layoutSubviews() {
         super.layoutSubviews()
-        label.frame = CGRect(x: 0, y: 22, width: bounds.width, height: 28)
-        subtitle.frame = CGRect(x: 0, y: 55, width: bounds.width, height: 24)
-        button.frame = CGRect(x: max(0, (bounds.width - 280) / 2), y: 94, width: min(280, bounds.width), height: 46)
+        label.frame = CGRect(x: 0, y: 5, width: bounds.width, height: 27)
+        subtitle.frame = CGRect(x: 0, y: 33, width: bounds.width, height: 30)
+        spinner.center = CGPoint(x: bounds.midX, y: 51)
+        button.frame = CGRect(x: max(0, (bounds.width - 280) / 2), y: 68, width: min(280, bounds.width), height: 44)
     }
     @objc private func tapped() { action?() }
 }
