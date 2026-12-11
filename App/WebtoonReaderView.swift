@@ -259,7 +259,7 @@ struct WebtoonReaderView: View {
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var links: MangaSourceLinkStore
     private let dismissReader: () -> Void
-    @Environment(\.scenePhase) private var scene
+    private let scene: ScenePhase
     @StateObject private var model: WebtoonReaderModel
     @StateObject private var progressSync = MangaProgressSyncModel()
     @State private var progressSettings = false
@@ -281,7 +281,8 @@ struct WebtoonReaderView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var originalIdleTimer = false
     @State private var capturedIdleTimer = false
-    init(route: MangaReaderRoute, dismiss: @escaping () -> Void) {
+    init(route: MangaReaderRoute, scene: ScenePhase, dismiss: @escaping () -> Void) {
+        self.scene = scene
         _model = StateObject(wrappedValue: WebtoonReaderModel(route))
         dismissReader = dismiss
     }

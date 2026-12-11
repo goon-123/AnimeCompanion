@@ -1,3 +1,7 @@
+## Reader scrolling and chapter loading (0.62.54, build 209)
+
+The custom reader host now receives the presenting scene phase at presentation and on lifecycle changes. Hold, auto-scroll and continuation all use this phase. The manual simulator run includes presented-reader checks for hold and release, auto-scroll into chapter two and manual chapter crossing in both directions.
+
 ## Shared main and webtoon reader fixes (0.62.53, build 208)
 
 `main` contains the topic-branch history through 0.62.52. The reader saves

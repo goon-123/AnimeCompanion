@@ -1,3 +1,7 @@
+## Reader scrolling and chapter loading (0.62.54, build 209)
+
+Hold a page to scroll and lift to stop. Try Auto-scroll at 45 and 480 pt/s, then scroll manually through the chapter divider. Leaving the app pauses scrolling.
+
 ## Shared main and webtoon reader fixes (0.62.53, build 208)
 
 `main` includes the work through 0.62.52 and is the shared branch for future work.

@@ -112,6 +112,20 @@ final class LibraryCustomizationUITests: XCTestCase {
         return app.scrollViews["webtoon-canvas"]
     }
     @MainActor private func chapter(_ canvas: XCUIElement) -> String { canvas.value as? String ?? "" }
+    @MainActor func testAutoScrollAdvancesThroughPresentedReader() {
+        let app = launch(), canvas = openReader(app)
+        XCTAssertTrue(chapter(canvas).hasSuffix("/chapter/1"))
+        app.buttons["webtoon-scroll-speed"].tap()
+        app.buttons["480 pt/s"].tap()
+        let toggle = app.buttons["webtoon-auto-scroll-toggle"]
+        toggle.tap()
+        let enteredNext = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value ENDSWITH %@", "/chapter/2"), object: canvas)
+        XCTAssertEqual(XCTWaiter.wait(for: [enteredNext], timeout: 25), .completed)
+        XCTAssertEqual(toggle.value as? String, "Scrolling")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "Paused")
+    }
     @MainActor func testScrollingCrossesChapterBoundaryInBothDirections() {
         let app = launch(), canvas = openReader(app)
         XCTAssertTrue(chapter(canvas).hasSuffix("/chapter/1"))

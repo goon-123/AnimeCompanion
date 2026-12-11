@@ -622,7 +622,13 @@ struct WebtoonCanvas: UIViewRepresentable {
         func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
             continuation.clearReadingIntent(); endHold(); stopMotion(); parent.onDrag()
         }
-        func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if !decelerate { report(force: true) } }
+        func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+            // At a restored bottom the pan can finish without changing the offset.
+            if scrollView.panGestureRecognizer.translation(in: scrollView).y < 0 {
+                readMovement(in: scrollView)
+            }
+            if !decelerate { report(force: true) }
+        }
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { report(force: true) }
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             var view = touch.view
@@ -644,6 +650,7 @@ struct WebtoonCanvas: UIViewRepresentable {
                 guard parent.scrollingAllowed, parent.preferences.holdToScroll, let scroll, !scroll.isDragging, !scroll.isZooming else { return }
                 scroll.setContentOffset(scroll.contentOffset, animated: false)
                 pending = nil; holding = true
+                windowDirty = true; window()
                 parent.onHoldChanged(true); updateMotion()
             case .ended, .cancelled, .failed:
                 endHold()

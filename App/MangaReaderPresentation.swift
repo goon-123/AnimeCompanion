@@ -3,6 +3,7 @@ import UIKit
 
 /// Keeps the chapter list underneath the reader during an interactive exit.
 struct MangaReaderPresentation: UIViewControllerRepresentable {
+    @Environment(\.scenePhase) private var scenePhase
     @Binding var route: MangaReaderRoute?
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var reading: MangaReadingStore
@@ -13,19 +14,24 @@ struct MangaReaderPresentation: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Anchor { Anchor() }
 
     func updateUIViewController(_ anchor: Anchor, context: Context) {
-        guard let route, anchor.reader == nil else { return }
+        // The custom UIKit presentation has its own SwiftUI root. Forward
+        // the presenting window's phase on launch and every lifecycle change.
+        guard let route else { return }
+        if let reader = anchor.reader {
+            if anchor.phase != scenePhase {
+                anchor.phase = scenePhase
+                reader.rootView = readerContent(route, anchor: anchor)
+            }
+            return
+        }
         let selection = $route
         anchor.presentWhenReady = { [weak anchor] in
             guard let anchor, selection.wrappedValue?.id == route.id, anchor.reader == nil,
                   var presenter = anchor.view.window?.rootViewController else { return }
             while let presented = presenter.presentedViewController { presenter = presented }
             guard !presenter.isBeingDismissed else { return }
-            let content = WebtoonReaderView(route: route) { [weak anchor] in
-                anchor?.reader?.dismiss(animated: !reduceMotion)
-            }
-                .environmentObject(extensions).environmentObject(reading)
-                .environmentObject(account).environmentObject(links)
-            let reader = UIHostingController(rootView: AnyView(content))
+            anchor.phase = scenePhase
+            let reader = UIHostingController(rootView: readerContent(route, anchor: anchor))
             reader.modalPresentationStyle = .custom
             reader.modalPresentationCapturesStatusBarAppearance = true
             reader.transitioningDelegate = anchor.transition
@@ -40,9 +46,19 @@ struct MangaReaderPresentation: UIViewControllerRepresentable {
         DispatchQueue.main.async { [weak anchor] in anchor?.presentWhenReady?() }
     }
 
+    private func readerContent(_ route: MangaReaderRoute, anchor: Anchor) -> AnyView {
+        let content = WebtoonReaderView(route: route, scene: scenePhase) { [weak anchor] in
+            anchor?.reader?.dismiss(animated: !reduceMotion)
+        }
+            .environmentObject(extensions).environmentObject(reading)
+            .environmentObject(account).environmentObject(links)
+        return AnyView(content)
+    }
+
     final class Anchor: UIViewController {
+        var phase: ScenePhase?
         var presentWhenReady: (() -> Void)?
-        weak var reader: UIViewController?
+        weak var reader: UIHostingController<AnyView>?
         fileprivate let transition = ReaderTransition()
 
         override func loadView() {

@@ -231,8 +231,13 @@ if [[ "$test_scope" == reader ]]; then
   )
 fi
 if [[ "$test_scope" == runtime ]]; then
-  # The Swift runtime and fixture tests alone, without the simulator UI journeys.
-  test_arguments=(-only-testing:MangaRuntimeTests)
+  # Exercise the actual reader presentation as well as the isolated canvas.
+  test_arguments=(
+    -only-testing:MangaRuntimeTests
+    -only-testing:AnimeCompanionUITests/WebtoonReaderUITests/testHoldScrollingStopsOnReleaseAndSpeedCanBeChanged
+    -only-testing:AnimeCompanionUITests/LibraryCustomizationUITests/testAutoScrollAdvancesThroughPresentedReader
+    -only-testing:AnimeCompanionUITests/LibraryCustomizationUITests/testScrollingCrossesChapterBoundaryInBothDirections
+  )
 fi
 if [[ "$test_scope" == visuals ]]; then
   test_arguments=(-only-testing:AnimeCompanionUITests/NativeVisualGalleryUITests)
