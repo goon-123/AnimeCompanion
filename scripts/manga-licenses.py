@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 
 root = Path(__file__).resolve().parents[1]
-metadata = json.loads(subprocess.check_output(["cargo", "+1.99.1", "metadata", "--locked", "--manifest-path", str(root / "Tools/MangaRuntime/Cargo.toml"), "--format-version", "1"]))
+metadata = json.loads(subprocess.check_output(["rustup", "run", "1.99.1", "cargo", "metadata", "--locked", "--manifest-path", str(root / "Tools/MangaRuntime/Cargo.toml"), "--format-version", "1"]))
 parts = [(root / "Tools/MangaRuntime/NOTICE.txt").read_text()]
 for package in sorted(metadata["packages"], key=lambda item: (item["name"], item["version"])):
     directory = Path(package["manifest_path"]).parent

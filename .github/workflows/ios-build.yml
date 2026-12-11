@@ -201,7 +201,8 @@ jobs:
           # Only a compact EXACT hit covers all native inputs plus the Xcode,
           # SDK and Rust versions. Repackage both simulator architectures.
           if [[ '${{ steps.manga-runtime-cache.outputs.cache-hit }}' == true && "$complete" == true ]] && command -v rustup >/dev/null; then
-            source "$HOME/.cargo/env"
+            cargo_env="${CARGO_HOME:-$HOME/.cargo}/env"
+            if [[ -r "$cargo_env" ]]; then source "$cargo_env"; fi
             rustup toolchain install 1.99.1 --profile minimal
             python3 scripts/prepare-manga-interpreter.py
             python3 scripts/manga-licenses.py
@@ -216,7 +217,7 @@ jobs:
             bash scripts/build-manga-runtime.sh
           fi
       - name: Test real classic and modern APKs through the C bridge
-        run: bash scripts/test-manga-runtime.sh
+        run: rustup run 1.99.1 bash scripts/test-manga-runtime.sh
       - name: Preserve compiled runtime for retries
         if: ${{ success() && steps.manga-runtime-cache.outputs.cache-primary-key != '' && steps.manga-runtime-cache.outputs.cache-hit != 'true' }}
         continue-on-error: true
