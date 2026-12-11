@@ -1,5 +1,12 @@
 ## Webtoon display positions, gated append and image scheduling — 0.62.46 (201)
 
+The release workflow built commit `e2a43b8` on `claude/0.62.6`.
+[Download the unsigned IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48830017675/artifacts/16549041777)
+
+Swift core and the iOS simulator reader regressions passed. One existing
+WebKit fixture passed on retry. The 421 Rust fixture tests passed. Strict
+Clippy reported two lints in the existing runtime source.
+
 The display page follows a reading line between the top and bottom of the
 viewport. Saves retain the top-page index and fraction. The continuation gate
 requires reading intent and a loaded tail with no visible Retry. It appends

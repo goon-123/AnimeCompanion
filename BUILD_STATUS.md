@@ -1,5 +1,7 @@
 ## Webtoon page counter, continuous chapters and read-ahead — 0.62.46 (201)
 
+[Download the unsigned iPhone and iPad IPA](https://github.com/goon-123/AnimeCompanion/actions/runs/48830017675/artifacts/16549041777)
+
 The counter and scrubber follow the images visible near the end of a chapter.
 AniNext saves the top of the viewport so reopening the same chapter restores
 its position. Prepared chapters appear below the current chapter with
