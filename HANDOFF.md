@@ -1,3 +1,14 @@
+## Inline chapter breaks and continuation recovery — 0.62.52 (207)
+
+The reader starts the next page-list request when the first page is displayed.
+Its queue priority is above speculative source work and its UI deadline is
+30 seconds, including time spent in the queue. A source session change
+restarts an affected request once. The footer reflects the actual load state.
+
+Chapter breaks are virtualized alongside page views. Page heights exclude
+breaks, while scroll coordinates include them. An anchor preserves its place
+inside an image or after its end when appending the next chapter.
+
 ## Continuous chapter scroll — 0.62.51 (206)
 
 The source reader appends chapters to its existing scroll view, preserving

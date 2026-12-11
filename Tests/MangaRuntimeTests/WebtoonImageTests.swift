@@ -57,7 +57,7 @@ final class WebtoonImageTests: XCTestCase {
         XCTAssertTrue(back.image === previous.image)
     }
     @MainActor
-    func testAppendingNextChapterExtendsTheSameCanvasWithoutChangingItsOffset() {
+    func testAppendingNextChapterPlacesItsBreakBetweenImagesWithoutShiftingOffset() throws {
         var strip = WebtoonPageStrip()
         let first = SourceMangaChapter(url: "/first", name: "Chapter 1")
         let next = SourceMangaChapter(url: "/next", name: "Chapter 2")
@@ -68,26 +68,33 @@ final class WebtoonImageTests: XCTestCase {
             WebtoonCanvas(source: source, version: "1", layoutID: layoutID, activeChapterURL: first.url,
                 strip: strip, initial: nil, jump: nil, preferences: .init(), autoScroll: false,
                 scrollingAllowed: true, scrubbing: false, preloadingAllowed: false,
-                hasNext: true, nextError: nil, nextNeedsVerification: false,
+                hasNext: true, nextLoad: .idle,
                 loader: { _ in throw URLError(.notConnectedToInternet) }, onPosition: { _, _, _, _, _ in },
                 onApproachTail: { _ in }, onTap: {}, onDrag: {}, onHoldChanged: { _ in }, onAutoStop: {}, onRetryNext: {})
         }
         strip.append(first, pages: [page, page])
         let initial = canvas(strip)
         let coordinator = initial.makeCoordinator()
-        let scroll = WebtoonScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+        let scroll = WebtoonScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
         scroll.delegate = coordinator
         coordinator.attach(scroll)
         defer { coordinator.stop() }
         coordinator.update(initial)
         coordinator.scrollViewWillBeginDragging(scroll)
-        scroll.contentOffset.y = 300
+        scroll.contentOffset.y = 740
         let before = scroll.contentOffset
+        XCTAssertEqual(before.y, 740, accuracy: 0.5)
         let height = scroll.contentSize.height
         strip.append(next, pages: [page, page])
         coordinator.update(canvas(strip))
         XCTAssertGreaterThan(scroll.contentSize.height, height)
         XCTAssertEqual(scroll.contentOffset.y, before.y, accuracy: 0.5)
+        let marker = try XCTUnwrap(coordinator.content.subviews.first { $0.accessibilityIdentifier == "webtoon-chapter-break" })
+        XCTAssertEqual(marker.accessibilityLabel, "Finished Chapter 1. Current Chapter 2.")
+        XCTAssertEqual(marker.frame.minY, 390 * 1.7 * 2, accuracy: 0.5)
+        XCTAssertTrue(coordinator.content.subviews.contains { view in
+            view !== marker && abs(view.frame.minY - marker.frame.maxY) < 0.5 && view.bounds.height > 0
+        }, "The next chapter's opening image should begin just below its break")
     }
     @MainActor
     func testLongStripKeepsItsAspectRatioWithinDecodedMemoryBudget() async throws {
