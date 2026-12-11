@@ -1,3 +1,14 @@
+## Chapter breaks and earlier source loading — 0.62.52 (207)
+
+As soon as a source chapter starts displaying, AniNext fetches the next
+chapter and prepares its opening image. A Finished and Current divider sits between the
+last image and the first image of the next chapter. The reader stays in the
+same scroll view. A stalled request now times out and offers Retry.
+
+On a phone, revisit the chapter pair that stopped at the loading message.
+Scroll through the divider and check that the next chapter's image follows it.
+Scroll back across the divider to check that both chapters stay in place.
+
 ## Continuous source reader — 0.62.51 (206)
 
 AniNext starts loading the next source chapter before you reach the bottom.

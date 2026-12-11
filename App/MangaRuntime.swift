@@ -17,6 +17,9 @@ enum MangaRuntime {
     @TaskLocal static var attended = true
     @TaskLocal static var quietSourceLoad = false
     @TaskLocal static var bulkSearch = false
+    /// The next chapter is part of the active reading session. Give it the
+    /// next available slot ahead of distant images and unrelated source work.
+    @TaskLocal static var readerContinuation = false
     /// Where a check notes each website request, for its report's debug part.
     @TaskLocal static var trail: MangaRequestTrail?
     static func sessionKey(apkSHA256: String, sourceID: String) -> String { apkSHA256 + ":" + sourceID }
@@ -140,11 +143,12 @@ enum MangaRuntime {
         let digest = SHA256.hash(data: apk).map { String(format: "%02x", $0) }.joined()
         let defersChecks = quietSourceLoad
         let searchingSources = bulkSearch
+        let priority: Operation.QueuePriority = readerContinuation ? .veryHigh : searchingSources ? .high : .normal
         let host = MangaRuntimeHTTP(networking: networking, sourceKey: sessionKey(apkSHA256: digest, sourceID: sourceID ?? "inspection"),
                                     showsChecks: attended && !defersChecks, bulkSearch: searchingSources, trail: trail)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                schedule(bulkSource: defersChecks ? sourceID : nil, priority: searchingSources ? .high : .normal) {
+                schedule(bulkSource: defersChecks ? sourceID : nil, priority: priority) {
                     host.begin()
                     defer { host.finish() }
                     do {
