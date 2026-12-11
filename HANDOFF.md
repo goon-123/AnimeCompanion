@@ -1,3 +1,61 @@
+## Inline chapter breaks and continuation recovery — 0.62.52 (207)
+
+The reader starts the next page-list request when the first page is displayed.
+Its queue priority is above speculative source work and its UI deadline is
+30 seconds, including time spent in the queue. A source session change
+restarts an affected request once. The footer reflects the actual load state.
+
+Chapter breaks are virtualized alongside page views. Page heights exclude
+breaks, while scroll coordinates include them. An anchor preserves its place
+inside an image or after its end when appending the next chapter.
+
+## Continuous chapter scroll — 0.62.51 (206)
+
+The source reader appends chapters to its existing scroll view, preserving
+the live offset, cells and zoom. The strip maps global offsets back to local
+page numbers. Progress is buffered per chapter and flushed in reading order.
+Chapter prefetch and scrolling work independently of any individual page
+failure. The footer shows loading, retry, or the end of the series.
+
+## Directional reader caching — 0.62.50 (205)
+
+Speculative image cache inserts preserve up to three recently displayed page
+keys within the existing byte and bitmap budgets. The canvas uses page
+movement to order window requests and nearby full-quality prefetch. It keeps
+download-only prefetch for sampled targets farther away.
+
+Next chapter metadata prepares early. Within one and a half screens of the
+end, the canvas yields speculative work to the next chapter's opening
+images. Opening requests are shared with the new chapter when it takes over.
+
+## Scrubber image quality and scroll pagination — 0.62.49 (204)
+
+The canvas uses one display-quality decode per width bucket. The download
+cache serves both foreground loads and idle prefetch. Prefetch decodes nearby
+pages and warms original bytes throughout the chapter within the existing
+cache limits. Scrubber changes prioritize the latest page.
+
+List footers reuse the discovery scroll observer and request each page
+cursor once near the end. Retry actions remain available for failed pages.
+The updated search fixture scrolls to results from both catalog providers.
+
+Bulk search reports verification as a per-source state. The Verify action
+opens the visible session sheet where the website can show a check. The
+session revision causes a new search after saving. Successful results from
+other sources come from the existing cache.
+
+## Live scrubbing, reader exit and search entry points — 0.62.48 (203)
+
+The reader canvas jumps during slider updates and suppresses progress reports
+during dragging. Its bounded preview cache uses the full-image download cache
+and a small decode budget. Foreground rendering takes priority over speculative
+preview work. The UIKit reader presentation provides a driven horizontal
+exit and restores the reader on cancellation.
+
+Explore routes carry a catalog scope and activate the native search field
+once per presentation. Bulk sources have four slots and a 12-second runtime
+budget after queuing. Challenges surface as per-source verification status.
+
 ## Linked story routing and progressive episode details — 0.62.47 (202)
 
 Saved Stories resolves source links by the active MangaBaka account and

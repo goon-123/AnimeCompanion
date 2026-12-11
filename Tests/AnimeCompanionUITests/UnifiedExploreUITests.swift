@@ -87,11 +87,8 @@ final class UnifiedExploreUITests: XCTestCase {
         XCTAssertTrue(app.scrollViews["anime-detail-scroll"].waitForExistence(timeout: 15))
         app.returnToBrowsing()
         capture("Unified-Search-Both-Catalogs", app)
-        tap(app.buttons["unified-search-more-reading"], app)
-        XCTAssertTrue(app.buttons["explore-story-mangabaka:75"].waitForExistence(timeout: 15))
-        XCTAssertFalse(app.buttons["unified-search-more-reading"].exists)
-        XCTAssertTrue(app.buttons["unified-search-more-anime"].exists)
-        tap(app.buttons["unified-search-more-anime"], app)
+        app.revealInContent(app.buttons["explore-story-mangabaka:75"])
+        XCTAssertTrue(app.buttons["explore-story-anilist:3"].waitForExistence(timeout: 15))
         let counts = app.staticTexts["unified-search-counts"]
         let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "4 anime · 4 manga & novels loaded"), object: counts)
         XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 15), .completed)

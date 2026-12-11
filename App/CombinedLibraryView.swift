@@ -59,14 +59,10 @@ struct CombinedLibraryView: View {
                     ContentUnavailableView("No matching titles", systemImage: "books.vertical",
                         description: Text("Choose another status, change your search, or add a title from Explore."))
                 }
-                if reading.hasMoreLibrary {
-                    VStack(spacing: 8) {
-                        Text("Syncing remaining books for complete search and sorting…")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Button("Continue syncing books") { Task { await loadReading() } }.buttonStyle(.bordered)
-                            .disabled(reading.loadingLibrary)
-                    }.frame(maxWidth: .infinity)
-                }
+                AutomaticPageFooter(cursor: reading.library.count,
+                    ready: reading.connected && reading.hasMoreLibrary && !reading.loadingLibrary && reading.libraryError == nil) {
+                    await loadReading()
+                }.id(reading.connectionID)
                 Text("Anime progress syncs with AniList. Reading progress syncs with MangaBaka.")
                     .font(.caption2).foregroundStyle(.secondary)
             }.padding(20).frame(maxWidth: layout == "grid" ? 1180 : 1000).frame(maxWidth: .infinity)

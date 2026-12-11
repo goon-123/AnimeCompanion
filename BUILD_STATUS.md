@@ -1,3 +1,79 @@
+## Chapter breaks and earlier source loading — 0.62.52 (207)
+
+As soon as a source chapter starts displaying, AniNext fetches the next
+chapter and prepares its opening image. A Finished and Current divider sits between the
+last image and the first image of the next chapter. The reader stays in the
+same scroll view. A stalled request now times out and offers Retry.
+
+On a phone, revisit the chapter pair that stopped at the loading message.
+Scroll through the divider and check that the next chapter's image follows it.
+Scroll back across the divider to check that both chapters stay in place.
+
+## Continuous source reader — 0.62.51 (206)
+
+AniNext starts loading the next source chapter before you reach the bottom.
+Its pages appear directly after the current chapter. Keep scrolling to read
+on, or scroll back up across the same boundary. The page counter and saved
+position follow the chapter in view. A source failure leaves a retry action.
+
+On a phone, open a series with three consecutive chapters. Scroll from the
+first into the second, back into the first, then onward into the third.
+Reopen the reader and check that it resumes in the chapter you last read.
+
+## Directional reader caching — 0.62.50 (205)
+
+The reader gives recently displayed pages priority over speculative loads in
+its existing memory budget. It prepares nearby pages at reading quality in
+the direction you move and warms more distant downloads for scrubbing.
+
+The reader gets the next chapter's page list in advance. Near the end of
+the current chapter, it prioritizes the next chapter's opening images.
+Image downloads already underway can continue into that chapter.
+
+On a phone, read ahead in a long chapter, scrub back to recently viewed
+pages, and then continue across the chapter boundary. Check that recent pages
+stay sharp and that the opening of the next chapter appears promptly.
+
+## Sharp reader pages and automatic list paging — 0.62.49 (204)
+
+The reader uses the regular page image throughout scrubbing. It decodes
+nearby pages ahead of time and caches original downloads for more distant
+scrub targets. The selected page gets priority while the slider moves.
+
+Explore results, source catalogs, libraries, episode lists, and discussions
+request the next page as you approach the bottom. A failed request shows a
+retry action.
+
+Search shows a Verify action next to the affected source while other results
+keep arriving. Complete the check in the visible source sheet. AniNext can
+reuse that session while it remains valid.
+
+On a phone, open a chapter with at least 20 pages. Scrub ahead, then return
+to the first page and check that sharp pages stay sharp. Scroll through a
+catalog and an episode list to confirm that the next pages load on their own.
+Verify a source from search and try the same search again.
+
+## Live reader scrubber and Explore search — 0.62.48 (203)
+
+Dragging the reader scrubber moves the page immediately. The reader prepares
+small previews near the current page and across the chapter while the screen
+is idle. It upgrades the selected page to full quality using the cached bytes
+when available. A swipe right from the left edge slides the reader over the chapter list
+and snaps back if released early.
+
+Anime Explore has a floating Search button and starts with All catalogs.
+Manga Explore has a toolbar Search button and starts with Manga. Both open
+the search screen with the keyboard focused.
+
+Installed-source search runs up to four sources at once and streams results
+as they return. Each search has a short time limit. Sources that require
+verification offer an action to open the source. Active website sessions can
+be reused across searches.
+
+On a phone, scrub slowly and quickly across a long chapter. Try a short edge
+swipe, then a full one. Check both Explore search buttons after scrolling and
+run an installed-source search with a slow or verification-required source.
+
 ## Linked saved stories and faster episodes — 0.62.47 (202)
 
 Linked titles in Saved Stories open the MangaBaka page with Chapters

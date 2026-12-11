@@ -29,6 +29,74 @@ final class WebtoonImageTests: XCTestCase {
         XCTAssertTrue(cover.image === revisited.image)
     }
     @MainActor
+    func testPrefetchedPageBytesDecodeAtReaderResolutionAndRemainSharpOnReturn() async throws {
+        let pipeline = MangaImagePipeline()
+        let key = MangaImageKey(source: "owned", version: "one", page: .init(index: 12, imageURL: "https://example.invalid/12"))
+        let data = drawing(width: 500, height: 1000)
+        try await pipeline.prefetchBytes(for: key) { data }
+        let full = try await pipeline.image(key: key, width: 512) { throw URLError(.notConnectedToInternet) }
+        XCTAssertEqual(full.image.width, 500)
+        let revisited = try await pipeline.image(key: key, width: 512) { throw URLError(.notConnectedToInternet) }
+        XCTAssertTrue(revisited.image === full.image)
+        XCTAssertEqual(revisited.image.height, 1000)
+    }
+    @MainActor
+    func testReadAheadKeepsRecentlyDisplayedStripsDecodedWithinBudget() async throws {
+        let pipeline = MangaImagePipeline()
+        let data = drawing(width: 1000, height: 6000)
+        let keys = (0...2).map { index in
+            MangaImageKey(source: "owned", version: "one", page: .init(index: index, imageURL: "https://example.invalid/\(index)"))
+        }
+        let previous = try await pipeline.image(key: keys[0], width: 1200) { data }
+        await pipeline.didDisplay(keys[0], width: 1200)
+        let current = try await pipeline.image(key: keys[1], width: 1200) { data }
+        await pipeline.didDisplay(keys[1], width: 1200)
+        let ahead = try await pipeline.image(key: keys[2], width: 1200, prefetch: true) { data }
+        XCTAssertGreaterThan(previous.cost + current.cost + ahead.cost, 64_000_000)
+        let back = try await pipeline.image(key: keys[0], width: 1200) { throw URLError(.notConnectedToInternet) }
+        XCTAssertTrue(back.image === previous.image)
+    }
+    @MainActor
+    func testAppendingNextChapterPlacesItsBreakBetweenImagesWithoutShiftingOffset() throws {
+        var strip = WebtoonPageStrip()
+        let first = SourceMangaChapter(url: "/first", name: "Chapter 1")
+        let next = SourceMangaChapter(url: "/next", name: "Chapter 2")
+        let page = SourceMangaImage(index: 0, imageURL: "https://owned.example/page")
+        let source = MangaSourceReference(extensionID: "owned", sourceID: "fixture", name: "Fixture", language: "en", homeURL: "https://owned.example")
+        let layoutID = UUID()
+        func canvas(_ strip: WebtoonPageStrip) -> WebtoonCanvas {
+            WebtoonCanvas(source: source, version: "1", layoutID: layoutID, activeChapterURL: first.url,
+                strip: strip, initial: nil, jump: nil, preferences: .init(), autoScroll: false,
+                scrollingAllowed: true, scrubbing: false, preloadingAllowed: false,
+                hasNext: true, nextLoad: .idle,
+                loader: { _ in throw URLError(.notConnectedToInternet) }, onPosition: { _, _, _, _, _ in },
+                onApproachTail: { _ in }, onTap: {}, onDrag: {}, onHoldChanged: { _ in }, onAutoStop: {}, onRetryNext: {})
+        }
+        strip.append(first, pages: [page, page])
+        let initial = canvas(strip)
+        let coordinator = initial.makeCoordinator()
+        let scroll = WebtoonScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
+        scroll.delegate = coordinator
+        coordinator.attach(scroll)
+        defer { coordinator.stop() }
+        coordinator.update(initial)
+        coordinator.scrollViewWillBeginDragging(scroll)
+        scroll.contentOffset.y = 740
+        let before = scroll.contentOffset
+        XCTAssertEqual(before.y, 740, accuracy: 0.5)
+        let height = scroll.contentSize.height
+        strip.append(next, pages: [page, page])
+        coordinator.update(canvas(strip))
+        XCTAssertGreaterThan(scroll.contentSize.height, height)
+        XCTAssertEqual(scroll.contentOffset.y, before.y, accuracy: 0.5)
+        let marker = try XCTUnwrap(coordinator.content.subviews.first { $0.accessibilityIdentifier == "webtoon-chapter-break" })
+        XCTAssertEqual(marker.accessibilityLabel, "Finished Chapter 1. Current Chapter 2.")
+        XCTAssertEqual(marker.frame.minY, 390 * 1.7 * 2, accuracy: 0.5)
+        XCTAssertTrue(coordinator.content.subviews.contains { view in
+            view !== marker && abs(view.frame.minY - marker.frame.maxY) < 0.5 && view.bounds.height > 0
+        }, "The next chapter's opening image should begin just below its break")
+    }
+    @MainActor
     func testLongStripKeepsItsAspectRatioWithinDecodedMemoryBudget() async throws {
         let data = drawing(width: 1000, height: 12000)
         let key = MangaImageKey(source: "owned", version: "one", page: SourceMangaImage(index: 0, imageURL: "https://example.invalid/strip"))

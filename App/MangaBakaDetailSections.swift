@@ -119,13 +119,24 @@ struct MangaBakaCoverGallery: View {
             HStack { Text("Covers").font(.title2.bold()); Spacer(); Text(visible.count.formatted()).font(.caption).foregroundStyle(.secondary) }
             if !visible.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 14) { ForEach(visible) { cover in coverButton(cover) } }
+                    LazyHStack(alignment: .top, spacing: 14) {
+                        ForEach(visible) { cover in coverButton(cover) }
+                        if hasMore && error == nil {
+                            Color.clear.frame(width: 1, height: 206)
+                                .task(id: page) { await load(next: true) }
+                                .accessibilityHidden(true)
+                        }
+                    }
                 }
             }
             if loading { ProgressView("Loading covers…") }
             if let error { NoticeView(message: error) { retry += 1 } }
             if !loading && visible.isEmpty && error == nil { Text("No additional covers are available for this title and content setting.").font(.subheadline).foregroundStyle(.secondary) }
-            if hasMore && !loading { Button("Load more covers") { Task { await load(next: true) } }.buttonStyle(.bordered) }
+            if visible.isEmpty {
+                AutomaticPageFooter(cursor: page, ready: hasMore && !loading && error == nil) {
+                    await load(next: true)
+                }
+            }
         }.task(id: "\(series.id)-\(preferences.mangaBakaContent)-\(retry)-\(refreshToken)") { await load() }
             .fullScreenCover(item: $preview) { item in AnimeImageViewer(preview: item, gallery: gallery) }
             .onChange(of: preferences.mangaBakaContent) { _, _ in preview = nil }

@@ -31,7 +31,7 @@ void ac_manga_release_sessions(void);
 void ac_manga_release_source(const char *source_id);
 ```
 
-- Run synchronous calls off the main thread. AniNext allows up to two bulk
+- Run synchronous calls off the main thread. AniNext allows up to four bulk
   searches against different sources at once and serializes all other operations.
   Calls sharing a source ID or cache directory must run in order.
 - `http` is called once per request the extension makes and must block until

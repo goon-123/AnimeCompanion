@@ -16,6 +16,10 @@ enum MangaRuntime {
     /// clear it, so a source's own site check never interrupts them.
     @TaskLocal static var attended = true
     @TaskLocal static var quietSourceLoad = false
+    @TaskLocal static var bulkSearch = false
+    /// The next chapter is part of the active reading session. Give it the
+    /// next available slot ahead of distant images and unrelated source work.
+    @TaskLocal static var readerContinuation = false
     /// Where a check notes each website request, for its report's debug part.
     @TaskLocal static var trail: MangaRequestTrail?
     static func sessionKey(apkSHA256: String, sourceID: String) -> String { apkSHA256 + ":" + sourceID }
@@ -39,12 +43,12 @@ enum MangaRuntime {
         let queue = OperationQueue()
         queue.name = "com.animecompanion.manga-runtime"
         queue.qualityOfService = .userInitiated
-        queue.maxConcurrentOperationCount = 2
+        queue.maxConcurrentOperationCount = MangaBulkSearch.maximumConcurrentSources
         return queue
     }()
     private static let submissionLock = NSLock()
 
-    static func schedule(bulkSource: String?, work: @escaping @Sendable () -> Void) {
+    static func schedule(bulkSource: String?, priority: Operation.QueuePriority = .normal, work: @escaping @Sendable () -> Void) {
         submissionLock.lock()
         defer { submissionLock.unlock() }
         guard let bulkSource else {
@@ -53,6 +57,7 @@ enum MangaRuntime {
         }
         let operation = BlockOperation(block: work)
         operation.name = bulkSource
+        operation.queuePriority = priority
         for earlier in queue.operations where earlier.name == bulkSource {
             operation.addDependency(earlier)
         }
@@ -137,11 +142,14 @@ enum MangaRuntime {
         guard let json = String(data: input, encoding: .utf8) else { throw MangaExtensionError.runtimeFailure }
         let digest = SHA256.hash(data: apk).map { String(format: "%02x", $0) }.joined()
         let defersChecks = quietSourceLoad
+        let searchingSources = bulkSearch
+        let priority: Operation.QueuePriority = readerContinuation ? .veryHigh : searchingSources ? .high : .normal
         let host = MangaRuntimeHTTP(networking: networking, sourceKey: sessionKey(apkSHA256: digest, sourceID: sourceID ?? "inspection"),
-                                    showsChecks: attended && !defersChecks, trail: trail)
+                                    showsChecks: attended && !defersChecks, bulkSearch: searchingSources, trail: trail)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                schedule(bulkSource: defersChecks ? sourceID : nil) {
+                schedule(bulkSource: defersChecks ? sourceID : nil, priority: priority) {
+                    host.begin()
                     defer { host.finish() }
                     do {
                         try host.checkCancellation()
@@ -202,7 +210,9 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
     private let sourceKey: String
     private let browser: MangaRuntimeBrowser
     private let trail: MangaRequestTrail?
-    private let started = Date()
+    private var started = Date()
+    private let stepSeconds: TimeInterval
+    private let bulkSearch: Bool
     private let lock = NSLock()
     /// Time the person has spent on a site check, which the limit leaves
     /// out (up to three minutes), and when the open one appeared.
@@ -211,7 +221,7 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
     private var deadline: Date {
         lock.lock(); defer { lock.unlock() }
         let open = checkSince.map { Date().timeIntervalSince($0) } ?? 0
-        return started.addingTimeInterval(MangaExtensionError.stepSeconds + min(180, checkTime + open))
+        return started.addingTimeInterval(stepSeconds + min(180, checkTime + open))
     }
     private var stopped = false
     private var storedFailure: Error?
@@ -225,12 +235,20 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
     static let responseLimit = 32_000_000
     private var ownedSession: URLSession?
     private var requests: [Int: MangaNetworkRequest] = [:]
-    init(networking: Bool, sourceKey: String, showsChecks: Bool = false, trail: MangaRequestTrail? = nil) {
+    init(networking: Bool, sourceKey: String, showsChecks: Bool = false, bulkSearch: Bool = false, trail: MangaRequestTrail? = nil) {
+        self.bulkSearch = bulkSearch
+        stepSeconds = bulkSearch ? 12 : MangaExtensionError.stepSeconds
         self.networking = networking; self.sourceKey = sourceKey; self.trail = trail
         let timer = MangaCheckTimer()
         self.browser = MangaRuntimeBrowser(sourceKey: sourceKey, showsChecks: showsChecks, onCheck: { timer.changed($0) })
         super.init()
         timer.owner = self
+    }
+    func begin() {
+        guard bulkSearch else { return }
+        lock.lock()
+        started = Date()
+        lock.unlock()
     }
     fileprivate func checkVisible(_ visible: Bool) {
         lock.lock(); defer { lock.unlock() }
@@ -261,7 +279,11 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
         try lifetime.check()
         lock.lock(); let cancelled = stopped; lock.unlock()
         if cancelled { throw CancellationError() }
-        if Date() >= deadline { throw MangaExtensionError.timeLimit }
+        if Date() >= deadline { throw deadlineError }
+    }
+    private var deadlineError: Error {
+        if bulkSearch { return ServiceError.message("This source is taking too long. Open it to finish searching.") }
+        return MangaExtensionError.timeLimit
     }
     private func record(_ error: Error) { lock.lock(); if storedFailure == nil { storedFailure = error }; lock.unlock() }
     /// Public websites only, over https. Android lets extensions use plain
@@ -332,6 +354,7 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
         var asked: String?
         let began = Date()
         do {
+            if bulkSearch && deferredSiteCheck { throw MangaExtensionError.websiteVerification }
             try checkCancellation()
             guard networking else { throw MangaExtensionError.runtimeFailure }
             let request = try JSONDecoder().decode(Request.self, from: Data(bytes: input, count: strlen(input)))
@@ -374,7 +397,7 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
             let wait = deadline.timeIntervalSinceNow
             guard pending.semaphore.wait(timeout: .now() + max(1, min(122, wait))) == .success else {
                 // Waiting stopped at the step's limit, not the website's.
-                task.cancel(); throw wait <= 122 ? MangaExtensionError.timeLimit : URLError(.timedOut)
+                task.cancel(); throw wait <= 122 ? deadlineError : URLError(.timedOut)
             }
             try checkCancellation()
             let (data, response) = try pending.result.get()
@@ -384,6 +407,9 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
             if response.statusCode >= 400 {
                 let challenge = MangaWebsiteCheck.isChallenge(response, body: data)
                 if challenge {
+                    if bulkSearch {
+                        lock.lock(); siteCheckRequested = true; lock.unlock()
+                    }
                     MangaWebsiteCheck.noteChallenge(source: sourceKey, url: MangaWebsiteCheck.verificationPage(for: url, response: response, body: data))
                 }
                 record(challenge ? MangaExtensionError.websiteVerification : MangaRuntimeIssue(kind: "httpStatus", status: response.statusCode))
@@ -403,7 +429,8 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
             let result = try JSONSerialization.data(withJSONObject: payload)
             return String(data: result, encoding: .utf8).flatMap { strdup($0) }
         } catch {
-            record(error)
+            let failure = bulkSearch && (error as? URLError)?.code == .timedOut ? deadlineError : error
+            record(failure)
             if let trail, let asked {
                 trail.add("\(asked) → failed after \(MangaRequestTrail.milliseconds(since: began)) ms: \(MangaRequestTrail.reason(error))")
             }

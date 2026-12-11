@@ -23,39 +23,73 @@ actor MangaImagePipeline {
     static let shared = MangaImagePipeline()
     static let covers = MangaImagePipeline(coverArtwork: true)
     private let lifetime: TimeInterval
-    private struct Variant: Hashable, Sendable { let key: MangaImageKey; let width: Int }
+    private struct Variant: Hashable, Sendable {
+        let key: MangaImageKey
+        let width: Int
+    }
     private var bytes: BoundedCache<MangaImageKey, Data>
     private var images: BoundedCache<Variant, MangaBitmap>
     private let downloads = RequestCoalescer<MangaImageKey, Data>()
     private let decodes = RequestCoalescer<Variant, MangaBitmap>()
     private var generation: UInt64 = 0
+    private var recentlyDisplayed: [Variant] = []
     init(coverArtwork: Bool = false) {
         lifetime = coverArtwork ? 1800 : 300
         bytes = .init(maximumCount: coverArtwork ? 256 : 64, maximumCost: coverArtwork ? 24_000_000 : 32_000_000)
         images = .init(maximumCount: coverArtwork ? 160 : 32, maximumCost: coverArtwork ? 32_000_000 : 64_000_000)
     }
 
-    func image(key: MangaImageKey, width: Int, refresh: Bool = false,
+    private func variant(for key: MangaImageKey, width: Int) -> Variant {
+        Variant(key: key, width: [256, 512, 800, 1200, 1600].first { $0 >= width } ?? 1600)
+    }
+
+    func image(key: MangaImageKey, width: Int, refresh: Bool = false, prefetch: Bool = false,
                loader: @escaping @Sendable () async throws -> Data) async throws -> MangaBitmap {
-        let variant = Variant(key: key, width: [256, 512, 800, 1200, 1600].first { $0 >= width } ?? 1600)
+        let variant = variant(for: key, width: width)
         if refresh {
             generation &+= 1; bytes.remove(key); images.remove { $0.key == key }
         } else if let value = images.value(for: variant) { return value }
         let started = generation
-        let data = try await sourceBytes(for: key, loader: loader)
-        return try await decodes.value(for: variant) { try await self.decode(data, variant: variant, generation: started) }
+        let data = try await sourceBytes(for: key, prefetch: prefetch, loader: loader)
+        let bitmap = try await decodes.value(for: variant) { try await self.decode(data, variant: variant) }
+        try Task.checkCancellation()
+        if generation == started {
+            if let cached = images.value(for: variant) { return cached }
+            images.insert(bitmap, for: variant, cost: bitmap.cost, expiresAt: Date().addingTimeInterval(lifetime),
+                          retaining: prefetch ? Set(recentlyDisplayed) : [])
+        }
+        return bitmap
     }
 
-    private func sourceBytes(for key: MangaImageKey, loader: @escaping @Sendable () async throws -> Data) async throws -> Data {
+    /// Keep nearby pages decoded and more distant pages ready in the download
+    /// cache. Both use the same download as a foreground reader request.
+    func prefetchBytes(for key: MangaImageKey, loader: @escaping @Sendable () async throws -> Data) async throws {
+        _ = try await sourceBytes(for: key, prefetch: true, loader: loader)
+    }
+
+    func didDisplay(_ key: MangaImageKey, width: Int) {
+        let variant = variant(for: key, width: width)
+        recentlyDisplayed.removeAll { $0.key == key }
+        recentlyDisplayed.insert(variant, at: 0)
+        if recentlyDisplayed.count > 3 { recentlyDisplayed.removeLast() }
+        _ = images.value(for: variant)
+        _ = bytes.value(for: key)
+    }
+
+    private func sourceBytes(for key: MangaImageKey, prefetch: Bool, loader: @escaping @Sendable () async throws -> Data) async throws -> Data {
         if let cached = bytes.value(for: key) { return cached }
         let started = generation
         let data = try await downloads.value(for: key, operation: loader)
         try Task.checkCancellation()
         guard !data.isEmpty, data.count <= 16_000_000 else { throw ArtworkError.tooLarge }
-        if generation == started { bytes.insert(data, for: key, cost: data.count, expiresAt: Date().addingTimeInterval(lifetime)) }
+        if generation == started {
+            if let cached = bytes.value(for: key) { return cached }
+            bytes.insert(data, for: key, cost: data.count, expiresAt: Date().addingTimeInterval(lifetime),
+                         retaining: prefetch ? Set(recentlyDisplayed.map(\.key)) : [])
+        }
         return data
     }
-    private func decode(_ data: Data, variant: Variant, generation started: UInt64) throws -> MangaBitmap {
+    private func decode(_ data: Data, variant: Variant) throws -> MangaBitmap {
         try Task.checkCancellation()
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, options),
@@ -87,11 +121,11 @@ actor MangaImagePipeline {
         }
         // Later frames decode on demand at the same size as frame 0.
         let animation = MangaAnimation(source: source, maxPixelSize: maxPixelSize, first: image)
-        let value = MangaBitmap(image: image, tiles: tiles, animation: animation)
-        if generation == started { images.insert(value, for: variant, cost: value.cost, expiresAt: Date().addingTimeInterval(lifetime)) }
-        return value
+        return MangaBitmap(image: image, tiles: tiles, animation: animation)
     }
-    func clearMemory() { generation &+= 1; bytes.removeAll(); images.removeAll() }
+    func clearMemory() {
+        generation &+= 1; bytes.removeAll(); images.removeAll(); recentlyDisplayed.removeAll()
+    }
 }
 
 @MainActor

@@ -194,9 +194,9 @@ private struct MangaLibrarySourcePicker: View {
                     }
                     if account.loadingLibrary { ProgressView("Loading your library…") }
                     else if series.isEmpty { Text("No matching manga in your library yet. Choose a MangaBaka result above to add it.").foregroundStyle(.secondary) }
-                    if account.hasMoreLibrary && !account.loadingLibrary {
-                        Button("Load more library titles") { Task { await loadLibrary() } }
-                    }
+                    AutomaticPageFooter(cursor: account.library.count, ready: account.hasMoreLibrary && !account.loadingLibrary && account.libraryError == nil) {
+                        await loadLibrary()
+                    }.id(account.connectionID)
                 }
                 if let error = account.libraryError { Section { Text(error); Button("Retry library") { Task { await loadLibrary(refresh: true) } } } }
                 if let error = addError ?? links.error { Section { Text(error).foregroundStyle(.orange) } }

@@ -94,7 +94,7 @@ private struct HomeDashboardView: View {
             }
             .onDrop(of: [HomeWidgetDrag.type], delegate: HomeWidgetDropDelegate(target: nil, saved: $sections, dragging: $dragging, enabled: editing))
             .animeNavigation().mangaBakaNavigation()
-            .navigationDestination(for: ExploreSearchRoute.self) { _ in UnifiedExploreSearchView().animeNavigation().mangaBakaNavigation() }
+            .navigationDestination(for: ExploreSearchRoute.self) { route in UnifiedExploreSearchView(initialScope: route.scope).animeNavigation().mangaBakaNavigation() }
             .navigationDestination(for: HomeDestination.self) { destination in
                 switch destination {
                 case .schedule(let route):

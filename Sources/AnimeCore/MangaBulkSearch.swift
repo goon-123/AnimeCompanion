@@ -4,10 +4,12 @@ public enum MangaBulkSearchEvent: Sendable {
     case started(MangaSourceReference)
     case results(MangaSourceReference, SourceMangaPage)
     case failed(MangaSourceReference, String)
+    case verificationRequired(MangaSourceReference)
 }
 
 /// Streams independent first pages while keeping active source requests bounded.
 public enum MangaBulkSearch {
+    public static let maximumConcurrentSources = 4
     public static let pinnedOnlyKey = "manga.search.pinnedOnly.v1"
 
     public static func sources(in installations: [InstalledMangaExtension], allowMature: Bool,
@@ -45,10 +47,13 @@ public enum MangaBulkSearch {
                         return .results(source, .init(mangas: page.mangas.filter {
                             !$0.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && urls.insert($0.url).inserted
                         }, hasNext: page.hasNext))
-                    } catch { return .failed(source, error.localizedDescription) }
+                    } catch {
+                        if MangaExtensionError.needsWebsiteVerification(error) { return .verificationRequired(source) }
+                        return .failed(source, error.localizedDescription)
+                    }
                 }
             }
-            for _ in 0..<2 { if let source = iterator.next() { enqueue(source) } }
+            for _ in 0..<maximumConcurrentSources { if let source = iterator.next() { enqueue(source) } }
             for await event in group {
                 guard !Task.isCancelled else { group.cancelAll(); return }
                 receive(event)

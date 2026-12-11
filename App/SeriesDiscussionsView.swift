@@ -79,10 +79,12 @@ struct SeriesDiscussionsView: View {
                     }
                     if loading { ProgressView("Finding AniList discussions…").frame(maxWidth: .infinity).padding() }
                     else if matches.isEmpty && error == nil {
-                        Text(episode == nil ? "No series discussions found yet." : "No exact single-episode discussion found yet. Search more threads or adjust numbering if this series uses a known offset.")
+                        Text(episode == nil ? "No series discussions found yet." : "No exact single-episode discussion found yet. Keep scrolling or adjust numbering if this series uses a known offset.")
                             .font(.caption).foregroundStyle(.secondary).companionPanel()
                     }
-                    if hasMore && !loading { Button("Search more threads") { Task { await load(reset: false) } }.buttonStyle(.bordered) }
+                    AutomaticPageFooter(cursor: page, ready: hasMore && !loading && error == nil) {
+                        await load(reset: false)
+                    }.id(loadKey)
                     CommunityWebButton(title: "Open AniList discussions", url: originalURL)
                 }
             }.padding(16).frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
@@ -133,7 +135,11 @@ struct SeriesDiscussionsView: View {
             let result = try await store.aniList.communityThreads(mediaID: anime.id, page: requestedPage, refresh: refresh)
             try Task.checkCancellation(); guard attempt == current else { return }
             var ids = Set(threads.map(\.id))
-            threads += result.threads.filter { ids.insert($0.id).inserted }
+            let incoming = result.threads.filter { ids.insert($0.id).inserted }
+            if requestedPage > 1 && incoming.isEmpty && result.hasNextPage {
+                throw ServiceError.message("This page repeated the same discussions. Try again.")
+            }
+            threads += incoming
             page = requestedPage; hasMore = result.hasNextPage
         } catch is CancellationError {} catch { if attempt == current { self.error = error.localizedDescription } }
     }
