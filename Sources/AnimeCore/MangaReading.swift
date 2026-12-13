@@ -71,6 +71,13 @@ public struct MangaReadingRecord: Codable, Identifiable, Sendable {
     public let addedAt: Date
     public var lastReadAt: Date?
     public var lastChapterURL: String?
+    public var chapterURLs: [String]?
+    public var savedAt: Date?
+    public var unreadCount: Int? {
+        guard let chapterURLs else { return nil }
+        let read = Set(positions.filter(\.completed).map(\.chapterURL))
+        return chapterURLs.filter { !read.contains($0) }.count
+    }
     public var positions: [MangaReadingPosition]
     public var id: String { title.id }
     public init(title: MangaTitleReference, saved: Bool = false, addedAt: Date = Date()) {
@@ -117,6 +124,7 @@ public struct MangaReadingState: Codable, Sendable {
     public func record(_ id: String) -> MangaReadingRecord? { records.first { $0.id == id } }
     public mutating func save(_ title: MangaTitleReference, saved: Bool) {
         let index = ensure(title)
+        if saved && !records[index].saved { records[index].savedAt = Date() }
         records[index].saved = saved
     }
     public mutating func updateMetadata(_ title: MangaTitleReference) {

@@ -228,6 +228,8 @@ public struct MangaBakaSeries: Decodable, Hashable, Identifiable, Sendable {
     public let publishers: [MangaBakaPublisher]
     public let providers: [String]
     public let anilistID: Int?
+    public let malID: Int?
+    public let romanizedTitle: String?
     public let animeAdaptation: MangaBakaAnimeAdaptation?
     public let sourceRatings: [MangaBakaSourceRating]
     public let popularityRank: Int?
@@ -262,6 +264,8 @@ public struct MangaBakaSeries: Decodable, Hashable, Identifiable, Sendable {
         coverImage = c.mbString(.coverImage)
         let sources = (try? c.decode([String: MBProvider].self, forKey: .source)) ?? [:]
         anilistID = sources["anilist"]?.id.flatMap(Int.init)
+        malID = sources["my_anime_list"]?.id.flatMap(Int.init)
+        romanizedTitle = c.mbString(.romanizedTitle)
         animeAdaptation = try? c.decode(MangaBakaAnimeAdaptation.self, forKey: .anime)
         let labels = ["anilist": "AniList", "anime_planet": "Anime-Planet", "anime_news_network": "Anime News Network", "kitsu": "Kitsu", "manga_updates": "MangaUpdates", "my_anime_list": "MyAnimeList", "shikimori": "Shikimori"]
         providers = sources.filter { $0.value.present }.keys.map { labels[$0] ?? $0 }.sorted()

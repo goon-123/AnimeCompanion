@@ -1,3 +1,22 @@
+## Saved series and MangaKatana (0.62.56, build 211)
+
+Saved titles open on the source page. Use the MangaBaka tab for linked
+metadata and the Duplicates filter to compare copies. Unread counts use
+the most recent chapter list opened on this device.
+
+### Phone checklist
+
+- [ ] Badge appears only on linked series
+- [ ] Tap opens the source entry
+- [ ] MangaBaka tab shows only on linked series
+- [ ] Tabs look right in light and dark mode
+- [ ] Same series from 2 sources is flagged
+- [ ] English vs Spanish/romaji titles are flagged
+- [ ] Sequels and spin-offs are not flagged
+- [ ] "Not a duplicate" survives an app restart
+- [ ] Disable a linked source and check that MangaBaka still opens
+- [ ] MangaKatana → Check this source gets past the childrenSize error
+
 ## Reader recovery and Next (0.62.55, build 210)
 
 [Unsigned IPA for build 210](https://github.com/goon-123/AnimeCompanion/actions/runs/49047842877/artifacts/16648667033)

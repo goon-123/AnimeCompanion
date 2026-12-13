@@ -40,6 +40,7 @@ struct AppSessionView: View {
     }
     var body: some View {
             launchRoot.background(Theme.background).scrollContentBackground(.hidden).environment(\.companionSessionStores, sessionStores)
+                .background { SavedCatalogWorker() }
                 .environmentObject(store).environmentObject(store.exploreDubs).environmentObject(discoveryFilters).tint(Theme.accent)
                 .onAppear {
                     ThemeSelection.shared.reload()
@@ -57,7 +58,7 @@ struct AppSessionView: View {
                 .environmentObject(seanime)
                 .environmentObject(navigation)
                 .environmentObject(weeklySchedule)
-                .environmentObject(mangaExtensions).environmentObject(mangaReading)
+                .environmentObject(mangaExtensions).environmentObject(mangaReading).environmentObject(mangaReading.catalog)
                 .environmentObject(mangaSourceLinks)
                 .environmentObject(mangaBaka)
                 .environmentObject(deviceSync)

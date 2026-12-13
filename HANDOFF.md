@@ -1,3 +1,13 @@
+## Saved series and MangaKatana (0.62.56, build 211)
+
+Built on 210 for the requested release branch. SavedCatalog reads public
+metadata through the shared throttled client. Positive results last seven
+days and misses one day. Link state comes from the active account only.
+Exact normalized aliases create possible matches. Shared provider IDs create
+duplicates. Pair dismissals persist locally. Removal keeps reading progress.
+The jsoup compatibility layer counts direct element children for MangaKatana.
+Use the fixture_only manual workflow option for offline service checks.
+
 ## Reader recovery and Next (0.62.55, build 210)
 
 [Unsigned IPA for build 210](https://github.com/goon-123/AnimeCompanion/actions/runs/49047842877/artifacts/16648667033)

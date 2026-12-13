@@ -2,6 +2,10 @@ name: AniNext iOS unsigned IPA
 on:
   workflow_dispatch:
     inputs:
+      fixture_only:
+        description: Use offline fixtures for public service checks
+        type: boolean
+        default: false
       use_build_cache:
         description: Reuse compatible build caches (disable for a clean benchmark)
         type: boolean
@@ -134,9 +138,14 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+      - name: Check MangaBaka and saved series with fixtures
+        if: ${{ inputs.fixture_only }}
+        run: env -u DEVELOPER_DIR swift test -j 2 --filter 'MangaBakaTests|SavedSeriesTests'
       - name: Verify public taxonomy, covers and recommendation contracts
+        if: ${{ !inputs.fixture_only }}
         run: python3 scripts/check-mangabaka-contracts.py
       - name: Exercise the app's live MangaBaka discovery clients
+        if: ${{ !inputs.fixture_only }}
         run: env -u DEVELOPER_DIR ANIMECOMPANION_LIVE_SERVICES=1 swift test -j 2 --filter 'LiveServiceTests.testMangaBaka'
   manga-runtime:
     name: Build on-device manga runtime
@@ -499,10 +508,12 @@ jobs:
           python3 scripts/test-release-privacy.py
           python3 scripts/check-release-privacy.py --source .
       - name: Verify current Keiyoushi repository and package checksums
+        if: ${{ !inputs.fixture_only }}
         env:
           ANIMECOMPANION_GITHUB_READ_TOKEN: ${{ github.token }}
         run: env -u DEVELOPER_DIR ANIMECOMPANION_LIVE_MANGA=1 swift test -j 2 --filter MangaExtensionTests.testLiveKeiyoushiCatalogWhenExplicitlyEnabled
       - name: Verify previous-season, top-anime and studio queries
+        if: ${{ !inputs.fixture_only }}
         run: env -u DEVELOPER_DIR ANIMECOMPANION_LIVE_SERVICES=1 swift test -j 2 --filter LiveServiceTests.testAniListExploreShelvesAndStudio
   news-ui:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_ui_tests }}

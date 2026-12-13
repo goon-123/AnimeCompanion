@@ -1,42 +1,60 @@
 import SwiftUI
 import AnimeCore
 
-/// Saved stories store a stable MangaBaka ID. Open the normal series page,
-/// with the source details available as a fallback if the catalog is offline.
-struct LinkedSavedStoryView: View {
+struct SavedMangaBakaTab: View {
     @EnvironmentObject private var account: MangaBakaStore
+    @EnvironmentObject private var preferences: AppStore
     let link: MangaSourceLink
     @State private var series: MangaBakaSeries?
     @State private var error: String?
     @State private var retry = 0
+
     var body: some View {
         Group {
             if let series {
-                MangaBakaDetailView(series: series, opensChapters: true).id(series.id)
+                if series.isVisible(contentFilter: preferences.mangaBakaContent) {
+                    details(series)
+                } else { ContentUnavailableView("Hidden by content settings", systemImage: "eye.slash") }
             } else if let error {
-                ContentUnavailableView {
-                    Label("MangaBaka details unavailable", systemImage: "book.closed")
-                } description: {
-                    Text(error)
-                } actions: {
-                    Button("Try again") { retry += 1 }.buttonStyle(.borderedProminent)
-                    NavigationLink("Open saved source") { MangaTitleDetailView(title: link.title) }
+                NoticeView(message: error) { retry += 1 }.padding()
+            } else { ProgressView("Loading MangaBaka…") }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            .task(id: retry) {
+                error = nil
+                do { series = try await account.api.details(id: link.library.seriesID) }
+                catch is CancellationError { return }
+                catch {
+                    series = account.entries[link.library.seriesID]?.series
+                    self.error = error.localizedDescription
                 }
-            } else {
-                ProgressView("Loading series…").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        }.task(id: retry) {
-            guard series == nil else { return }
-            error = nil
-            if account.profile?.id == link.library.accountID, let known = account.entries[link.library.seriesID]?.series {
-                series = known
-            } else {
-                do {
-                    let loaded = try await account.api.details(id: link.library.seriesID)
-                    try Task.checkCancellation()
-                    series = loaded
-                } catch is CancellationError {} catch { self.error = error.localizedDescription }
-            }
+    }
+
+    private func details(_ series: MangaBakaSeries) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(alignment: .top, spacing: 16) {
+                    ArtworkImage(url: series.coverURL, pointSize: 144) { $0.resizable().scaledToFill() } placeholder: { Theme.surface }
+                        .frame(width: 122, height: 182).clipShape(RoundedRectangle(cornerRadius: 14))
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(series.displayTitle).font(.title2.bold())
+                        Text(series.status.replacingOccurrences(of: "_", with: " ").capitalized).foregroundStyle(.secondary)
+                        if let rating = series.rating {
+                            Label("\(rating, specifier: "%.1f") / 100", systemImage: "star.fill").font(.headline)
+                        } else { Text("Unrated").foregroundStyle(.secondary) }
+                    }
+                }
+                Text("Synopsis").font(.headline)
+                Text(series.synopsis.isEmpty ? "No synopsis available." : series.synopsis).textSelection(.enabled)
+                let names = series.allTitles.filter { $0 != series.displayTitle }
+                if !names.isEmpty {
+                    Text("Alternate titles").font(.headline)
+                    Text(names.joined(separator: "\n")).foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                Divider()
+                Text("Series data by MangaBaka").font(.caption).foregroundStyle(.secondary)
+                Link("Open on MangaBaka", destination: series.websiteURL).font(.footnote.bold())
+            }.frame(maxWidth: 720, alignment: .leading).padding(20)
         }
     }
 }
