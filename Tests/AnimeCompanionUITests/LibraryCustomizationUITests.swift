@@ -121,9 +121,39 @@ final class LibraryCustomizationUITests: XCTestCase {
         XCTAssertTrue(app.images["webtoon-page-image-0"].waitForExistence(timeout: 30))
         return app
     }
+    @MainActor func testNextStartsAtFirstPageAfterRevisitingChapter() {
+        let app = launchReader()
+        let canvas = app.scrollViews["webtoon-canvas"]
+        let slider = app.sliders["webtoon-page-scrubber"]
+        let counter = app.buttons["webtoon-go-to-page"]
+        let next = app.buttons["webtoon-next-chapter"]
+        func waitForChapter(_ number: Int, page: Int) {
+            let chapter = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "value ENDSWITH %@", "/chapter/\(number)"), object: canvas)
+            let position = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "value == %@", "\(page) / 3"), object: counter)
+            XCTAssertEqual(XCTWaiter.wait(for: [chapter, position], timeout: 15), .completed)
+            XCTAssertTrue(app.images["webtoon-page-image-\(page - 1)"].waitForExistence(timeout: 10))
+        }
+        let firstY = app.images["webtoon-page-image-0"].frame.minY
+        next.tap()
+        waitForChapter(2, page: 1)
+        slider.adjust(toNormalizedSliderPosition: 0.5)
+        waitForChapter(2, page: 2)
+        app.buttons["webtoon-previous-chapter"].tap()
+        waitForChapter(1, page: 1)
+        slider.adjust(toNormalizedSliderPosition: 0.5)
+        waitForChapter(1, page: 2)
+        next.tap()
+        waitForChapter(2, page: 1)
+        XCTAssertEqual(app.images["webtoon-page-image-0"].frame.minY, firstY, accuracy: 3)
+    }
     @MainActor func testPresentedReaderHoldAndRelease() {
         let app = launchReader()
-        let page = app.images["webtoon-page-image-0"]
+        let slider = app.sliders["webtoon-page-scrubber"]
+        slider.adjust(toNormalizedSliderPosition: 0.5)
+        let page = app.images["webtoon-page-image-1"]
+        XCTAssertTrue(page.waitForExistence(timeout: 10))
         let start = page.frame.minY
         app.scrollViews["webtoon-canvas"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
             .press(forDuration: 2)
@@ -139,6 +169,10 @@ final class LibraryCustomizationUITests: XCTestCase {
     @MainActor func testAutoScrollAdvancesThroughPresentedReader() {
         let app = launchReader(), canvas = app.scrollViews["webtoon-canvas"]
         XCTAssertTrue(chapter(canvas).hasSuffix("/chapter/1"))
+        app.sliders["webtoon-page-scrubber"].adjust(toNormalizedSliderPosition: 0.5)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(app.buttons["webtoon-scroll-speed"].waitForExistence(timeout: 20))
         app.buttons["webtoon-scroll-speed"].tap()
         app.buttons["480 pt/s"].tap()
         let toggle = app.buttons["webtoon-auto-scroll-toggle"]

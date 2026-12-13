@@ -22,7 +22,6 @@ struct WebtoonCanvas: UIViewRepresentable {
     let preferences: WebtoonPreferences
     let autoScroll: Bool
     let scrollingAllowed: Bool
-    let scrubbing: Bool
     let preloadingAllowed: Bool
     let hasNext: Bool
     let nextLoad: WebtoonNextChapterLoad
@@ -116,7 +115,6 @@ struct WebtoonCanvas: UIViewRepresentable {
         }
         func update(_ value: WebtoonCanvas) {
             let appearanceChanged = parent.preferences.sidePadding != value.preferences.sidePadding || parent.preferences.background != value.preferences.background
-            let endedScrub = parent.scrubbing && !value.scrubbing
             let preloadingChanged = parent.preloadingAllowed != value.preloadingAllowed
             let continuationChanged = parent.nextOpening != value.nextOpening || parent.nextLoad != value.nextLoad
                 || parent.preferences.autoLoadNextChapter != value.preferences.autoLoadNextChapter
@@ -134,7 +132,8 @@ struct WebtoonCanvas: UIViewRepresentable {
                 cells.values.forEach { $0.removeFromSuperview() }; cells.removeAll()
                 chapterBreaks.values.forEach { $0.removeFromSuperview() }; chapterBreaks.removeAll()
                 layoutID = value.layoutID; pages = value.strip.pages; ratios = Array(repeating: 1.7, count: pages.count)
-                offsets = []; heights = []; failures.removeAll(); succeeded.removeAll(); warmed.removeAll(); cancelledOnce.removeAll(); lastJump = nil
+                offsets = []; heights = []; failures.removeAll(); succeeded.removeAll(); warmed.removeAll(); cancelledOnce.removeAll()
+                if reset { lastJump = nil }
                 prefetchFocus = nil; direction = 1; displayedPage = nil
                 continuationChapter = value.activeChapterURL
                 continuation.reset(chapter: value.activeChapterURL)
@@ -167,6 +166,8 @@ struct WebtoonCanvas: UIViewRepresentable {
                 layout(preserving: previousAnchor)
             } else if appearanceChanged || breakSizeChanged { layout(preserving: anchor()) }
             if let jump = value.jump, jump.id != lastJump, !pages.isEmpty {
+                // Stop any deceleration from the previous pan before jumping.
+                if let scroll, scroll.isDecelerating { scroll.setContentOffset(scroll.contentOffset, animated: false) }
                 lastJump = jump.id; pending = (min(max(0, jump.page), pages.count - 1), min(1, max(0, jump.fraction)))
                 continuation.clearReadingIntent()
                 windowDirty = true
@@ -174,18 +175,25 @@ struct WebtoonCanvas: UIViewRepresentable {
             }
             holdGesture?.isEnabled = value.scrollingAllowed && value.preferences.holdToScroll
             if !value.scrollingAllowed || !value.preferences.holdToScroll { endHold() }
-            if !value.preloadingAllowed { requestedTail = nil; continuation.clearReadingIntent() }
-            if endedScrub || preloadingChanged || continuationChanged || speedChanged { windowDirty = true }
+            if !value.preloadingAllowed {
+                requestedTail = nil
+                continuation.clearReadingIntent()
+                warmed.removeAll()
+            }
+            if preloadingChanged || continuationChanged || speedChanged { windowDirty = true }
             warmOpening()
             updateMotion()
             window()
-            if continuationChanged || endedScrub || (preloadingChanged && value.preloadingAllowed) {
+            if continuationChanged || (preloadingChanged && value.preloadingAllowed) {
                 requestedTail = nil
                 report(force: true)
             }
         }
         private func updateMotion() {
             if parent.scrollingAllowed && (parent.autoScroll || holding) && displayLink == nil {
+                // A failed jump must not keep pinning the viewport after
+                // the user starts scrolling again.
+                if let pending, failures.contains(pending.0) { cancelPendingJump() }
                 motion.reset()
                 let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
                 let maximum = Float(scroll?.window?.screen.maximumFramesPerSecond ?? 60)
@@ -353,7 +361,7 @@ struct WebtoonCanvas: UIViewRepresentable {
                 (index < warmRange.lowerBound - 4 || index > warmRange.upperBound + 4) {
                 tasks.removeValue(forKey: index)?.1.cancel()
             }
-            if parent.scrubbing, tasks[priority] == nil, cells[priority]?.hasImage != true,
+            if tasks[priority] == nil, !failures.contains(priority), cells[priority]?.hasImage != true,
                tasks.count >= WebtoonReadAhead.concurrentLoads,
                let furthest = tasks.keys.max(by: { abs($0 - priority) < abs($1 - priority) }) {
                 tasks.removeValue(forKey: furthest)?.1.cancel()
@@ -385,17 +393,20 @@ struct WebtoonCanvas: UIViewRepresentable {
                 }
                 if cells[index]?.hasImage == false, !failures.contains(index), tasks[index] == nil,
                    (index != openingIndex || openingTask == nil), tasks.count < WebtoonReadAhead.concurrentLoads,
-                   !parent.scrubbing || index == priority {
+                   pending == nil || index == priority || failures.contains(priority) {
                     load(index, prefetch: index != priority)
                 }
             }
             updateTiles(in: visible)
-            if parent.preloadingAllowed && !parent.scrubbing && cells[priority]?.hasImage == true {
-                for index in warmRange.sorted(by: nearer) where tasks.count < WebtoonReadAhead.concurrentLoads {
-                    if !needed.contains(index), !warmed.contains(index), !succeeded.contains(index),
-                       !failures.contains(index), tasks[index] == nil {
-                        load(index, prefetch: true, bytesOnly: true)
-                    }
+            // Warming describes the current neighborhood only. The pipeline
+            // may evict pages from earlier in the session at any time.
+            warmed = warmed.filter { warmRange.contains($0) }
+            guard parent.preloadingAllowed, pending == nil, cells[priority]?.hasImage == true else { return }
+            // Leave a slot for a newly visible page, even on a slow source.
+            for index in warmRange.sorted(by: nearer) {
+                if tasks.count >= WebtoonReadAhead.concurrentLoads - 1 { break }
+                if cells[index] == nil, !warmed.contains(index), !failures.contains(index), tasks[index] == nil {
+                    load(index, prefetch: true, bytesOnly: true)
                 }
             }
         }
@@ -520,6 +531,7 @@ struct WebtoonCanvas: UIViewRepresentable {
             ratios[index] = bitmap.ratio
             failures.remove(index)
             succeeded.insert(index)
+            warmed.insert(index)
             cells[index]?.show(bitmap)
             windowDirty = true
             if changedSize || layoutScheduled { scheduleLayout() }
@@ -538,7 +550,7 @@ struct WebtoonCanvas: UIViewRepresentable {
             guard let segment = parent.strip.chapter(at: page) else { return }
             let token = generation
             let tail = segment.chapter.url
-            if parent.hasNext && parent.nextLoad == .idle && parent.preloadingAllowed && !parent.scrubbing,
+            if parent.hasNext && parent.nextLoad == .idle && parent.preloadingAllowed,
                pending == nil || failures.contains(page), segment.range.upperBound == pages.count, requestedTail != tail,
                isNearEnd(of: segment, top: y, viewport: scroll.bounds.height / scroll.zoomScale) {
                 requestedTail = tail
@@ -547,7 +559,7 @@ struct WebtoonCanvas: UIViewRepresentable {
                     self.parent.onApproachTail(tail)
                 }
             }
-            guard cells[page]?.hasImage == true, pending == nil, !parent.scrubbing else { return }
+            guard cells[page]?.hasImage == true, pending == nil else { return }
             let width = imageWidth(scroll)
             if displayedPage != page {
                 displayedPage = page
@@ -556,7 +568,7 @@ struct WebtoonCanvas: UIViewRepresentable {
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self, let scroll = self.scroll, self.generation == token, self.pending == nil,
-                      !self.parent.scrubbing, self.parent.strip.chapter(at: page)?.range == segment.range,
+                      self.parent.strip.chapter(at: page)?.range == segment.range,
                       self.index(at: max(0, scroll.contentOffset.y / scroll.zoomScale)) == page else { return }
                 self.reportPosition(in: segment, page: page, scroll: scroll)
             }
@@ -567,7 +579,7 @@ struct WebtoonCanvas: UIViewRepresentable {
             continuation.reset(chapter: url)
         }
         private func readMovement(in scroll: UIScrollView) {
-            guard pending == nil, parent.scrollingAllowed, !parent.scrubbing, !scroll.isZooming, scroll.zoomScale < 1.01,
+            guard pending == nil, parent.scrollingAllowed, !scroll.isZooming, scroll.zoomScale < 1.01,
                   !pages.isEmpty, offsets.count == pages.count + 1,
                   let segment = parent.strip.chapter(at: index(at: max(0, scroll.contentOffset.y))) else { return }
             updateReadingChapter(segment.chapter.url)
@@ -618,7 +630,16 @@ struct WebtoonCanvas: UIViewRepresentable {
             window(); report()
         }
         func scrollViewDidZoom(_ scrollView: UIScrollView) { guard !layingOut else { return }; window(); report(force: true) }
-        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { pending = nil; endHold(); stopMotion(); parent.onDrag() }
+        private func cancelPendingJump() {
+            guard pending != nil else { return }
+            pending = nil
+            windowDirty = true
+            window()
+        }
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            cancelPendingJump()
+            endHold(); stopMotion(); parent.onDrag()
+        }
         func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
             continuation.clearReadingIntent(); endHold(); stopMotion(); parent.onDrag()
         }
@@ -649,7 +670,8 @@ struct WebtoonCanvas: UIViewRepresentable {
             case .began:
                 guard parent.scrollingAllowed, parent.preferences.holdToScroll, let scroll, !scroll.isDragging, !scroll.isZooming else { return }
                 scroll.setContentOffset(scroll.contentOffset, animated: false)
-                pending = nil; holding = true
+                cancelPendingJump()
+                holding = true
                 windowDirty = true; window()
                 parent.onHoldChanged(true); updateMotion()
             case .ended, .cancelled, .failed:
@@ -670,6 +692,11 @@ struct WebtoonCanvas: UIViewRepresentable {
         @objc private func tick(_ link: CADisplayLink) {
             guard let scroll, parent.scrollingAllowed, parent.autoScroll || holding, !scroll.isDragging, !scroll.isDecelerating, !scroll.isZooming else { motion.reset(); return }
             guard !pages.isEmpty else { return }
+            if let pending {
+                motion.reset()
+                if failures.contains(pending.0) { endHold(); stopMotion(); parent.onAutoStop() }
+                return
+            }
             let page = index(at: max(0, scroll.contentOffset.y / scroll.zoomScale))
             guard cells[page]?.hasImage == true else {
                 motion.reset()

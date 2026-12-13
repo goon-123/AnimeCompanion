@@ -1,3 +1,16 @@
+## Reader recovery and Next (0.62.55, build 210)
+
+The reader observes activation of its own UIWindowScene. Page jumps clear
+reading intent and prioritize the requested image until it loads. A missing
+end-of-edit callback can no longer disable gestures, position reports or
+read-ahead. The image scheduler limits warm markers to the current range
+and reserves a foreground slot during speculative downloads.
+
+Forward chapter selection sets startAtBeginning for prepared, appended and
+fresh page lists. Explicit selection creates a new canvas keyed by layoutID.
+Continuous append retains that identity. The reported intermittent sequence
+still needs confirmation on a phone using the original source.
+
 Open bugs the user has reported are listed in [`KNOWN_BUGS.md`](KNOWN_BUGS.md). Check it before each build.
 
 ## Reader scrolling and chapter loading (0.62.54, build 209)

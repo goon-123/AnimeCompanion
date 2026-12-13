@@ -11,6 +11,16 @@ AniNext reads this file: it is linked from `AGENTS.md`, `HANDOFF.md` and
 
 ## Open
 
+No other reports currently listed.
+
+## Fixed
+
+### Build 210 (0.62.55) — awaiting phone confirmation
+
+The reader now handles interruptions independently of the slider, checks
+the current read-ahead window again and opens Next at page one. The exact
+trigger for the intermittent slowdown is still unconfirmed.
+
 ### Reader: auto-scroll, hold to scroll and next-chapter loading stop working
 
 - Reported: 12 December 2026. The build was not stated; the newest build then
@@ -43,7 +53,3 @@ AniNext reads this file: it is linked from `AGENTS.md`, `HANDOFF.md` and
 - Lead: `select(_:extensions:)` and `showPages(_:)` in
   `App/WebtoonReaderView.swift`. `showPages` restores a saved position unless
   `startAtBeginning` is set, and `select` reuses pages already in the strip.
-
-## Fixed
-
-None yet.

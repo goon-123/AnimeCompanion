@@ -67,7 +67,7 @@ final class WebtoonImageTests: XCTestCase {
         func canvas(_ strip: WebtoonPageStrip) -> WebtoonCanvas {
             WebtoonCanvas(source: source, version: "1", layoutID: layoutID, activeChapterURL: first.url,
                 strip: strip, initial: nil, jump: nil, preferences: .init(), autoScroll: false,
-                scrollingAllowed: true, scrubbing: false, preloadingAllowed: false,
+                scrollingAllowed: true, preloadingAllowed: false,
                 hasNext: true, nextLoad: .idle,
                 loader: { _ in throw URLError(.notConnectedToInternet) }, onPosition: { _, _, _, _, _, _ in },
                 onApproachTail: { _ in }, onTap: {}, onDrag: {}, onHoldChanged: { _ in }, onAutoStop: {}, onRetryNext: {})
@@ -100,15 +100,20 @@ final class WebtoonImageTests: XCTestCase {
     func testReaderRequestsPageNineWhileStillOnPageOne() async throws {
         var strip = WebtoonPageStrip()
         let chapter = SourceMangaChapter(url: "/prefetch", name: "Chapter 1")
-        let images = (0..<12).map { SourceMangaImage(index: $0, imageURL: "https://owned.example/ahead/\($0)") }
+        let images = (0..<32).map { SourceMangaImage(index: $0, imageURL: "https://owned.example/ahead/\($0)") }
         strip.append(chapter, pages: images)
         let requests = PageRequests()
         let data = drawing(width: 100, height: 220)
-        let canvas = WebtoonCanvas(source: readerSource, version: UUID().uuidString, layoutID: UUID(), activeChapterURL: chapter.url,
-            strip: strip, initial: nil, jump: nil, preferences: .init(), autoScroll: false, scrollingAllowed: true, scrubbing: false,
-            preloadingAllowed: true, hasNext: false, nextLoad: .idle,
-            loader: { image in await requests.add(image.index); return data }, onPosition: { _, _, _, _, _, _ in }, onApproachTail: { _ in },
-            onTap: {}, onDrag: {}, onHoldChanged: { _ in }, onAutoStop: {}, onRetryNext: {})
+        let version = UUID().uuidString
+        let layout = UUID()
+        func makeCanvas(jump: WebtoonJump? = nil) -> WebtoonCanvas {
+            WebtoonCanvas(source: readerSource, version: version, layoutID: layout, activeChapterURL: chapter.url,
+                strip: strip, initial: nil, jump: jump, preferences: .init(), autoScroll: false, scrollingAllowed: true,
+                preloadingAllowed: true, hasNext: false, nextLoad: .idle,
+                loader: { image in await requests.add(image.index); return data }, onPosition: { _, _, _, _, _, _ in }, onApproachTail: { _ in },
+                onTap: {}, onDrag: {}, onHoldChanged: { _ in }, onAutoStop: {}, onRetryNext: {})
+        }
+        let canvas = makeCanvas()
         let coordinator = canvas.makeCoordinator()
         let scroll = WebtoonScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
         scroll.delegate = coordinator
@@ -122,6 +127,23 @@ final class WebtoonImageTests: XCTestCase {
         let requested = await requests.contains(8)
         XCTAssertTrue(requested)
         XCTAssertEqual(scroll.contentOffset.y, 0, accuracy: 0.5)
+        coordinator.update(makeCanvas(jump: WebtoonJump(page: 24, fraction: 0)))
+        for _ in 0..<200 {
+            if await requests.contains(24) { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        await MangaImagePipeline.shared.clearMemory()
+        await requests.clear()
+        coordinator.update(makeCanvas(jump: WebtoonJump(page: 0, fraction: 0)))
+        // Returning from later pages initially warms backwards. Move forward
+        // one page to make page nine part of the forward window again.
+        coordinator.update(makeCanvas(jump: WebtoonJump(page: 1, fraction: 0)))
+        for _ in 0..<200 {
+            if await requests.contains(8) { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let rewarmed = await requests.contains(8)
+        XCTAssertTrue(rewarmed, "A previous warm request must not suppress prefetch after eviction")
     }
     @MainActor
     func testRestoredEndWaitsForReadingAndAutoScrollContinuesAfterAppend() async throws {
@@ -141,7 +163,7 @@ final class WebtoonImageTests: XCTestCase {
         func canvas(autoScroll: Bool, appended: Bool = false) -> WebtoonCanvas {
             WebtoonCanvas(source: readerSource, version: version, layoutID: layoutID, activeChapterURL: chapter.url,
                 strip: strip, initial: restored, jump: nil, preferences: preferences, autoScroll: autoScroll,
-                scrollingAllowed: true, scrubbing: false, preloadingAllowed: true, hasNext: !appended,
+                scrollingAllowed: true, preloadingAllowed: true, hasNext: !appended,
                 nextLoad: .idle, nextOpening: appended ? nil : opening,
                 loader: { image in
                     if image.index == 0 && image != opening { throw URLError(.notConnectedToInternet) }
@@ -181,6 +203,7 @@ final class WebtoonImageTests: XCTestCase {
         var indexes = Set<Int>()
         func add(_ index: Int) { indexes.insert(index) }
         func contains(_ index: Int) -> Bool { indexes.contains(index) }
+        func clear() { indexes.removeAll() }
     }
     @MainActor
     func testLongStripKeepsItsAspectRatioWithinDecodedMemoryBudget() async throws {

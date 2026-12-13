@@ -68,8 +68,8 @@ final class WebtoonReaderModel: ObservableObject {
     }
     func load(extensions: MangaExtensionStore, reading: MangaReadingStore) async {
         guard !loading, strip.pages.isEmpty else { return }
+        if self.reading == nil { setAutoLoad(reading.state.preferences.autoLoadNextChapter) }
         self.reading = reading
-        setAutoLoad(reading.state.preferences.autoLoadNextChapter)
         let token = UUID(); generation = token
         loading = true; error = nil; needsVerification = false
         defer { if generation == token { loading = false } }
@@ -145,13 +145,14 @@ final class WebtoonReaderModel: ObservableObject {
             for point in points where unsaved[point.chapterURL] == nil { unsaved[point.chapterURL] = point }
         }
     }
-    func select(_ value: SourceMangaChapter, extensions: MangaExtensionStore) async {
+    func select(_ value: SourceMangaChapter, extensions: MangaExtensionStore, fromBeginning: Bool = false) async {
         guard value != chapter else { return }
+        autoScroll = false
         let token = generation
         if let pending = nextTask, pending.chapter == value { await pending.task.value }
         guard generation == token, value != chapter, !Task.isCancelled else { return }
         await flush()
-        guard generation == token, !Task.isCancelled else { return }
+        guard generation == token, value != chapter, !Task.isCancelled else { return }
         let ready = strip.chapter(url: value.url).map { Array(strip.pages[$0.range]) }
             ?? preparedNext.flatMap { $0.chapter == value && $0.revision == extensions.searchRevision(title.source) ? $0.pages : nil }
         cancelPrefetch()
@@ -159,6 +160,7 @@ final class WebtoonReaderModel: ObservableObject {
         autoScroll = false; controls = true
         initial = nil; currentPage = 0; jump = nil; error = nil; needsVerification = false
         generation = UUID(); layoutID = UUID(); loading = false; chapter = value
+        startAtBeginning = fromBeginning
         if let ready { showPages(ready) }
         else { strip = WebtoonPageStrip() }
     }
@@ -244,7 +246,7 @@ final class WebtoonReaderModel: ObservableObject {
     func move(_ offset: Int, extensions: MangaExtensionStore) async {
         let index = chapterIndex + offset
         guard chapters.indices.contains(index) else { return }
-        await select(chapters[index], extensions: extensions)
+        await select(chapters[index], extensions: extensions, fromBeginning: offset > 0)
     }
 }
 
@@ -259,14 +261,15 @@ struct WebtoonReaderView: View {
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var links: MangaSourceLinkStore
     private let dismissReader: () -> Void
-    private let scene: ScenePhase
+    // The presenting SwiftUI hierarchy can stop updating behind the custom
+    // full-screen controller. Observe the window that actually hosts the reader.
+    private weak var scene: UIWindowScene?
+    @State private var windowActive: Bool
     @StateObject private var model: WebtoonReaderModel
     @StateObject private var progressSync = MangaProgressSyncModel()
     @State private var progressSettings = false
     @State private var preferences = WebtoonPreferences()
     @State private var loadedPreferences = false
-    @State private var scrubbing = false
-    @State private var scrubPage = 0.0
     @State private var settings = false
     @State private var holdScrolling = false
     @State private var chapters = false
@@ -281,15 +284,16 @@ struct WebtoonReaderView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var originalIdleTimer = false
     @State private var capturedIdleTimer = false
-    init(route: MangaReaderRoute, scene: ScenePhase, dismiss: @escaping () -> Void) {
+    init(route: MangaReaderRoute, scene: UIWindowScene, dismiss: @escaping () -> Void) {
         self.scene = scene
+        _windowActive = State(initialValue: scene.activationState == .foregroundActive)
         _model = StateObject(wrappedValue: WebtoonReaderModel(route))
         dismissReader = dismiss
     }
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if model.pageCount > 0 { canvas.ignoresSafeArea() }
+            if model.pageCount > 0 { canvas.id(model.layoutID).ignoresSafeArea() }
             else if model.loading { ProgressView("Loading chapter…").foregroundStyle(.white) }
             else if let error = model.error {
                 ContentUnavailableView {
@@ -330,6 +334,7 @@ struct WebtoonReaderView: View {
                 await model.load(extensions: extensions, reading: reading)
             }
             .onAppear {
+                windowActive = scene?.activationState == .foregroundActive
                 if !capturedIdleTimer { originalIdleTimer = UIApplication.shared.isIdleTimerDisabled; capturedIdleTimer = true }
                 updateAwake()
             }
@@ -338,11 +343,17 @@ struct WebtoonReaderView: View {
                 model.sourceRevisionChanged(extensions: extensions)
             }
             .onChange(of: preferences.keepAwake) { _, _ in updateAwake() }
-            .onChange(of: scene) { _, value in
-                if value != .active {
-                    model.autoScroll = false; model.cancelPrefetch(); scrubbing = false; UIApplication.shared.isIdleTimerDisabled = originalIdleTimer
-                    Task { await model.flush(); await reading.preferences(preferences) }
-                } else { updateAwake() }
+            .onReceive(NotificationCenter.default.publisher(for: UIScene.willDeactivateNotification, object: scene)) { _ in
+                windowActive = false
+                model.autoScroll = false
+                holdScrolling = false
+                model.cancelPrefetch()
+                UIApplication.shared.isIdleTimerDisabled = originalIdleTimer
+                Task { await model.flush(); await reading.preferences(preferences) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification, object: scene)) { _ in
+                windowActive = true
+                updateAwake()
             }
             .onDisappear {
                 UIApplication.shared.isIdleTimerDisabled = originalIdleTimer
@@ -350,7 +361,7 @@ struct WebtoonReaderView: View {
                 Task { await model.flush(); await reading.preferences(preferences) }
             }
             .onChange(of: settings || chapters || website || pageJump || restarting || progressSettings) { _, presented in
-                if presented { model.autoScroll = false; holdScrolling = false; scrubbing = false }
+                if presented { model.autoScroll = false; holdScrolling = false }
             }
             .alert("Go to page", isPresented: $pageJump) {
                 TextField("Page number", text: $pageNumber).keyboardType(.numberPad)
@@ -388,22 +399,21 @@ struct WebtoonReaderView: View {
         return WebtoonCanvas(source: source, version: extensions.imageVersion(source),
             layoutID: layoutID, activeChapterURL: model.chapter.url, strip: model.strip, initial: model.initial, jump: model.jump,
             preferences: preferences, autoScroll: model.autoScroll,
-            scrollingAllowed: readerInteractionAllowed && !scrubbing,
-            scrubbing: scrubbing,
+            scrollingAllowed: readerInteractionAllowed,
             preloadingAllowed: readerInteractionAllowed,
             hasNext: model.hasNextAtEnd, nextLoad: model.nextLoad,
             nextOpening: model.preparedChapter(in: extensions)?.pages.first,
             loader: { try await store.imageData(source, image: $0) },
             onPosition: { segment, page, fraction, displayPage, complete, finished in
-                guard !closing, !scrubbing, model.layoutID == layoutID else { return }
+                guard !closing, model.layoutID == layoutID else { return }
                 model.position(in: segment, page: page, fraction: fraction, displayPage: displayPage, complete: complete, finished: finished,
                     preloadWith: readerInteractionAllowed ? extensions : nil)
             },
             onApproachTail: { chapterURL in
-                if readerInteractionAllowed && !scrubbing { model.prepareNext(extensions: extensions, approaching: chapterURL) }
+                if readerInteractionAllowed { model.prepareNext(extensions: extensions, approaching: chapterURL) }
             },
             onAdvance: { chapterURL in
-                guard readerInteractionAllowed && !scrubbing && model.layoutID == layoutID else { return false }
+                guard readerInteractionAllowed && model.layoutID == layoutID else { return false }
                 return model.appendPrepared(after: chapterURL, extensions: extensions)
             },
             onTap: { model.controls.toggle() },
@@ -459,7 +469,7 @@ struct WebtoonReaderView: View {
         return MangaProgressPolicy.automaticLink(for: model.title.id, accountID: account.profile?.id, links: all, enabledKeys: enabled)
             ?? MangaProgressPolicy.link(for: model.title.id, accountID: account.profile?.id, links: all)
     }
-    private var readerInteractionAllowed: Bool { !settings && !chapters && !website && !pageJump && !restarting && !progressSettings && !closing && scene == .active }
+    private var readerInteractionAllowed: Bool { !settings && !chapters && !website && !pageJump && !restarting && !progressSettings && !closing && windowActive }
     private var readingPanel: some View {
         VStack(spacing: 8) {
             HStack(spacing: 14) {
@@ -468,24 +478,22 @@ struct WebtoonReaderView: View {
                 Spacer(minLength: 0)
                 Button { pageNumber = String(model.currentPage + 1); pageJump = true } label: {
                     VStack(spacing: 3) {
-                        Text("\(controlPage + 1) / \(model.pageCount)").font(.subheadline.monospacedDigit().bold())
+                        Text("\(model.currentPage + 1) / \(model.pageCount)").font(.subheadline.monospacedDigit().bold())
                             .accessibilityIdentifier("webtoon-page-counter")
                         Text("Go to page").font(.caption2).foregroundStyle(.secondary)
                     }.frame(minHeight: 44)
-                }.accessibilityLabel("Go to page").accessibilityValue("\(controlPage + 1) / \(model.pageCount)").accessibilityIdentifier("webtoon-go-to-page")
+                }.accessibilityLabel("Go to page").accessibilityValue("\(model.currentPage + 1) / \(model.pageCount)").accessibilityIdentifier("webtoon-go-to-page")
                 Spacer(minLength: 0)
                 Button { Task { await model.move(1, extensions: extensions) } } label: { Image(systemName: "forward.end.fill").frame(width: 44, height: 44) }
                     .disabled(!model.hasNext).accessibilityLabel("Next chapter").accessibilityIdentifier("webtoon-next-chapter")
                 readerOptions
             }
-            Slider(value: Binding(get: { scrubbing ? scrubPage : Double(model.currentPage) }, set: {
-                scrubPage = $0
-                model.goToPage(Int($0.rounded()))
+            Slider(value: Binding(get: { Double(model.currentPage) }, set: { value in
+                model.goToPage(Int(value.rounded()))
             }), in: 0...Double(max(1, model.pageCount - 1)), step: 1, onEditingChanged: { editing in
-                if editing { scrubPage = Double(model.currentPage); scrubbing = true; model.autoScroll = false }
-                else { scrubbing = false }
+                if editing { model.autoScroll = false }
             }).disabled(model.pageCount == 1).accessibilityLabel("Page")
-                .accessibilityValue("Page \(controlPage + 1) of \(model.pageCount)").accessibilityIdentifier("webtoon-page-scrubber")
+                .accessibilityValue("Page \(model.currentPage + 1) of \(model.pageCount)").accessibilityIdentifier("webtoon-page-scrubber")
             Divider().overlay(.white.opacity(0.08))
             scrollControls
         }.padding(.horizontal, 16).padding(.vertical, 10).frame(maxWidth: 620)
@@ -549,14 +557,13 @@ struct WebtoonReaderView: View {
     private func adjustSpeed(_ delta: Double) {
         preferences.autoScrollSpeed += delta; preferences.normalize()
     }
-    private var controlPage: Int { scrubbing ? Int(scrubPage.rounded()) : model.currentPage }
     private var chapterPicker: some View {
         MangaReaderChapterPicker(title: model.title.manga.title, chapters: model.chapters, current: model.chapter,
             record: reading.record(model.title.id), onSelect: { chapter in
                 chapters = false; Task { await model.select(chapter, extensions: extensions) }
             }, onDone: { chapters = false })
     }
-    private func updateAwake() { UIApplication.shared.isIdleTimerDisabled = scene == .active && preferences.keepAwake ? true : originalIdleTimer }
+    private func updateAwake() { UIApplication.shared.isIdleTimerDisabled = windowActive && preferences.keepAwake ? true : originalIdleTimer }
     private func close() {
         guard !closing else { return }
         closing = true

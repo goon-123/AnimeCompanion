@@ -1,3 +1,18 @@
+## Reader recovery and Next (0.62.55, build 210)
+
+The reader can keep loading pages and chapters after a scrub or a trip to the
+Home Screen. Next starts at page one even if you previously read part of the
+destination chapter. Reopening a title still uses its saved position.
+
+Phone checks
+
+1. Scrub halfway, switch apps, then return. Hold a page and release it.
+   Start auto-scroll at 45 and 480 pt/s and check that it crosses a divider.
+2. Read through several chapters, jump back and scroll forward again.
+   Check whether images are ready as they enter view.
+3. Read halfway into chapter two, tap Previous, scrub to the middle of
+   chapter one and tap Next. Chapter two should open at the top of page one.
+
 ## Reader scrolling and chapter loading (0.62.54, build 209)
 
 [Unsigned IPA for build 209](https://github.com/goon-123/AnimeCompanion/actions/runs/48888510562/artifacts/16579291452)
