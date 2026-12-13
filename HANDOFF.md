@@ -1,3 +1,5 @@
+Open bugs the user has reported are listed in [`KNOWN_BUGS.md`](KNOWN_BUGS.md). Check it before each build.
+
 ## Reader scrolling and chapter loading (0.62.54, build 209)
 
 [Unsigned IPA for build 209](https://github.com/goon-123/AnimeCompanion/actions/runs/48888510562/artifacts/16579291452)

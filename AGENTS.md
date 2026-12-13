@@ -1,5 +1,7 @@
 # Instructions for coding agents (ChatGPT / Codex)
 
+Read `KNOWN_BUGS.md` for the bugs the user has reported that are still open.
+
 Read `HANDOFF-CHATGPT.md` before changing anything. It covers:
 
 - the work loop (catalog check export → fix AniNext's side → IPA → phone checklist);

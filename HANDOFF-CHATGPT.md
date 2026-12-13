@@ -209,6 +209,9 @@ edit. Put the phone checklist in your reply and in `BUILD_STATUS.md` instead.
 
 ## 8. Known open work on AniNext's side
 
+Bugs the user has reported, such as the reader bugs, are in
+`KNOWN_BUGS.md`. Read it at the start of each task.
+
 | Area | State | Where |
 |---|---|---|
 | Text layout on page images (`StaticLayout`) | Text drawing from a font works (0.62.44); line breaking and wrapping do not, so about 31 extensions' text pages and captions are blank (xkcd, SMBC, Questionable Content, The Far Side…) | `graphics_compat.rs` |

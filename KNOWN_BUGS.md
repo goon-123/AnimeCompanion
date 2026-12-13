@@ -1,0 +1,49 @@
+# Known bugs
+
+Bugs the user has reported that are still open. Every assistant working on
+AniNext reads this file: it is linked from `AGENTS.md`, `HANDOFF.md` and
+`HANDOFF-CHATGPT.md`.
+
+- Add a bug in the user's terms, as the behavior they saw, not as a diagnosis.
+- When a build fixes one, move it to "Fixed" with the build number, and add
+  the item to that build's phone checklist so the user can confirm it.
+- Leads are guesses about where to look. Check them before relying on them.
+
+## Open
+
+### Reader: auto-scroll, hold to scroll and next-chapter loading stop working
+
+- Reported: 12 December 2026. The build was not stated; the newest build then
+  was 0.62.54 (209).
+- What happens: sometimes auto-scroll, hold to scroll and automatically
+  loading the next chapter all stop working while reading.
+- Expected: all three keep working for the whole reading session.
+- Reproduce: not yet known. It happens only some of the time.
+- Lead: `App/WebtoonReaderView.swift` (`autoScroll`, `prepareNext`,
+  `requestNext`, `nextLoad`) and `App/WebtoonCanvas.swift`. Build 209 changed
+  how hold, auto-scroll and continuation use the scene phase.
+
+### Reader: images load less efficiently after that
+
+- Reported: 12 December 2026, together with the bug above.
+- What happens: once auto-scroll, hold to scroll and next-chapter loading
+  have stopped working, the reader starts behaving oddly and page images load
+  less efficiently than before.
+- Expected: images keep loading as quickly as at the start of the session.
+- Reproduce: follows the bug above. Check both together.
+- Lead: the image read-ahead and cache in `App/WebtoonCanvas.swift`.
+
+### Reader: Next in the middle of a chapter opens the next chapter in the middle
+
+- Reported: 12 December 2026.
+- What happens: tapping Next while partway through a chapter opens the next
+  chapter at about the same scroll position, in its middle.
+- Expected: Next always opens the next chapter at its first page.
+- Reproduce: open a chapter, scroll to about the middle, tap Next.
+- Lead: `select(_:extensions:)` and `showPages(_:)` in
+  `App/WebtoonReaderView.swift`. `showPages` restores a saved position unless
+  `startAtBeginning` is set, and `select` reuses pages already in the strip.
+
+## Fixed
+
+None yet.
