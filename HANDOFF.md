@@ -1,5 +1,12 @@
 ## Reader recovery and Next (0.62.55, build 210)
 
+[Unsigned IPA for build 210](https://github.com/goon-123/AnimeCompanion/actions/runs/49047842877/artifacts/16648667033)
+
+All four reader UI tests passed on the iPhone simulator using local chapters.
+They covered hold after scrubbing, auto-scroll after switching apps, Next
+after a saved midpoint and scrolling across chapters in both directions.
+All 150 runtime tests passed, including read-ahead after cache eviction.
+
 The reader observes activation of its own UIWindowScene. Page jumps clear
 reading intent and prioritize the requested image until it loads. A missing
 end-of-edit callback can no longer disable gestures, position reports or

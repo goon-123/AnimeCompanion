@@ -1,5 +1,12 @@
 ## Reader recovery and Next (0.62.55, build 210)
 
+[Unsigned IPA for build 210](https://github.com/goon-123/AnimeCompanion/actions/runs/49047842877/artifacts/16648667033)
+
+All four reader UI tests passed on the iPhone simulator using local chapters.
+They covered hold after scrubbing, auto-scroll after switching apps, Next
+after a saved midpoint and scrolling across chapters in both directions.
+All 150 runtime tests passed, including read-ahead after cache eviction.
+
 The reader can keep loading pages and chapters after a scrub or a trip to the
 Home Screen. Next starts at page one even if you previously read part of the
 destination chapter. Reopening a title still uses its saved position.
