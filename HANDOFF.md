@@ -1,5 +1,12 @@
 ## Saved series and MangaKatana (0.62.56, build 211)
 
+[Unsigned IPA for build 211](https://github.com/goon-123/AnimeCompanion/actions/runs/49133472122/artifacts/16686980817)
+
+[Fixture-only CI](https://github.com/goon-123/AnimeCompanion/actions/runs/49133472122) passed.
+Core had 774 tests with 12 skipped and zero failures. All 150 simulator
+runtime tests passed. Saved series UI and live source behavior still need
+phone verification.
+
 Built on 210 for the requested release branch. SavedCatalog reads public
 metadata through the shared throttled client. Positive results last seven
 days and misses one day. Link state comes from the active account only.
