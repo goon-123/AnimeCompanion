@@ -7,6 +7,7 @@ final class MangaReadingStore: ObservableObject {
     @Published private(set) var loading = true
     @Published private(set) var unreadable = false
     @Published var error: String?
+    let catalog = SavedCatalog()
     private let storage: MangaReadingStorage
     private var loadTask: Task<Void, Never>?
     init() {
@@ -35,10 +36,24 @@ final class MangaReadingStore: ObservableObject {
         loadTask = task; await task.value
     }
     func record(_ id: String) -> MangaReadingRecord? { state.record(id) }
-    func save(_ title: MangaTitleReference, saved: Bool) async { await change { $0.save(title, saved: saved) } }
-    func metadata(_ title: MangaTitleReference) async {
+    func save(_ title: MangaTitleReference, saved: Bool, chapters: [SourceMangaChapter] = []) async {
+        let isNew = saved && record(title.id)?.saved != true
+        if isNew { catalog.saved(title.id) }
+        await change { state in
+            state.save(title, saved: saved)
+            if !chapters.isEmpty, let index = state.records.firstIndex(where: { $0.id == title.id }) {
+                state.records[index].chapterURLs = chapters.map(\.url)
+            }
+        }
+    }
+    func metadata(_ title: MangaTitleReference, chapters: [SourceMangaChapter]) async {
         guard state.record(title.id) != nil else { return }
-        await change { $0.updateMetadata(title) }
+        await change { state in
+            state.updateMetadata(title)
+            if let index = state.records.firstIndex(where: { $0.id == title.id }) {
+                state.records[index].chapterURLs = chapters.map(\.url)
+            }
+        }
     }
     func progress(_ title: MangaTitleReference, positions: [MangaReadingPosition]) async -> Bool {
         await change { state in
@@ -75,7 +90,15 @@ final class MangaReadingStore: ObservableObject {
             let current = try DeviceSyncPayload.readingValues(state)
             let payload = try DeviceSyncPayload(values: DeviceSyncPayload.patch(current: current,
                 expected: expected.filter { Self.isReadingKey($0.key) }, desired: desired.filter { Self.isReadingKey($0.key) }))
-            let revision = state.revision; state = payload.reading; state.revision = revision
+            let previous = Dictionary(state.records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let revision = state.revision
+            state = payload.reading
+            state.revision = revision
+            for index in state.records.indices {
+                let old = previous[state.records[index].id]
+                state.records[index].chapterURLs = old?.chapterURLs
+                state.records[index].savedAt = old?.savedAt
+            }
         }
         if value.revision >= state.revision { state = value }
     }

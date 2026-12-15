@@ -19,7 +19,7 @@ final class MangaBookModel: ObservableObject {
             try Task.checkCancellation()
             manga = title.manga.merging(book.manga)
             chapters = MangaChapterSequence.readingOrder(book.chapters)
-            await reading.metadata(MangaTitleReference(source: title.source, manga: manga))
+            await reading.metadata(MangaTitleReference(source: title.source, manga: manga), chapters: chapters)
         } catch is CancellationError { attempted = false }
         catch {
             self.error = error.localizedDescription
@@ -66,6 +66,7 @@ struct MangaTitleDetailView: View {
     @State private var autoVerified = false
     @State private var manageExtensions = false
     @State private var resumed = false
+    @EnvironmentObject private var catalog: SavedCatalog
     @State private var navigationTitleVisible = true
     init(title: MangaTitleReference, linkingTo: MangaSourceLinkTarget? = nil, resumeOnOpen: Bool = false,
          chaptersOnly: Bool = false, refreshID: Int = 0) {
@@ -103,6 +104,9 @@ struct MangaTitleDetailView: View {
         Group {
             if chaptersOnly { presentation } else { standalone }
         }
+            .alert("Possible duplicate", isPresented: Binding(get: { catalog.warning != nil }, set: { if !$0 { catalog.warning = nil } })) {
+                Button("OK") { catalog.warning = nil }
+            } message: { Text(catalog.warning ?? "") }
             .onChange(of: title.id) { _, _ in navigationTitleVisible = true }
             .sheet(isPresented: $sourceSettings) { MangaSourceSettingsView(source: source) { Task { await loadChapters(force: true) } } }
             .sheet(isPresented: $arranging) { AppNavigationStack { SeriesLayoutEditor(page: .reader) } }
@@ -222,7 +226,7 @@ struct MangaTitleDetailView: View {
                 Text(status).font(.caption.weight(.medium)).foregroundStyle(MangaStyle.accent)
                 Text(source.name).font(.caption).foregroundStyle(.secondary)
                 Button {
-                    Task { await reading.save(current, saved: record?.saved != true) }
+                    Task { await reading.save(current, saved: record?.saved != true, chapters: model.chapters) }
                 } label: { Label(record?.saved == true ? "Saved series" : "Save series", systemImage: record?.saved == true ? "bookmark.fill" : "bookmark") }
                     .font(.subheadline.bold()).buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(reading.loading || reading.unreadable)
                     .accessibilityIdentifier("manga-save-title")
@@ -290,7 +294,7 @@ struct MangaTitleDetailView: View {
             }
             if !extensions.loading && (!model.loading || !model.chapters.isEmpty) {
                 Button {
-                    Task { await reading.save(current, saved: record?.saved != true) }
+                    Task { await reading.save(current, saved: record?.saved != true, chapters: model.chapters) }
                 } label: {
                     Label(record?.saved == true ? "Saved series" : "Save series",
                           systemImage: record?.saved == true ? "bookmark.fill" : "bookmark")

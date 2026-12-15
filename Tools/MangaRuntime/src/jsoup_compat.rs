@@ -115,6 +115,12 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         ),
         (
             "Lorg/jsoup/nodes/Element;",
+            "childrenSize",
+            "()I",
+            children_size,
+        ),
+        (
+            "Lorg/jsoup/nodes/Element;",
             "insertChildren",
             "(ILjava/util/Collection;)Lorg/jsoup/nodes/Element;",
             insert_children,
@@ -638,6 +644,16 @@ fn node_handle(vm: &mut Vm, receiver: JValue) -> Result<(JsoupDocRef, NodeId), N
         Some(Native::JsoupElement { doc, id }) => Ok((doc, id)),
         _ => Err(invalid(vm, "Invalid Jsoup node receiver")),
     }
+}
+
+fn children_size(vm: &mut Vm, args: &[JValue]) -> Result<JValue, NatErr> {
+    let (doc, id) = node_handle(vm, args[0])?;
+    let mut count = 0;
+    for child in NodeRef::new(id, &doc.doc.tree).children_it(false) {
+        consume_budget(vm, 1)?;
+        count += i32::from(child.is_element());
+    }
+    Ok(JValue::Int(count))
 }
 
 // Keep a reference to the original DOM node for every child. A string copy
@@ -1534,6 +1550,26 @@ mod tests {
                 .invoke_virtual(element, "ownText", "()Ljava/lang/String;")
                 .unwrap();
             assert_eq!(vm.str_of_jvalue(text).unwrap(), expected, "{selector}");
+        }
+    }
+
+    #[test]
+    fn children_size_counts_only_direct_elements() {
+        let (mut vm, _, _) = fixture();
+        let doc = JsoupDocRef::new(Document::from(
+            "<div>text<!-- ignored --><span><b>nested</b></span><i></i></div>",
+        ));
+        let root = vm
+            .alloc_native("Lorg/jsoup/nodes/Document;", Native::JsoupDoc(doc))
+            .unwrap();
+        for (selector, count) in [("div", 2), ("span", 1), ("i", 0)] {
+            let element = query(&mut vm, root, selector, true);
+            assert_eq!(
+                vm.invoke_virtual(element, "childrenSize", "()I")
+                    .unwrap()
+                    .as_int(),
+                count
+            );
         }
     }
 

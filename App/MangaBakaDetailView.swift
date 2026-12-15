@@ -1,8 +1,9 @@
 import SwiftUI
 import AnimeCore
 
-/// Saved stories store a stable MangaBaka ID. Open the normal series page,
-/// with the source details available as a fallback if the catalog is offline.
+/// A linked series opens one page wherever it is opened from (Library, Saved
+/// series, Explore): its MangaBaka page with the source's chapters first. When
+/// MangaBaka cannot be reached, the saved source page is offered instead.
 struct LinkedSavedStoryView: View {
     @EnvironmentObject private var account: MangaBakaStore
     let link: MangaSourceLink
@@ -15,28 +16,29 @@ struct LinkedSavedStoryView: View {
                 MangaBakaDetailView(series: series).id(series.id)
             } else if let error {
                 ContentUnavailableView {
-                    Label("MangaBaka details unavailable", systemImage: "book.closed")
+                    Label("Series details unavailable", systemImage: "wifi.exclamationmark")
                 } description: {
                     Text(error)
                 } actions: {
                     Button("Try again") { retry += 1 }.buttonStyle(.borderedProminent)
-                    NavigationLink("Open saved source") { MangaTitleDetailView(title: link.title) }
+                    NavigationLink("Open \(link.title.source.name)") { MangaTitleDetailView(title: link.title) }
                 }
             } else {
-                ProgressView("Loading series…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        }.task(id: retry) {
+        }.background(Theme.background)
+        .task(id: retry) {
             guard series == nil else { return }
             error = nil
             if account.profile?.id == link.library.accountID, let known = account.entries[link.library.seriesID]?.series {
                 series = known
-            } else {
-                do {
-                    let loaded = try await account.api.details(id: link.library.seriesID)
-                    try Task.checkCancellation()
-                    series = loaded
-                } catch is CancellationError {} catch { self.error = error.localizedDescription }
+                return
             }
+            do {
+                let loaded = try await account.api.details(id: link.library.seriesID)
+                try Task.checkCancellation()
+                series = loaded
+            } catch is CancellationError {} catch { self.error = error.localizedDescription }
         }
     }
 }

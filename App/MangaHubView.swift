@@ -27,8 +27,40 @@ struct MangaHubView: View {
             (query.isEmpty || $0.title.manga.title.localizedCaseInsensitiveContains(query)) }
     }
     private var history: [MangaReadingRecord] { records.filter { $0.lastReadAt != nil }.sorted { $0.lastReadAt! > $1.lastReadAt! } }
-    private var saved: [MangaReadingRecord] {
-        records.filter(\.saved).sorted { ($0.lastReadAt ?? $0.addedAt) > ($1.lastReadAt ?? $1.addedAt) }
+    @EnvironmentObject private var catalog: SavedCatalog
+    private enum Filter: String, CaseIterable {
+        case all = "All", linked = "Linked", unlinked = "Unlinked", duplicates = "Duplicates"
+    }
+    private enum Order: String, CaseIterable {
+        case recent = "Last read", added = "Date added", title = "Title", unread = "Unread"
+    }
+    @State private var filter = Filter.all
+    @State private var order = Order.recent
+    @State private var removal: MangaReadingRecord?
+
+    private var linkedIDs: Set<String> {
+        guard account.connected, let id = account.profile?.id else { return [] }
+        return Set(links.state.links.values.filter { $0.library.accountID == id }.map { $0.title.id })
+    }
+    private func matches(_ entry: MangaReadingRecord) -> Bool {
+        if query.isEmpty || entry.title.manga.title.localizedCaseInsensitiveContains(query) { return true }
+        let key = SavedIdentity.normalize(query)
+        guard !key.isEmpty else { return false }
+        return catalog.identities[entry.id]?.titles.contains { SavedIdentity.normalize($0).contains(key) } ?? false
+    }
+    private func sortedRecords(_ entries: [MangaReadingRecord]) -> [MangaReadingRecord] {
+        entries.sorted { left, right in
+            switch order {
+            case .recent:
+                if left.lastReadAt != right.lastReadAt { return (left.lastReadAt ?? .distantPast) > (right.lastReadAt ?? .distantPast) }
+            case .added: break
+            case .title:
+                return left.title.manga.title.localizedStandardCompare(right.title.manga.title) == .orderedAscending
+            case .unread:
+                if left.unreadCount != right.unreadCount { return (left.unreadCount ?? -1) > (right.unreadCount ?? -1) }
+            }
+            return (left.savedAt ?? left.addedAt) > (right.savedAt ?? right.addedAt)
+        }
     }
     var body: some View {
         VStack(spacing: 0) {
@@ -74,8 +106,7 @@ struct MangaHubView: View {
     private var library: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 24) {
-                pageHeading("Your next chapter", subtitle: "Saved from your sources, with your reading progress.")
-                if !history.isEmpty {
+                if !history.isEmpty && query.isEmpty && filter == .all {
                     VStack(alignment: .leading, spacing: 12) {
                         sectionHeading("Continue reading", count: min(history.count, 8))
                         ScrollView(.horizontal) {
@@ -89,31 +120,116 @@ struct MangaHubView: View {
                         }.scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned).environment(\.keepsArtwork, true)
                     }
                 }
-                sectionHeading("Saved stories", count: saved.count)
-                if saved.isEmpty {
-                    ContentUnavailableView {
-                        Label(query.isEmpty ? "Your next story belongs here" : "No matching titles", systemImage: "books.vertical")
-                    } description: { Text("Save titles from a source to keep their covers and reading progress together.") }
-                    actions: { NavigationLink("Browse sources", value: MangaReadingDestination.sources).buttonStyle(.borderedProminent) }
-                } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 12)], spacing: 12) {
-                        ForEach(Array(saved.enumerated()), id: \.element.id) { index, entry in
-                            NavigationLink { savedStory(entry) } label: {
-                                MangaTitleCard(title: entry.title, saved: true)
-                            }.buttonStyle(.plain).accessibilityIdentifier("manga-saved-title-\(index)")
-                        }
-                    }.environment(\.keepsArtwork, true)
-                }
+                savedGrid
                 discoverCard
             }.padding(18).frame(maxWidth: 1100).frame(maxWidth: .infinity)
         }.accessibilityIdentifier("manga-library")
+            .alert("Remove saved series?", isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }),
+                   presenting: removal) { entry in
+                Button("Remove", role: .destructive) { Task { await reading.save(entry.title, saved: false) } }
+                Button("Cancel", role: .cancel) {}
+            } message: { entry in
+                Text("Remove “\(entry.title.manga.title)” from \(entry.title.source.name)? Your reading progress will be kept.")
+            }
     }
-    @ViewBuilder private func savedStory(_ entry: MangaReadingRecord) -> some View {
-        if let link = MangaProgressPolicy.link(for: entry.id, accountID: account.connected ? account.profile?.id : nil,
-                                              links: Array(links.state.links.values)) {
-            LinkedSavedStoryView(link: link)
-        } else {
-            MangaTitleDetailView(title: entry.title)
+
+    private var savedGrid: some View {
+        let saved = reading.state.records.filter { $0.saved && (showMature || !$0.title.source.adult) }
+        let linked = linkedIDs
+        let visible = saved.filter { entry in
+            matches(entry) && (filter == .all || filter == .duplicates || (filter == .linked) == linked.contains(entry.id))
+        }
+        let entries = sortedRecords(visible)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Saved series").font(.title3.bold())
+                Spacer()
+                if filter != .duplicates {
+                    Menu {
+                        Picker("Sort by", selection: $order) {
+                            ForEach(Order.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                    } label: { Label(order.rawValue, systemImage: "arrow.up.arrow.down").font(.subheadline) }
+                }
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(Filter.allCases, id: \.self) { option in
+                        Button { filter = option } label: {
+                            Text(option.rawValue).font(.subheadline.weight(.medium)).padding(.horizontal, 13).padding(.vertical, 9)
+                                .background(filter == option ? Color.primary : Theme.surface, in: Capsule())
+                                .foregroundStyle(filter == option ? Theme.background : Color.primary)
+                        }.buttonStyle(.plain).accessibilityAddTraits(filter == option ? .isSelected : [])
+                    }
+                }
+            }
+            if filter == .duplicates {
+                comparisons(saved: saved, linked: linked)
+            } else if entries.isEmpty {
+                ContentUnavailableView(saved.isEmpty ? "No saved series" : "No matching series", systemImage: "books.vertical")
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 145, maximum: 240), spacing: 14)], spacing: 18) {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                        savedCard(entry, linked: linked.contains(entry.id))
+                            .accessibilityIdentifier("manga-saved-title-\(index)")
+                    }
+                }
+            }
+        }
+    }
+
+    private func savedCard(_ entry: MangaReadingRecord, linked: Bool) -> some View {
+        NavigationLink { MangaTitleDetailView(title: entry.title) } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                MangaTitleCard(title: entry.title, saved: true)
+                    .overlay(alignment: .topTrailing) {
+                        if linked {
+                            Image(systemName: "link").font(.caption.bold()).foregroundStyle(.white)
+                                .padding(8).background(.black.opacity(0.75), in: Circle()).padding(8)
+                                .accessibilityLabel("Linked to MangaBaka")
+                        }
+                    }
+                Text(entry.title.source.name).font(.subheadline.weight(.medium)).lineLimit(1)
+                Text(entry.unreadCount.map { "\($0) unread" } ?? "Unread count unavailable")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }.buttonStyle(.plain).contextMenu {
+            NavigationLink { MangaTitleDetailView(title: entry.title) } label: { Label("Open series", systemImage: "book") }
+            NavigationLink { MangaTitleDetailView(title: entry.title, resumeOnOpen: true) } label: {
+                Label("Continue reading", systemImage: "play")
+            }
+            Button("Remove from saved", systemImage: "bookmark.slash", role: .destructive) { removal = entry }
+        }
+    }
+
+    private func comparisons(saved: [MangaReadingRecord], linked: Set<String>) -> some View {
+        let records = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let pairs = catalog.pairs.filter { pair in
+            guard let a = records[pair.first], let b = records[pair.second] else { return false }
+            return matches(a) || matches(b)
+        }
+        return LazyVStack(alignment: .leading, spacing: 16) {
+            if pairs.isEmpty { ContentUnavailableView("No duplicates found", systemImage: "square.on.square") }
+            ForEach(pairs) { pair in
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(pair.match.rawValue).font(.headline)
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach([pair.first, pair.second], id: \.self) { id in
+                            if let record = records[id] {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    savedCard(record, linked: linked.contains(id))
+                                    if let url = record.lastChapterURL, let point = record.position(for: url) {
+                                        Text(point.chapterName).font(.caption.bold())
+                                        Text("Page \(point.pageIndex + 1) of \(point.pageCount)").font(.caption)
+                                    } else { Text("No recent chapter").font(.caption) }
+                                    Button("Remove", role: .destructive) { removal = record }.buttonStyle(.bordered)
+                                }.frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                    Button("Not a duplicate") { catalog.ignore(pair) }.buttonStyle(.bordered)
+                }.padding(12).background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+            }
         }
     }
     private func pageHeading(_ title: String, subtitle: String) -> some View {

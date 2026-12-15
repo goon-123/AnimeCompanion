@@ -1,5 +1,8 @@
 ## Library covers and one linked-series page (0.62.56, build 211)
 
+Two different builds were both numbered 211 on separate branches: this one
+on main and the one below on `claude/0.62.6`. Build 212 combines them.
+
 [Unsigned IPA for build 211](https://github.com/goon-123/AnimeCompanion/actions/runs/49469363679/artifacts/16845644366)
 
 Covers for your AniList and MangaBaka libraries and for Saved series are now
@@ -18,6 +21,32 @@ Phone checks
 2. On Wi-Fi, open Library and wait a minute. Turn on Airplane Mode, force-quit
    the app and reopen it. Library and Saved series covers should still show.
 3. On cellular, check that opening Library downloads only the covers on screen.
+
+## Saved series and MangaKatana (0.62.56, build 211)
+
+[Unsigned IPA for build 211](https://github.com/goon-123/AnimeCompanion/actions/runs/49133472122/artifacts/16686980817)
+
+[Fixture-only CI](https://github.com/goon-123/AnimeCompanion/actions/runs/49133472122) passed.
+Core had 774 tests with 12 skipped and zero failures. All 150 simulator
+runtime tests passed. Saved series UI and live source behavior still need
+phone verification.
+
+Saved titles open on the source page. Use the MangaBaka tab for linked
+metadata and the Duplicates filter to compare copies. Unread counts use
+the most recent chapter list opened on this device.
+
+### Phone checklist
+
+- [ ] Badge appears only on linked series
+- [ ] Tap opens the source entry
+- [ ] MangaBaka tab shows only on linked series
+- [ ] Tabs look right in light and dark mode
+- [ ] Same series from 2 sources is flagged
+- [ ] English vs Spanish/romaji titles are flagged
+- [ ] Sequels and spin-offs are not flagged
+- [ ] "Not a duplicate" survives an app restart
+- [ ] Disable a linked source and check that MangaBaka still opens
+- [ ] MangaKatana → Check this source gets past the childrenSize error
 
 ## Reader recovery and Next (0.62.55, build 210)
 

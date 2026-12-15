@@ -1,5 +1,8 @@
 ## Library covers and one linked-series page (0.62.56, build 211)
 
+Two different builds were both numbered 211 on separate branches: this one
+on main and the one below on `claude/0.62.6`. Build 212 combines them.
+
 [Unsigned IPA for build 211](https://github.com/goon-123/AnimeCompanion/actions/runs/49469363679/artifacts/16845644366)
 
 `Sources/AnimeCore/CoverArchive.swift` is an actor that stores covers on disk
@@ -18,6 +21,23 @@ cellular and Low Data Mode. App reset clears the archive.
 shows the Chapters tab and selects it first unless the person has picked
 another tab. Library routes and `LinkedSavedStoryView` now open the same
 page. New tests are in `Tests/AnimeCoreTests/CoverArchiveTests.swift`.
+
+## Saved series and MangaKatana (0.62.56, build 211)
+
+[Unsigned IPA for build 211](https://github.com/goon-123/AnimeCompanion/actions/runs/49133472122/artifacts/16686980817)
+
+[Fixture-only CI](https://github.com/goon-123/AnimeCompanion/actions/runs/49133472122) passed.
+Core had 774 tests with 12 skipped and zero failures. All 150 simulator
+runtime tests passed. Saved series UI and live source behavior still need
+phone verification.
+
+Built on 210 for the requested release branch. SavedCatalog reads public
+metadata through the shared throttled client. Positive results last seven
+days and misses one day. Link state comes from the active account only.
+Exact normalized aliases create possible matches. Shared provider IDs create
+duplicates. Pair dismissals persist locally. Removal keeps reading progress.
+The jsoup compatibility layer counts direct element children for MangaKatana.
+Use the fixture_only manual workflow option for offline service checks.
 
 ## Reader recovery and Next (0.62.55, build 210)
 

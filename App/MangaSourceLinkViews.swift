@@ -97,7 +97,7 @@ struct MangaSourceLinkControl: View {
                     Button {
                         saving = true
                         Task {
-                            if await links.setSource(title, for: target) { await reading.save(title, saved: true) }
+                            if await links.setSource(title, for: target) { await reading.save(title, saved: true, chapters: chapters) }
                             saving = false
                         }
                     } label: { Label(saving ? "Saving link…" : current == nil ? "Use this reading source" : "Replace linked source", systemImage: "link.badge.plus") }
@@ -129,7 +129,7 @@ struct MangaSourceLinkControl: View {
                 } else { Text("This source link changed. Reopen progress from your linked series.").padding() }
             }
             .sheet(isPresented: $choosing) {
-                AppNavigationStack { MangaLibrarySourcePicker(title: title) { chosen = $0 } }
+                AppNavigationStack { MangaLibrarySourcePicker(title: title, chapters: chapters) { chosen = $0 } }
             }
     }
 }
@@ -141,6 +141,7 @@ private struct MangaLibrarySourcePicker: View {
     @EnvironmentObject private var reading: MangaReadingStore
     @Environment(\.dismiss) private var dismiss
     let title: MangaTitleReference
+    let chapters: [SourceMangaChapter]
     let onLinked: (MangaSourceLinkTarget) -> Void
     @State private var query = ""
     @State private var saving = false
@@ -307,7 +308,7 @@ private struct MangaLibrarySourcePicker: View {
         saving = true
         Task {
             let saved = await links.setSource(title, for: target)
-            if saved { await reading.save(title, saved: true) }
+            if saved { await reading.save(title, saved: true, chapters: chapters) }
             saving = false
             guard saved, connection == account.connectionID else { return }
             onLinked(target); dismiss()
