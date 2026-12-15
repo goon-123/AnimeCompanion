@@ -1,3 +1,59 @@
+## Tachimanga import and titles per row (0.62.58, build 213)
+
+IPA_LINK_PENDING
+
+Backup reading (AnimeCore, tested on Linux):
+
+- `BackupArchive.swift`: a zip reader (zip64 extras, data descriptors, CRC and
+  size checks, no encrypted entries), chunked zlib inflate with output limits,
+  and a minimal protobuf reader.
+- `TachimangaBackup.swift`: the model and `TachimangaBackupReader`.
+  `.tachibk` is gzip protobuf (Mihon `Backup`). `.tmb` is a zip holding
+  `meta.json` and `contents.zip`, which holds `tachimanga.db`. The database
+  is extracted to a 0700 temporary folder, opened read-only and immutable,
+  and deleted afterwards.
+- `TachimangaDatabase.swift` reads only the tables in `Table`. **Never add
+  `Setting` or `SyncState`**: they hold the person's Tachimanga account email
+  and token. A test fails if they are read. `ChapterSync` read marks and
+  pages are merged into `Chapter`. Timestamps mix seconds and milliseconds,
+  and `TachimangaBackup.date` handles both.
+- `LibraryImport.swift`: `LibraryImportPlan` matches backup source IDs to
+  installed runtime sources, then to catalog extensions, and decides add,
+  update, duplicate (saved under the same title from another source) or
+  unavailable. `apply` merges records without overwriting: blank fields are
+  filled, positions use `merge` (read marks survive, newer page wins, ties
+  keep the existing one), bookmarks are a union, and chapter URLs are set
+  only when missing. Categories are matched by name, ignoring case and accents.
+- Linux builds link SQLite through the `CSQLite` system library target.
+  Apple platforms use `SQLite3`.
+- Fixtures come from `scripts/make-tachimanga-fixtures.py`. They are made up
+  and contain a fake token, which a test checks never leaks. Never commit a
+  real backup.
+
+App:
+
+- `App/LibraryImportView.swift`: `LibraryImportModel` and the intro, preview,
+  review, and done screens. `MangaReadingStore.importLibrary` returns
+  `LibraryImportUndo` with every touched record's previous value, the category
+  snapshot, and the MangaBaka links it created. MangaBaka trackers become
+  source links only when MangaBaka is connected and no link exists.
+- `MangaReadingRecord.bookmarks` is new. Device sync doesn't carry it, so
+  `applyDeviceSync` keeps the local value. `MangaChapterFilter.bookmarked`
+  filters on it.
+
+Titles per row:
+
+- `LibraryGridLayout` (in `SeriesAppearance.swift`) holds the column math.
+  Tests are in `LibraryGridLayoutTests.swift`.
+- `App/LibraryGrid.swift` has `LibraryGridDensity`, `LibraryPosterGrid`,
+  `LibraryGridMenu`, `LibraryGridControls`, and `LibraryGridSettings`.
+  - Each tab and size class has its own key, for example
+    `library.grid.anime.columns.compact`. 0 means Automatic, which keeps the
+    old adaptive grid sized by `library.shared.grid.minimum.v1`.
+  - The old `library.columns` value moves to the Anime key once.
+  - Tiles read `libraryCardWidth` and show only the cover and title below
+    100 pt.
+
 ## Saved series redesign and combined build (0.62.57, build 212)
 
 [Unsigned IPA for build 212](https://github.com/goon-123/AnimeCompanion/actions/runs/49552804431/artifacts/16892315120)

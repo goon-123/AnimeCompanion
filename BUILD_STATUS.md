@@ -1,3 +1,51 @@
+## Tachimanga import and titles per row (0.62.58, build 213)
+
+IPA_LINK_PENDING
+
+- **Import from Tachimanga.** Saved series → display menu → "Import from
+  Tachimanga…", or Settings → Import from Tachimanga. Choose a `.tachibk` or
+  `.tmb` backup. A preview shows what will be added, updated, skipped as a
+  duplicate or kept for later, which sources to install, and the categories
+  it brings. Nothing changes until you tap Import.
+- **Nothing is overwritten.** Saved series stay as they are. Reading
+  progress only moves forward, read chapters stay read, and bookmarks and
+  categories are added to yours. The same backup can be imported twice
+  without making duplicates. Undo on the last screen puts everything back.
+- **Duplicates.** A series you already saved from another source is skipped
+  unless you turn on "Import duplicates". Series that were only in
+  Tachimanga's history come in as reading history, not as saved.
+- **Sources.** Series whose source isn't installed are imported anyway. The
+  preview offers to install the source or turn on its language.
+- **Bookmarks.** Bookmarked chapters show an orange bookmark in the chapter
+  list, with a Bookmarked filter. Touch and hold a chapter to add or remove one.
+- **Titles per row.** All, Anime, and Manga & Novels each have a grid button
+  beside the layout picker: Automatic, or 2 to 5 per row on iPhone (3 to 10 on
+  iPad). Pinch the grid to change it. Each tab remembers its choice, and
+  Display options lists all three. This also fixes the Anime tab's
+  "per row" menu, which didn't change the grid.
+
+A `.tmb` backup also holds your Tachimanga account sign-in. AniNext never
+reads it, but be careful who you share that file with.
+
+Phone checks
+
+1. Import the `.tmb` backup. The preview counts should match your Tachimanga
+   library and its categories. Turn options on and off and watch the counts
+   change. Open "Review series", search, and
+   leave one series out.
+2. Import, then open a few series: chapters read in Tachimanga are read here,
+   and the series that was open continues on the right page. Check that the
+   series already in Saved series didn't change.
+3. Import the same backup again: nothing new should be added. Then try Undo.
+4. Import the `.tachibk` backup on top. It should only add what's missing.
+5. Install a source from the preview, then open one of its series.
+6. Bookmark a chapter, filter by Bookmarked, and remove the bookmark.
+7. In All, Anime, and Manga & Novels, pick a count from the grid button and
+   pinch to change it. Force-quit and reopen: each tab keeps its own count.
+   Check iPhone portrait and landscape and iPad, including Split View.
+8. From build 212: Saved series grid, categories and the linked mark.
+9. From build 210: the reader bugs in KNOWN_BUGS.md.
+
 ## Saved series redesign and combined build (0.62.57, build 212)
 
 [Unsigned IPA for build 212](https://github.com/goon-123/AnimeCompanion/actions/runs/49552804431/artifacts/16892315120)

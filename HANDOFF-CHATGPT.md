@@ -234,6 +234,10 @@ Bugs the user has reported, such as the reader bugs, are in
   run their code. `Latrixz/streamlah` is GPL-3.0: take ideas only, never code.
 - Keep the user's personal details out of commits, issues, pull requests and
   requests.
+- **Tachimanga backups hold the person's account sign-in** (the `Setting` and
+  `SyncState` tables in a `.tmb`). The importer never reads them. Don't add
+  them to `TachimangaDatabase.Table`, don't open the person's backups
+  outside the app, and only use the made-up fixtures in tests.
 - Don't put AI model names or IDs in commits or files.
 - Be honest about what was verified: "checked offline with stand-in pages" is
   not "works on the site".

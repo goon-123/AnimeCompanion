@@ -15,6 +15,16 @@ No other reports currently listed.
 
 ## Fixed
 
+### Build 213 (0.62.58) — awaiting phone confirmation
+
+### The Anime tab's grid size doesn't change
+
+- Reported: 15 December 2026, on 0.62.57 (212).
+- What happened: choosing how many titles show per row in the Anime tab's
+  grid changed nothing.
+- Fix: All, Anime, and Manga & Novels each keep their own titles-per-row
+  choice, from the grid button or by pinching.
+
 ### Build 212 (0.62.57) — awaiting phone confirmation
 
 Build 212 combines both builds that were numbered 211. The two fixes below
