@@ -43,6 +43,7 @@ struct SavedSeriesLibraryView: View {
     @State private var selection = Set<String>()
     @State private var removal: [MangaReadingRecord] = []
     @State private var editingCategories = false
+    @State private var importing = false
     @State private var choosingCategories: [String]?
 
     private var showMature: Bool { contentPreferences.mangaBakaContent.allowsMatureSources }
@@ -93,6 +94,7 @@ struct SavedSeriesLibraryView: View {
             if !categoryID.isEmpty, !value.contains(where: { $0.id.uuidString == categoryID }) { categoryID = "" }
         }
         .onChange(of: filter) { _, value in if value == .duplicates { endSelection() } }
+        .sheet(isPresented: $importing) { LibraryImportSheet() }
         .sheet(isPresented: $editingCategories) {
             AppNavigationStack { SavedCategoryEditor(savedIDs: Set(saved.map(\.id))) }.presentationDetents([.medium, .large])
         }
@@ -204,6 +206,7 @@ struct SavedSeriesLibraryView: View {
             Toggle("Show source and unread", isOn: $showsDetails.animation(AppMotion.content(reduceMotion)))
             Divider()
             Button("Edit categories", systemImage: "folder.badge.gearshape") { editingCategories = true }
+            Button("Import from Tachimanga…", systemImage: "tray.and.arrow.down") { importing = true }
         } label: {
             controlIcon("square.grid.2x2", active: preferredColumns != 0)
         }
@@ -357,8 +360,12 @@ struct SavedSeriesLibraryView: View {
         if saved.isEmpty {
             ContentUnavailableView {
                 Label("Your next story belongs here", systemImage: "books.vertical")
-            } description: { Text("Save series from a source to keep their covers and reading progress together.") }
-            actions: { NavigationLink("Browse sources", value: MangaReadingDestination.sources).buttonStyle(.borderedProminent) }
+            } description: { Text("Save series from a source to keep their covers and reading progress together, or bring your library over from Tachimanga.") }
+            actions: {
+                NavigationLink("Browse sources", value: MangaReadingDestination.sources).buttonStyle(.borderedProminent)
+                Button("Import from Tachimanga", systemImage: "tray.and.arrow.down") { importing = true }.buttonStyle(.bordered)
+                    .accessibilityIdentifier("saved-series-import")
+            }
         } else if let category = selectedCategory, query.isEmpty, filter == .all {
             ContentUnavailableView {
                 Label("Nothing in \(category.name) yet", systemImage: "folder")

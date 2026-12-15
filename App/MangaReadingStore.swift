@@ -73,6 +73,43 @@ final class MangaReadingStore: ObservableObject {
         }
         await change { $0.mark(title, chapters: chapters, read: read) }
     }
+    func bookmark(_ title: MangaTitleReference, chapterURL: String, on: Bool) async {
+        await change { state in
+            if !state.records.contains(where: { $0.id == title.id }) {
+                guard on else { return }
+                state.records.append(MangaReadingRecord(title: title))
+            }
+            guard let index = state.records.firstIndex(where: { $0.id == title.id }) else { return }
+            var marks = state.records[index].bookmarks ?? []
+            if on { marks.insert(chapterURL) } else { marks.remove(chapterURL) }
+            state.records[index].bookmarks = marks.isEmpty ? nil : marks
+        }
+    }
+    /// Merges a backup into reading data. Returns what changed and each touched record's
+    /// previous value (`nil` for a new one) so the import can be undone right away.
+    func importLibrary(_ plan: LibraryImportPlan, options: LibraryImportOptions) async -> LibraryImportUndo? {
+        guard !loading, !unreadable else { return nil }
+        let outcome = LibraryImportOutcome()
+        let saved = await change { state in
+            let before = Dictionary(state.records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let result = plan.apply(options, to: &state)
+            var previous: [String: MangaReadingRecord?] = [:]
+            for id in result.imported { previous.updateValue(before[id], forKey: id) }
+            outcome.set(result, previous)
+        }
+        guard saved else { return nil }
+        let (result, previous) = outcome.value
+        return LibraryImportUndo(result: result, previous: previous)
+    }
+    func undoImport(_ undo: LibraryImportUndo) async -> Bool {
+        let previous = undo.previous
+        return await change { state in
+            for (id, old) in previous {
+                if let old, let index = state.records.firstIndex(where: { $0.id == id }) { state.records[index] = old }
+                else if old == nil { state.records.removeAll { $0.id == id } }
+            }
+        }
+    }
     func visit(_ source: MangaSourceReference) async { await change { $0.visitSource(source.id) } }
     func pin(_ source: MangaSourceReference) async {
         await change { value in
@@ -99,6 +136,7 @@ final class MangaReadingStore: ObservableObject {
                 let old = previous[state.records[index].id]
                 state.records[index].chapterURLs = old?.chapterURLs
                 state.records[index].savedAt = old?.savedAt
+                state.records[index].bookmarks = old?.bookmarks
             }
         }
         if value.revision >= state.revision { state = value }
@@ -116,6 +154,21 @@ final class MangaReadingStore: ObservableObject {
             return false
         }
     }
+}
+
+struct LibraryImportUndo: Sendable {
+    var result: LibraryImportResult
+    let previous: [String: MangaReadingRecord?]
+    var categories: SavedCategories?
+    var links: [MangaSourceLinkTarget] = []
+}
+
+/// Carries the import's result out of the storage actor's update.
+private final class LibraryImportOutcome: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored = (LibraryImportResult(), [String: MangaReadingRecord?]())
+    func set(_ result: LibraryImportResult, _ previous: [String: MangaReadingRecord?]) { lock.lock(); stored = (result, previous); lock.unlock() }
+    var value: (LibraryImportResult, [String: MangaReadingRecord?]) { lock.lock(); defer { lock.unlock() }; return stored }
 }
 
 enum MangaStyle {

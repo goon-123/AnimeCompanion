@@ -23,6 +23,12 @@ final class SavedCategoryStore: ObservableObject {
     func move(fromOffsets source: IndexSet, toOffset destination: Int) { change { $0.move(fromOffsets: source, toOffset: destination) } }
     func delete(_ id: UUID) { change { $0.delete(id) } }
     func set(_ ids: [String], in category: UUID, included: Bool) { change { $0.set(ids, in: category, included: included) } }
+    /// Adds imported series to their backup categories; returns how many were created and assigned.
+    func importBackup(_ plan: LibraryImportPlan, options: LibraryImportOptions) -> (created: Int, assigned: Int) {
+        change { plan.apply(options, to: &$0) }
+    }
+    /// Puts categories back as they were before an import.
+    func restore(_ previous: SavedCategories) { change { $0 = previous } }
 
     private func change<Result>(_ body: (inout SavedCategories) -> Result) -> Result {
         var next = value

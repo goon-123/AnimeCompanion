@@ -368,6 +368,7 @@ struct MangaTitleDetailView: View {
     private func chapterRow(_ chapter: SourceMangaChapter) -> some View {
         let isRead = record?.position(for: chapter.url)?.completed == true
         let isCurrent = record?.lastChapterURL == chapter.url
+        let isBookmarked = record?.bookmarks?.contains(chapter.url) == true
         return HStack(spacing: 8) {
             Button { Task { await reading.mark(current, chapter: chapter, read: !isRead) } } label: {
                 Image(systemName: isRead ? "checkmark.circle.fill" : "circle").font(.title3)
@@ -379,6 +380,10 @@ struct MangaTitleDetailView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 8) {
                             Text(chapter.name.isEmpty ? "Chapter" : chapter.name).font(.subheadline.weight(.semibold))
+                            if isBookmarked {
+                                Image(systemName: "bookmark.fill").font(.caption2).foregroundStyle(.orange)
+                                    .accessibilityLabel("Bookmarked")
+                            }
                             if isCurrent { Text("Current").font(.caption2.weight(.semibold)).foregroundStyle(MangaStyle.accent) }
                         }
                         HStack(spacing: 6) {
@@ -396,6 +401,9 @@ struct MangaTitleDetailView: View {
                 Button(isRead ? "Mark unread" : "Mark read", systemImage: "checkmark.circle") {
                     Task { await reading.mark(current, chapter: chapter, read: !isRead) }
                 }.disabled(updatingChapters || reading.loading || reading.unreadable)
+                Button(isBookmarked ? "Remove bookmark" : "Bookmark", systemImage: isBookmarked ? "bookmark.slash" : "bookmark") {
+                    Task { await reading.bookmark(current, chapterURL: chapter.url, on: !isBookmarked) }
+                }.disabled(reading.loading || reading.unreadable)
                 if let index = model.chapters.firstIndex(of: chapter) {
                     Button("Mark read through this chapter", systemImage: "checkmark.circle.fill") { confirmRead(Array(model.chapters.prefix(index + 1))) }
                         .disabled(updatingChapters || reading.loading || reading.unreadable)

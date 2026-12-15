@@ -111,6 +111,11 @@ struct SettingsDirectoryView: View {
                         SettingsCategoryLabel(title: "Sync & backup", detail: "iCloud Drive, devices & portable backups", symbol: "icloud", tint: .blue)
                     }.accessibilityIdentifier("settings-device-sync")
                 }
+                if matches("Import Tachimanga backup tachibk tmb restore library manga progress categories") {
+                    NavigationLink { LibraryImportView(presented: false) } label: {
+                        SettingsCategoryLabel(title: "Import from Tachimanga", detail: "Library, progress & categories from a backup", symbol: "tray.and.arrow.down", tint: Theme.accent)
+                    }.accessibilityIdentifier("settings-library-import")
+                }
                 if matches("Community discussions AniList comments sources") {
                     NavigationLink { CommunitySourcesView() } label: {
                         SettingsCategoryLabel(title: "Community sources", detail: "Discussions, readers & access", symbol: "bubble.left.and.bubble.right", tint: Theme.accent)
