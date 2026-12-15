@@ -25,7 +25,7 @@ struct CompanionSessionStores {
             .environmentObject(filters).environmentObject(playback)
             .environmentObject(seanime).environmentObject(navigation)
             .environmentObject(weekly).environmentObject(extensions)
-            .environmentObject(reading).environmentObject(reading.catalog).environmentObject(links)
+            .environmentObject(reading).environmentObject(reading.catalog).environmentObject(reading.categories).environmentObject(links)
             .environmentObject(mangaBaka).environmentObject(reset).environmentObject(deviceSync)
     }
 }

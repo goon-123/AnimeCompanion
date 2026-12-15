@@ -8,6 +8,7 @@ final class MangaReadingStore: ObservableObject {
     @Published private(set) var unreadable = false
     @Published var error: String?
     let catalog = SavedCatalog()
+    let categories = SavedCategoryStore()
     private let storage: MangaReadingStorage
     private var loadTask: Task<Void, Never>?
     init() {

@@ -67,6 +67,14 @@ struct MangaTitleDetailView: View {
     @State private var manageExtensions = false
     @State private var resumed = false
     @EnvironmentObject private var catalog: SavedCatalog
+    @EnvironmentObject private var links: MangaSourceLinkStore
+    @EnvironmentObject private var account: MangaBakaStore
+    @State private var choosingCategories = false
+    /// The MangaBaka link for this source title, for the connected account.
+    private var seriesLink: MangaSourceLink? {
+        guard account.connected else { return nil }
+        return MangaProgressPolicy.link(for: title.id, accountID: account.profile?.id, links: Array(links.state.links.values))
+    }
     @State private var navigationTitleVisible = true
     init(title: MangaTitleReference, linkingTo: MangaSourceLinkTarget? = nil, resumeOnOpen: Bool = false,
          chaptersOnly: Bool = false, refreshID: Int = 0) {
@@ -110,6 +118,9 @@ struct MangaTitleDetailView: View {
             .onChange(of: title.id) { _, _ in navigationTitleVisible = true }
             .sheet(isPresented: $sourceSettings) { MangaSourceSettingsView(source: source) { Task { await loadChapters(force: true) } } }
             .sheet(isPresented: $arranging) { AppNavigationStack { SeriesLayoutEditor(page: .reader) } }
+            .sheet(isPresented: $choosingCategories) {
+                AppNavigationStack { SavedCategoryPicker(seriesIDs: [title.id]) }.presentationDetents([.medium, .large])
+            }
             .confirmationDialog("Mark \(marking.count) chapters as read?", isPresented: $confirmMark, titleVisibility: .visible) {
                 Button("Mark as read") {
                     let chapters = marking; updatingChapters = true
@@ -225,6 +236,7 @@ struct MangaTitleDetailView: View {
                 if !model.manga.author.isEmpty { Text(model.manga.author).font(.subheadline).foregroundStyle(.secondary) }
                 Text(status).font(.caption.weight(.medium)).foregroundStyle(MangaStyle.accent)
                 Text(source.name).font(.caption).foregroundStyle(.secondary)
+                if let link = seriesLink { linkedPill(link) }
                 Button {
                     Task { await reading.save(current, saved: record?.saved != true, chapters: model.chapters) }
                 } label: { Label(record?.saved == true ? "Saved series" : "Save series", systemImage: record?.saved == true ? "bookmark.fill" : "bookmark") }
@@ -236,6 +248,19 @@ struct MangaTitleDetailView: View {
                 MangaCover(title: current, width: 500).blur(radius: 28).opacity(0.30)
                     .overlay(LinearGradient(colors: [Theme.background.opacity(0.35), Theme.background], startPoint: .top, endPoint: .bottom)).clipped()
             }
+    }
+    /// Opened on its own, a linked title offers its one series page. Opened from
+    /// that page (or to link it), the pill only shows the link.
+    @ViewBuilder private func linkedPill(_ link: MangaSourceLink) -> some View {
+        if linkingTo == nil {
+            NavigationLink { LinkedSavedStoryView(link: link) } label: {
+                LinkedPill(text: "Series page", showsChevron: true)
+            }.buttonStyle(.plain)
+                .accessibilityLabel("Linked to MangaBaka. Open series page")
+                .accessibilityIdentifier("manga-linked-series-page")
+        } else {
+            LinkedPill(text: "Linked")
+        }
     }
     private var readingAction: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -277,6 +302,10 @@ struct MangaTitleDetailView: View {
             Button("Open source website", systemImage: "globe") { showWebsite = true }
             Button("Source settings", systemImage: "slider.horizontal.3") { sourceSettings = true }.disabled(!sourceReady)
             if let url = source.webURL(for: model.manga.url) { ShareLink(item: url) { Label("Share series", systemImage: "square.and.arrow.up") } }
+            if record?.saved == true {
+                Divider()
+                SavedCategoryMenu(seriesID: title.id) { choosingCategories = true }
+            }
             Divider()
             Button("Arrange sections", systemImage: "rectangle.3.group") { arranging = true }.accessibilityIdentifier("series-arrange-reader")
         } label: { Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44) }

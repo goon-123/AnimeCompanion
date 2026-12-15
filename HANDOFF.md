@@ -1,3 +1,31 @@
+## Saved series redesign and combined build (0.62.57, build 212)
+
+IPA link pending; CI run starting.
+
+Merged `claude/0.62.6` (ChatGPT's build 211) into `main` (merge 356d593).
+Its separate MangaBaka tab on the source page (`SavedMangaBakaTab`) was
+removed. Linked series open `LinkedSavedStoryView` → `MangaBakaDetailView`
+from every entry point. `MangaTitleDetailView` shows a `LinkedPill` back
+to the series page when it is opened without `linkingTo`.
+
+- `App/SavedSeriesLibraryView.swift` is the Saved series page. It replaces
+  the saved code that lived in `MangaHubView`. The page holds the category
+  strip, the filter and sort menu, and the grid menu. Columns are saved per
+  size class in `savedSeries.columns.compact` and
+  `savedSeries.columns.regular`, where 0 means automatic. Pinch changes
+  them. Selection mode adds a bottom bar with Categories and Remove.
+- `App/SavedSeriesComponents.swift` holds `LinkedMark`, `LinkedPill`,
+  `LinkStyle.tint` (mint), `SavedGridSize` and `SavedSeriesCard`.
+- `Sources/AnimeCore/SavedCategories.swift` is the pure model. Tests are in
+  `Tests/AnimeCoreTests/SavedCategoriesTests.swift`.
+- `App/SavedCategoryViews.swift` has `SavedCategoryStore` (JSON in
+  Application Support/SavedSeries/categories.json), the editor, the picker
+  and the per-series menu. The store is owned by `MangaReadingStore` and
+  injected next to `SavedCatalog`. Categories are not synced to other devices.
+- `MangaTitleRoute` and `LinkedSeriesRoute` (in `MangaReadingTiles.swift`)
+  make navigation from menus work. `MangaBakaDetailView` registers
+  `MangaTitleRoute` itself.
+
 ## Library covers and one linked-series page (0.62.56, build 211)
 
 Two different builds were both numbered 211 on separate branches: this one

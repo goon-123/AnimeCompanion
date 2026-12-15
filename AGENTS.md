@@ -13,6 +13,10 @@ The essentials:
 
 - Start new work from the latest `origin/main` and land it on `main`,
   the one shared branch. The user will say when a separate branch or PR is needed.
+- Before bumping the build number, check every branch for a higher one
+  (`git fetch origin && git grep CURRENT_PROJECT_VERSION $(git for-each-ref --format='%(refname)' refs/remotes/origin) -- project.yml`).
+  Two different builds were once both numbered 211 because one was pushed to
+  another branch.
 
 - Fix AniNext only. Do not patch Keiyoushi's extensions or work around websites.
 - Never bypass Cloudflare, Turnstile or captchas, and never send automated

@@ -11,44 +11,64 @@ struct MangaBakaSourceLinkSection: View {
     private var target: MangaSourceLinkTarget? { account.sourceLinkTarget(for: series) }
     private var link: MangaSourceLink? { target.flatMap { links.link(for: $0) } }
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             if let target, let link {
-                Label("Linked reading source", systemImage: "link").font(.headline)
-                Text(link.title.source.name + " · " + link.title.manga.title)
-                    .font(.subheadline).foregroundStyle(.secondary)
+                HStack(spacing: 14) {
+                    MangaCover(title: link.title, width: 54).frame(width: 54, height: 80)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .overlay(alignment: .bottomTrailing) { LinkedMark(diameter: 22).offset(x: 7, y: 7) }
+                        .padding(.trailing, 4).padding(.bottom, 4)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Reading from").font(.caption.weight(.semibold)).foregroundStyle(LinkStyle.tint)
+                            .textCase(.uppercase).tracking(0.5)
+                        Text(link.title.source.name).font(.headline).lineLimit(1)
+                        Text(link.title.manga.title).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Linked reading source, \(link.title.source.name), \(link.title.manga.title)")
                     .accessibilityIdentifier("manga-linked-source-name")
+                    Spacer(minLength: 0)
+                    Menu {
+                        Button("Change source", systemImage: "arrow.triangle.swap") { find(target) }
+                            .accessibilityIdentifier("manga-change-source-link")
+                        NavigationLink(value: MangaTitleRoute(title: link.title, linkingTo: target)) {
+                            Label("Open \(link.title.source.name) page", systemImage: "book")
+                        }
+                        Divider()
+                        Button("Remove link", systemImage: "link.badge.minus", role: .destructive) { removing = target }
+                            .accessibilityIdentifier("manga-remove-source-link")
+                    } label: {
+                        Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(.primary)
+                            .frame(width: 36, height: 36).background(.white.opacity(0.08), in: Circle()).contentShape(Circle())
+                    }.accessibilityLabel("Linked source options").accessibilityIdentifier("manga-linked-source-options")
+                }
                 if !showsChapterList {
                     NavigationLink {
                         MangaTitleDetailView(title: link.title, linkingTo: target, resumeOnOpen: true)
                     } label: {
                         Label("Continue reading", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 7)
-                    }.buttonStyle(.borderedProminent).tint(.mint).foregroundStyle(.black)
+                    }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(LinkStyle.tint).foregroundStyle(.black)
                         .accessibilityIdentifier("manga-linked-source-continue")
                 }
-                HStack(spacing: 18) {
-                    if !showsChapterList {
-                        NavigationLink("Chapters") { MangaTitleDetailView(title: link.title, linkingTo: target) }
-                    }
-                    Button("Change source") { find(target) }.accessibilityIdentifier("manga-change-source-link")
-                    Spacer(minLength: 0)
-                    Button(role: .destructive) { removing = target } label: { Image(systemName: "xmark.circle") }
-                        .accessibilityLabel("Remove linked source").accessibilityIdentifier("manga-remove-source-link")
-                }.font(.subheadline).buttonStyle(.plain)
             } else if links.loading { ProgressView("Loading reading source…") }
             else {
                 Button { find(target) } label: {
                     HStack(spacing: 14) {
-                        Image(systemName: "book.closed").font(.title2)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Find a reading source").font(.headline)
-                            Text("Choose a title from an installed source and link it here").font(.caption).foregroundStyle(.secondary)
+                        Image(systemName: "link.badge.plus").font(.title3.weight(.semibold)).foregroundStyle(LinkStyle.tint)
+                            .frame(width: 44, height: 44).background(LinkStyle.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Link a reading source").font(.headline)
+                            Text("Pick this series in an installed source to read its chapters here").font(.caption).foregroundStyle(.secondary)
                         }
-                        Spacer(); Image(systemName: "arrow.right")
-                    }
-                }.buttonStyle(.plain)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("manga-find-source-link")
             }
             if let error = links.error { Text(error).font(.caption).foregroundStyle(.orange) }
-        }.padding(18).background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
+        }.padding(16).background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(link == nil ? .clear : LinkStyle.tint.opacity(0.22), lineWidth: 1))
+            .animation(.snappy(duration: 0.25), value: link?.title.id)
             .task { await links.load() }
             .confirmationDialog("Remove linked reading source?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
                 if let removing {
@@ -87,7 +107,7 @@ struct MangaSourceLinkControl: View {
                 let current = links.link(for: target)
                 Text(target.title).font(.subheadline.bold()).lineLimit(2)
                 if current?.title.id == title.id {
-                    Label("Linked to this library entry", systemImage: "link").font(.subheadline).foregroundStyle(.mint)
+                    LinkedPill(text: "Linked to your library")
                     Button("MangaBaka progress", systemImage: "checkmark.circle") { progressSettings = true }
                         .font(.subheadline).accessibilityIdentifier("manga-linked-progress")
                     Button("Remove link", role: .destructive) { removing = target }.font(.caption).disabled(saving || links.unreadable)
@@ -322,7 +342,8 @@ struct MangaSourceLinkBadge: View {
     let series: MangaBakaSeries
     var body: some View {
         if let target = account.sourceLinkTarget(for: series), let link = links.link(for: target) {
-            Label(link.title.source.name, systemImage: "link").font(.caption2).foregroundStyle(.mint).lineLimit(1)
+            LinkedPill(text: link.title.source.name, compact: true)
+                .accessibilityLabel("Linked to \(link.title.source.name)")
         }
     }
 }

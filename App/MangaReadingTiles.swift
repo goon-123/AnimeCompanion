@@ -16,6 +16,11 @@ private struct MangaReadingNavigation: ViewModifier {
         }.navigationDestination(for: MangaSearchRoute.self) { route in
             MangaTitleSearchView(titles: route.titles, linkingTo: route.linkingTo).id(route.id)
                 .toolbar(.visible, for: .navigationBar)
+        }.navigationDestination(for: MangaTitleRoute.self) { route in
+            MangaTitleDetailView(title: route.title, linkingTo: route.linkingTo, resumeOnOpen: route.resume).id(route)
+                .toolbar(.visible, for: .navigationBar)
+        }.navigationDestination(for: LinkedSeriesRoute.self) { route in
+            LinkedSavedStoryView(link: route.link).id(route).toolbar(.visible, for: .navigationBar)
         }.navigationDestination(for: LinkedMangaRoute.self) { route in
             MangaTitleDetailView(title: route.link.title, linkingTo: route.link.library, resumeOnOpen: true).id(route.id)
                 .toolbar(.visible, for: .navigationBar)
@@ -23,6 +28,24 @@ private struct MangaReadingNavigation: ViewModifier {
     }
 }
 extension View { func mangaReadingNavigation() -> some View { modifier(MangaReadingNavigation()) } }
+
+/// A source title page. Usable from menus, where only value links navigate.
+struct MangaTitleRoute: Hashable {
+    let title: MangaTitleReference
+    var resume = false
+    var linkingTo: MangaSourceLinkTarget? = nil
+    static func == (left: Self, right: Self) -> Bool {
+        left.title.id == right.title.id && left.resume == right.resume && left.linkingTo?.id == right.linkingTo?.id
+    }
+    func hash(into hasher: inout Hasher) { hasher.combine(title.id); hasher.combine(resume); hasher.combine(linkingTo?.id) }
+}
+
+/// The one series page of a linked series: MangaBaka details with its chapters first.
+struct LinkedSeriesRoute: Hashable {
+    let link: MangaSourceLink
+    static func == (left: Self, right: Self) -> Bool { left.link.id == right.link.id && left.link.title.id == right.link.title.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(link.id); hasher.combine(link.title.id) }
+}
 
 /// A small, local-only entry point beside discovery. No source search or
 /// extension catalog refresh is performed merely to show these counts.

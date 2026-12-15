@@ -48,8 +48,10 @@ struct MangaBakaDetailView: View {
     @EnvironmentObject private var preferences: AppStore
     @EnvironmentObject private var navigation: AppNavigationStore
     @EnvironmentObject private var sourceLinks: MangaSourceLinkStore
+    @EnvironmentObject private var reading: MangaReadingStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var tabIndicator
+    @State private var choosingCategories = false
     @AppStorage("series.layout.manga.v1") private var sectionOrder = ""
     @State var series: MangaBakaSeries
     private var linkedSource: MangaSourceLink? {
@@ -116,6 +118,10 @@ struct MangaBakaDetailView: View {
                     .environment(\.animeDetailContext, true).toolbar(.visible, for: .navigationBar)
                     .animeNavigation().mangaBakaNavigation()
             }
+            .navigationDestination(for: MangaTitleRoute.self) { route in
+                MangaTitleDetailView(title: route.title, linkingTo: route.linkingTo, resumeOnOpen: route.resume).id(route)
+                    .toolbar(.visible, for: .navigationBar)
+            }
             .navigationDestination(for: MangaBakaAnimeSearchRoute.self) { route in
                 DiscoveryBrowseView(category: .trending, selection: .current(), initialQuery: route.title)
                     .id(route).toolbar(.visible, for: .navigationBar).animeNavigation().mangaBakaNavigation()
@@ -125,6 +131,11 @@ struct MangaBakaDetailView: View {
             .refreshable { refreshToken += 1; await reload(refresh: true) }
             .sheet(isPresented: $editing) { AppNavigationStack { MangaBakaTrackingView(series: series) } }
             .sheet(isPresented: $arranging) { AppNavigationStack { SeriesLayoutEditor(page: .manga) } }
+            .sheet(isPresented: $choosingCategories) {
+                if let linkedSource {
+                    AppNavigationStack { SavedCategoryPicker(seriesIDs: [linkedSource.title.id]) }.presentationDetents([.medium, .large])
+                }
+            }
             .sheet(isPresented: $signingIn) {
                 AppNavigationStack { MangaBakaAccountView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { signingIn = false } } } }
             }
@@ -170,6 +181,15 @@ struct MangaBakaDetailView: View {
                             .accessibilityIdentifier("mangabaka-library-status")
                     }
                 }
+            }
+            if let linkedSource {
+                Button {
+                    pickedTab = true
+                    withAnimation(AppMotion.page(reduceMotion)) { selectedTab = .read }
+                } label: { LinkedPill(text: "Reading on " + linkedSource.title.source.name) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Linked to \(linkedSource.title.source.name). Show chapters")
+                    .accessibilityIdentifier("mangabaka-linked-pill")
             }
             if let entry {
                 Text((MangaBakaReadingStatus(rawValue: entry.state)?.label ?? entry.state.capitalized) + " · Chapter " + (entry.chapter ?? 0).formatted())
@@ -226,6 +246,10 @@ struct MangaBakaDetailView: View {
                 .disabled(account.connecting || !account.saving.isEmpty)
             Link(destination: series.websiteURL) { Label("View on MangaBaka", systemImage: "arrow.up.right.square") }
             Button("MangaBaka account", systemImage: "person.crop.circle") { signingIn = true }
+            if let linkedSource, reading.record(linkedSource.title.id)?.saved == true {
+                Divider()
+                SavedCategoryMenu(seriesID: linkedSource.title.id) { choosingCategories = true }
+            }
         } label: { Image(systemName: "ellipsis").frame(width: 32, height: 32) }
             .accessibilityLabel("Series options")
     }

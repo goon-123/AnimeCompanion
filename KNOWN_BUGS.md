@@ -15,7 +15,10 @@ No other reports currently listed.
 
 ## Fixed
 
-### Build 211 (0.62.56) — awaiting phone confirmation
+### Build 212 (0.62.57) — awaiting phone confirmation
+
+Build 212 combines both builds that were numbered 211. The two fixes below
+first appeared in the build 211 made from `main`.
 
 ### Linked series looks different from Library than from Saved series
 

@@ -58,7 +58,7 @@ struct AppSessionView: View {
                 .environmentObject(seanime)
                 .environmentObject(navigation)
                 .environmentObject(weeklySchedule)
-                .environmentObject(mangaExtensions).environmentObject(mangaReading).environmentObject(mangaReading.catalog)
+                .environmentObject(mangaExtensions).environmentObject(mangaReading).environmentObject(mangaReading.catalog).environmentObject(mangaReading.categories)
                 .environmentObject(mangaSourceLinks)
                 .environmentObject(mangaBaka)
                 .environmentObject(deviceSync)

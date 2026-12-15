@@ -1,3 +1,40 @@
+## Saved series redesign and combined build (0.62.57, build 212)
+
+IPA link pending; CI run starting.
+
+This build combines the two builds numbered 211: covers kept on the phone,
+the duplicate checker, unread counts and the MangaKatana fix.
+
+- **One series page.** A linked series opens the same page from Library,
+  Saved series and Explore: its MangaBaka page, with Chapters first. The
+  source page links back to it with a "Series page" pill.
+- **Grid size.** In Saved series, use the grid button to pick Automatic or
+  2 to 5 columns on iPhone (3 to 10 on iPad). You can also pinch the grid.
+  "Show source and unread" turns the text under covers on or off.
+- **Categories.** Make your own categories, then rename, reorder or delete
+  them from the category bar's Edit button. To add series, touch and hold a
+  cover, use Select for several at once, or use the series page's options menu.
+- **Linked mark.** A mint link mark on covers and a matching pill on series
+  pages. The "Reading from" card on the series page has a menu to change
+  the source, open the source page or remove the link.
+- **Filters.** All, Linked, Not linked and Possible duplicates, plus sorting,
+  are in the filter button. An active filter shows as a removable chip.
+
+Phone checks
+
+1. Open a linked series from Library, then from Saved series. Both open the
+   same page on Chapters. On the source page, "Series page" goes back to it.
+2. Change Saved series columns from the grid button and by pinching. Check
+   portrait, landscape and iPad. The grid keeps the size you picked.
+3. Create three categories, rename one, reorder them and delete one. Add
+   series with touch and hold, with Select, and from a series page's menu.
+   The counts on the category chips should update.
+4. Select several series and remove them. Their reading progress stays.
+5. Look at the link mark on covers and the "Reading from" card in light and
+   dark mode.
+6. From the build 211 checks: covers offline in Airplane Mode, possible
+   duplicates, unread counts and MangaKatana "Check this source".
+
 ## Library covers and one linked-series page (0.62.56, build 211)
 
 Two different builds were both numbered 211 on separate branches: this one
