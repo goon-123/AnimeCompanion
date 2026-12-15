@@ -9,20 +9,10 @@ enum LinkStyle {
     static let tint = Color.mint
 }
 
-/// A small round mark for the corner of a cover.
+/// A small mark for the corner of a cover: the same badge Saved series uses.
 struct LinkedMark: View {
     var diameter: CGFloat = 24
-    var body: some View {
-        Image(systemName: "link")
-            .font(.system(size: diameter * 0.44, weight: .bold))
-            .foregroundStyle(LinkStyle.tint)
-            .frame(width: diameter, height: diameter)
-            .background(.ultraThinMaterial, in: Circle())
-            .background(Color.black.opacity(0.35), in: Circle())
-            .overlay(Circle().strokeBorder(LinkStyle.tint.opacity(0.55), lineWidth: 1))
-            .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
-            .accessibilityLabel("Linked to MangaBaka")
-    }
+    var body: some View { SeriesBadge(sources: 1, tracked: true, compact: diameter < 22) }
 }
 
 /// A capsule with the link glyph and a short label, for text rows and headers.
@@ -77,9 +67,11 @@ enum SavedGridSize {
 // MARK: Card
 
 /// A saved series in the grid. Narrow columns keep the cover and title only.
+/// `record` is the source the series opens with; `sources` counts every linked source.
 struct SavedSeriesCard: View {
     let record: MangaReadingRecord
     let linked: Bool
+    var sources = 1
     let width: CGFloat
     var showsDetails = true
     var selecting = false
@@ -94,7 +86,8 @@ struct SavedSeriesCard: View {
             cover
             if showsDetails && !compact {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(record.title.source.name).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(record.title.source.name + (sources > 1 ? " +\(sources - 1)" : ""))
+                        .font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
                     if let unread = record.unreadCount, unread > 0 {
                         Text("\(unread) unread").font(.caption2.weight(.semibold)).foregroundStyle(Theme.accent).monospacedDigit()
                     }
@@ -123,7 +116,10 @@ struct SavedSeriesCard: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                if linked && !selecting { LinkedMark(diameter: compact ? 18 : 24).padding(compact ? 5 : 8) }
+                if !selecting {
+                    SeriesBadge(sources: sources, tracked: linked, compact: compact).padding(compact ? 5 : 8)
+                        .transition(.scale.combined(with: .opacity))
+                }
             }
             .overlay(alignment: .topLeading) {
                 if selecting {
@@ -150,6 +146,7 @@ struct SavedSeriesCard: View {
 
     private var accessibilityText: String {
         var parts = [record.title.manga.title, record.title.source.name]
+        if sources > 1 { parts.append("\(sources) linked sources") }
         if linked { parts.append("Linked to MangaBaka") }
         if let unread = record.unreadCount, unread > 0 { parts.append("\(unread) unread") }
         return parts.joined(separator: ", ")

@@ -374,6 +374,8 @@ public struct MangaSourceComparison: Sendable {
         /// Chapters behind the newest source, when numbering lines up.
         public let behind: Double?
         public let isNewest: Bool
+        /// Chapter numbers line up with at least one other source, so `behind` and `missing` mean something.
+        public let comparable: Bool
         /// Read chapters are shared with another source of the series.
         public let shares: Bool
         public let read: Int
@@ -422,7 +424,8 @@ public struct MangaSourceComparison: Sendable {
             let missing = comparable.contains(record.id) ? MangaChapterNumbering.missing(wholes[record.id] ?? [], from: start) : []
             return Row(id: record.id, count: digest?.count, latest: digest?.latestNumber, latestName: digest?.latestName,
                        updatedAt: digest?.latestUpload, checkedAt: digest?.checkedAt, missing: missing, behind: behind,
-                       isNewest: record.id == newestID, shares: shares, read: record.readListedCount)
+                       isNewest: record.id == newestID, comparable: comparable.count > 1 && comparable.contains(record.id),
+                       shares: shares, read: record.readListedCount)
         }
     }
 

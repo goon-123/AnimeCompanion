@@ -58,6 +58,16 @@ struct MangaBakaDetailView: View {
         guard series.type != "novel", let target = account.sourceLinkTarget(for: series) else { return nil }
         return sourceLinks.link(for: target)
     }
+    /// The source the Read tab shows: the linked title, or the source the person
+    /// chose when that title is linked with other sources.
+    private var readingTitle: MangaTitleReference? {
+        linkedSource.map { reading.preferredTitle(for: $0.title.id) ?? $0.title }
+    }
+    /// Every saved source of the linked series, for categories.
+    private var linkedIDs: [String] {
+        guard let linkedSource else { return [] }
+        return reading.linkedSources(of: linkedSource.title.id).map(\.id)
+    }
     @State private var error: String?
     @State private var editing = false
     @State private var signingIn = false
@@ -132,8 +142,8 @@ struct MangaBakaDetailView: View {
             .sheet(isPresented: $editing) { AppNavigationStack { MangaBakaTrackingView(series: series) } }
             .sheet(isPresented: $arranging) { AppNavigationStack { SeriesLayoutEditor(page: .manga) } }
             .sheet(isPresented: $choosingCategories) {
-                if let linkedSource {
-                    AppNavigationStack { SavedCategoryPicker(seriesIDs: [linkedSource.title.id]) }.presentationDetents([.medium, .large])
+                if !linkedIDs.isEmpty {
+                    AppNavigationStack { SavedCategoryPicker(seriesIDs: linkedIDs) }.presentationDetents([.medium, .large])
                 }
             }
             .sheet(isPresented: $signingIn) {
@@ -182,13 +192,13 @@ struct MangaBakaDetailView: View {
                     }
                 }
             }
-            if let linkedSource {
+            if let readingTitle {
                 Button {
                     pickedTab = true
                     withAnimation(AppMotion.page(reduceMotion)) { selectedTab = .read }
-                } label: { LinkedPill(text: "Reading on " + linkedSource.title.source.name) }
+                } label: { LinkedPill(text: "Reading on " + readingTitle.source.name) }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Linked to \(linkedSource.title.source.name). Show chapters")
+                    .accessibilityLabel("Linked to \(readingTitle.source.name). Show chapters")
                     .accessibilityIdentifier("mangabaka-linked-pill")
             }
             if let entry {
@@ -246,9 +256,9 @@ struct MangaBakaDetailView: View {
                 .disabled(account.connecting || !account.saving.isEmpty)
             Link(destination: series.websiteURL) { Label("View on MangaBaka", systemImage: "arrow.up.right.square") }
             Button("MangaBaka account", systemImage: "person.crop.circle") { signingIn = true }
-            if let linkedSource, reading.record(linkedSource.title.id)?.saved == true {
+            if linkedIDs.contains(where: { reading.record($0)?.saved == true }) {
                 Divider()
-                SavedCategoryMenu(seriesID: linkedSource.title.id) { choosingCategories = true }
+                SavedCategoryMenu(seriesIDs: linkedIDs) { choosingCategories = true }
             }
         } label: { Image(systemName: "ellipsis").frame(width: 32, height: 32) }
             .accessibilityLabel("Series options")
@@ -357,10 +367,10 @@ struct MangaBakaDetailView: View {
             }
         } else {
             MangaBakaSourceLinkSection(series: series, showsChapterList: true)
-            if let linkedSource {
-                MangaTitleDetailView(title: linkedSource.title, linkingTo: linkedSource.library, chaptersOnly: true,
+            if let linkedSource, let readingTitle {
+                MangaTitleDetailView(title: readingTitle, linkingTo: linkedSource.library, chaptersOnly: true,
                                      refreshID: refreshToken)
-                    .id(linkedSource.title.id)
+                    .id(readingTitle.id)
             }
         }
     }

@@ -34,11 +34,11 @@ struct HomeWidgetContent: View {
     }
     private var recent: [MangaReadingRecord] {
         guard !extensions.loading else { return [] }
-        return Array(reading.state.records.filter { record in
+        return Array(reading.onePerSeries(reading.state.records.filter { record in
             let mature = record.title.source.adult || extensions.installed(record.title.source.extensionID)?.descriptor.adult == true
             return record.lastReadAt != nil && (matureSources || !mature)
         }
-            .sorted { ($0.lastReadAt ?? .distantPast) > ($1.lastReadAt ?? .distantPast) }.prefix(preferences.size(for: .reading).itemLimit))
+            .sorted { ($0.lastReadAt ?? .distantPast) > ($1.lastReadAt ?? .distantPast) }).prefix(preferences.size(for: .reading).itemLimit))
     }
     private var trackedBooks: [MangaBakaLibraryEntry] {
         let resumed = Set(recent.map { $0.title.id })

@@ -5,6 +5,7 @@ struct MangaBakaSourceLinkSection: View {
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var links: MangaSourceLinkStore
     @EnvironmentObject private var navigation: AppNavigationStore
+    @EnvironmentObject private var reading: MangaReadingStore
     let series: MangaBakaSeries
     var showsChapterList = false
     @State private var removing: MangaSourceLinkTarget?
@@ -13,26 +14,29 @@ struct MangaBakaSourceLinkSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let target, let link {
+                // A series linked across sources reads from the one the person chose.
+                let source = reading.preferredTitle(for: link.title.id) ?? link.title
+                let count = reading.linkedSources(of: link.title.id).count
                 HStack(spacing: 14) {
-                    MangaCover(title: link.title, width: 54).frame(width: 54, height: 80)
+                    MangaCover(title: source, width: 54).frame(width: 54, height: 80)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .overlay(alignment: .bottomTrailing) { LinkedMark(diameter: 22).offset(x: 7, y: 7) }
                         .padding(.trailing, 4).padding(.bottom, 4)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Reading from").font(.caption.weight(.semibold)).foregroundStyle(LinkStyle.tint)
                             .textCase(.uppercase).tracking(0.5)
-                        Text(link.title.source.name).font(.headline).lineLimit(1)
-                        Text(link.title.manga.title).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                        Text(source.source.name).font(.headline).lineLimit(1)
+                        Text(count > 1 ? "\(count) linked sources" : source.manga.title).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Linked reading source, \(link.title.source.name), \(link.title.manga.title)")
+                    .accessibilityLabel("Linked reading source, \(source.source.name), \(source.manga.title)")
                     .accessibilityIdentifier("manga-linked-source-name")
                     Spacer(minLength: 0)
                     Menu {
                         Button("Change source", systemImage: "arrow.triangle.swap") { find(target) }
                             .accessibilityIdentifier("manga-change-source-link")
-                        NavigationLink(value: MangaTitleRoute(title: link.title, linkingTo: target)) {
-                            Label("Open \(link.title.source.name) page", systemImage: "book")
+                        NavigationLink(value: MangaTitleRoute(title: source, linkingTo: target)) {
+                            Label("Open \(source.source.name) page", systemImage: "book")
                         }
                         Divider()
                         Button("Remove link", systemImage: "link.badge.minus", role: .destructive) { removing = target }
@@ -44,7 +48,7 @@ struct MangaBakaSourceLinkSection: View {
                 }
                 if !showsChapterList {
                     NavigationLink {
-                        MangaTitleDetailView(title: link.title, linkingTo: target, resumeOnOpen: true)
+                        MangaTitleDetailView(title: source, linkingTo: target, resumeOnOpen: true)
                     } label: {
                         Label("Continue reading", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 7)
                     }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(LinkStyle.tint).foregroundStyle(.black)
@@ -87,6 +91,7 @@ struct MangaSourceLinkControl: View {
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var links: MangaSourceLinkStore
     @EnvironmentObject private var reading: MangaReadingStore
+    @EnvironmentObject private var contentPreferences: AppStore
     let title: MangaTitleReference
     let requestedTarget: MangaSourceLinkTarget?
     var chapters: [SourceMangaChapter] = []
@@ -95,10 +100,16 @@ struct MangaSourceLinkControl: View {
     @State private var progressSettings = false
     @State private var saving = false
     @State private var removing: MangaSourceLinkTarget?
+    @State private var duplicate: DuplicateSaveRequest?
+    /// Set when the library picker linked a series, to save it once the picker closes.
+    @State private var savePending = false
+    /// This title and the sources linked with it.
+    private var memberIDs: Set<String> { Set(reading.linkedSources(of: title.id).map(\.id) + [title.id]) }
     private var target: MangaSourceLinkTarget? {
         guard account.connected, let accountID = account.profile?.id else { return nil }
         if let value = chosen ?? requestedTarget, value.accountID == accountID { return value }
-        return links.state.links.values.filter { $0.library.accountID == accountID && $0.title.id == title.id }
+        let ids = memberIDs
+        return links.state.links.values.filter { $0.library.accountID == accountID && ids.contains($0.title.id) }
             .max(by: { $0.updatedAt < $1.updatedAt })?.library
     }
     var body: some View {
@@ -106,10 +117,15 @@ struct MangaSourceLinkControl: View {
             if let target {
                 let current = links.link(for: target)
                 Text(target.title).font(.subheadline.bold()).lineLimit(2)
-                if current?.title.id == title.id {
+                if let current, memberIDs.contains(current.title.id) {
                     LinkedPill(text: "Linked to your library")
-                    Button("MangaBaka progress", systemImage: "checkmark.circle") { progressSettings = true }
-                        .font(.subheadline).accessibilityIdentifier("manga-linked-progress")
+                    if current.title.id == title.id {
+                        Button("MangaBaka progress", systemImage: "checkmark.circle") { progressSettings = true }
+                            .font(.subheadline).accessibilityIdentifier("manga-linked-progress")
+                    } else {
+                        Text("Linked through \(current.title.source.name), another source of this series. MangaBaka progress is set up there.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Button("Remove link", role: .destructive) { removing = target }.font(.caption).disabled(saving || links.unreadable)
                         .accessibilityIdentifier("manga-source-remove-library-link")
                 } else {
@@ -117,7 +133,7 @@ struct MangaSourceLinkControl: View {
                     Button {
                         saving = true
                         Task {
-                            if await links.setSource(title, for: target) { await reading.save(title, saved: true, chapters: chapters) }
+                            if await links.setSource(title, for: target) { await saveLinked() }
                             saving = false
                         }
                     } label: { Label(saving ? "Saving link…" : current == nil ? "Use this reading source" : "Replace linked source", systemImage: "link.badge.plus") }
@@ -148,9 +164,18 @@ struct MangaSourceLinkControl: View {
                     MangaProgressSettingsView(link: link, chapters: chapters).id(MangaProgressPolicy.consentKey(for: link))
                 } else { Text("This source link changed. Reopen progress from your linked series.").padding() }
             }
-            .sheet(isPresented: $choosing) {
-                AppNavigationStack { MangaLibrarySourcePicker(title: title, chapters: chapters) { chosen = $0 } }
+            .sheet(isPresented: $choosing, onDismiss: {
+                guard savePending else { return }
+                savePending = false
+                Task { await saveLinked() }
+            }) {
+                AppNavigationStack { MangaLibrarySourcePicker(title: title) { chosen = $0; savePending = true } }
             }
+            .sheet(item: $duplicate) { DuplicateSaveSheet(request: $0) }
+    }
+    /// A source linked to MangaBaka is saved too, asking first if it looks like a saved series.
+    private func saveLinked() async {
+        duplicate = await reading.saveOrAsk(title, chapters: chapters, showMature: contentPreferences.mangaBakaContent.allowsMatureSources)
     }
 }
 
@@ -158,10 +183,9 @@ private struct MangaLibrarySourcePicker: View {
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var preferences: AppStore
     @EnvironmentObject private var links: MangaSourceLinkStore
-    @EnvironmentObject private var reading: MangaReadingStore
     @Environment(\.dismiss) private var dismiss
     let title: MangaTitleReference
-    let chapters: [SourceMangaChapter]
+    /// Called once the link is saved; the caller saves the series after the picker closes.
     let onLinked: (MangaSourceLinkTarget) -> Void
     @State private var query = ""
     @State private var saving = false
@@ -328,7 +352,6 @@ private struct MangaLibrarySourcePicker: View {
         saving = true
         Task {
             let saved = await links.setSource(title, for: target)
-            if saved { await reading.save(title, saved: true, chapters: chapters) }
             saving = false
             guard saved, connection == account.connectionID else { return }
             onLinked(target); dismiss()

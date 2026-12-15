@@ -13,10 +13,15 @@ final class MangaProgressSyncModel: ObservableObject {
     private var pending: Attempt?
     private var retryAttempt: Attempt?
     private var task: Task<Void, Never>?
-    func completed(title: MangaTitleReference, chapter: SourceMangaChapter, account: MangaBakaStore, links: MangaSourceLinkStore) {
+    /// `sharing` lists linked sources whose chapter numbers match this one, so a
+    /// series linked to MangaBaka through another source still gets the update.
+    func completed(title: MangaTitleReference, chapter: SourceMangaChapter, sharing: [String] = [],
+                   account: MangaBakaStore, links: MangaSourceLinkStore) {
         let all = Array(links.state.links.values)
         let enabled = Set(all.filter { UserDefaults.standard.bool(forKey: MangaProgressPolicy.consentKey(for: $0)) }.map(MangaProgressPolicy.consentKey))
-        guard let link = MangaProgressPolicy.automaticLink(for: title.id, accountID: account.profile?.id, links: all, enabledKeys: enabled) else { return }
+        guard let link = ([title.id] + sharing).lazy.compactMap({
+            MangaProgressPolicy.automaticLink(for: $0, accountID: account.profile?.id, links: all, enabledKeys: enabled)
+        }).first else { return }
         guard let number = MangaProgressPolicy.automaticChapter(chapter) else {
             message = "Update this chapter manually in MangaBaka progress."; failed = false; return
         }

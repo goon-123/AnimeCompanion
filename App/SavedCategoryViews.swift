@@ -29,6 +29,14 @@ final class SavedCategoryStore: ObservableObject {
     }
     /// Puts categories back as they were before an import.
     func restore(_ previous: SavedCategories) { change { $0 = previous } }
+    /// Gives every source of a linked series the categories any of them had, so
+    /// linking never takes a series out of a category.
+    func merge(_ ids: [String]) {
+        change { value in
+            let shared = ids.reduce(into: Set<UUID>()) { $0.formUnion(value.assignments[$1] ?? []) }
+            for category in shared { value.set(ids, in: category, included: true) }
+        }
+    }
 
     private func change<Result>(_ body: (inout SavedCategories) -> Result) -> Result {
         var next = value
@@ -197,14 +205,17 @@ struct SavedCategoryPicker: View {
 /// Category choices for one series, for context menus and the series options menu.
 struct SavedCategoryMenu: View {
     @EnvironmentObject private var store: SavedCategoryStore
-    let seriesID: String
+    /// Every source of the series, so a linked series moves as one.
+    let seriesIDs: [String]
     let choose: () -> Void
+    init(seriesID: String, choose: @escaping () -> Void) { seriesIDs = [seriesID]; self.choose = choose }
+    init(seriesIDs: [String], choose: @escaping () -> Void) { self.seriesIDs = seriesIDs; self.choose = choose }
     var body: some View {
         Menu {
             ForEach(store.categories) { category in
-                let included = store.value.contains(seriesID, in: category.id)
+                let included = store.value.membership(of: seriesIDs, in: category.id) != .none
                 Button {
-                    store.set([seriesID], in: category.id, included: !included)
+                    store.set(seriesIDs, in: category.id, included: !included)
                 } label: {
                     if included { Label(category.name, systemImage: "checkmark") } else { Text(category.name) }
                 }

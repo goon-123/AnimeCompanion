@@ -19,6 +19,8 @@ final class SavedCatalog: ObservableObject {
     @Published var warning: String?
     private var ignored = Set(UserDefaults.standard.stringArray(forKey: dismissals) ?? [])
     private var pendingWarnings = Set<String>()
+    /// Record ID → linked series ID. Sources of one series are never duplicates of each other.
+    private var series: [String: String] = [:]
 
     func saved(_ id: String) { pendingWarnings.insert(id) }
 
@@ -29,18 +31,22 @@ final class SavedCatalog: ObservableObject {
     }
 
     private func compare(_ items: [Item]) {
-        pairs = SavedIdentity.pairs(identities, ignored: ignored)
+        pairs = SavedIdentity.pairs(identities, ignored: ignored).filter { pair in
+            guard let first = series[pair.first], let second = series[pair.second] else { return true }
+            return first != second
+        }
         for pair in pairs {
             guard pendingWarnings.contains(pair.first) || pendingWarnings.contains(pair.second) else { continue }
             pendingWarnings.remove(pair.first)
             pendingWarnings.remove(pair.second)
             let name = items.first { $0.id == pair.second }?.title ?? "This series"
-            warning = "“\(name)” matches another saved series. Both are saved. Review them in Saved series → Duplicates."
+            warning = "“\(name)” matches another saved series. Both are saved. Link them as one series in Saved series → Possible duplicates."
             break
         }
     }
 
-    func check(_ items: [Item], filter: MangaBakaContentFilter, api: MangaBakaClient) async {
+    func check(_ items: [Item], linked: [String: String] = [:], filter: MangaBakaContentFilter, api: MangaBakaClient) async {
+        series = linked
         var values: [String: SavedIdentity] = [:]
         var missing: [(Item, String)] = []
         for item in items {
@@ -90,6 +96,7 @@ struct SavedCatalogWorker: View {
     @Environment(\.scenePhase) private var phase
     private struct Input: Equatable {
         let items: [SavedCatalog.Item]
+        let linked: [String: String]
         let filter: MangaBakaContentFilter
         let active: Bool
     }
@@ -100,10 +107,12 @@ struct SavedCatalogWorker: View {
             .map { ($0.title.id, $0) }, uniquingKeysWith: { $0.updatedAt > $1.updatedAt ? $0 : $1 })
         let items = reading.state.records.filter { $0.saved && (filter.allowsMatureSources || !$0.title.source.adult) }
             .map { SavedCatalog.Item(id: $0.id, title: $0.title.manga.title, link: byTitle[$0.id]?.library) }
-        let input = Input(items: items, filter: filter, active: phase == .active && !reading.loading && !links.loading)
+        var linked: [String: String] = [:]
+        for group in reading.state.linkedGroups { for member in group.members { linked[member] = group.id } }
+        let input = Input(items: items, linked: linked, filter: filter, active: phase == .active && !reading.loading && !links.loading)
         Color.clear.task(id: input, priority: .background) {
             guard input.active else { return }
-            await reading.catalog.check(items, filter: filter, api: account.api)
+            await reading.catalog.check(items, linked: input.linked, filter: filter, api: account.api)
         }
     }
 }

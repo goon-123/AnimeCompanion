@@ -36,7 +36,35 @@ struct MangaReaderRoute: Identifiable {
     var startAtBeginning = false
 }
 
+/// A source title's series page. A series linked across sources can switch
+/// to another source here; the page then shows that source's chapters.
 struct MangaTitleDetailView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let title: MangaTitleReference
+    let linkingTo: MangaSourceLinkTarget?
+    let resumeOnOpen: Bool
+    let chaptersOnly: Bool
+    let refreshID: Int
+    /// Another linked source the person switched to on this page.
+    @State private var switched: MangaTitleReference?
+    init(title: MangaTitleReference, linkingTo: MangaSourceLinkTarget? = nil, resumeOnOpen: Bool = false,
+         chaptersOnly: Bool = false, refreshID: Int = 0) {
+        self.title = title; self.linkingTo = linkingTo; self.resumeOnOpen = resumeOnOpen
+        self.chaptersOnly = chaptersOnly; self.refreshID = refreshID
+    }
+    var body: some View {
+        let shown = switched ?? title
+        MangaTitleDetailContent(title: shown, linkingTo: linkingTo, resumeOnOpen: resumeOnOpen && switched == nil,
+                                chaptersOnly: chaptersOnly, refreshID: refreshID) { next in
+            withAnimation(AppMotion.content(reduceMotion)) { switched = next.id == title.id ? nil : next }
+        }
+        .id(shown.id)
+        .transition(.opacity)
+        .onChange(of: title.id) { _, _ in switched = nil }
+    }
+}
+
+private struct MangaTitleDetailContent: View {
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var contentPreferences: AppStore
@@ -49,6 +77,7 @@ struct MangaTitleDetailView: View {
     let resumeOnOpen: Bool
     let chaptersOnly: Bool
     let refreshID: Int
+    let switchSource: (MangaTitleReference) -> Void
     @StateObject private var model: MangaBookModel
     @State private var expanded = false
     @State private var searchChapters = false
@@ -70,16 +99,26 @@ struct MangaTitleDetailView: View {
     @EnvironmentObject private var links: MangaSourceLinkStore
     @EnvironmentObject private var account: MangaBakaStore
     @State private var choosingCategories = false
-    /// The MangaBaka link for this source title, for the connected account.
+    @State private var duplicate: DuplicateSaveRequest?
+    @State private var linkingSeries = false
+    /// Every source of this series; just this one when it isn't linked.
+    private var memberIDs: [String] {
+        let ids = reading.linkedSources(of: title.id).map(\.id)
+        return ids.contains(title.id) ? ids : [title.id] + ids
+    }
+    /// Saved, from this source or a source linked with it.
+    private var seriesSaved: Bool { reading.linkedSources(of: title.id).contains(where: \.saved) || record?.saved == true }
+    /// The MangaBaka link for this series (any of its sources), for the connected account.
     private var seriesLink: MangaSourceLink? {
         guard account.connected else { return nil }
-        return MangaProgressPolicy.link(for: title.id, accountID: account.profile?.id, links: Array(links.state.links.values))
+        let all = Array(links.state.links.values), accountID = account.profile?.id
+        return memberIDs.lazy.compactMap { MangaProgressPolicy.link(for: $0, accountID: accountID, links: all) }.first
     }
     @State private var navigationTitleVisible = true
-    init(title: MangaTitleReference, linkingTo: MangaSourceLinkTarget? = nil, resumeOnOpen: Bool = false,
-         chaptersOnly: Bool = false, refreshID: Int = 0) {
+    init(title: MangaTitleReference, linkingTo: MangaSourceLinkTarget?, resumeOnOpen: Bool,
+         chaptersOnly: Bool, refreshID: Int, switchSource: @escaping (MangaTitleReference) -> Void) {
         self.title = title; self.linkingTo = linkingTo; self.resumeOnOpen = resumeOnOpen
-        self.chaptersOnly = chaptersOnly; self.refreshID = refreshID
+        self.chaptersOnly = chaptersOnly; self.refreshID = refreshID; self.switchSource = switchSource
         _model = StateObject(wrappedValue: MangaBookModel(title))
     }
     private var installed: InstalledMangaExtension? { extensions.installed(title.source.extensionID) }
@@ -119,8 +158,10 @@ struct MangaTitleDetailView: View {
             .sheet(isPresented: $sourceSettings) { MangaSourceSettingsView(source: source) { Task { await loadChapters(force: true) } } }
             .sheet(isPresented: $arranging) { AppNavigationStack { SeriesLayoutEditor(page: .reader) } }
             .sheet(isPresented: $choosingCategories) {
-                AppNavigationStack { SavedCategoryPicker(seriesIDs: [title.id]) }.presentationDetents([.medium, .large])
+                AppNavigationStack { SavedCategoryPicker(seriesIDs: memberIDs) }.presentationDetents([.medium, .large])
             }
+            .sheet(item: $duplicate) { DuplicateSaveSheet(request: $0) }
+            .sheet(isPresented: $linkingSeries) { LinkSeriesPicker(titleID: title.id) }
             .confirmationDialog("Mark \(marking.count) chapters as read?", isPresented: $confirmMark, titleVisibility: .visible) {
                 Button("Mark as read") {
                     let chapters = marking; updatingChapters = true
@@ -179,6 +220,7 @@ struct MangaTitleDetailView: View {
                     header
                     VStack(alignment: .leading, spacing: 14) {
                         readingAction
+                        LinkedSourcesBar(titleID: title.id, switchSource: switchSource)
                         MangaSourceLinkControl(title: current, requestedTarget: linkingTo, chapters: model.chapters)
                     }.padding(.horizontal, 20).accessibilityIdentifier("manga-primary-actions")
                     if visibleSections.isEmpty {
@@ -237,9 +279,9 @@ struct MangaTitleDetailView: View {
                 Text(status).font(.caption.weight(.medium)).foregroundStyle(MangaStyle.accent)
                 Text(source.name).font(.caption).foregroundStyle(.secondary)
                 if let link = seriesLink { linkedPill(link) }
-                Button {
-                    Task { await reading.save(current, saved: record?.saved != true, chapters: model.chapters) }
-                } label: { Label(record?.saved == true ? "Saved series" : "Save series", systemImage: record?.saved == true ? "bookmark.fill" : "bookmark") }
+                Button(action: toggleSave) {
+                    Label(seriesSaved ? "Saved series" : "Save series", systemImage: seriesSaved ? "bookmark.fill" : "bookmark")
+                }
                     .font(.subheadline.bold()).buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(reading.loading || reading.unreadable)
                     .accessibilityIdentifier("manga-save-title")
             }.frame(maxWidth: .infinity, alignment: .leading)
@@ -302,9 +344,12 @@ struct MangaTitleDetailView: View {
             Button("Open source website", systemImage: "globe") { showWebsite = true }
             Button("Source settings", systemImage: "slider.horizontal.3") { sourceSettings = true }.disabled(!sourceReady)
             if let url = source.webURL(for: model.manga.url) { ShareLink(item: url) { Label("Share series", systemImage: "square.and.arrow.up") } }
-            if record?.saved == true {
+            if seriesSaved {
                 Divider()
-                SavedCategoryMenu(seriesID: title.id) { choosingCategories = true }
+                SavedCategoryMenu(seriesIDs: memberIDs) { choosingCategories = true }
+                Button(memberIDs.count > 1 ? "Link another source…" : "Link with another saved series…", systemImage: "link.badge.plus") {
+                    linkingSeries = true
+                }.disabled(memberIDs.count >= MangaSeriesGroup.maximumMembers).accessibilityIdentifier("manga-link-series")
             }
             Divider()
             Button("Arrange sections", systemImage: "rectangle.3.group") { arranging = true }.accessibilityIdentifier("series-arrange-reader")
@@ -321,12 +366,10 @@ struct MangaTitleDetailView: View {
                 MangaSourceUpdateButton(source: source) { await loadChapters(force: true) }
                 Button(model.needsVerification ? "Verify on website" : "Open source website") { showWebsite = true }
             }
+            LinkedSourcesBar(titleID: title.id, compact: true, switchSource: switchSource)
             if !extensions.loading && (!model.loading || !model.chapters.isEmpty) {
-                Button {
-                    Task { await reading.save(current, saved: record?.saved != true, chapters: model.chapters) }
-                } label: {
-                    Label(record?.saved == true ? "Saved series" : "Save series",
-                          systemImage: record?.saved == true ? "bookmark.fill" : "bookmark")
+                Button(action: toggleSave) {
+                    Label(seriesSaved ? "Saved series" : "Save series", systemImage: seriesSaved ? "bookmark.fill" : "bookmark")
                 }.buttonStyle(.bordered).disabled(reading.loading || reading.unreadable)
                     .accessibilityIdentifier("manga-save-title")
                 chapterSection
@@ -415,6 +458,16 @@ struct MangaTitleDetailView: View {
         chapterFilter = .all; chapterQuery = ""; jumpURL = chapter.url; jumpToken = UUID()
     }
     private func confirmRead(_ chapters: [SourceMangaChapter]) { marking = chapters; confirmMark = true }
+    /// Unsaving removes the whole series. Saving asks first when it looks like a saved series.
+    private func toggleSave() {
+        if seriesSaved {
+            let id = title.id
+            Task { await reading.unsaveSeries(id) }
+            return
+        }
+        let title = current, chapters = model.chapters, mature = showMature
+        Task { duplicate = await reading.saveOrAsk(title, chapters: chapters, showMature: mature) }
+    }
     private var status: String {
         switch model.manga.status {
         case 1: return "Ongoing"

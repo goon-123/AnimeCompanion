@@ -2,7 +2,8 @@ import SwiftUI
 import AnimeCore
 
 /// The Saved series page: Continue reading, then the saved grid with the
-/// person's categories, filters, grid size and multi-select.
+/// person's categories, filters, grid size and multi-select. A series saved
+/// from several linked sources is one entry here.
 struct SavedSeriesLibraryView: View {
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var account: MangaBakaStore
@@ -16,10 +17,11 @@ struct SavedSeriesLibraryView: View {
     let history: [MangaReadingRecord]
 
     enum Filter: String, CaseIterable {
-        case all = "All series", linked = "Linked", unlinked = "Not linked", duplicates = "Possible duplicates"
+        case all = "All series", several = "Several sources", linked = "Linked", unlinked = "Not linked", duplicates = "Possible duplicates"
         var icon: String {
             switch self {
             case .all: return "square.grid.2x2"
+            case .several: return "square.stack"
             case .linked: return "link"
             case .unlinked: return "link.badge.plus"
             case .duplicates: return "square.on.square"
@@ -41,10 +43,17 @@ struct SavedSeriesLibraryView: View {
     @State private var pinch: CGFloat = 1
     @State private var selecting = false
     @State private var selection = Set<String>()
-    @State private var removal: [MangaReadingRecord] = []
+    @State private var removal: [MangaLibraryEntry] = []
+    @State private var linkingSelection: [MangaLibraryEntry] = []
     @State private var editingCategories = false
     @State private var importing = false
     @State private var choosingCategories: [String]?
+    /// A series whose sources are being compared, or that's being linked with another.
+    @State private var comparing: SeriesRef?
+    @State private var linking: SeriesRef?
+    @StateObject private var sourcesLoader = LinkedSourcesLoader()
+
+    private struct SeriesRef: Identifiable { let id: String }
 
     private var showMature: Bool { contentPreferences.mangaBakaContent.allowsMatureSources }
     private var regular: Bool { sizeClass == .regular }
@@ -58,26 +67,30 @@ struct SavedSeriesLibraryView: View {
     private var cardWidth: CGFloat { SavedGridSize.cardWidth(width: gridWidth, columns: columnCount) }
     private var selectedCategory: SavedCategory? { categories.categories.first { $0.id.uuidString == categoryID } }
 
-    private var saved: [MangaReadingRecord] { reading.state.records.filter { $0.saved && (showMature || !$0.title.source.adult) } }
-    /// Saved series ID → its MangaBaka link for the connected account.
+    private var entries: [MangaLibraryEntry] { reading.libraryEntries(showMature: showMature) }
+    /// Saved source ID → its MangaBaka link for the connected account.
     private var linkByTitle: [String: MangaSourceLink] {
         guard account.connected, let id = account.profile?.id else { return [:] }
         return Dictionary(links.state.links.values.filter { $0.library.accountID == id }.map { ($0.title.id, $0) },
                           uniquingKeysWith: { $0.updatedAt > $1.updatedAt ? $0 : $1 })
     }
+    /// The MangaBaka link of any of the series' sources, the open source's first.
+    private func link(_ entry: MangaLibraryEntry, in links: [String: MangaSourceLink]) -> MangaSourceLink? {
+        entry.memberIDs.lazy.compactMap { links[$0] }.first
+    }
 
     var body: some View {
-        let saved = saved
+        let entries = entries
         let linkMap = linkByTitle
-        let shown = visible(saved, links: linkMap)
+        let shown = visible(entries, links: linkMap)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 26) {
                 if !history.isEmpty && query.isEmpty && !selecting { continueReading }
                 VStack(alignment: .leading, spacing: 14) {
-                    header(total: saved.count, shown: shown.count)
-                    if !categories.categories.isEmpty || !saved.isEmpty { categoryStrip(saved) }
+                    header(total: entries.count, shown: shown.count)
+                    if !categories.categories.isEmpty || !entries.isEmpty { categoryStrip(entries) }
                     if filter != .all { activeFilter }
-                    content(saved: saved, shown: shown, links: linkMap)
+                    content(entries: entries, shown: shown, links: linkMap)
                 }
                 if !selecting { discoverCard }
             }
@@ -96,42 +109,69 @@ struct SavedSeriesLibraryView: View {
         .onChange(of: filter) { _, value in if value == .duplicates { endSelection() } }
         .sheet(isPresented: $importing) { LibraryImportSheet() }
         .sheet(isPresented: $editingCategories) {
-            AppNavigationStack { SavedCategoryEditor(savedIDs: Set(saved.map(\.id))) }.presentationDetents([.medium, .large])
+            AppNavigationStack { SavedCategoryEditor(savedIDs: Set(entries.map(\.primary.id))) }.presentationDetents([.medium, .large])
         }
         .sheet(item: Binding(get: { choosingCategories.map(CategoryChoice.init) }, set: { choosingCategories = $0?.ids })) { choice in
             AppNavigationStack {
-                SavedCategoryPicker(seriesIDs: choice.ids, title: choice.ids.count == 1 ? "Categories" : "\(choice.ids.count) series")
+                SavedCategoryPicker(seriesIDs: choice.ids, title: choice.title)
             }.presentationDetents([.medium, .large])
         }
+        .sheet(item: $comparing) { series in
+            LinkedSourcesSheet(titleID: series.id, loader: sourcesLoader) { _ in }
+        }
+        .sheet(item: $linking) { series in LinkSeriesPicker(titleID: series.id) }
         .confirmationDialog(removalTitle, isPresented: Binding(get: { !removal.isEmpty }, set: { if !$0 { removal = [] } }),
                             titleVisibility: .visible) {
             Button(removal.count == 1 ? "Remove from saved" : "Remove \(removal.count) series", role: .destructive) {
-                let titles = removal.map(\.title)
-                Task { for title in titles { await reading.save(title, saved: false) } }
+                let ids = removal.map(\.primary.id)
+                Task { for id in ids { await reading.unsaveSeries(id) } }
                 withAnimation { endSelection() }
             }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Reading progress is kept.") }
+        .confirmationDialog("Link \(linkingSelection.count) series as one?",
+                            isPresented: Binding(get: { !linkingSelection.isEmpty }, set: { if !$0 { linkingSelection = [] } }),
+                            titleVisibility: .visible) {
+            Button("Link as one series") {
+                let chosen = linkingSelection
+                Task { await link(chosen) }
+                withAnimation { endSelection() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("They show as one series with every source. Reading progress, bookmarks and categories are kept, and you can unlink a source at any time.")
+        }
     }
 
-    private struct CategoryChoice: Identifiable { let ids: [String]; var id: String { ids.joined(separator: "|") } }
+    private struct CategoryChoice: Identifiable {
+        let ids: [String]
+        var id: String { ids.joined(separator: "|") }
+        var title: String { "Categories" }
+    }
 
     // MARK: Filtering
 
-    private func matches(_ entry: MangaReadingRecord) -> Bool {
-        if query.isEmpty || entry.title.manga.title.localizedCaseInsensitiveContains(query) { return true }
+    private func matches(_ entry: MangaLibraryEntry) -> Bool {
+        if query.isEmpty { return true }
+        if entry.sources.contains(where: { $0.title.manga.title.localizedCaseInsensitiveContains(query) }) { return true }
         let key = SavedIdentity.normalize(query)
         guard !key.isEmpty else { return false }
-        return catalog.identities[entry.id]?.titles.contains { SavedIdentity.normalize($0).contains(key) } ?? false
+        return entry.memberIDs.contains { id in
+            catalog.identities[id]?.titles.contains { SavedIdentity.normalize($0).contains(key) } ?? false
+        }
     }
-    private func visible(_ saved: [MangaReadingRecord], links: [String: MangaSourceLink]) -> [MangaReadingRecord] {
-        let inCategory = selectedCategory.map { category in saved.filter { categories.value.contains($0.id, in: category.id) } } ?? saved
-        let filtered = inCategory.filter { entry in
+    private func inCategory(_ entry: MangaLibraryEntry, _ category: SavedCategory) -> Bool {
+        entry.memberIDs.contains { categories.value.contains($0, in: category.id) }
+    }
+    private func visible(_ entries: [MangaLibraryEntry], links: [String: MangaSourceLink]) -> [MangaLibraryEntry] {
+        let filtered = entries.filter { entry in
+            if let category = selectedCategory, !inCategory(entry, category) { return false }
             guard matches(entry) else { return false }
             switch filter {
             case .all, .duplicates: return true
-            case .linked: return links[entry.id] != nil
-            case .unlinked: return links[entry.id] == nil
+            case .several: return entry.hasSeveralSources
+            case .linked: return link(entry, in: links) != nil
+            case .unlinked: return link(entry, in: links) == nil
             }
         }
         return filtered.sorted { left, right in
@@ -140,11 +180,11 @@ struct SavedSeriesLibraryView: View {
                 if left.lastReadAt != right.lastReadAt { return (left.lastReadAt ?? .distantPast) > (right.lastReadAt ?? .distantPast) }
             case .added: break
             case .title:
-                return left.title.manga.title.localizedStandardCompare(right.title.manga.title) == .orderedAscending
+                return left.primary.title.manga.title.localizedStandardCompare(right.primary.title.manga.title) == .orderedAscending
             case .unread:
-                if left.unreadCount != right.unreadCount { return (left.unreadCount ?? -1) > (right.unreadCount ?? -1) }
+                if left.primary.unreadCount != right.primary.unreadCount { return (left.primary.unreadCount ?? -1) > (right.primary.unreadCount ?? -1) }
             }
-            return (left.savedAt ?? left.addedAt) > (right.savedAt ?? right.addedAt)
+            return left.savedAt > right.savedAt
         }
     }
 
@@ -221,13 +261,12 @@ struct SavedSeriesLibraryView: View {
             .contentShape(Circle())
     }
 
-    private func categoryStrip(_ saved: [MangaReadingRecord]) -> some View {
-        let ids = Set(saved.map(\.id))
-        return ScrollView(.horizontal, showsIndicators: false) {
+    private func categoryStrip(_ entries: [MangaLibraryEntry]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                chip("All", count: saved.count, selected: selectedCategory == nil) { categoryID = "" }
+                chip("All", count: entries.count, selected: selectedCategory == nil) { categoryID = "" }
                 ForEach(categories.categories) { category in
-                    chip(category.name, count: categories.value.count(in: category.id, among: ids),
+                    chip(category.name, count: entries.filter { inCategory($0, category) }.count,
                          selected: selectedCategory?.id == category.id) { categoryID = category.id.uuidString }
                         .contextMenu {
                             Button("Edit categories", systemImage: "folder.badge.gearshape") { editingCategories = true }
@@ -282,22 +321,22 @@ struct SavedSeriesLibraryView: View {
     // MARK: Content
 
     @ViewBuilder
-    private func content(saved: [MangaReadingRecord], shown: [MangaReadingRecord], links: [String: MangaSourceLink]) -> some View {
+    private func content(entries: [MangaLibraryEntry], shown: [MangaLibraryEntry], links: [String: MangaSourceLink]) -> some View {
         if filter == .duplicates {
-            comparisons(saved: saved, links: links)
+            comparisons(entries: entries, links: links)
         } else if shown.isEmpty {
-            emptyState(saved: saved)
+            emptyState(entries: entries)
         } else {
             grid(shown, links: links)
         }
     }
 
-    private func grid(_ entries: [MangaReadingRecord], links: [String: MangaSourceLink]) -> some View {
+    private func grid(_ entries: [MangaLibraryEntry], links: [String: MangaSourceLink]) -> some View {
         let width = cardWidth
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: SavedGridSize.spacing, alignment: .top), count: columnCount),
                          spacing: showsDetails && width >= 110 ? 18 : SavedGridSize.spacing) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                cell(entry, link: links[entry.id], width: width)
+                cell(entry, link: link(entry, in: links), width: width)
                     .accessibilityIdentifier("manga-saved-title-\(index)")
             }
         }
@@ -319,45 +358,52 @@ struct SavedSeriesLibraryView: View {
     }
 
     @ViewBuilder
-    private func cell(_ entry: MangaReadingRecord, link: MangaSourceLink?, width: CGFloat) -> some View {
-        let card = SavedSeriesCard(record: entry, linked: link != nil, width: width, showsDetails: showsDetails,
-                                   selecting: selecting, selected: selection.contains(entry.id))
+    private func cell(_ entry: MangaLibraryEntry, link: MangaSourceLink?, width: CGFloat) -> some View {
+        let card = SavedSeriesCard(record: entry.primary, linked: link != nil, sources: entry.sources.count, width: width,
+                                   showsDetails: showsDetails, selecting: selecting, selected: selection.contains(entry.id))
         if selecting {
             Button { toggle(entry.id) } label: { card }.buttonStyle(.plain)
         } else {
             NavigationLink { destination(entry, link: link) } label: { card }
                 .buttonStyle(.plain)
                 .contextMenu {
-                    NavigationLink(value: MangaTitleRoute(title: entry.title, resume: true)) {
+                    NavigationLink(value: MangaTitleRoute(title: entry.primary.title, resume: true)) {
                         Label("Continue reading", systemImage: "play.fill")
                     }
                     if link != nil {
-                        NavigationLink(value: MangaTitleRoute(title: entry.title)) {
-                            Label("Open \(entry.title.source.name) page", systemImage: "book")
+                        NavigationLink(value: MangaTitleRoute(title: entry.primary.title)) {
+                            Label("Open \(entry.primary.title.source.name) page", systemImage: "book")
                         }
                     }
-                    SavedCategoryMenu(seriesID: entry.id) { choosingCategories = [entry.id] }
+                    if entry.hasSeveralSources {
+                        Button("Compare \(entry.sources.count) sources", systemImage: "square.stack") { comparing = SeriesRef(id: entry.primary.id) }
+                    }
+                    Button(entry.hasSeveralSources ? "Link another source…" : "Link with another series…", systemImage: "link.badge.plus") {
+                        linking = SeriesRef(id: entry.primary.id)
+                    }.disabled(entry.sources.count >= MangaSeriesGroup.maximumMembers)
+                    SavedCategoryMenu(seriesIDs: entry.memberIDs) { choosingCategories = entry.memberIDs }
                     Button("Select", systemImage: "checkmark.circle") {
                         withAnimation { selecting = true; selection = [entry.id] }
                     }
                     Divider()
                     Button("Remove from saved", systemImage: "bookmark.slash", role: .destructive) { removal = [entry] }
                 } preview: {
-                    SavedSeriesCard(record: entry, linked: link != nil, width: 220, showsDetails: false).frame(width: 220)
+                    SavedSeriesCard(record: entry.primary, linked: link != nil, sources: entry.sources.count, width: 220, showsDetails: false)
+                        .frame(width: 220)
                         .environment(\.keepsArtwork, true)
                 }
         }
     }
 
-    /// A linked series opens its one series page; others open their source page.
+    /// A series linked to MangaBaka opens its one series page; others open the source they read from.
     @ViewBuilder
-    private func destination(_ entry: MangaReadingRecord, link: MangaSourceLink?) -> some View {
-        if let link { LinkedSavedStoryView(link: link) } else { MangaTitleDetailView(title: entry.title) }
+    private func destination(_ entry: MangaLibraryEntry, link: MangaSourceLink?) -> some View {
+        if let link { LinkedSavedStoryView(link: link) } else { MangaTitleDetailView(title: entry.primary.title) }
     }
 
     @ViewBuilder
-    private func emptyState(saved: [MangaReadingRecord]) -> some View {
-        if saved.isEmpty {
+    private func emptyState(entries: [MangaLibraryEntry]) -> some View {
+        if entries.isEmpty {
             ContentUnavailableView {
                 Label("Your next story belongs here", systemImage: "books.vertical")
             } description: { Text("Save series from a source to keep their covers and reading progress together, or bring your library over from Tachimanga.") }
@@ -371,75 +417,113 @@ struct SavedSeriesLibraryView: View {
                 Label("Nothing in \(category.name) yet", systemImage: "folder")
             } description: { Text("Touch and hold a series, or tap Select, to add series to this category.") }
             actions: { Button("Show all series") { withAnimation { categoryID = "" } }.buttonStyle(.bordered) }
+        } else if filter == .several, query.isEmpty {
+            ContentUnavailableView {
+                Label("No series with several sources", systemImage: "square.stack")
+            } description: {
+                Text("When you save a series you already have from another source, choose Link to read both from one entry. You can also select series here and tap Link.")
+            }
         } else {
             ContentUnavailableView.search(text: query)
         }
     }
 
-    private func comparisons(saved: [MangaReadingRecord], links: [String: MangaSourceLink]) -> some View {
-        let records = Dictionary(saved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    private func comparisons(entries: [MangaLibraryEntry], links: [String: MangaSourceLink]) -> some View {
+        var byRecord: [String: MangaLibraryEntry] = [:]
+        for entry in entries { for id in entry.memberIDs { byRecord[id] = entry } }
         let pairs = catalog.pairs.filter { pair in
-            guard let a = records[pair.first], let b = records[pair.second] else { return false }
+            guard let a = byRecord[pair.first], let b = byRecord[pair.second], a.id != b.id else { return false }
             return matches(a) || matches(b)
         }
         let width = min(220, SavedGridSize.cardWidth(width: gridWidth - 24, columns: 2))
         return LazyVStack(alignment: .leading, spacing: 16) {
             if pairs.isEmpty {
                 ContentUnavailableView("No duplicates found", systemImage: "square.on.square",
-                                       description: Text("Series saved from more than one source show up here."))
+                                       description: Text("Series saved from more than one source show up here, so you can link them as one."))
             }
             ForEach(pairs) { pair in
-                VStack(alignment: .leading, spacing: 12) {
-                    Label(pair.match.rawValue, systemImage: pair.match == .duplicate ? "square.on.square.fill" : "square.on.square")
-                        .font(.headline)
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach([pair.first, pair.second], id: \.self) { id in
-                            if let record = records[id] {
+                if let first = byRecord[pair.first], let second = byRecord[pair.second] {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label(pair.match.rawValue, systemImage: pair.match == .duplicate ? "square.on.square.fill" : "square.on.square")
+                            .font(.headline)
+                        HStack(alignment: .top, spacing: 12) {
+                            ForEach([first, second], id: \.id) { entry in
                                 VStack(alignment: .leading, spacing: 8) {
-                                    NavigationLink { destination(record, link: links[id]) } label: {
-                                        SavedSeriesCard(record: record, linked: links[id] != nil, width: width)
+                                    NavigationLink { destination(entry, link: link(entry, in: links)) } label: {
+                                        SavedSeriesCard(record: entry.primary, linked: link(entry, in: links) != nil,
+                                                        sources: entry.sources.count, width: width)
                                     }.buttonStyle(.plain)
-                                    if let url = record.lastChapterURL, let point = record.position(for: url) {
+                                    Text(LinkedSourceText.summary(entry.primary)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    if let url = entry.primary.lastChapterURL, let point = entry.primary.position(for: url) {
                                         Text(point.chapterName).font(.caption.bold()).lineLimit(1)
                                         Text("Page \(point.pageIndex + 1) of \(point.pageCount)").font(.caption).foregroundStyle(.secondary)
                                     } else { Text("Not started").font(.caption).foregroundStyle(.secondary) }
-                                    Button("Remove", role: .destructive) { removal = [record] }
+                                    Button("Remove", role: .destructive) { removal = [entry] }
                                         .font(.subheadline).buttonStyle(.bordered).buttonBorderShape(.capsule)
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
-                    }
-                    Button("Not a duplicate") { withAnimation { catalog.ignore(pair) } }
-                        .font(.subheadline.weight(.medium)).buttonStyle(.bordered).buttonBorderShape(.capsule)
-                }.padding(14).background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
+                        HStack(spacing: 10) {
+                            Button {
+                                Task { await link([first, second]) }
+                            } label: { Label("Link as one series", systemImage: "link") }
+                                .font(.subheadline.weight(.semibold)).buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                                .tint(Theme.accent).foregroundStyle(.black)
+                                .disabled(first.sources.count + second.sources.count > MangaSeriesGroup.maximumMembers)
+                                .accessibilityIdentifier("saved-duplicate-link")
+                            Button("Not a duplicate") { withAnimation { catalog.ignore(pair) } }
+                                .font(.subheadline.weight(.medium)).buttonStyle(.bordered).buttonBorderShape(.capsule)
+                        }
+                    }.padding(14).background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
+                }
             }
         }
         .environment(\.keepsArtwork, true)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = max(1, $0) }
     }
 
+    /// Links whole series as one, keeping the first one's preferred source and every category.
+    private func link(_ chosen: [MangaLibraryEntry]) async {
+        let ids = chosen.flatMap(\.memberIDs)
+        guard ids.count > 1, ids.count <= MangaSeriesGroup.maximumMembers else { return }
+        let preferred = chosen.first?.primary.id
+        if await reading.link(ids, preferred: preferred) {
+            withAnimation(AppMotion.content(reduceMotion)) { categories.merge(ids) }
+        }
+    }
+
     // MARK: Selection
 
-    private func selectionBar(_ shown: [MangaReadingRecord]) -> some View {
+    private func selectionBar(_ shown: [MangaLibraryEntry]) -> some View {
         let chosen = shown.filter { selection.contains($0.id) }
+        let sourceCount = chosen.reduce(0) { $0 + $1.sources.count }
         return HStack(spacing: 10) {
-            Button { choosingCategories = chosen.map(\.id) } label: {
+            Button { choosingCategories = chosen.flatMap(\.memberIDs) } label: {
                 Label("Categories", systemImage: "folder").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent).tint(Theme.accent).foregroundStyle(.black)
             .accessibilityIdentifier("saved-selection-categories")
+            .disabled(chosen.isEmpty)
+            Button { linkingSelection = chosen } label: {
+                Label("Link", systemImage: "link").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(chosen.count < 2 || sourceCount > MangaSeriesGroup.maximumMembers)
+            .accessibilityHint("Links the selected series as one series with several sources")
+            .accessibilityIdentifier("saved-selection-link")
             Button(role: .destructive) { removal = chosen } label: {
                 Label("Remove", systemImage: "bookmark.slash").frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered).accessibilityIdentifier("saved-selection-remove")
+            .disabled(chosen.isEmpty)
         }
         .font(.subheadline.weight(.semibold)).controlSize(.large).buttonBorderShape(.capsule)
-        .disabled(chosen.isEmpty)
+        .labelStyle(SelectionLabelStyle(compact: !regular))
         .padding(10)
         .background(.regularMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(.white.opacity(0.08)))
         .shadow(color: .black.opacity(0.25), radius: 16, y: 6)
-        .frame(maxWidth: 520)
+        .frame(maxWidth: 560)
         .padding(.horizontal, 18).padding(.bottom, 8)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
@@ -448,13 +532,13 @@ struct SavedSeriesLibraryView: View {
         if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
     }
     private func toggleSelectAll() {
-        let ids = Set(visible(saved, links: linkByTitle).map(\.id))
+        let ids = Set(visible(entries, links: linkByTitle).map(\.id))
         withAnimation(.snappy(duration: 0.2)) { selection = selection == ids ? [] : ids }
     }
     private func endSelection() { selecting = false; selection = [] }
 
     private var removalTitle: String {
-        removal.count == 1 ? "Remove “\(removal[0].title.manga.title)” from saved?" : "Remove \(removal.count) series from saved?"
+        removal.count == 1 ? "Remove “\(removal[0].primary.title.manga.title)” from saved?" : "Remove \(removal.count) series from saved?"
     }
 
     // MARK: Continue reading and discover
@@ -470,7 +554,7 @@ struct SavedSeriesLibraryView: View {
             }
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 14) {
-                    ForEach(history.prefix(8)) { recent in
+                    ForEach(reading.onePerSeries(history).prefix(8)) { recent in
                         NavigationLink { MangaTitleDetailView(title: recent.title, resumeOnOpen: true) } label: {
                             continueCard(recent).frame(width: regular ? 340 : 300)
                         }.buttonStyle(.plain)
@@ -518,5 +602,18 @@ struct SavedSeriesLibraryView: View {
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.accent.opacity(0.18)))
         }.buttonStyle(.plain).accessibilityIdentifier("manga-discover-stories")
+    }
+}
+
+/// Icons and titles on wide screens; titles alone on a phone, so three actions fit.
+private struct SelectionLabelStyle: LabelStyle {
+    let compact: Bool
+    @ViewBuilder
+    func makeBody(configuration: Configuration) -> some View {
+        if compact {
+            configuration.title
+        } else {
+            HStack(spacing: 6) { configuration.icon; configuration.title }
+        }
     }
 }

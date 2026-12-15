@@ -59,7 +59,7 @@ struct MangaReadingTiles: View {
         extensions.state.installations.filter { $0.enabled && (mature || !$0.descriptor.adult) }.reduce(0) { $0 + $1.activeSources.count }
     }
     private var records: [MangaReadingRecord] { reading.state.records.filter { mature || !$0.title.source.adult } }
-    private var savedCount: Int { records.filter(\.saved).count }
+    private var savedCount: Int { reading.libraryEntries(showMature: mature).count }
     private var recentCount: Int { records.filter { $0.lastReadAt != nil }.count }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

@@ -325,10 +325,11 @@ struct WebtoonReaderView: View {
             .task(id: model.layoutID) {
                 await reading.load()
                 await links.load()
-                let tracker = progressSync, accountStore = account, linkStore = links
+                let tracker = progressSync, accountStore = account, linkStore = links, readingStore = reading
                 model.onCompleted = { title, chapter in
                     guard UIApplication.shared.applicationState == .active else { return }
-                    tracker.completed(title: title, chapter: chapter, account: accountStore, links: linkStore)
+                    tracker.completed(title: title, chapter: chapter, sharing: readingStore.sourcesSharingProgress(with: title.id),
+                                      account: accountStore, links: linkStore)
                 }
                 if !loadedPreferences { preferences = reading.state.preferences; loadedPreferences = true }
                 await model.load(extensions: extensions, reading: reading)
@@ -510,7 +511,8 @@ struct WebtoonReaderView: View {
                     await model.flush()
                     await reading.mark(model.title, chapter: chapter, read: true)
                     if reading.record(model.title.id)?.position(for: chapter.url)?.completed == true {
-                        progressSync.completed(title: model.title, chapter: chapter, account: account, links: links)
+                        progressSync.completed(title: model.title, chapter: chapter,
+                                               sharing: reading.sourcesSharingProgress(with: model.title.id), account: account, links: links)
                     }
                     if model.chapter.url == chapter.url, reading.record(model.title.id)?.position(for: chapter.url)?.completed == true, model.hasNext {
                         await model.move(1, extensions: extensions)

@@ -67,6 +67,8 @@ final class LibraryImportModel: ObservableObject {
             return
         }
         let assigned = categories.importBackup(plan, options: options)
+        // Series linked as another source share their categories.
+        for ids in undo.result.sourceLinks { categories.merge(ids) }
         undo.categories = before
         undo.result.categoriesCreated = assigned.created
         undo.result.categorized = assigned.assigned
@@ -299,7 +301,9 @@ private struct LibraryImportPreview: View {
     @State private var confirming = false
 
     private var chosen: [LibraryImportPlan.Item] { plan.selected(model.options) }
-    private var newCount: Int { chosen.filter { $0.action != .update }.count }
+    private var newCount: Int { chosen.filter { $0.action != .update && !links($0) }.count }
+    private var linkCount: Int { chosen.filter(links).count }
+    private func links(_ item: LibraryImportPlan.Item) -> Bool { item.action == .duplicate && model.options.choice(for: item.id) == .link }
     private var updateCount: Int { chosen.filter { $0.action == .update }.count }
     private var readCount: Int { chosen.reduce(0) { $0 + $1.series.readCount } }
     private var newCategories: Int { plan.categories.filter { !$0.exists }.count }
@@ -350,6 +354,7 @@ private struct LibraryImportPreview: View {
     private var summary: String {
         var parts: [String] = []
         if newCount > 0 { parts.append("\(newCount) new") }
+        if linkCount > 0 { parts.append("\(linkCount) linked as another source of a series you have") }
         if updateCount > 0 { parts.append("\(updateCount) merged with series you already have") }
         if model.options.categories && newCategories > 0 { parts.append("\(newCategories) new categor\(newCategories == 1 ? "y" : "ies")") }
         return parts.joined(separator: " · ") + ". You can undo right after."
@@ -400,9 +405,7 @@ private struct LibraryImportPreview: View {
                 }
                 if duplicates > 0 {
                     Divider().padding(.leading, 60)
-                    LibraryImportToggle(title: "Also add series saved from another source", symbol: "square.on.square", tint: .purple,
-                                        detail: "\(duplicates) are already in Saved under another source. Off keeps just yours.",
-                                        isOn: $model.options.includeDuplicates)
+                    LibraryImportDuplicates(model: model, plan: plan, count: duplicates)
                 }
                 if !plan.links.isEmpty {
                     Divider().padding(.leading, 60)
@@ -535,6 +538,7 @@ private struct LibraryImportSourcesCard: View {
 // MARK: Review
 
 private struct LibraryImportReview: View {
+    @EnvironmentObject private var reading: MangaReadingStore
     @ObservedObject var model: LibraryImportModel
     let plan: LibraryImportPlan
     @State private var query = ""
@@ -546,7 +550,9 @@ private struct LibraryImportReview: View {
                 let items = plan.entries(action).filter { query.isEmpty || $0.series.title.localizedCaseInsensitiveContains(query) }
                 if !items.isEmpty {
                     Section {
-                        ForEach(items) { item in row(item, action: action) }
+                        ForEach(items) { item in
+                            if action == .duplicate { duplicateRow(item) } else { row(item, action: action) }
+                        }
                     } header: {
                         Text(title(action) + " · \(items.count)")
                     } footer: {
@@ -568,8 +574,7 @@ private struct LibraryImportReview: View {
     }
 
     private func row(_ item: LibraryImportPlan.Item, action: LibraryImportPlan.Action) -> some View {
-        let enabled = action != .unavailable && (action != .duplicate || model.options.includeDuplicates)
-            && (item.series.inLibrary || model.options.includeHistory || action == .duplicate)
+        let enabled = action != .unavailable && (item.series.inLibrary || model.options.includeHistory || action == .duplicate)
         let included = enabled && !model.options.excluded.contains(item.id)
         return Button {
             guard enabled else { return }
@@ -587,6 +592,59 @@ private struct LibraryImportReview: View {
             }.contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(!enabled)
             .accessibilityAddTraits(included ? .isSelected : [])
+    }
+
+    /// A series already saved from another source: link it, add it separately or skip it.
+    private func duplicateRow(_ item: LibraryImportPlan.Item) -> some View {
+        let choice = model.options.excluded.contains(item.id) ? .skip : model.options.choice(for: item.id)
+        let binding = Binding<LibraryImportOptions.DuplicateChoice>(get: { choice }, set: { value in
+            model.options.excluded.remove(item.id)
+            model.options.duplicateChoices[item.id] = value
+        })
+        return HStack(spacing: 12) {
+            cover(item).frame(width: 40, height: 58).clipShape(RoundedRectangle(cornerRadius: 7))
+                .opacity(choice == .skip ? 0.5 : 1)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.series.title).font(.subheadline.weight(.semibold)).lineLimit(2).foregroundStyle(.primary)
+                Text(duplicateDetail(item)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Spacer(minLength: 6)
+            Menu {
+                Picker("For this series", selection: binding) {
+                    Label("Link as another source", systemImage: "link").tag(LibraryImportOptions.DuplicateChoice.link)
+                    Label("Add as a separate series", systemImage: "plus.square.on.square").tag(LibraryImportOptions.DuplicateChoice.separate)
+                    Label("Skip", systemImage: "xmark.circle").tag(LibraryImportOptions.DuplicateChoice.skip)
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(Self.label(choice))
+                    Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold))
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(choice == .skip ? Color.secondary : Theme.accent)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background((choice == .skip ? Color.secondary : Theme.accent).opacity(0.12), in: Capsule())
+            }
+            .accessibilityLabel("\(item.series.title): \(Self.label(choice))")
+        }
+    }
+
+    static func label(_ choice: LibraryImportOptions.DuplicateChoice) -> String {
+        switch choice {
+        case .link: return "Link"
+        case .separate: return "Separate"
+        case .skip: return "Skip"
+        }
+    }
+
+    private func duplicateDetail(_ item: LibraryImportPlan.Item) -> String {
+        if let twin = item.twinID.flatMap({ id in plan.items.first { $0.id == id } }) {
+            return item.sourceName + " · also in this backup from " + twin.sourceName
+        }
+        if let existing = item.existingID.flatMap({ reading.record($0) }) {
+            return item.sourceName + " · saved from " + existing.title.source.name
+        }
+        return item.sourceName + " · saved from another source"
     }
 
     @ViewBuilder private func cover(_ item: LibraryImportPlan.Item) -> some View {
@@ -615,8 +673,7 @@ private struct LibraryImportReview: View {
         switch action {
         case .add: return "Added to Saved with their progress. History-only series join Reading history instead."
         case .update: return "Progress, bookmarks and categories are merged in. Nothing already here changes."
-        case .duplicate: return model.options.includeDuplicates ? "Added as a second copy from the backup's source."
-            : "Turn on “Also add series saved from another source” to include these."
+        case .duplicate: return "Link joins the series you have as another source, so it stays one entry in Saved. Separate adds a second entry. Nothing you have is replaced."
         case .unavailable: return "No installed or installable extension reads these sources."
         }
     }
@@ -636,7 +693,8 @@ private struct LibraryImportDone: View {
     /// A backup imported again adds nothing; say so instead of celebrating.
     private var unchanged: Bool {
         let result = undo.result
-        return result.added + result.saved + result.progress + result.bookmarks + result.categorized + result.categoriesCreated + result.linked == 0
+        return result.added + result.saved + result.progress + result.bookmarks + result.categorized + result.categoriesCreated
+            + result.linked + result.joined == 0
     }
 
     var body: some View {
@@ -656,6 +714,7 @@ private struct LibraryImportDone: View {
                 VStack(spacing: 0) {
                     line("plus.circle.fill", Theme.accent, "\(undo.result.added) added", undo.result.added)
                     line("arrow.triangle.merge", .mint, "\(undo.result.updated) merged with series you had", undo.result.updated)
+                    line("square.stack.fill", .purple, "\(undo.result.joined) linked as another source", undo.result.joined)
                     line("checkmark.circle.fill", .green, "\(undo.result.progress) chapters of progress", undo.result.progress)
                     line("bookmark.fill", .orange, "\(undo.result.bookmarks) bookmarks", undo.result.bookmarks)
                     line("folder.fill", .orange, "\(undo.result.categorized) series sorted into categories" +
@@ -715,6 +774,55 @@ private struct LibraryImportStat: View {
         .frame(maxWidth: .infinity, alignment: .leading).padding(14)
         .libraryImportCard()
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// What happens to series the person already has from another source:
+/// link them, keep both, or skip them, for all at once or one by one.
+private struct LibraryImportDuplicates: View {
+    @ObservedObject var model: LibraryImportModel
+    let plan: LibraryImportPlan
+    let count: Int
+    private typealias Choice = LibraryImportOptions.DuplicateChoice
+    private var bulk: Binding<Choice> {
+        Binding(get: { model.options.duplicates }, set: { value in
+            withAnimation(.snappy) { model.options.duplicates = value; model.options.duplicateChoices = [:] }
+        })
+    }
+    private var detail: String {
+        switch model.options.duplicates {
+        case .link: return "\(count) are saved already from another source. Each joins its series as another source, with its progress."
+        case .separate: return "\(count) are added as their own series next to the ones you have."
+        case .skip: return "\(count) are left out. The series you have stay as they are."
+        }
+    }
+    private var custom: Int { model.options.duplicateChoices.filter { $0.value != model.options.duplicates }.count }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "square.on.square").font(.body.weight(.semibold)).foregroundStyle(.purple)
+                    .frame(width: 32, height: 32).background(Color.purple.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Series you have from another source").font(.subheadline.weight(.semibold))
+                    Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .contentTransition(.opacity)
+                }
+            }
+            Picker("Series you have from another source", selection: bulk) {
+                Text("Link all").tag(Choice.link)
+                Text("Keep both").tag(Choice.separate)
+                Text("Skip all").tag(Choice.skip)
+            }
+            .pickerStyle(.segmented).accessibilityIdentifier("library-import-duplicates")
+            NavigationLink { LibraryImportReview(model: model, plan: plan) } label: {
+                HStack(spacing: 4) {
+                    Text(custom > 0 ? "\(custom) chosen one by one" : "Choose one by one")
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.tertiary)
+                }.font(.caption.weight(.semibold)).foregroundStyle(Theme.accent).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 11)
     }
 }
 

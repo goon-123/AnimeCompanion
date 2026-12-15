@@ -37,25 +37,79 @@ final class MangaReadingStore: ObservableObject {
         loadTask = task; await task.value
     }
     func record(_ id: String) -> MangaReadingRecord? { state.record(id) }
-    func save(_ title: MangaTitleReference, saved: Bool, chapters: [SourceMangaChapter] = []) async {
+    /// Saves or unsaves a title. With `linkingTo`, it joins that saved series as another source.
+    /// `confirmed` means the person already answered the duplicate prompt for it.
+    func save(_ title: MangaTitleReference, saved: Bool, chapters: [SourceMangaChapter] = [],
+              linkingTo existing: String? = nil, confirmed: Bool = false) async {
         let isNew = saved && record(title.id)?.saved != true
-        if isNew { catalog.saved(title.id) }
+        if isNew && existing == nil && !confirmed { catalog.saved(title.id) }
         await change { state in
             state.save(title, saved: saved)
-            if !chapters.isEmpty, let index = state.records.firstIndex(where: { $0.id == title.id }) {
-                state.records[index].chapterURLs = chapters.map(\.url)
-            }
+            if !chapters.isEmpty { state.setChapters(chapters, for: title.id) }
+            if saved, let existing { _ = state.link([existing, title.id]) }
         }
+    }
+    /// Saves `title`, unless it looks like a series already in Saved: then it
+    /// returns the matches so the person can link it, keep both or cancel.
+    func saveOrAsk(_ title: MangaTitleReference, chapters: [SourceMangaChapter], showMature: Bool) async -> DuplicateSaveRequest? {
+        let matches = duplicates(of: title, showMature: showMature)
+        guard matches.isEmpty else { return DuplicateSaveRequest(title: title, chapters: chapters, matches: Array(matches.prefix(6))) }
+        await save(title, saved: true, chapters: chapters)
+        return nil
+    }
+    /// Unsaves every source of the series `id` belongs to. Progress and links are kept.
+    func unsaveSeries(_ id: String) async {
+        let titles = linkedSources(of: id).filter(\.saved).map(\.title)
+        guard !titles.isEmpty else { return }
+        await change { state in for title in titles { state.save(title, saved: false) } }
     }
     func metadata(_ title: MangaTitleReference, chapters: [SourceMangaChapter]) async {
         guard state.record(title.id) != nil else { return }
         await change { state in
             state.updateMetadata(title)
-            if let index = state.records.firstIndex(where: { $0.id == title.id }) {
-                state.records[index].chapterURLs = chapters.map(\.url)
-            }
+            state.setChapters(chapters, for: title.id)
         }
     }
+
+    // MARK: Linked sources
+
+    func group(containing id: String) -> MangaSeriesGroup? { state.group(containing: id) }
+    /// Every source linked with `id`, its preferred source first; just `id` when it isn't linked.
+    func linkedSources(of id: String) -> [MangaReadingRecord] {
+        guard let group = state.group(containing: id) else { return record(id).map { [$0] } ?? [] }
+        let members = group.members.compactMap { state.record($0) }
+        return members.filter { $0.id == group.preferred } + members.filter { $0.id != group.preferred }
+    }
+    /// The title a series opens with: the preferred source when `id` is linked.
+    func preferredTitle(for id: String) -> MangaTitleReference? { state.preferredRecord(for: id)?.title }
+    func libraryEntries(showMature: Bool) -> [MangaLibraryEntry] {
+        state.libraryEntries { showMature || !$0.title.source.adult }
+    }
+    /// Saved series that look like `title`, for the person to confirm. Empty when
+    /// it's already saved or linked, so saving it again never asks twice.
+    func duplicates(of title: MangaTitleReference, showMature: Bool) -> [MangaLibraryEntry] {
+        guard !loading, !unreadable, record(title.id)?.saved != true, state.group(containing: title.id) == nil else { return [] }
+        return MangaDuplicateFinder.matches(for: title, in: libraryEntries(showMature: showMature), identities: catalog.identities)
+    }
+    /// Linked sources whose chapter numbers line up with `id`'s, so progress applies to them too.
+    func sourcesSharingProgress(with id: String) -> [String] {
+        guard let group = state.group(containing: id), group.syncsProgress, let source = record(id) else { return [] }
+        return group.members.filter { member in
+            member != id && record(member).map { MangaChapterNumbering.compatible(source, $0) } == true
+        }
+    }
+    /// Keeps the first record of each linked series, so lists show a series once.
+    func onePerSeries(_ records: [MangaReadingRecord]) -> [MangaReadingRecord] {
+        var seen = Set<String>()
+        return records.filter { record in seen.insert(state.group(containing: record.id)?.id ?? record.id).inserted }
+    }
+    @discardableResult
+    func link(_ ids: [String], preferred: String? = nil) async -> Bool {
+        await change { state in _ = state.link(ids, preferred: preferred) }
+    }
+    func unlink(_ id: String) async { await change { $0.unlink(id) } }
+    func setPreferred(_ id: String) async { await change { $0.setPreferred(id) } }
+    func setSyncsProgress(_ on: Bool, group: String) async { await change { $0.setSyncsProgress(on, group: group) } }
     func progress(_ title: MangaTitleReference, positions: [MangaReadingPosition]) async -> Bool {
         await change { state in
             for position in positions { state.record(title, position: position) }
@@ -92,22 +146,25 @@ final class MangaReadingStore: ObservableObject {
         let outcome = LibraryImportOutcome()
         let saved = await change { state in
             let before = Dictionary(state.records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let groups = state.groups
             let result = plan.apply(options, to: &state)
             var previous: [String: MangaReadingRecord?] = [:]
             for id in result.imported { previous.updateValue(before[id], forKey: id) }
-            outcome.set(result, previous)
+            outcome.set(result, previous, groups)
         }
         guard saved else { return nil }
-        let (result, previous) = outcome.value
-        return LibraryImportUndo(result: result, previous: previous)
+        let (result, previous, groups) = outcome.value
+        return LibraryImportUndo(result: result, previous: previous, groups: groups)
     }
     func undoImport(_ undo: LibraryImportUndo) async -> Bool {
         let previous = undo.previous
+        let groups = undo.groups, relinks = !undo.result.sourceLinks.isEmpty
         return await change { state in
             for (id, old) in previous {
                 if let old, let index = state.records.firstIndex(where: { $0.id == id }) { state.records[index] = old }
                 else if old == nil { state.records.removeAll { $0.id == id } }
             }
+            if relinks { state.groups = groups }
         }
     }
     func visit(_ source: MangaSourceReference) async { await change { $0.visitSource(source.id) } }
@@ -135,6 +192,8 @@ final class MangaReadingStore: ObservableObject {
             for index in state.records.indices {
                 let old = previous[state.records[index].id]
                 state.records[index].chapterURLs = old?.chapterURLs
+                state.records[index].chapterNumbers = old?.chapterNumbers
+                state.records[index].chapterDigest = old?.chapterDigest
                 state.records[index].savedAt = old?.savedAt
                 state.records[index].bookmarks = old?.bookmarks
             }
@@ -159,6 +218,8 @@ final class MangaReadingStore: ObservableObject {
 struct LibraryImportUndo: Sendable {
     var result: LibraryImportResult
     let previous: [String: MangaReadingRecord?]
+    /// Linked series before the import, restored when it linked duplicates.
+    var groups: [MangaSeriesGroup]? = nil
     var categories: SavedCategories?
     var links: [MangaSourceLinkTarget] = []
 }
@@ -166,9 +227,11 @@ struct LibraryImportUndo: Sendable {
 /// Carries the import's result out of the storage actor's update.
 private final class LibraryImportOutcome: @unchecked Sendable {
     private let lock = NSLock()
-    private var stored = (LibraryImportResult(), [String: MangaReadingRecord?]())
-    func set(_ result: LibraryImportResult, _ previous: [String: MangaReadingRecord?]) { lock.lock(); stored = (result, previous); lock.unlock() }
-    var value: (LibraryImportResult, [String: MangaReadingRecord?]) { lock.lock(); defer { lock.unlock() }; return stored }
+    private var stored = (LibraryImportResult(), [String: MangaReadingRecord?](), [MangaSeriesGroup]?.none)
+    func set(_ result: LibraryImportResult, _ previous: [String: MangaReadingRecord?], _ groups: [MangaSeriesGroup]?) {
+        lock.lock(); stored = (result, previous, groups); lock.unlock()
+    }
+    var value: (LibraryImportResult, [String: MangaReadingRecord?], [MangaSeriesGroup]?) { lock.lock(); defer { lock.unlock() }; return stored }
 }
 
 enum MangaStyle {

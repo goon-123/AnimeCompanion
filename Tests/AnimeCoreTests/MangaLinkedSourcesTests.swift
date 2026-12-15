@@ -177,6 +177,8 @@ final class MangaLinkedSourcesTests: XCTestCase {
 
         let gammaRow = try XCTUnwrap(comparison.row(c.id))
         XCTAssertNil(gammaRow.behind, "Different numbering can't be compared")
+        XCTAssertFalse(gammaRow.comparable)
+        XCTAssertTrue(alphaRow.comparable && newest.comparable)
         XCTAssertNil(comparison.newer(than: c.id))
 
         var level = MangaReadingState()
@@ -185,7 +187,7 @@ final class MangaLinkedSourcesTests: XCTestCase {
         level.setChapters(chapters(beta, (1...20).map(Double.init)), for: b.id)
         let even = MangaSourceComparison(sources: [a.id, b.id].compactMap { level.record($0) })
         XCTAssertFalse(even.rows.contains { $0.isNewest }, "Sources at the same chapter are all up to date")
-        XCTAssertTrue(even.rows.allSatisfy { $0.behind == nil })
+        XCTAssertTrue(even.rows.allSatisfy { $0.behind == nil && $0.comparable }, "Level sources read as up to date")
     }
 
     func testDuplicateFinderMatchesTheSameStoryOnly() throws {
