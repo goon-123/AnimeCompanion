@@ -37,9 +37,9 @@ struct CombinedLibraryView: View {
                         .accessibilityIdentifier("combined-library-search")
                     if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }.accessibilityLabel("Clear library search") }
                 }.padding(13).background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-                HStack {
+                LibraryGridControls(.all, identifier: "combined-library-columns", showsMenu: layout == "grid") {
                     ReadingLibrarySortControls(scope: .combined, sortValue: $sortValue, ascending: $ascending)
-                    Spacer(minLength: 8)
+                } trailing: {
                     Picker("Library layout", selection: $layout) {
                         Image(systemName: "square.grid.2x2").accessibilityLabel("Poster grid").tag("grid")
                         Image(systemName: "list.bullet").accessibilityLabel("Detailed list").tag("list")
@@ -108,9 +108,9 @@ struct CombinedLibraryView: View {
     }
     @ViewBuilder private func results(_ values: [CombinedLibraryItem]) -> some View {
         if layout == "grid" {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: CGFloat(LibraryArtworkSizing.gridMinimum(preferred: posters.libraryGridMinimum, accessible: textSize.isAccessibilitySize))), spacing: 14)], alignment: .leading, spacing: 22) {
-                ForEach(values) { item in destination(item) { CombinedLibraryCard(item: item, grid: true, listPosterWidth: listPosterWidth) } }
-            }.accessibilityIdentifier("combined-library-grid")
+            LibraryPosterGrid(values, scope: .all, identifier: "combined-library-grid") { item in
+                destination(item) { CombinedLibraryCard(item: item, grid: true, listPosterWidth: listPosterWidth) }
+            }
         } else {
             LazyVStack(spacing: 14) {
                 ForEach(values) { item in destination(item) { CombinedLibraryCard(item: item, grid: false, listPosterWidth: listPosterWidth) } }
@@ -148,6 +148,7 @@ struct CombinedLibraryView: View {
 }
 
 private struct CombinedLibraryCard: View {
+    @Environment(\.libraryCardWidth) private var cardWidth
     let item: CombinedLibraryItem
     let grid: Bool
     let listPosterWidth: CGFloat
@@ -165,16 +166,18 @@ private struct CombinedLibraryCard: View {
     var body: some View {
         Group {
             if grid {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: compact ? 6 : 8) {
                     GeometryReader { geometry in cover(width: geometry.size.width) }
                         .aspectRatio(1 / 1.45, contentMode: .fit)
                         .overlay(alignment: .topLeading) {
-                            if case .reading = item { LibraryFormatBadge(title: format).padding(7) }
+                            if case .reading = item, !compact { LibraryFormatBadge(title: format).padding(7) }
                         }
-                    Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true)
-                    Text(format + " · " + status).font(.caption).foregroundStyle(.secondary)
-                    Text(progress).font(.caption.monospacedDigit()).lineLimit(2)
-                    sourceBadge
+                    Text(item.title).font(compact ? .caption.weight(.semibold) : .subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true)
+                    if !compact {
+                        Text(format + " · " + status).font(.caption).foregroundStyle(.secondary)
+                        Text(progress).font(.caption.monospacedDigit()).lineLimit(2)
+                        sourceBadge
+                    }
                 }
             } else {
                 HStack(spacing: 14) {
@@ -191,12 +194,13 @@ private struct CombinedLibraryCard: View {
         }.frame(maxWidth: .infinity, alignment: .topLeading).contentShape(Rectangle())
             .accessibilityIdentifier("combined-title-" + item.id)
     }
+    private var compact: Bool { grid && LibraryCard.isCompact(cardWidth) }
     @ViewBuilder private var sourceBadge: some View {
         if case .reading(let entry) = item, let series = entry.series { MangaSourceLinkBadge(series: series) }
     }
     @ViewBuilder private func cover(width: CGFloat) -> some View {
         switch item {
-        case .anime(let entry): if let media = entry.media { AnimeCover(anime: media, width: width, cornerRadius: 14, identifierPrefix: "library", badgeStyle: grid ? .standard : .compact) }
+        case .anime(let entry): if let media = entry.media { AnimeCover(anime: media, width: width, cornerRadius: 14, identifierPrefix: "library", badgeStyle: grid && !compact ? .standard : .compact) }
         case .reading(let entry): if let series = entry.series { MangaBakaCover(series: series, width: width) }
         }
     }

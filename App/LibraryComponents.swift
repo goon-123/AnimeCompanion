@@ -46,6 +46,7 @@ struct LibraryAnimeRow: View {
 
 struct LibraryAnimeTile: View {
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.libraryCardWidth) private var cardWidth
     let entry: LibraryEntry
     let anime: Anime
     let dub: LibraryDubProgress?
@@ -54,18 +55,20 @@ struct LibraryAnimeTile: View {
       VStack(alignment: .leading, spacing: 0) {
         AnimeLink(id: anime.id) {
             VStack(alignment: .leading, spacing: 0) {
-                AnimePoster(anime: anime, dub: dub, identifierPrefix: "library", cornerRadius: 0, badgeStyle: .standard).aspectRatio(1 / 1.45, contentMode: .fit)
+                AnimePoster(anime: anime, dub: dub, identifierPrefix: "library", cornerRadius: 0, badgeStyle: compact ? .compact : .standard).aspectRatio(1 / 1.45, contentMode: .fit)
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(anime.displayTitle).font(.subheadline.weight(.semibold))
+                    Text(anime.displayTitle).font(compact ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
                         .lineLimit(textSize.isAccessibilitySize ? 4 : 2, reservesSpace: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    LibraryEntryProgress(entry: entry, anime: anime)
-                }.padding(.horizontal, 10).padding(.top, 12).padding(.bottom, 4)
+                    if !compact { LibraryEntryProgress(entry: entry, anime: anime) }
+                }.padding(.horizontal, compact ? 7 : 10).padding(.top, compact ? 8 : 12).padding(.bottom, compact ? 8 : 4)
             }.foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .topLeading)
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityIdentifier("library-entry-\(anime.id)")
-        AnimeGenres(anime: anime).accessibilityIdentifier("library-genres-\(anime.id)")
-            .padding(.horizontal, 10).padding(.bottom, 6)
+        if !compact {
+            AnimeGenres(anime: anime).accessibilityIdentifier("library-genres-\(anime.id)")
+                .padding(.horizontal, 10).padding(.bottom, 6)
+        }
       }.frame(maxWidth: posterWidth, maxHeight: .infinity, alignment: .topLeading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
             .clipShape(RoundedRectangle(cornerRadius: 16))
@@ -73,6 +76,8 @@ struct LibraryAnimeTile: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .modifier(LibraryEntryActions(entry: entry, anime: anime))
     }
+    /// Narrow grid cards keep the cover and title; progress stays in the context menu and details.
+    private var compact: Bool { LibraryCard.isCompact(cardWidth) }
 }
 
 /// Text stays authoritative for ongoing series whose total episode count is unknown.

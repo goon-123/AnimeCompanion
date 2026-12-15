@@ -93,6 +93,45 @@ public struct SeriesMoreInfoPreferences: Equatable, Sendable {
     }
 }
 
+/// Titles per row in My Library's grids (All, Anime, Manga & Novels).
+/// A preferred count of 0 is Automatic: as many covers as the Grid cover size fits.
+public enum LibraryGridLayout {
+    public static let spacing = 14.0
+    public static let compactRange = 2...5
+    public static let regularRange = 3...10
+    /// The narrowest cover a chosen count may shrink to; larger text sizes keep wider covers.
+    public static func smallestCard(accessible: Bool) -> Double { accessible ? 150 : 64 }
+
+    public static func range(regular: Bool) -> ClosedRange<Int> { regular ? regularRange : compactRange }
+
+    /// The same count SwiftUI's adaptive grid gave before columns could be chosen.
+    public static func automatic(width: Double, minimum: Double, accessible: Bool) -> Int {
+        let target = LibraryArtworkSizing.gridMinimum(preferred: minimum, accessible: accessible)
+        return max(1, Int(((width + spacing) / (target + spacing)).rounded(.down)))
+    }
+
+    public static func columns(width: Double, preferred: Int, regular: Bool, minimum: Double = 140, accessible: Bool = false) -> Int {
+        guard width.isFinite, width > 0 else { return regular ? 4 : 2 }
+        guard preferred > 0 else { return automatic(width: width, minimum: minimum, accessible: accessible) }
+        let range = range(regular: regular)
+        let chosen = min(max(preferred, range.lowerBound), range.upperBound)
+        let fits = max(1, Int(((width + spacing) / (smallestCard(accessible: accessible) + spacing)).rounded(.down)))
+        return min(chosen, fits)
+    }
+
+    public static func cardWidth(width: Double, columns: Int) -> Double {
+        let count = Double(max(1, columns))
+        return max(1, (width - spacing * (count - 1)) / count)
+    }
+
+    /// One step per pinch: spreading fingers shows fewer, larger covers.
+    public static func pinched(from columns: Int, magnification: Double, regular: Bool) -> Int? {
+        let next = magnification > 1.15 ? columns - 1 : magnification < 0.87 ? columns + 1 : columns
+        guard next != columns, range(regular: regular).contains(next) else { return nil }
+        return next
+    }
+}
+
 public enum LibraryArtworkSizing {
     public static func gridMinimum(preferred: Double = 140, accessible: Bool) -> Double {
         let value = preferred.isFinite ? min(260, max(100, preferred)) : 140

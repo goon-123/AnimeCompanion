@@ -67,9 +67,9 @@ struct MangaBakaLibraryView: View {
                     Spacer()
                     if let total = account.libraryTotal { Text("\(total.formatted()) titles").font(.caption).foregroundStyle(.secondary) }
                 }
-                HStack {
+                LibraryGridControls(.reading, identifier: "reading-library-columns", showsMenu: layout == "grid") {
                     ReadingLibrarySortControls(scope: .reading, sortValue: $sortValue, ascending: $ascending)
-                    Spacer(minLength: 8)
+                } trailing: {
                     Picker("Library layout", selection: $layout) {
                         Image(systemName: "square.grid.2x2").accessibilityLabel("Poster grid").tag("grid")
                         Image(systemName: "list.bullet").accessibilityLabel("Detailed list").tag("list")
@@ -96,15 +96,13 @@ struct MangaBakaLibraryView: View {
                         description: Text(account.hasMoreLibrary ? "More entries are available as you scroll." : "Add a series from Explore, or choose another reading status."))
                 }
                 if layout == "grid" {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: CGFloat(LibraryArtworkSizing.gridMinimum(preferred: posters.libraryGridMinimum, accessible: textSize.isAccessibilitySize))), spacing: 14)], alignment: .leading, spacing: 22) {
-                        ForEach(entries) { entry in
-                            if let series = entry.series {
-                                NavigationLink(value: MangaBakaSeriesRoute(series: series)) { MangaBakaLibraryTile(entry: entry, series: series) }
-                                    .buttonStyle(.plain)
-                                    .contextMenu { MangaLibrarySourceMenu(series: series) }
-                            }
+                    LibraryPosterGrid(entries, scope: .reading, identifier: "mangabaka-library-grid") { entry in
+                        if let series = entry.series {
+                            NavigationLink(value: MangaBakaSeriesRoute(series: series)) { MangaBakaLibraryTile(entry: entry, series: series) }
+                                .buttonStyle(.plain)
+                                .contextMenu { MangaLibrarySourceMenu(series: series) }
                         }
-                    }.accessibilityIdentifier("mangabaka-library-grid")
+                    }
                 } else {
                     ForEach(entries) { entry in
                         if let series = entry.series {

@@ -100,13 +100,11 @@ struct LibraryView: View {
                         if let error = store.libraryError { NoticeView(message: error) { Task { await store.reloadLibrary() } } }
                         if store.loadingLibrary { ProgressView("Syncing AniList…").frame(maxWidth: .infinity) }
                         if layout == "grid" {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: CGFloat(LibraryArtworkSizing.gridMinimum(preferred: posters.libraryGridMinimum, accessible: textSize.isAccessibilitySize))), spacing: 14, alignment: .top)], alignment: .leading, spacing: 22) {
-                                ForEach(filtered) { entry in
-                                    if let anime = entry.media {
-                                        LibraryAnimeTile(entry: entry, anime: anime, dub: dubProgress[anime.id], posterWidth: .infinity)
-                                    }
+                            LibraryPosterGrid(filtered, scope: .anime, identifier: "library-grid") { entry in
+                                if let anime = entry.media {
+                                    LibraryAnimeTile(entry: entry, anime: anime, dub: dubProgress[anime.id], posterWidth: .infinity)
                                 }
-                            }.accessibilityIdentifier("library-grid")
+                            }
                         } else {
                             LazyVStack(spacing: 12) {
                                 ForEach(filtered) { entry in
@@ -198,28 +196,15 @@ struct LibraryView: View {
             if textSize.isAccessibilitySize {
                 resultCount
                 HStack(spacing: 10) { layoutPicker; sortMenu }
+                if layout == "grid" { LibraryGridMenu(.anime, identifier: "library-columns", height: 44, showsTitle: true) }
             } else {
-                HStack(spacing: 10) {
+                // Titles per row sits beside the layout picker, or below it on narrow phones.
+                LibraryGridControls(.anime, identifier: "library-columns", height: 44, showsMenu: layout == "grid") {
                     resultCount
-                    Spacer(minLength: 0)
+                } trailing: {
                     layoutPicker.frame(width: 144)
                     sortMenu
                 }
-            }
-            if layout == "grid" {
-                Menu {
-                    ForEach(1...8, id: \.self) { count in
-                        MenuChoice(title: "\(count) per row", selected: posters.preferredColumns == count) { posters.columns = count }
-                            .accessibilityIdentifier("library-column-option-\(count)")
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "square.grid.2x2")
-                        Text("\(posters.preferredColumns) per row")
-                        Image(systemName: "chevron.down").font(.caption2)
-                    }.font(.caption.weight(.medium)).frame(minHeight: 44).contentShape(Rectangle())
-                }.buttonStyle(.plain).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("library-columns")
             }
         }
     }
