@@ -429,8 +429,7 @@ struct SavedSeriesLibraryView: View {
     }
 
     private func comparisons(entries: [MangaLibraryEntry], links: [String: MangaSourceLink]) -> some View {
-        var byRecord: [String: MangaLibraryEntry] = [:]
-        for entry in entries { for id in entry.memberIDs { byRecord[id] = entry } }
+        let byRecord = Dictionary(entries.flatMap { entry in entry.memberIDs.map { ($0, entry) } }, uniquingKeysWith: { first, _ in first })
         let pairs = catalog.pairs.filter { pair in
             guard let a = byRecord[pair.first], let b = byRecord[pair.second], a.id != b.id else { return false }
             return matches(a) || matches(b)

@@ -1,3 +1,57 @@
+## Linked sources and duplicates (0.62.60, build 215)
+
+[Unsigned IPA for build 215](IPA_LINK)
+
+Core (`Sources/AnimeCore/MangaLinkedSources.swift`, tested in
+`MangaLinkedSourcesTests`):
+
+- `MangaSeriesGroup` in `MangaReadingState.groups` (optional, so older
+  files decode) links up to 16 records as one series, with a preferred
+  member and a `syncsProgress` switch. `link` merges overlapping groups and
+  keeps the oldest group's ID and preferred source. `unlink` leaves the
+  record saved on its own. `normalizeGroups` runs on load and after every
+  update, dropping missing records and groups under two members.
+- Each record keeps `chapterNumbers` (parallel to `chapterURLs`, −1 when
+  unknown) and a `MangaChapterDigest` (count, latest number and name,
+  latest upload, when checked). Set them with `setChapters`.
+- `MangaChapterNumbering.compatible` decides whether two sources' numbers
+  line up (most chapters numbered, no volume restarts, enough overlap,
+  similar scale). Only then is progress shared: `mark` shares read and
+  unread, `record(position:)` shares new completions, page positions and
+  history are never shared. `reconcileLinkedProgress` is add-only.
+- `MangaSourceComparison` gives each source's latest chapter, count,
+  update date, missing ranges, how far behind, newest and whether it
+  shares progress. `MangaDuplicateFinder` matches titles by folded keys,
+  bigram similarity and MangaBaka/catalog IDs.
+- `libraryEntries` gives one `MangaLibraryEntry` per series while any
+  member is saved.
+- Device sync and backups store groups as `book.group.<id>`. Older builds
+  reject documents with these keys.
+- `LibraryImportOptions.duplicates` (`link`, `separate`, `skip`) with
+  per-item `duplicateChoices` replaces `includeDuplicates`. Twins inside
+  one backup become `.duplicate` with `twinID`. `apply` links chosen pairs
+  and reports them in `sourceLinks` and `joined`.
+
+App:
+
+- `LinkedSourcesViews.swift`: `SeriesBadge` (also behind `LinkedMark`),
+  `LinkedSourcesBar` (selector and newer-chapters notice; checks other
+  sources in the background at most every 6 hours), `LinkedSourcesSheet`
+  (compare, switch, refresh all three at a time, unlink, sharing switch),
+  `LinkSeriesPicker`, `DuplicateSaveSheet`, and `LinkedSourcesLoader`.
+- `MangaTitleDetailView` is now a wrapper that can switch to another
+  linked source. The page itself is `MangaTitleDetailContent`.
+- Every save from a source page or a MangaBaka link goes through
+  `MangaReadingStore.saveOrAsk`. Unsaving removes every source of the
+  series (`unsaveSeries`). Linking merges categories
+  (`SavedCategoryStore.merge`).
+- `SavedSeriesLibraryView` works on `MangaLibraryEntry`. Selection,
+  categories and removal apply to every member.
+- The MangaBaka Read tab and the "Reading from" card show the group's
+  preferred source. `MangaProgressSyncModel.completed` also tries the
+  MangaBaka link of sources that share progress.
+- `SavedCatalog` doesn't report sources of one series as duplicates.
+
 ## Library look, MangaBaka details and backup picker (0.62.59, build 214)
 
 [Unsigned IPA for build 214](https://github.com/goon-123/AnimeCompanion/actions/runs/49604925278/artifacts/16914280441)

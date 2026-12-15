@@ -1,3 +1,71 @@
+## Linked sources and duplicates (0.62.60, build 215)
+
+[Unsigned IPA for build 215](IPA_LINK)
+
+[CI on main](CI_LINK) passed. CORE_LINE The new screens still need checking
+on a phone.
+
+- **One series, several sources.** In Saved series, a series saved from
+  several sources is one entry. Its corner badge shows a stack and the
+  number of sources, plus a mint link when it's tracked on MangaBaka. A new
+  "Several sources" filter lists them.
+- **Saving a possible duplicate asks first.** Saving a series that looks
+  like one you have (same or very similar title, or the same MangaBaka
+  entry) shows both covers, titles, sources and chapters. You choose:
+  link it as another source, add it separately, or don't save.
+- **Linking by hand.** Select series and tap Link, or touch and hold a
+  series and choose "Link with another series…". Possible duplicates has a
+  "Link as one series" button. A series page's options menu has "Link
+  another source…". Unlink from the Sources sheet.
+- **Source selector.** A series page with several sources shows which
+  source is open and how many are linked. Tap it to compare sources:
+  latest chapter, number of chapters, last update, missing chapters,
+  which is newest and how far behind the others are. Tap a source to read
+  from it; the series then opens with that source. Refresh all reloads
+  every source at once. When another source has newer chapters, the page
+  says so and offers Switch.
+- **Progress.** When chapter numbers line up, a chapter read on one source
+  is marked read on the others. Sources numbered differently keep their
+  own progress. You can turn sharing off per series. Bookmarks, history,
+  categories and MangaBaka links are kept when linking and unlinking.
+- **Import.** Series you have from another source can be linked, kept
+  separate or skipped, for all of them at once or one by one in Review
+  series.
+- **Backups and device sync** keep linked sources. Older builds can't read
+  a sync or backup that contains them.
+- Anime and novels aren't affected. Anime has no local library: each show
+  is one AniList entry. Novels have no reading sources in AniNext.
+
+Phone checks
+
+1. Save a series from one source, then open the same series in another
+   source and tap Save. The duplicate sheet shows both. Choose Link: Saved
+   series shows one entry with a "2" badge.
+2. Open that entry. The selector under Read shows the source and "2
+   sources". Tap it: both sources with latest chapter, count and update
+   date. Tap Refresh all. Tap the other source: the page switches to it,
+   and the series opens with it next time.
+3. If one source is ahead, the page says how many chapters more and
+   offers Switch.
+4. Mark a chapter read on one source, then switch: the same chapter is
+   read there too (when numbering lines up).
+5. Unlink a source in the Sources sheet (swipe left or touch and hold). It
+   shows up again as its own series, with its progress.
+6. Saved series → Select two series → Link. Then Possible duplicates →
+   "Link as one series".
+7. Import the `.tmb` again: the duplicates card offers Link all, Keep both
+   and Skip all, and Review series lets you choose per series. After
+   import, Undo puts everything back.
+8. A series linked to MangaBaka: the Read tab shows the source you chose,
+   and finishing a chapter on another linked source still updates
+   MangaBaka progress.
+9. Then the build 214 checks: All tab look, manga score and status, For
+   you values, backup picker.
+10. Build 213: import preview, re-import, Undo, installing a source,
+    titles per row and pinch.
+11. Build 212: Saved series grid, categories and the linked mark.
+12. Build 210: the reader bugs in KNOWN_BUGS.md.
+
 ## Library look, MangaBaka details and backup picker (0.62.59, build 214)
 
 [Unsigned IPA for build 214](https://github.com/goon-123/AnimeCompanion/actions/runs/49604925278/artifacts/16914280441)
