@@ -1,6 +1,6 @@
 ## Saved series redesign and combined build (0.62.57, build 212)
 
-IPA link pending; CI run starting.
+[Unsigned IPA for build 212](https://github.com/goon-123/AnimeCompanion/actions/runs/49552804431/artifacts/16892315120)
 
 This build combines the two builds numbered 211: covers kept on the phone,
 the duplicate checker, unread counts and the MangaKatana fix.
