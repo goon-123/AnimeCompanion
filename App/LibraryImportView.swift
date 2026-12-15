@@ -591,6 +591,11 @@ private struct LibraryImportDone: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appeared = false
     @State private var confirmUndo = false
+    /// A backup imported again adds nothing; say so instead of celebrating.
+    private var unchanged: Bool {
+        let result = undo.result
+        return result.added + result.saved + result.progress + result.bookmarks + result.categorized + result.categoriesCreated + result.linked == 0
+    }
 
     var body: some View {
         ScrollView {
@@ -600,8 +605,9 @@ private struct LibraryImportDone: View {
                         .frame(width: 78, height: 78).background(Color.green.gradient, in: Circle())
                         .scaleEffect(appeared || reduceMotion ? 1 : 0.6).opacity(appeared ? 1 : 0)
                         .accessibilityHidden(true)
-                    Text("Library imported").font(.title2.bold())
-                    Text("Your Tachimanga series are in Saved series.").font(.subheadline).foregroundStyle(.secondary)
+                    Text(unchanged ? "Already up to date" : "Library imported").font(.title2.bold())
+                    Text(unchanged ? "Everything in this backup was already in AniNext." : "Your Tachimanga series are in Saved series.")
+                        .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }.padding(.top, 10)
                 .sensoryFeedback(.success, trigger: appeared)
 
