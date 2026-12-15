@@ -1,6 +1,6 @@
 ## Library look, MangaBaka details and backup picker (0.62.59, build 214)
 
-IPA_LINK_PENDING
+[Unsigned IPA for build 214](https://github.com/goon-123/AnimeCompanion/actions/runs/49604925278/artifacts/16914280441)
 
 - `CombinedLibraryView` no longer has its own card. Anime items use
   `LibraryAnimeRow` and `LibraryAnimeTile` with dub progress loaded like

@@ -1,6 +1,11 @@
 ## Library look, MangaBaka details and backup picker (0.62.59, build 214)
 
-IPA_LINK_PENDING
+[Unsigned IPA for build 214](https://github.com/goon-123/AnimeCompanion/actions/runs/49604925278/artifacts/16914280441)
+
+[CI on main](https://github.com/goon-123/AnimeCompanion/actions/runs/49604925278) passed. Core ran
+800 tests, 12 skipped, 0 failures, including the new MangaBaka status and
+lookup tests. The All tab, manga details and backup picker still need
+checking on a phone.
 
 - **All tab.** Anime entries look the same as in the Anime tab: the same
   row with airing countdown, progress bar, genres and DUB badge, and the
