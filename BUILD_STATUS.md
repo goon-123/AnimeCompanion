@@ -60,10 +60,11 @@ Phone checks
 
 ## Linked sources and duplicates (0.62.60, build 215)
 
-[Unsigned IPA for build 215](IPA_LINK)
+[Unsigned IPA for build 215](https://github.com/goon-123/AnimeCompanion/actions/runs/49644198105/artifacts/16929054966)
 
-[CI on main](CI_LINK) passed. CORE_LINE The new screens still need checking
-on a phone.
+[CI on main](https://github.com/goon-123/AnimeCompanion/actions/runs/49644198105) passed. Core ran
+812 tests, 12 skipped, 0 failures, including the new linked-source tests.
+The new screens still need checking on a phone.
 
 - **One series, several sources.** In Saved series, a series saved from
   several sources is one entry. Its corner badge shows a stack and the

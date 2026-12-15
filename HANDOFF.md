@@ -59,7 +59,7 @@ App:
 
 ## Linked sources and duplicates (0.62.60, build 215)
 
-[Unsigned IPA for build 215](IPA_LINK)
+[Unsigned IPA for build 215](https://github.com/goon-123/AnimeCompanion/actions/runs/49644198105/artifacts/16929054966)
 
 Core (`Sources/AnimeCore/MangaLinkedSources.swift`, tested in
 `MangaLinkedSourcesTests`):
