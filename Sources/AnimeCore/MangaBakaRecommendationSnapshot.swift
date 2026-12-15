@@ -20,9 +20,8 @@ public struct MangaBakaRecommendationPayload: Codable, Sendable {
         let wanted = Set(unique.map(\.id))
         guard resolved.allSatisfy({ wanted.contains($0.id) }) else { throw MangaBakaError.invalidResponse }
         let byID = Dictionary(resolved.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return unique.map { item in
-            MangaBakaContentRating(rawValue: item.contentRating ?? "") == nil ? byID[item.id] ?? item : item
-        }
+        // A looked-up record is the full catalog entry: prefer it for every field.
+        return unique.map { byID[$0.id] ?? $0 }
     }
 }
 

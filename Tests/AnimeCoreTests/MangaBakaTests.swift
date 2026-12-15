@@ -476,6 +476,32 @@ final class MangaBakaTests: XCTestCase {
         XCTAssertNil(requests[1].value(forHTTPHeaderField: "Authorization")); XCTAssertNil(requests[1].value(forHTTPHeaderField: "X-API-Key"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("catalog.json").path), "Private recommendations and their grouped lookup must stay memory-only")
     }
+    func testLeanRecommendationsFillStatusAndScoreFromTheCatalog() async throws {
+        let lean = #"{"results":[{"series_id":81,"title":"First story","content_rating":"safe"}]}"#
+        let details = #"{"data":[{"id":81,"title":"First story","content_rating":"safe","status":"hiatus","rating":71.4}]}"#
+        let transport = MBTestTransport([.json(lean), .json(details)])
+        let result = try await client(transport).recommendations(key(.oauth), includeAdult: false)
+        let first = try XCTUnwrap(result.first)
+        XCTAssertEqual(first.statusLabel, "On hiatus")
+        XCTAssertEqual(first.rating, 71.4)
+        XCTAssertFalse(first.isLean)
+        let requests = await transport.recorded()
+        XCTAssertNil(requests[1].value(forHTTPHeaderField: "Authorization"))
+
+        let failing = MBTestTransport([.json(lean), .json("{}", status: 404)])
+        let kept = try await client(failing).recommendations(key(.oauth), includeAdult: false)
+        XCTAssertEqual(kept.map(\.id), [81], "A failed lookup keeps the recommendation")
+        XCTAssertNil(kept.first?.statusLabel)
+    }
+    func testSeriesStatusLabels() throws {
+        XCTAssertEqual(try series(record).statusLabel, "Releasing")
+        XCTAssertFalse(try series(record).isLean)
+        let unknown = try series(#"{"id":5,"title":"Slim"}"#)
+        XCTAssertNil(unknown.statusLabel)
+        XCTAssertTrue(unknown.isLean)
+        XCTAssertEqual(try series(#"{"id":6,"title":"Paused","status":"hiatus"}"#).statusLabel, "On hiatus")
+        XCTAssertEqual(try series(#"{"id":7,"title":"Stopped","status":"cancelled"}"#).statusLabel, "Cancelled")
+    }
     func testUnresolvedRecommendationsRemainDiagnosableInsteadOfClaimingAColdProfile() async throws {
         let transport = MBTestTransport([.json(#"{"results":[{"series_id":81,"title":"Owned story"}]}"#), .json(#"{"data":[]}"#)])
         let result = try await client(transport).recommendations(key(), includeAdult: false)

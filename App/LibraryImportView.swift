@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 import AnimeCore
 
@@ -10,7 +11,7 @@ final class LibraryImportModel: ObservableObject {
     enum Phase: Equatable { case choosing, reading, preview, importing, done, failed(String) }
 
     static let contentTypes: [UTType] = [UTType(filenameExtension: "tachibk"), UTType(filenameExtension: "tmb"),
-                                         .gzip, .zip, .data].compactMap { $0 }
+                                         .gzip, .zip, .archive, .data, .content].compactMap { $0 }
 
     @Published var phase = Phase.choosing
     @Published var options = LibraryImportOptions()
@@ -20,12 +21,16 @@ final class LibraryImportModel: ObservableObject {
     @Published private(set) var undo: LibraryImportUndo?
     @Published private(set) var undone = false
 
-    func open(_ url: URL, reading: MangaReadingStore, categories: SavedCategoryStore, extensions: MangaExtensionStore) async {
+    /// `copied` files were copied into AniNext by the picker and are deleted once read.
+    func open(_ url: URL, copied: Bool = false, reading: MangaReadingStore, categories: SavedCategoryStore, extensions: MangaExtensionStore) async {
         fileName = url.lastPathComponent
         phase = .reading
         undone = false
         let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        defer {
+            if access { url.stopAccessingSecurityScopedResource() }
+            if copied { try? FileManager.default.removeItem(at: url) }
+        }
         do {
             let backup = try await Task.detached(priority: .userInitiated) { try TachimangaBackupReader.read(url) }.value
             await reading.load()
@@ -122,17 +127,16 @@ struct LibraryImportView: View {
     @EnvironmentObject private var links: MangaSourceLinkStore
     @EnvironmentObject private var account: MangaBakaStore
     @StateObject private var model = LibraryImportModel()
-    @State private var choosing = false
 
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
             switch model.phase {
-            case .choosing: LibraryImportIntro { choosing = true }.transition(.opacity)
+            case .choosing: LibraryImportIntro { choose() }.transition(.opacity)
             case .reading: working("Reading your backup…", detail: model.fileName)
             case .preview:
                 if let plan = model.plan {
-                    LibraryImportPreview(model: model, plan: plan, choose: { choosing = true }) {
+                    LibraryImportPreview(model: model, plan: plan, choose: { choose() }) {
                         Task { await model.run(reading: reading, categories: categories, links: links, account: account) }
                     }.transition(.opacity)
                 }
@@ -158,17 +162,19 @@ struct LibraryImportView: View {
             }
         }
         .interactiveDismissDisabled(model.phase == .importing || model.phase == .reading)
-        .fileImporter(isPresented: $choosing, allowedContentTypes: LibraryImportModel.contentTypes) { result in
-            switch result {
-            case .success(let url):
-                Task { await model.open(url, reading: reading, categories: categories, extensions: extensions) }
-            case .failure(let error): model.fail(error)
-            }
-        }
         .onChange(of: extensions.state.installations.map(\.id)) { _, _ in
             if model.phase == .preview { model.rebuild(reading: reading, categories: categories, extensions: extensions) }
         }
         .accessibilityIdentifier("library-import")
+    }
+
+    /// The system document picker, presented by UIKit. SwiftUI's file importer
+    /// never handed the chosen backup back from inside this sheet on the phone.
+    private func choose() {
+        BackupFilePicker.shared.present(types: LibraryImportModel.contentTypes) { url in
+            guard let url else { return }
+            Task { await model.open(url, copied: true, reading: reading, categories: categories, extensions: extensions) }
+        }
     }
 
     private func working(_ title: String, detail: String) -> some View {
@@ -185,8 +191,44 @@ struct LibraryImportView: View {
         } description: {
             Text(message)
         } actions: {
-            Button("Choose another file") { model.reset(); choosing = true }.buttonStyle(.borderedProminent)
+            Button("Choose another file") { model.reset(); choose() }.buttonStyle(.borderedProminent)
         }
+    }
+}
+
+/// Picks one file with `UIDocumentPickerViewController`, copying it into AniNext.
+@MainActor
+final class BackupFilePicker: NSObject, UIDocumentPickerDelegate {
+    static let shared = BackupFilePicker()
+    private var completion: ((URL?) -> Void)?
+
+    func present(types: [UTType], completion: @escaping (URL?) -> Void) {
+        guard let top = Self.topController() else { completion(nil); return }
+        finish(nil)
+        self.completion = completion
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        picker.delegate = self
+        picker.allowsMultipleSelection = false
+        picker.shouldShowFileExtensions = true
+        top.present(picker, animated: true)
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { finish(urls.first) }
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finish(nil) }
+
+    private func finish(_ url: URL?) {
+        let done = completion
+        completion = nil
+        done?(url)
+    }
+
+    private static func topController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        guard let window = scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first,
+              var top = window.rootViewController else { return nil }
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        return top
     }
 }
 

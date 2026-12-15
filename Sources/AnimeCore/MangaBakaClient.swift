@@ -241,12 +241,19 @@ public actor MangaBakaClient {
         let response = try await request(c.url!, credential: credential)
         let payload = MangaBakaRecommendationPayload(response: response)
         let unique = try payload.records()
-        // Lean recommendation records may omit the catalog content rating.
-        // Resolve it before applying the allow-list, rather than silently
-        // dropping every otherwise valid recommendation.
-        let unknown = unique.filter { MangaBakaContentRating(rawValue: $0.contentRating ?? "") == nil }
-        guard !contentFilter.includeUnrated, !unknown.isEmpty else { return payload }
-        let details = try await recommendationDetails(ids: unknown.map(\.id))
+        // Lean recommendation records may omit the catalog content rating,
+        // status and score. The content rating must be resolved before the
+        // allow-list is applied, rather than silently dropping every otherwise
+        // valid recommendation. Status and score are looked up when possible.
+        let lean = unique.filter(\.isLean)
+        guard !lean.isEmpty else { return payload }
+        let required = !contentFilter.includeUnrated && lean.contains { MangaBakaContentRating(rawValue: $0.contentRating ?? "") == nil }
+        guard required else {
+            guard let details = try? await recommendationDetails(ids: lean.map(\.id)) else { return payload }
+            let hydrated = MangaBakaRecommendationPayload(response: response, details: details)
+            return (try? hydrated.records()) == nil ? payload : hydrated
+        }
+        let details = try await recommendationDetails(ids: lean.map(\.id))
         let hydrated = MangaBakaRecommendationPayload(response: response, details: details)
         _ = try hydrated.records()
         return hydrated

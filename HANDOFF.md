@@ -1,3 +1,27 @@
+## Library look, MangaBaka details and backup picker (0.62.59, build 214)
+
+IPA_LINK_PENDING
+
+- `CombinedLibraryView` no longer has its own card. Anime items use
+  `LibraryAnimeRow` and `LibraryAnimeTile` with dub progress loaded like
+  `LibraryView`. Reading items use `MangaBakaLibraryRow` and
+  `MangaBakaLibraryTile`, which now use the anime layout. `MangaBakaCover`
+  takes `cornerRadius` and `fillsHeight` for that.
+- `MangaBakaSeries.statusLabel` replaces raw `status.capitalized`. `isLean`
+  marks records without a status, score or content rating.
+  `MangaBakaSeriesFacts` shows the score and status.
+- `recommendationPayload` looks up lean records through `/v1/series/batch`.
+  The lookup is required when a content rating is missing and the filter
+  needs it, and best-effort otherwise. `records()` now prefers the
+  looked-up record for every field.
+- `MangaBakaStore.needDetails` and `complete` fill in lean records shown on
+  screen: library rows, cards, browse rows and cached For you items. They
+  are batched 24 at a time without credentials, once per series per
+  launch, and wait 60 seconds after a failure.
+- The backup picker is `BackupFilePicker`: `UIDocumentPickerViewController`
+  with `asCopy`, presented from the top view controller. `.fileImporter`
+  inside the import sheet didn't return the chosen file on the phone.
+
 ## Tachimanga import and titles per row (0.62.58, build 213)
 
 [Unsigned IPA for build 213](https://github.com/goon-123/AnimeCompanion/actions/runs/49579278205/artifacts/16902374695)

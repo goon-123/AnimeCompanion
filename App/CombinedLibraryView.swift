@@ -4,6 +4,8 @@ import AnimeCore
 struct CombinedLibraryView: View {
     @EnvironmentObject private var anime: AppStore
     @EnvironmentObject private var reading: MangaBakaStore
+    @EnvironmentObject private var dubs: ExploreDubStore
+    @State private var dubProgress: [Int: LibraryDubProgress] = [:]
     @Environment(\.scenePhase) private var scene
     @Environment(\.dynamicTypeSize) private var textSize
     @AppStorage("mangabaka.library.layout") private var layout = "grid"
@@ -83,6 +85,8 @@ struct CombinedLibraryView: View {
             }
             .onChange(of: defaultStatus) { _, _ in status = CombinedLibraryStatus(rawValue: LibraryScope.combined.openingStatus()) ?? .active }
             .task(id: "\(reading.connected)-\(reading.connectionID)-\(reading.revision)") { await loadReading() }
+            .task(id: "\(anime.isSignedIn)-\(anime.entries.count)") { await loadDubs() }
+            .task(id: dubs.revision) { applyDubs() }
             .task(id: "\(anime.isSignedIn)-\(scene)") {
                 guard scene == .active else { return }
                 while !Task.isCancelled {
@@ -106,30 +110,60 @@ struct CombinedLibraryView: View {
             }
         }
     }
+    /// Each entry looks the way it does in its own tab: anime as in Anime,
+    /// manga and novels as in Manga & Novels.
     @ViewBuilder private func results(_ values: [CombinedLibraryItem]) -> some View {
         if layout == "grid" {
             LibraryPosterGrid(values, scope: .all, identifier: "combined-library-grid") { item in
-                destination(item) { CombinedLibraryCard(item: item, grid: true, listPosterWidth: listPosterWidth) }
+                switch item {
+                case .anime(let entry):
+                    if let media = entry.media {
+                        LibraryAnimeTile(entry: entry, anime: media, dub: dubProgress[media.id], posterWidth: .infinity)
+                    }
+                case .reading(let entry):
+                    if let series = entry.series {
+                        readingLink(item, series: series) { MangaBakaLibraryTile(entry: entry, series: series, identifier: "combined-title-" + item.id) }
+                    }
+                }
             }
         } else {
-            LazyVStack(spacing: 14) {
-                ForEach(values) { item in destination(item) { CombinedLibraryCard(item: item, grid: false, listPosterWidth: listPosterWidth) } }
+            LazyVStack(spacing: 12) {
+                ForEach(values) { item in
+                    switch item {
+                    case .anime(let entry):
+                        if let media = entry.media {
+                            LibraryAnimeRow(entry: entry, anime: media, dub: dubProgress[media.id], posterWidth: listPosterWidth)
+                        }
+                    case .reading(let entry):
+                        if let series = entry.series {
+                            readingLink(item, series: series) {
+                                MangaBakaLibraryRow(entry: entry, series: series, posterWidth: listPosterWidth)
+                                    .accessibilityIdentifier("combined-title-" + item.id)
+                            }
+                        }
+                    }
+                }
             }.accessibilityIdentifier("combined-library-list")
         }
     }
+    private func readingLink<Content: View>(_ item: CombinedLibraryItem, series: MangaBakaSeries, @ViewBuilder content: () -> Content) -> some View {
+        NavigationLink(value: MangaBakaSeriesRoute(series: series), label: content).buttonStyle(.plain)
+            .accessibilityIdentifier("combined-entry-" + item.id)
+            .contextMenu { MangaLibrarySourceMenu(series: series) }
+    }
+    /// Dub badges and counts, the same as the Anime tab.
+    private func loadDubs(refresh: Bool = false) async {
+        guard anime.isSignedIn, !anime.entries.isEmpty else { applyDubs(); return }
+        await dubs.load(using: anime.dubs, refresh: refresh)
+        guard !Task.isCancelled else { return }
+        applyDubs()
+    }
+    private func applyDubs() {
+        let known = Dictionary(anime.entries.compactMap { $0.media.map { ($0.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        dubProgress = dubs.loaded ? known.mapValues { LibraryDubProgress(anime: $0, snapshot: dubs.snapshot, index: dubs.index) } : [:]
+    }
     private var listPosterWidth: CGFloat {
         CGFloat(LibraryArtworkSizing.listWidth(preferred: posters.listWidth, availableWidth: Double(max(0, min(availableWidth, 1000) - 40)), accessible: textSize.isAccessibilitySize))
-    }
-    @ViewBuilder private func destination<Content: View>(_ item: CombinedLibraryItem, @ViewBuilder content: () -> Content) -> some View {
-        switch item {
-        case .anime(let entry): AnimeLink(id: entry.mediaId, label: content).buttonStyle(.plain).accessibilityIdentifier("combined-entry-" + item.id)
-        case .reading(let entry):
-            if let series = entry.series {
-                NavigationLink(value: MangaBakaSeriesRoute(series: series), label: content).buttonStyle(.plain)
-                    .accessibilityIdentifier("combined-entry-" + item.id)
-                    .contextMenu { MangaLibrarySourceMenu(series: series) }
-            }
-        }
     }
     private func loadReading(refresh: Bool = false) async {
         guard reading.connected else { return }
@@ -147,61 +181,3 @@ struct CombinedLibraryView: View {
     }
 }
 
-private struct CombinedLibraryCard: View {
-    @Environment(\.libraryCardWidth) private var cardWidth
-    let item: CombinedLibraryItem
-    let grid: Bool
-    let listPosterWidth: CGFloat
-    private var format: String {
-        switch item { case .anime: return "Anime"; case .reading(let value): return value.series?.formatLabel ?? "Book" }
-    }
-    private var status: String {
-        switch item { case .anime(let value): return value.status?.label ?? "Unlisted"
-        case .reading(let value): return MangaBakaReadingStatus(rawValue: value.state)?.label ?? value.state.capitalized }
-    }
-    private var progress: String {
-        switch item { case .anime(let value): return "Ep. \(value.progressValue)" + (value.media?.episodes.map { " / \($0)" } ?? "")
-        case .reading(let value): return "Ch. " + (value.chapter ?? 0).formatted() + (value.volume.map { " · Vol. " + $0.formatted() } ?? "") }
-    }
-    var body: some View {
-        Group {
-            if grid {
-                VStack(alignment: .leading, spacing: compact ? 6 : 8) {
-                    GeometryReader { geometry in cover(width: geometry.size.width) }
-                        .aspectRatio(1 / 1.45, contentMode: .fit)
-                        .overlay(alignment: .topLeading) {
-                            if case .reading = item, !compact { LibraryFormatBadge(title: format).padding(7) }
-                        }
-                    Text(item.title).font(compact ? .caption.weight(.semibold) : .subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true)
-                    if !compact {
-                        Text(format + " · " + status).font(.caption).foregroundStyle(.secondary)
-                        Text(progress).font(.caption.monospacedDigit()).lineLimit(2)
-                        sourceBadge
-                    }
-                }
-            } else {
-                HStack(spacing: 14) {
-                    cover(width: listPosterWidth)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(item.title).font(.headline).lineLimit(3)
-                        Text(format + " · " + status).font(.caption).foregroundStyle(.secondary)
-                        Text(progress).font(.subheadline.monospacedDigit())
-                        sourceBadge
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-                }.padding(13).background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
-            }
-        }.frame(maxWidth: .infinity, alignment: .topLeading).contentShape(Rectangle())
-            .accessibilityIdentifier("combined-title-" + item.id)
-    }
-    private var compact: Bool { grid && LibraryCard.isCompact(cardWidth) }
-    @ViewBuilder private var sourceBadge: some View {
-        if case .reading(let entry) = item, let series = entry.series { MangaSourceLinkBadge(series: series) }
-    }
-    @ViewBuilder private func cover(width: CGFloat) -> some View {
-        switch item {
-        case .anime(let entry): if let media = entry.media { AnimeCover(anime: media, width: width, cornerRadius: 14, identifierPrefix: "library", badgeStyle: grid && !compact ? .standard : .compact) }
-        case .reading(let entry): if let series = entry.series { MangaBakaCover(series: series, width: width) }
-        }
-    }
-}

@@ -1,3 +1,35 @@
+## Library look, MangaBaka details and backup picker (0.62.59, build 214)
+
+IPA_LINK_PENDING
+
+- **All tab.** Anime entries look the same as in the Anime tab: the same
+  row with airing countdown, progress bar, genres and DUB badge, and the
+  same grid card. Manga and novels look the same as in Manga & Novels.
+- **Manga & Novels.** Rows and grid cards now match the anime ones. Each
+  series shows its MangaBaka score and publication status (Releasing,
+  Completed, On hiatus, Cancelled). Your own score shows as "Your score".
+- **For you and Explore.** Recommendations arrive without score or status,
+  so AniNext now looks them up from MangaBaka's public catalog. "Unknown"
+  is no longer shown while a value is missing.
+- **Import backup.** Choosing a `.tmb` or `.tachibk` file now uses the
+  system file picker directly. AniNext reads a copy and deletes it afterwards.
+
+Phone checks
+
+1. My Library → All, in list and grid: anime entries look exactly like the
+   Anime tab (countdown, progress bar, genres, DUB). Manga entries look
+   like the Manga & Novels tab.
+2. Manga & Novels: every series shows a score and status where MangaBaka
+   has them. Find one on hiatus and check that it says "On hiatus".
+3. Explore → manga → For you: cards show scores and statuses instead of
+   "Unknown". Open one and compare with its page.
+4. Saved series → Import from Tachimanga → Choose backup file: pick the
+   `.tmb`, then the `.tachibk`. Each should show the preview.
+5. Then the rest of build 213's checks: preview counts, import, re-import,
+   Undo, installing a source, bookmarks, titles per row and pinch.
+6. From build 212: Saved series grid, categories and the linked mark.
+7. From build 210: the reader bugs in KNOWN_BUGS.md.
+
 ## Tachimanga import and titles per row (0.62.58, build 213)
 
 [Unsigned IPA for build 213](https://github.com/goon-123/AnimeCompanion/actions/runs/49579278205/artifacts/16902374695)

@@ -260,6 +260,53 @@ final class MangaBakaStore: ObservableObject {
         guard connectionID == attempt else { throw CancellationError() }
         return renewed
     }
+    // MARK: Catalog details for slim records
+
+    /// Full public catalog records for series that a feed (For you, the reading
+    /// library) sent without their status, score or content rating.
+    @Published private(set) var catalogDetails: [Int: MangaBakaSeries] = [:]
+    private var pendingDetails = Set<Int>()
+    private var requestedDetails = Set<Int>()
+    private var detailFlush: Task<Void, Never>?
+    private var detailsPausedUntil = Date.distantPast
+
+    /// The fullest record known for this series.
+    func complete(_ series: MangaBakaSeries) -> MangaBakaSeries { catalogDetails[series.id] ?? series }
+
+    /// Asks for the catalog record of a slim series shown on screen. Requests
+    /// are gathered for a moment and sent 24 at a time to the public batch
+    /// lookup, without account credentials, once per series per launch.
+    func needDetails(_ series: MangaBakaSeries) {
+        guard series.isLean, catalogDetails[series.id] == nil, !requestedDetails.contains(series.id) else { return }
+        pendingDetails.insert(series.id)
+        guard detailFlush == nil else { return }
+        let wait = max(0.3, detailsPausedUntil.timeIntervalSinceNow)
+        detailFlush = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            await self?.flushDetails()
+        }
+    }
+    func needDetails(_ series: [MangaBakaSeries]) { series.forEach { needDetails($0) } }
+
+    private func flushDetails() async {
+        defer { detailFlush = nil }
+        while !pendingDetails.isEmpty, !Task.isCancelled {
+            let chunk = Array(pendingDetails.sorted().prefix(24))
+            pendingDetails.subtract(chunk)
+            requestedDetails.formUnion(chunk)
+            do {
+                let records = try await api.details(ids: chunk)
+                for record in records { catalogDetails[record.id] = record }
+            } catch {
+                // Offline or refused: try these again a minute from now, when they are shown.
+                requestedDetails.subtract(chunk)
+                pendingDetails.removeAll()
+                detailsPausedUntil = Date().addingTimeInterval(60)
+                return
+            }
+        }
+    }
+
     func loadRecommendations(contentFilter: MangaBakaContentFilter, refresh: Bool = false) async {
         guard connected, !Task.isCancelled else { return }
         guard let attempt = recommendationState.begin(account: connectionID,

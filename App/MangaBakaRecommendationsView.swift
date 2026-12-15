@@ -12,7 +12,7 @@ struct MangaBakaRecommendationsView: View {
     @State private var search = ""
     private var visible: [MangaBakaSeries] {
         let text = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        return account.recommendationState.items.filter { series in
+        return account.recommendationState.items.map(account.complete).filter { series in
             series.isVisible(contentFilter: preferences.mangaBakaContent)
                 && (text.isEmpty || series.searchTitles.contains { $0.localizedStandardContains(text) })
         }
@@ -53,6 +53,7 @@ struct MangaBakaRecommendationsView: View {
             .task(id: "\(account.connected)-\(account.connectionID)-\(preferences.mangaBakaContent)") {
                 await account.loadRecommendations(contentFilter: preferences.mangaBakaContent)
             }
+            .task(id: account.recommendationState.items.map(\.id)) { account.needDetails(account.recommendationState.items) }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await account.loadRecommendations(contentFilter: preferences.mangaBakaContent) } }
             }

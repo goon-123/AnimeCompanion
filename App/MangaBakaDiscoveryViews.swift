@@ -184,7 +184,7 @@ struct MangaBakaBadges: View {
     var body: some View {
         MangaBakaFlowLayout(spacing: 7) {
             badge(series.formatLabel, symbol: "book.closed")
-            badge(series.status.capitalized, symbol: series.status == "releasing" ? "dot.radiowaves.left.and.right" : "checkmark.circle")
+            if let status = series.statusLabel { badge(status, symbol: series.status == "releasing" ? "dot.radiowaves.left.and.right" : series.status == "hiatus" ? "pause.circle" : "checkmark.circle") }
             if let year = series.year { badge(String(year), symbol: "calendar") }
             if let rating = series.contentRating { badge(rating.capitalized, symbol: "eye") }
             if let count = series.totalChapters { badge(count.formatted() + " ch.", symbol: "list.number") }
@@ -199,8 +199,10 @@ struct MangaBakaBadges: View {
 }
 
 struct MangaBakaBrowseRow: View {
+    @EnvironmentObject private var account: MangaBakaStore
     let series: MangaBakaSeries
     var body: some View {
+        let series = account.complete(self.series)
         HStack(alignment: .top, spacing: 14) {
             MangaBakaCover(series: series, width: 94)
             VStack(alignment: .leading, spacing: 8) {
@@ -212,6 +214,7 @@ struct MangaBakaBrowseRow: View {
                 if !labels.isEmpty { Text(labels).font(.caption2).foregroundStyle(.mint).lineLimit(2) }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }.padding(13).background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
+            .onAppear { account.needDetails(self.series) }
     }
 }
 

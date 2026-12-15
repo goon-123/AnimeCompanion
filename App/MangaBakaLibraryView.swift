@@ -129,7 +129,9 @@ struct MangaBakaLibraryView: View {
     }
 }
 
+/// A reading-library entry in the list layout, laid out like the Anime tab's rows.
 struct MangaBakaLibraryRow: View {
+    @EnvironmentObject private var account: MangaBakaStore
     let entry: MangaBakaLibraryEntry
     let series: MangaBakaSeries
     var posterWidth: CGFloat = 128
@@ -143,22 +145,41 @@ struct MangaBakaLibraryRow: View {
         return chapter + " · Vol. " + volume.formatted()
     }
     var body: some View {
-        HStack(spacing: 16) {
-            MangaBakaCover(series: series, width: posterWidth)
-            details.frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-        }.padding(13).background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
-    }
-    private var details: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(series.displayTitle).font(.headline).lineLimit(3)
-            Text(statusText).font(.caption).foregroundStyle(.secondary)
-            Text(progressText).font(.subheadline.monospacedDigit())
-            MangaSourceLinkBadge(series: series)
-            if let total = series.totalChapters, total > 0 {
-                ProgressView(value: min(max(0, entry.chapter ?? 0), total), total: total).tint(.mint)
+        details(account.complete(series))
+            .foregroundStyle(.primary).padding(14)
+            .frame(maxWidth: .infinity, minHeight: posterWidth * 1.45, alignment: .topLeading)
+            .padding(.leading, posterWidth)
+            // The cover measures the finished text, so it fills long titles edge to edge.
+            .overlay(alignment: .leading) {
+                MangaBakaCover(series: series, width: posterWidth, cornerRadius: 0, fillsHeight: true)
+                    .overlay(alignment: .topLeading) { LibraryFormatBadge(title: series.formatLabel).padding(7) }
             }
-            if let rating = entry.rating { Label("\(rating)/100", systemImage: "star.fill").font(.caption).foregroundStyle(.yellow) }
+            .contentShape(Rectangle())
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay { RoundedRectangle(cornerRadius: 18).stroke(Theme.border, lineWidth: 1).allowsHitTesting(false) }
+            .onAppear { account.needDetails(series) }
+    }
+    private func details(_ series: MangaBakaSeries) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(series.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(statusText).font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 7) {
+                Text(progressText + (series.totalChapters.map { " / " + $0.formatted() } ?? ""))
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                if let total = series.totalChapters, total > 0 {
+                    ProgressView(value: min(max(0, entry.chapter ?? 0), total), total: total).tint(.mint)
+                }
+            }
+            HStack(spacing: 10) {
+                MangaBakaSeriesFacts(series: series)
+                if let rating = entry.rating {
+                    Text("Your score \(rating)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+            MangaSourceLinkBadge(series: series)
         }
     }
 }

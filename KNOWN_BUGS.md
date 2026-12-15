@@ -15,6 +15,32 @@ No other reports currently listed.
 
 ## Fixed
 
+### Build 214 (0.62.59) — awaiting phone confirmation
+
+### All tab shows anime differently from the Anime tab
+
+- Reported: 15 December 2026, on 0.62.58 (213).
+- What happened: anime in All used a plainer card without the countdown,
+  progress bar, genres and DUB details the Anime tab shows.
+- Fix: All uses the Anime tab's rows and cards for anime, and the Manga &
+  Novels ones for reading.
+
+### Manga library and For you are missing score and status
+
+- Reported: 15 December 2026, on 0.62.58 (213).
+- What happened: some manga showed a rating and others didn't, a series on
+  hiatus didn't say so, and For you showed "Unknown" for many series even
+  though their pages had a status.
+- Fix: score and status are shown in the library, and slim MangaBaka records
+  are filled in from the public catalog.
+
+### Import from Tachimanga doesn't let me select the backup file
+
+- Reported: 15 December 2026, on 0.62.58 (213).
+- What happened: choosing a `.tmb` or `.tachibk` in the file picker didn't
+  continue the import.
+- Fix: the import uses the system document picker directly.
+
 ### Build 213 (0.62.58) — awaiting phone confirmation
 
 ### The Anime tab's grid size doesn't change

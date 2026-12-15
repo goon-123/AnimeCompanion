@@ -209,21 +209,27 @@ struct MediaLibraryView: View {
 struct MangaBakaCover: View {
     let series: MangaBakaSeries
     var width: CGFloat = 142
+    var cornerRadius: CGFloat = 14
+    /// Fill the height offered instead of the 1 : 1.45 cover shape, as in library rows.
+    var fillsHeight = false
     var body: some View {
         ArtworkImage(url: series.coverURL, pointSize: width) { image in image.resizable().scaledToFill() } placeholder: {
             ZStack {
                 LinearGradient(colors: [Color.teal.opacity(0.3), Theme.surface], startPoint: .topLeading, endPoint: .bottomTrailing)
                 Image(systemName: series.type == "novel" ? "text.book.closed" : "book.closed").font(.largeTitle).foregroundStyle(.white.opacity(0.3))
             }
-        }.frame(width: width, height: width * 1.45).clipped().clipShape(RoundedRectangle(cornerRadius: 14))
+        }.frame(width: width, height: fillsHeight ? nil : width * 1.45).frame(maxHeight: fillsHeight ? .infinity : nil)
+            .clipped().clipShape(RoundedRectangle(cornerRadius: cornerRadius))
             .accessibilityHidden(true)
     }
 }
 
 struct MangaBakaCard: View {
+    @EnvironmentObject private var account: MangaBakaStore
     let series: MangaBakaSeries
     var width: CGFloat = 142
     var body: some View {
+        let series = account.complete(self.series)
         VStack(alignment: .leading, spacing: 8) {
             MangaBakaCover(series: series, width: width)
                 .overlay(alignment: .bottomLeading) {
@@ -231,16 +237,41 @@ struct MangaBakaCard: View {
                         .background(.black.opacity(0.72), in: Capsule()).padding(7)
                 }
             Text(series.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(2).frame(minHeight: 40, alignment: .topLeading)
-            if let rating = series.rating, rating > 0 {
-                Label("\(rating, specifier: "%.0f")%", systemImage: "star.fill").font(.caption).foregroundStyle(.yellow)
-            } else { Text(series.status.capitalized).font(.caption).foregroundStyle(.secondary) }
+            MangaBakaSeriesFacts(series: series)
             HStack(spacing: 5) {
                 if let year = series.year { Text(String(year)) }
                 if let chapters = series.totalChapters { Text(chapters.formatted() + " ch.") }
+                if let rating = series.contentRating, !rating.isEmpty { Text(rating.capitalized) }
             }.font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-            Text(series.status.capitalized + " · " + (series.contentRating?.capitalized ?? "Unrated"))
-                .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
         }.frame(width: width, alignment: .leading).contentShape(Rectangle())
+            .onAppear { account.needDetails(self.series) }
+    }
+}
+
+/// A series' MangaBaka score and publication status, wherever it is listed.
+/// Missing values are left out rather than shown as "Unknown".
+struct MangaBakaSeriesFacts: View {
+    let series: MangaBakaSeries
+    var body: some View {
+        HStack(spacing: 8) {
+            if let rating = series.rating, rating > 0 {
+                Label(rating.formatted(.number.precision(.fractionLength(0))) + "%", systemImage: "star.fill")
+                    .foregroundStyle(.yellow).monospacedDigit()
+            }
+            if let status = series.statusLabel {
+                Text(status).foregroundStyle(Self.tint(series.status))
+            }
+        }
+        .font(.caption).lineLimit(1)
+        .accessibilityElement(children: .combine)
+    }
+    static func tint(_ status: String) -> Color {
+        switch status.lowercased() {
+        case "releasing", "ongoing", "publishing": return .mint
+        case "hiatus", "on_hiatus", "on hiatus": return .orange
+        case "cancelled", "canceled", "discontinued": return .red
+        default: return .secondary
+        }
     }
 }
 
@@ -532,13 +563,15 @@ struct MangaBakaPersonalShelf: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             MangaBakaShelfView(shelf: .recommended,
-                items: account.recommendationState.items.filter { $0.isVisible(contentFilter: preferences.mangaBakaContent) },
+                items: account.recommendationState.items.map(account.complete).filter { $0.isVisible(contentFilter: preferences.mangaBakaContent) },
                 loading: account.recommendationState.loading, error: account.recommendationState.error, retry: {
                     Task { await account.loadRecommendations(contentFilter: preferences.mangaBakaContent, refresh: true) }
                 }, emptyMessage: account.recommendationState.emptyMessage
             )
             Text("Refreshes weekly · Tap the refresh arrow for a new selection")
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 20)
+                // Slim recommendations hidden for an unknown content rating are looked up too.
+                .task(id: account.recommendationState.items.map(\.id)) { account.needDetails(account.recommendationState.items) }
             if let notice = account.recommendationCacheNotice {
                 Text(notice).font(.caption).foregroundStyle(.orange).padding(.horizontal, 20)
             }
