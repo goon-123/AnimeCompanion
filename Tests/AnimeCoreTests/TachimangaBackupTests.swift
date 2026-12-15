@@ -166,8 +166,10 @@ final class LibraryImportTests: XCTestCase {
         var (state, categories) = existing()
         let before = state.records.count
         let plan = LibraryImportPlan(backup: try backup(), records: state.records, categories: categories, sources: resolver)
-        let result = plan.apply(LibraryImportOptions(), to: &state, now: base + 20 * day)
-        let assigned = plan.apply(LibraryImportOptions(), to: &categories)
+        var options = LibraryImportOptions()
+        options.duplicates = .skip
+        let result = plan.apply(options, to: &state, now: base + 20 * day)
+        let assigned = plan.apply(options, to: &categories)
 
         XCTAssertEqual(result.added, 2, "Night Market and Old Story")
         XCTAssertEqual(result.updated, 1)
@@ -192,7 +194,8 @@ final class LibraryImportTests: XCTestCase {
         XCTAssertEqual(old.lastReadAt, base + 6 * day)
         XCTAssertEqual(old.position(for: "/series/old-story/7")?.pageIndex, 2)
         XCTAssertNil(state.records.first { $0.title.manga.title == "Lost Signal" })
-        XCTAssertEqual(state.records.filter { $0.title.manga.title.hasPrefix("Quiet") }.count, 1, "Duplicates are left out by default")
+        XCTAssertEqual(state.records.filter { $0.title.manga.title.hasPrefix("Quiet") }.count, 1, "Skipped duplicates are left out")
+        XCTAssertNil(state.groups)
 
         XCTAssertEqual(assigned.created, 0, "“Reading” joins the existing “reading” category")
         XCTAssertEqual(categories.categories.map(\.name), ["reading"])
@@ -202,7 +205,7 @@ final class LibraryImportTests: XCTestCase {
         // Importing the same backup again changes nothing.
         let again = LibraryImportPlan(backup: try backup(), records: state.records, categories: categories, sources: resolver)
         let snapshot = state.records.map(\.positions)
-        let second = again.apply(LibraryImportOptions(), to: &state, now: base + 21 * day)
+        let second = again.apply(options, to: &state, now: base + 21 * day)
         XCTAssertEqual(second.added, 0)
         XCTAssertEqual(second.progress, 0)
         XCTAssertEqual(second.bookmarks, 0)
@@ -213,7 +216,7 @@ final class LibraryImportTests: XCTestCase {
         var (state, categories) = existing()
         let plan = LibraryImportPlan(backup: try backup(), records: state.records, categories: categories, sources: resolver)
         var options = LibraryImportOptions()
-        options.includeDuplicates = true
+        options.duplicates = .separate
         options.includeHistory = false
         options.excluded = [try XCTUnwrap(plan.items.first { $0.series.title == "Night Market" }).id]
         options.categories = true
@@ -221,10 +224,60 @@ final class LibraryImportTests: XCTestCase {
         let assigned = plan.apply(options, to: &categories)
         XCTAssertEqual(result.added, 1, "Only the duplicate Quiet Garden is new")
         XCTAssertEqual(state.records.filter { $0.title.manga.title.hasPrefix("Quiet") }.count, 2)
+        XCTAssertNil(state.groups, "Kept separate, the two copies are not linked")
+        XCTAssertEqual(result.joined, 0)
         XCTAssertNil(state.records.first { $0.title.manga.title == "Old Story" })
         XCTAssertNil(state.records.first { $0.title.manga.title == "Night Market" })
         XCTAssertEqual(assigned.created, 2)
         XCTAssertEqual(categories.categories.map(\.name), ["reading", "Completed", "Late night"])
+    }
+
+    func testDuplicatesLinkByDefaultAndCanBeDecidedOneByOne() throws {
+        var (state, categories) = existing()
+        let garden = try XCTUnwrap(state.records.first { $0.title.manga.title.hasPrefix("Quiet") })
+        let plan = LibraryImportPlan(backup: try backup(), records: state.records, categories: categories, sources: resolver)
+        let quiet = try XCTUnwrap(plan.items.first { $0.series.title == "Quiet Garden" })
+        XCTAssertEqual(quiet.existingID, garden.id)
+
+        var skipOne = LibraryImportOptions()
+        skipOne.duplicateChoices[quiet.id] = .skip
+        var skipped = state
+        _ = plan.apply(skipOne, to: &skipped)
+        XCTAssertEqual(skipped.records.filter { $0.title.manga.title.hasPrefix("Quiet") }.count, 1)
+
+        let result = plan.apply(LibraryImportOptions(), to: &state, now: base + 20 * day)
+        _ = plan.apply(LibraryImportOptions(), to: &categories)
+        let imported = try XCTUnwrap(quiet.title)
+        XCTAssertEqual(result.joined, 1)
+        XCTAssertEqual(result.sourceLinks, [[garden.id, imported.id]])
+        let group = try XCTUnwrap(state.group(containing: imported.id))
+        XCTAssertEqual(group.members, [garden.id, imported.id])
+        XCTAssertEqual(group.preferred, garden.id, "The series already in AniNext stays the one it opens with")
+        XCTAssertEqual(state.record(garden.id)?.saved, true)
+        XCTAssertEqual(state.record(imported.id)?.saved, true)
+        let entries = state.libraryEntries()
+        XCTAssertEqual(entries.filter { $0.memberIDs.contains(garden.id) }.count, 1, "One entry for both sources")
+        XCTAssertEqual(entries.first { $0.contains(garden.id) }?.primary.id, garden.id)
+    }
+
+    func testSameSeriesFromTwoSourcesInOneBackup() throws {
+        let one = TachimangaBackup.Series(sourceID: "1001", url: "/a", title: "Twin Peaks Academy")
+        let two = TachimangaBackup.Series(sourceID: "2002", url: "/b", title: "Twin Peaks Academy (Official)")
+        let backup = TachimangaBackup(format: .tachibk, sources: [], categories: [], series: [one, two])
+        let plan = LibraryImportPlan(backup: backup, records: [], categories: SavedCategories(), sources: resolver)
+        XCTAssertEqual(plan.items.map(\.action), [.add, .duplicate])
+        XCTAssertEqual(plan.items[1].twinID, one.id)
+        var state = MangaReadingState()
+        let result = plan.apply(LibraryImportOptions(), to: &state)
+        XCTAssertEqual(result.added, 2)
+        XCTAssertEqual(state.linkedGroups.count, 1)
+        XCTAssertEqual(state.libraryEntries().count, 1)
+
+        var separate = LibraryImportOptions()
+        separate.duplicates = .separate
+        var apart = MangaReadingState()
+        _ = plan.apply(separate, to: &apart)
+        XCTAssertEqual(apart.libraryEntries().count, 2)
     }
 
     func testReadMarksSurviveAndNewerPagesWin() {

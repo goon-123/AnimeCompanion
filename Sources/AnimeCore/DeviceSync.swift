@@ -188,6 +188,9 @@ public struct DeviceSyncPayload: Sendable {
                 values["book.position." + id + "." + DeviceSyncCoding.component(position.chapterURL)] = try DeviceSyncCoding.encode(position)
             }
         }
+        for group in state.groups ?? [] {
+            values["book.group." + DeviceSyncCoding.component(group.id)] = try DeviceSyncCoding.encode(group)
+        }
         return values
     }
     public static func linkValues(_ state: MangaSourceLinkState) throws -> [String: Data] {
@@ -218,6 +221,7 @@ public struct DeviceSyncPayload: Sendable {
         var titles: [String: DeviceSyncMangaTitle] = [:]
         var saved: [String: Bool] = [:], history: [String: DeviceSyncReadingHistory] = [:]
         var positions: [String: [MangaReadingPosition]] = [:]
+        var groups: [MangaSeriesGroup] = []
         for (key, value) in values {
             try Self.validate(key: key, value: value)
             let parts = key.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
@@ -236,6 +240,10 @@ public struct DeviceSyncPayload: Sendable {
                 case "saved": saved[id] = try DeviceSyncCoding.decode(Bool.self, value)
                 case "history": history[id] = try DeviceSyncCoding.decode(DeviceSyncReadingHistory.self, value)
                 case "position": positions[id, default: []].append(try DeviceSyncCoding.decode(MangaReadingPosition.self, value))
+                case "group":
+                    let group = try DeviceSyncCoding.decode(MangaSeriesGroup.self, value)
+                    guard group.id == id else { throw DeviceSyncError.invalid }
+                    groups.append(group)
                 default: throw DeviceSyncError.invalid
                 }
             }
@@ -247,7 +255,9 @@ public struct DeviceSyncPayload: Sendable {
             record.positions = (positions[id] ?? []).sorted { $0.chapterURL < $1.chapterURL }
             reading.records.append(record)
         }
-        guard reading.records.count <= 5000, links.links.count <= 5000, extensions.count <= 64,
+        reading.groups = groups.isEmpty ? nil : groups
+        reading.normalizeGroups()
+        guard reading.records.count <= 5000, groups.count <= 5000, links.links.count <= 5000, extensions.count <= 64,
               reading.recentSources.count <= 20, reading.pinnedSources.count <= 5000,
               reading.records.allSatisfy({ $0.positions.count <= 10000 }) else { throw DeviceSyncError.tooLarge }
         reading.preferences.normalize()
@@ -267,7 +277,7 @@ public struct DeviceSyncPayload: Sendable {
         else if parts.count >= 3, parts[0] == "book" {
             _ = try DeviceSyncCoding.string(parts[2])
             if parts.count == 4, parts[1] == "position" { _ = try DeviceSyncCoding.string(parts[3]); known = true }
-            else { known = parts.count == 3 && ["title", "saved", "history"].contains(parts[1]) }
+            else { known = parts.count == 3 && ["title", "saved", "history", "group"].contains(parts[1]) }
         } else { known = false }
         guard known else { throw DeviceSyncError.invalid }
         guard let value else { return }
@@ -289,6 +299,11 @@ public struct DeviceSyncPayload: Sendable {
             guard item.title.id == (try DeviceSyncCoding.string(parts[2])), !item.title.manga.url.isEmpty,
                   !item.title.source.extensionID.isEmpty, !item.title.source.sourceID.isEmpty else { throw DeviceSyncError.invalid }
         } else if key.hasPrefix("book.history.") { _ = try DeviceSyncCoding.decode(DeviceSyncReadingHistory.self, value) }
+        else if key.hasPrefix("book.group.") {
+            let item = try DeviceSyncCoding.decode(MangaSeriesGroup.self, value)
+            guard item.id == (try DeviceSyncCoding.string(parts[2])), item.members.count <= MangaSeriesGroup.maximumMembers * 2,
+                  item.members.allSatisfy({ !$0.isEmpty }) else { throw DeviceSyncError.invalid }
+        }
         else if key.hasPrefix("book.position.") {
             let item = try DeviceSyncCoding.decode(MangaReadingPosition.self, value)
             guard item.chapterURL == (try DeviceSyncCoding.string(parts[3])) else { throw DeviceSyncError.invalid }

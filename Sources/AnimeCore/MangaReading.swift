@@ -75,6 +75,10 @@ public struct MangaReadingRecord: Codable, Identifiable, Sendable {
     public var savedAt: Date?
     /// Bookmarked chapter URLs. `nil` until the first bookmark, so older saves decode unchanged.
     public var bookmarks: Set<String>?
+    /// Chapter numbers matching `chapterURLs` (-1 where a chapter has none), for linked sources.
+    public var chapterNumbers: [Double]?
+    /// The last loaded chapter list in brief, for comparing linked sources.
+    public var chapterDigest: MangaChapterDigest?
     public var unreadCount: Int? {
         guard let chapterURLs else { return nil }
         let read = Set(positions.filter(\.completed).map(\.chapterURL))
@@ -122,6 +126,8 @@ public struct MangaReadingState: Codable, Sendable {
     public var pinnedSources: Set<String> = []
     public var recentSources: [String] = []
     public var preferences = WebtoonPreferences()
+    /// Saved series linked across sources. `nil` until the first link, so older saves decode unchanged.
+    public var groups: [MangaSeriesGroup]?
     public init() {}
     public func record(_ id: String) -> MangaReadingRecord? { records.first { $0.id == id } }
     public mutating func save(_ title: MangaTitleReference, saved: Bool) {
@@ -155,6 +161,9 @@ public struct MangaReadingState: Codable, Sendable {
         if records[i].lastReadAt == nil || records[i].lastReadAt! <= normalized.updatedAt {
             records[i].lastReadAt = normalized.updatedAt; records[i].lastChapterURL = normalized.chapterURL
         }
+        if normalized.completed && previous?.completed != true {
+            syncLinkedProgress(from: title.id, chapters: [normalized.chapterURL], unread: false, now: normalized.updatedAt)
+        }
     }
     public mutating func mark(_ title: MangaTitleReference, chapter: SourceMangaChapter, read: Bool, now: Date = Date()) {
         let i = ensure(title)
@@ -163,6 +172,7 @@ public struct MangaReadingState: Codable, Sendable {
         records[i].positions.append(MangaReadingPosition(chapterURL: chapter.url, chapterName: chapter.name,
             pageIndex: read ? max(0, (previous?.pageCount ?? 1) - 1) : 0, pageCount: previous?.pageCount ?? 0,
             fraction: read ? 1 : 0, completed: read, updatedAt: now))
+        syncLinkedProgress(from: title.id, chapters: [chapter.url], unread: true, now: now)
     }
     public mutating func visitSource(_ id: String) {
         recentSources.removeAll { $0 == id }; recentSources.insert(id, at: 0)
@@ -185,6 +195,7 @@ public struct MangaReadingState: Codable, Sendable {
                 pageIndex: read ? max(0, (point?.pageCount ?? 1) - 1) : 0,
                 pageCount: point?.pageCount ?? 0, fraction: read ? 1 : 0, completed: read, updatedAt: now)
         }
+        syncLinkedProgress(from: title.id, chapters: unique.map(\.url), unread: true, now: now)
     }
     private mutating func ensure(_ title: MangaTitleReference) -> Int {
         if let index = records.firstIndex(where: { $0.id == title.id }) {
@@ -219,7 +230,8 @@ public enum MangaChapterSequence {
         }
         return chapters.first(where: { record?.position(for: $0.url)?.completed != true }) ?? chapters.first
     }
-    private static func number(_ chapter: SourceMangaChapter) -> Double? {
+    /// The chapter's number: the extension's own, else one read from its name.
+    public static func number(_ chapter: SourceMangaChapter) -> Double? {
         if let n = chapter.chapterNumber, n.isFinite, n > 0 { return n }
         let name = chapter.name
         let patterns = [#"(?i)(?:chapter|chap|ch\.?|episode|ep\.?)\s*#?\s*(\d+(?:\.\d+)?)"#, #"^\s*(\d+(?:\.\d+)?)(?:\s|$|:)"#]
@@ -261,15 +273,16 @@ public actor MangaReadingStorage {
             guard value.schemaVersion == 1, value.records.count <= 5000,
                   Set(value.records.map(\.id)).count == value.records.count,
                   value.records.allSatisfy({ $0.positions.count <= 10000 &&
-                      Set($0.positions.map(\.chapterURL)).count == $0.positions.count }) else { throw MangaReadingStorageError.unreadable }
-            value.preferences.normalize(); state = value; return value
+                      Set($0.positions.map(\.chapterURL)).count == $0.positions.count }),
+                  (value.groups?.count ?? 0) <= 5000 else { throw MangaReadingStorageError.unreadable }
+            value.preferences.normalize(); value.normalizeGroups(); state = value; return value
         } catch { throw MangaReadingStorageError.unreadable }
     }
     @discardableResult
     public func update(_ mutation: @Sendable (inout MangaReadingState) throws -> Void) throws -> MangaReadingState {
         return try persistence.perform {
             var value = try load()
-            try mutation(&value); value.preferences.normalize()
+            try mutation(&value); value.preferences.normalize(); value.normalizeGroups()
             guard value.revision < UInt64.max, value.records.count <= 5000,
                   value.records.allSatisfy({ $0.positions.count <= 10000 }) else { throw MangaReadingStorageError.tooLarge }
             value.revision += 1

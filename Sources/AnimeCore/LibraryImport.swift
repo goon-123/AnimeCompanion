@@ -49,7 +49,8 @@ public struct LibraryImportPlan: Sendable {
         case add
         /// Already in AniNext from the same source: progress and categories are merged in.
         case update
-        /// Saved in AniNext from a different source under the same title.
+        /// The same title as a series already saved in AniNext from another
+        /// source, or as an earlier series in the same backup.
         case duplicate
         /// No installed or installable extension reads this source.
         case unavailable
@@ -65,6 +66,8 @@ public struct LibraryImportPlan: Sendable {
         public let needsInstall: Bool
         /// Read or partly read chapters AniNext doesn't have yet.
         public let newProgress: Int
+        /// The earlier backup series this one duplicates, when the match is inside the backup.
+        public var twinID: String? = nil
         public var id: String { series.id }
     }
 
@@ -112,8 +115,7 @@ public struct LibraryImportPlan: Sendable {
         let byID = Dictionary(records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var savedTitles: [String: String] = [:]
         for record in records where record.saved {
-            let key = SavedIdentity.normalize(record.title.manga.title)
-            if !key.isEmpty, savedTitles[key] == nil { savedTitles[key] = record.id }
+            for key in MangaDuplicateFinder.keys(record.title.manga.title) where savedTitles[key] == nil { savedTitles[key] = record.id }
         }
         var items: [Item] = []
         for series in backup.series {
@@ -137,13 +139,27 @@ public struct LibraryImportPlan: Sendable {
             var match: String? = existing?.id
             if existing != nil {
                 action = .update
-            } else if series.inLibrary, let other = savedTitles[SavedIdentity.normalize(series.title)] {
+            } else if series.inLibrary, let other = MangaDuplicateFinder.keys(series.title).lazy.compactMap({ savedTitles[$0] }).first {
                 action = .duplicate; match = other
             } else {
                 action = .add
             }
             items.append(Item(series: series, title: title, action: action, existingID: match, sourceName: sourceName,
                               needsInstall: installed == nil, newProgress: progress))
+        }
+        // The same series saved from two sources in the backup: the first is added, later ones are duplicates of it.
+        var anchors: [String: Item] = [:]
+        for index in items.indices where items[index].action == .add && items[index].series.inLibrary {
+            let item = items[index]
+            let keys = MangaDuplicateFinder.keys(item.series.title)
+            if let anchor = keys.lazy.compactMap({ anchors[$0] }).first {
+                guard anchor.title?.id != item.title?.id else { continue }
+                items[index] = Item(series: item.series, title: item.title, action: .duplicate, existingID: nil,
+                                    sourceName: item.sourceName, needsInstall: item.needsInstall,
+                                    newProgress: item.newProgress, twinID: anchor.id)
+            } else {
+                for key in keys where anchors[key] == nil { anchors[key] = item }
+            }
         }
         self.items = items
 
@@ -197,7 +213,7 @@ public struct LibraryImportPlan: Sendable {
             guard item.title != nil, !options.excluded.contains(item.id) else { return false }
             switch item.action {
             case .unavailable: return false
-            case .duplicate: return options.includeDuplicates
+            case .duplicate: return options.choice(for: item.id) != .skip
             case .add, .update: return item.series.inLibrary || options.includeHistory
             }
         }
@@ -255,6 +271,18 @@ public struct LibraryImportPlan: Sendable {
             }
             state.records[position] = record
             result.imported.append(title.id)
+        }
+        // Duplicates the person chose to link join the series they match.
+        let chosenIDs = Set(chosen.map(\.id))
+        for item in chosen where item.action == .duplicate && options.choice(for: item.id) == .link {
+            guard let title = item.title else { continue }
+            var anchor = item.existingID
+            if anchor == nil, let twin = item.twinID, chosenIDs.contains(twin) {
+                anchor = items.first { $0.id == twin }?.title?.id
+            }
+            guard let anchor, anchor != title.id else { continue }
+            result.sourceLinks.append([anchor, title.id])
+            if state.link([anchor, title.id], now: now) != nil { result.joined += 1 }
         }
         return result
     }
@@ -321,16 +349,28 @@ public struct LibraryImportPlan: Sendable {
 }
 
 public struct LibraryImportOptions: Equatable, Sendable {
+    /// What to do with a backup series that matches one AniNext already has.
+    public enum DuplicateChoice: String, CaseIterable, Sendable {
+        /// Add it as another source of the matching series.
+        case link
+        /// Add it as its own saved series.
+        case separate
+        /// Leave it out.
+        case skip
+    }
     /// Series only in reading history, not in the Tachimanga library.
     public var includeHistory = true
-    /// Series already saved from another source.
-    public var includeDuplicates = false
+    /// The choice for every duplicate the person hasn't decided one by one.
+    public var duplicates = DuplicateChoice.link
+    /// Choices made for single duplicates, by backup series ID.
+    public var duplicateChoices: [String: DuplicateChoice] = [:]
     public var categories = true
     /// Link MangaBaka entries tracked in Tachimanga to the imported series.
     public var links = true
     /// Backup series the person left out.
     public var excluded: Set<String> = []
     public init() {}
+    public func choice(for id: String) -> DuplicateChoice { duplicateChoices[id] ?? duplicates }
 }
 
 public struct LibraryImportResult: Equatable, Sendable {
@@ -343,6 +383,10 @@ public struct LibraryImportResult: Equatable, Sendable {
     public var categoriesCreated = 0
     public var categorized = 0
     public var linked = 0
+    /// Record ID pairs linked as one series: the series already there first.
+    public var sourceLinks: [[String]] = []
+    /// Duplicates added as another source of a series.
+    public var joined = 0
     /// Record IDs touched by the import.
     public var imported: [String] = []
     public init() {}
