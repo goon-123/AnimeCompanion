@@ -1,6 +1,6 @@
 ## Library covers and one linked-series page (0.62.56, build 211)
 
-IPA link pending; CI run starting.
+[Unsigned IPA for build 211](https://github.com/goon-123/AnimeCompanion/actions/runs/49469363679/artifacts/16845644366)
 
 Covers for your AniList and MangaBaka libraries and for Saved series are now
 kept on the phone. They show offline and are not downloaded again on each

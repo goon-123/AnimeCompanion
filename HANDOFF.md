@@ -1,6 +1,6 @@
 ## Library covers and one linked-series page (0.62.56, build 211)
 
-IPA link pending; CI run starting.
+[Unsigned IPA for build 211](https://github.com/goon-123/AnimeCompanion/actions/runs/49469363679/artifacts/16845644366)
 
 `Sources/AnimeCore/CoverArchive.swift` is an actor that stores covers on disk
 under Application Support/CoverArchive, excluded from backup. It evicts the
