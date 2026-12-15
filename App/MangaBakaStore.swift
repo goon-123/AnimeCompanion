@@ -71,6 +71,10 @@ final class MangaBakaStore: ObservableObject {
     private var restored = false
     private var libraryState: String?
     private var libraryPage = 0
+    /// Entries seen so far by a refresh of the list on screen. Nil when no such refresh is running.
+    private var refreshSeen: Set<Int>?
+    private var libraryCompletedAt: Date?
+    private var completedRevision: UUID?
     func resolvedTag(_ tag: MangaBakaTag) -> MangaBakaTag {
         tagsByName[tag.name.lowercased()].map { tag.withMetadata($0) } ?? tag
     }
@@ -225,7 +229,7 @@ final class MangaBakaStore: ObservableObject {
         recommendationTask?.cancel(); recommendationTask = nil
         recommendationState.reset()
         recommendationSnapshot = nil; recommendationCacheNotice = nil
-        libraryGeneration = UUID(); library = []; entries = [:]; libraryState = nil; libraryPage = 0
+        libraryGeneration = UUID(); library = []; entries = [:]; libraryState = nil; libraryPage = 0; refreshSeen = nil; libraryCompletedAt = nil
         loadingLibrary = false; hasMoreLibrary = false; libraryTotal = nil; libraryError = nil
     }
     private func validCredential() async throws -> MangaBakaCredential {
@@ -367,6 +371,16 @@ final class MangaBakaStore: ObservableObject {
             await loadLibrary(state: state, next: true)
         }
     }
+    /// True while a refresh updates the list on screen in place.
+    var isRefreshingLibraryInPlace: Bool { refreshSeen != nil }
+    /// True when `state`'s whole list loaded within `age` seconds and nothing
+    /// was saved since, so opening the tab again does not need the network.
+    func libraryIsFresh(state: String?, within age: TimeInterval = 300) -> Bool {
+        guard libraryState == state, libraryPage > 0, !hasMoreLibrary, libraryError == nil,
+              let done = libraryCompletedAt, completedRevision == revision else { return false }
+        let elapsed = Date().timeIntervalSince(done)
+        return elapsed >= 0 && elapsed < age
+    }
     func loadSourceLinkingLibrary(refresh: Bool = false) async {
         guard connected else { return }
         let connection = connectionID
@@ -383,18 +397,29 @@ final class MangaBakaStore: ObservableObject {
         if !next && !refresh && state == libraryState && libraryPage > 0 { return }
         guard !loadingLibrary, !next || hasMoreLibrary else { return }
         libraryState = state; loadingLibrary = true; libraryError = nil
+        // Reloading the list on screen updates it in place, page by page, and
+        // drops entries that left it only once the last page arrives. The list
+        // never shrinks to its first page, so the scroll position holds.
+        let keeping = !next && !library.isEmpty
         let attempt = connectionID, request = libraryGeneration, page = next ? libraryPage + 1 : 1
         defer { if libraryGeneration == request { loadingLibrary = false } }
         do {
             let response = try await api.library(validCredential(), page: page, state: state)
             try Task.checkCancellation()
             guard connectionID == attempt, libraryGeneration == request else { return }
-            var known = Set(next ? library.map(\.id) : [])
+            if !next { refreshSeen = keeping ? [] : nil }
+            var known = next ? (refreshSeen ?? Set(library.map(\.id))) : []
             let additions = response.items.filter { known.insert($0.id).inserted }
             if next && additions.isEmpty && response.hasNext { throw MangaBakaError.message("This page returned no new entries. Pull to refresh your library.") }
-            library = next ? library + additions : additions
+            if refreshSeen != nil {
+                library = LibraryListMerge.merging(additions, into: library, keepingOnly: response.hasNext ? nil : known)
+                refreshSeen = response.hasNext ? known : nil
+            } else {
+                library = next ? library + additions : additions
+            }
             for entry in response.items { entries[entry.id] = entry }
             libraryPage = page; hasMoreLibrary = response.hasNext; libraryTotal = response.total
+            if !response.hasNext { libraryCompletedAt = Date(); completedRevision = revision }
         } catch is CancellationError {} catch { if connectionID == attempt, libraryGeneration == request { libraryError = error.localizedDescription } }
     }
     func loadEntry(_ series: MangaBakaSeries) async throws -> MangaBakaLibraryEntry? {
@@ -502,3 +527,4 @@ final class MangaBakaStore: ObservableObject {
         notice = "Removed from your MangaBaka library."; revision = UUID()
     }
 }
+

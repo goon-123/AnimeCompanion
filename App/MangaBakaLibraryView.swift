@@ -4,6 +4,9 @@ import AnimeCore
 struct MangaBakaLibraryView: View {
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var preferences: AppStore
+    @EnvironmentObject private var links: MangaSourceLinkStore
+    @EnvironmentObject private var reading: MangaReadingStore
+    @EnvironmentObject private var extensions: MangaExtensionStore
     @AppStorage("library.reading.defaultStatus") private var defaultStatus = LibraryScope.reading.initialStatus
     @State private var state = LibraryScope.reading.openingStatus()
     @State private var search = ""
@@ -53,7 +56,10 @@ struct MangaBakaLibraryView: View {
                 AppNavigationStack { MangaBakaAccountView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { connection = false } } } }
             }
             .onChange(of: defaultStatus) { _, _ in state = LibraryScope.reading.openingStatus() }
-            .task(id: "\(state)-\(account.revision)") { await account.loadCompleteLibrary(state: selectedState, refresh: true) }
+            // Opening the tab again within a few minutes reuses the list instead of the network.
+            .task(id: "\(state)-\(account.revision)") {
+                await account.loadCompleteLibrary(state: selectedState, refresh: !account.libraryIsFresh(state: selectedState))
+            }
     }
     private var selectedState: String? { state == "all" ? nil : state }
     private var connectedLibrary: some View {
@@ -86,7 +92,8 @@ struct MangaBakaLibraryView: View {
                     TextField("Filter loaded titles", text: $search).textInputAutocapitalization(.never)
                     if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }.accessibilityLabel("Clear filter") }
                 }.padding(13).background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-                if account.hasMoreLibrary {
+                // Not during a refresh in place: a line appearing above the grid would move it.
+                if account.hasMoreLibrary && !account.isRefreshingLibraryInPlace {
                     Text("\(account.library.count.formatted()) titles loaded. Syncing the rest of this list for complete search and sorting…").font(.caption).foregroundStyle(.secondary)
                 }
                 if let error = account.libraryError { NoticeView(message: error) { Task { await account.loadCompleteLibrary(state: selectedState, refresh: true) } } }
@@ -121,7 +128,19 @@ struct MangaBakaLibraryView: View {
                 }.id("\(account.connectionID)-\(selectedState ?? "")")
                 MangaBakaAttribution().padding(.top, 12)
             }.padding(20).frame(maxWidth: layout == "grid" ? 1180 : 1000).frame(maxWidth: .infinity)
-        }.refreshable { await account.loadCompleteLibrary(state: selectedState, refresh: true) }
+        }.refreshable { await refreshLibrary() }
+            .libraryRefreshStatus()
+    }
+    /// Pull to refresh: the list updates in place, then the shown titles'
+    /// linked reading sources and covers are checked.
+    private func refreshLibrary() async {
+        await account.loadCompleteLibrary(state: selectedState, refresh: true)
+        guard !Task.isCancelled else { return }
+        let shown = entries.compactMap(\.series)
+        LibraryRefreshCenter.shared.check(
+            sources: LibraryRefreshCenter.sources(for: shown, account: account, links: links, reading: reading),
+            covers: shown.compactMap(\.coverURL), listFailed: account.libraryError != nil,
+            extensions: extensions, reading: reading)
     }
     private func status(_ title: String, value: String) -> some View {
         CompanionFilterChip(title: title, selected: state == value) { state = value }

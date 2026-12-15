@@ -138,11 +138,7 @@ final class LinkedSourcesLoader: ObservableObject {
     private func load(_ title: MangaTitleReference, extensions: MangaExtensionStore, reading: MangaReadingStore, quiet: Bool) async {
         defer { loading.remove(title.id) }
         do {
-            let book = try await extensions.book(title)
-            try Task.checkCancellation()
-            let manga = title.manga.merging(book.manga)
-            await reading.metadata(MangaTitleReference(source: title.source, manga: manga),
-                                   chapters: MangaChapterSequence.readingOrder(book.chapters))
+            try await Self.fetch(title, extensions: extensions, reading: reading)
             errors[title.id] = nil
         } catch is CancellationError {
         } catch {
@@ -151,6 +147,17 @@ final class LinkedSourcesLoader: ObservableObject {
                 ? "Needs website verification. Open this source to verify."
                 : error.localizedDescription
         }
+    }
+}
+
+extension LinkedSourcesLoader {
+    /// Load one source's details and chapter list, and keep them with its saved record.
+    static func fetch(_ title: MangaTitleReference, extensions: MangaExtensionStore, reading: MangaReadingStore) async throws {
+        let book = try await extensions.book(title)
+        try Task.checkCancellation()
+        let manga = title.manga.merging(book.manga)
+        await reading.metadata(MangaTitleReference(source: title.source, manga: manga),
+                               chapters: MangaChapterSequence.readingOrder(book.chapters))
     }
 }
 

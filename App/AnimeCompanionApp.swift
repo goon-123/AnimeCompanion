@@ -75,7 +75,7 @@ struct AppSessionView: View {
                 .task { if !artworkPreview { await mangaBaka.restore() } }
                 .task { if !artworkPreview { await mangaSourceLinks.load() } }
                 .task { if !artworkPreview { await mangaReading.load() } }
-                .keepsLibraryCovers(anime: store, reading: mangaBaka, enabled: !artworkPreview && !skipsLaunch)
+                .keepsLibraryCovers(anime: store, reading: mangaBaka, saved: mangaReading, extensions: mangaExtensions, enabled: !artworkPreview && !skipsLaunch)
                 .task {
                     if !skipsLaunch { await warmLaunchContent() }
                     launchContentReady = true

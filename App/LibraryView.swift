@@ -10,6 +10,8 @@ private enum LibrarySort: String, CaseIterable {
 struct LibraryView: View {
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var dubs: ExploreDubStore
+    @EnvironmentObject private var mangaExtensions: MangaExtensionStore
+    @EnvironmentObject private var mangaReading: MangaReadingStore
     @AppStorage("library.layout") private var layout = "list"
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.animeSplitPresentation) private var usesSplit
@@ -122,7 +124,8 @@ struct LibraryView: View {
                         Text("DUB marks English audio availability. Yellow: behind the original broadcast. Green: caught up. Countdown uses the original broadcast.").font(.caption2).foregroundStyle(.secondary)
                         if let date = store.savedAt { Text("Last synced \(date.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.secondary) }
                     }.padding(.horizontal, 20).padding(.vertical).readableContent(width: layout == "grid" ? 1180 : 1000)
-                }.accessibilityIdentifier("library-scroll").scrollDismissesKeyboard(.interactively).refreshable { await store.reloadLibrary(); await loadDubs(refresh: true) }
+                }.accessibilityIdentifier("library-scroll").scrollDismissesKeyboard(.interactively).refreshable { await refreshLibrary() }
+                .libraryRefreshStatus()
               }
             } else { LibraryGuestView(showSettings: $showSettings) }
         }.environment(\.keepsArtwork, true).background(Theme.background).navigationTitle("My Library").navigationBarTitleDisplayMode(.inline).toolbarBackground(.hidden, for: .navigationBar).animeNavigation()
@@ -243,6 +246,17 @@ struct LibraryView: View {
     }
     private func nextDub(for id: Int) -> ReleaseEvent? {
         dubEvents.first { $0.anime.id == id && ($0.date ?? .distantPast) > now }
+    }
+    /// Pull to refresh: the AniList list reloads in place (no inline progress
+    /// above it, so nothing shifts), then dubs, then the shown covers are checked.
+    private func refreshLibrary() async {
+        let before = store.entries
+        await store.reloadLibrary(silent: true)
+        await loadDubs(refresh: true)
+        guard !Task.isCancelled else { return }
+        LibraryRefreshCenter.shared.check(sources: [], covers: filtered.compactMap { $0.media?.coverURL },
+            listSummary: LibraryRefreshCenter.newEpisodes(before: before, after: store.entries),
+            listFailed: store.libraryError != nil, extensions: mangaExtensions, reading: mangaReading)
     }
     private func loadDubs(refresh: Bool = false) async {
         let key = syncKey

@@ -1,3 +1,62 @@
+## Covers offline and pull to refresh (0.62.61, build 216)
+
+[Unsigned IPA for build 216](IPA_LINK_216)
+
+Core:
+
+- `CoverArchive` keeps a `CoverRecord` per cover in `records.json`
+  (written two seconds after a burst of changes, or on `flush()`): `origin`
+  (the address a source title's bytes came from), `etag`, `lastModified`
+  and `checkedAt`. New key `key(source:title:)` keeps a source title's
+  cover under the title, so it survives an address change.
+- `ArtworkDataClient` stores the validators when it keeps a cover.
+  `revalidate(_:olderThan:now:accept:)` sends `If-None-Match` and
+  `If-Modified-Since` with `reloadIgnoringLocalCacheData`. 304 marks the
+  cover checked. 200 with the same bytes marks it checked; new bytes
+  replace the kept cover only if `accept` says they open. 404/410 keep the
+  cover and mark it checked; other failures keep it and ask again next time.
+  Tests in `CoverArchiveTests`.
+- `LibraryListMerge.merging` updates a list in place during a refresh and
+  drops entries that left only when the last page arrives
+  (`LibraryListMergeTests`).
+
+App:
+
+- `DecodedImageMemory` (NSCache, sized from physical memory) backs
+  `ArtworkPipeline.memory` and `MangaImagePipeline.covers.memory`.
+  `ArtworkPhaseView` and `MangaCover` read it synchronously on the first
+  frame (`remembered`). `ArtworkPhaseView` keeps the current picture while
+  another size or a new revision of the same address loads. Decoding runs
+  in static async functions, off the actors; reader pages still decode one
+  at a time on `MangaImagePipeline.shared`.
+- `ArtworkRevisions` (main actor) counts covers replaced this session;
+  their revision is part of `ArtworkPhaseView`'s load ID.
+  `ArtworkPipeline.revalidate` checks four covers at a time and drops the
+  decoded bitmaps of changed ones.
+- `SourceCoverStore` loads and keeps saved source covers under
+  `key(source:title:)`, migrates covers kept under `key(source:imageURL:)`,
+  falls back to the kept cover when a new address fails, and never records
+  a fallback under the new address.
+- `LibraryCoverKeeper` also keeps saved-series covers (two at a time,
+  quiet source loads, 60 per launch, unmetered networks) and revalidates
+  library covers older than a week. `LibraryNetwork` holds the path checks.
+- `LibraryRefreshCenter` (`LibraryRefresh.swift`): `check(sources:covers:)`
+  runs after a tab's list reloads. Sources not checked for five minutes
+  load three at a time through `LinkedSourcesLoader.fetch` inside
+  `MangaRuntime.$quietSourceLoad`; covers are revalidated if older than
+  three days, on any network outside Low Data Mode. New chapters count once
+  per series group. `LibraryRefreshStatus` (`.libraryRefreshStatus()`)
+  shows progress and the summary, with a success haptic and a VoiceOver
+  announcement.
+- `MangaBakaStore.loadLibrary` refreshes a non-empty list in place
+  (`refreshSeen`) instead of replacing it with page one.
+  `libraryIsFresh(state:within:)` lets the Manga & Novels tab skip the
+  network when the list completed under five minutes ago and nothing was
+  saved since. `isRefreshingLibraryInPlace` hides the "Syncing the rest"
+  line during such a refresh.
+- The Anime and All tabs reload AniList with `silent: true` on pull.
+  `SavedSeriesLibraryView` gained `.refreshable`.
+
 ## Linked sources and duplicates (0.62.60, build 215)
 
 [Unsigned IPA for build 215](IPA_LINK)

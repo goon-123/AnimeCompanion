@@ -17,6 +17,23 @@ public enum ArtworkError: LocalizedError, Equatable {
 public struct ArtworkData: Sendable {
     public let data: Data
     public let expiresAt: Date
+    /// The server's validators, kept with an archived cover so a refresh can ask whether it changed.
+    var etag: String? = nil
+    var lastModified: String? = nil
+}
+
+/// The result of asking whether a kept cover changed.
+public enum CoverCheck: Sendable, Equatable {
+    /// The cover is not kept on the device, so there is nothing to check.
+    case notKept
+    /// It was checked recently enough.
+    case recent
+    /// The server confirmed the kept picture.
+    case unchanged
+    /// The server sent a new picture, which replaced the kept one.
+    case updated
+    /// The server could not be reached or refused. The kept picture stays.
+    case unavailable
 }
 
 /// Public artwork only. Account and playback sessions never use this session or cache.
@@ -83,8 +100,62 @@ public actor ArtworkDataClient {
             if !(error is CancellationError), let saved = await archived(url) { return saved }
             throw error
         }
-        if keep, let archive { await archive.store(value.data, for: CoverArchive.key(for: url)) }
+        if keep, let archive { await archive.store(value.data, for: CoverArchive.key(for: url), record: Self.record(value, now: Date())) }
         return value
+    }
+    /// Ask the server whether a kept cover changed since it was last checked.
+    ///
+    /// The kept validators go with the request, so an unchanged cover costs a
+    /// short reply with no image. A new picture replaces the kept one only when
+    /// `accept` says it opens. Offline, a refused request or a broken reply
+    /// keeps the picture already on the device.
+    public func revalidate(_ url: URL, olderThan age: TimeInterval = 86_400, now: Date = Date(),
+                           accept: (@Sendable (Data) -> Bool)? = nil) async -> CoverCheck {
+        guard let archive, ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil,
+              url.user == nil, url.password == nil else { return .notKept }
+        let key = CoverArchive.key(for: url)
+        guard let record = await archive.record(for: key) else { return .notKept }
+        if let checked = record.checkedAt, now.timeIntervalSince(checked) < age, now >= checked { return .recent }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 25)
+        request.setValue("image/*", forHTTPHeaderField: "Accept")
+        if let etag = record.etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
+        if let modified = record.lastModified { request.setValue(modified, forHTTPHeaderField: "If-Modified-Since") }
+        let data: Data, response: HTTPURLResponse
+        do { (data, response) = try await transport.data(for: request) } catch { return .unavailable }
+        var confirmed = record; confirmed.checkedAt = now
+        switch response.statusCode {
+        case 304:
+            await archive.update(confirmed, for: key)
+            return .unchanged
+        case 200..<300:
+            break
+        case 404, 410:
+            // The cover is gone from the server. Keep showing the kept one, and
+            // do not ask again on every refresh.
+            await archive.update(confirmed, for: key)
+            return .unavailable
+        default:
+            return .unavailable
+        }
+        let mime = response.mimeType?.lowercased()
+        guard !data.isEmpty, data.count <= 12_000_000,
+              mime.map({ $0.hasPrefix("image/") || $0 == "application/octet-stream" }) ?? true else { return .unavailable }
+        let fresh = ArtworkData(data: data, expiresAt: now.addingTimeInterval(Self.lifetime(response, now: now)),
+                                etag: response.value(forHTTPHeaderField: "ETag"),
+                                lastModified: response.value(forHTTPHeaderField: "Last-Modified"))
+        if await archive.data(for: key) == data {
+            await archive.update(Self.record(fresh, now: now), for: key)
+            return .unchanged
+        }
+        guard accept?(data) ?? true else { return .unavailable }
+        generation &+= 1
+        await archive.store(data, for: key, record: Self.record(fresh, now: now))
+        cache.insert(fresh, for: url, cost: data.count, expiresAt: max(fresh.expiresAt, now.addingTimeInterval(300)), now: now)
+        httpCache?.removeCachedResponse(for: URLRequest(url: url))
+        return .updated
+    }
+    private static func record(_ value: ArtworkData, now: Date) -> CoverRecord {
+        CoverRecord(etag: value.etag, lastModified: value.lastModified, checkedAt: now)
     }
     /// Keep this cover on the device: from memory when it was just shown,
     /// otherwise downloaded once. Covers already kept cost no request.
@@ -92,7 +163,7 @@ public actor ArtworkDataClient {
         guard let archive else { return }
         let key = CoverArchive.key(for: url)
         if await archive.contains(key) { return }
-        if let value = cache.value(for: url) { await archive.store(value.data, for: key); return }
+        if let value = cache.value(for: url) { await archive.store(value.data, for: key, record: Self.record(value, now: Date())); return }
         _ = try? await image(at: url, keep: true)
     }
     private func archived(_ url: URL) async -> ArtworkData? {
@@ -123,7 +194,9 @@ public actor ArtworkDataClient {
             throw ArtworkError.invalidData
         }
         let now = Date()
-        let value = ArtworkData(data: data, expiresAt: now.addingTimeInterval(Self.lifetime(response, now: now)))
+        let value = ArtworkData(data: data, expiresAt: now.addingTimeInterval(Self.lifetime(response, now: now)),
+                                etag: response.value(forHTTPHeaderField: "ETag"),
+                                lastModified: response.value(forHTTPHeaderField: "Last-Modified"))
         if generation == started, latestWrites[url] == write {
             cache.insert(value, for: url, cost: data.count, expiresAt: value.expiresAt, now: now)
         }

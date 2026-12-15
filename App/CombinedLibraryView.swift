@@ -5,6 +5,9 @@ struct CombinedLibraryView: View {
     @EnvironmentObject private var anime: AppStore
     @EnvironmentObject private var reading: MangaBakaStore
     @EnvironmentObject private var dubs: ExploreDubStore
+    @EnvironmentObject private var links: MangaSourceLinkStore
+    @EnvironmentObject private var mangaReading: MangaReadingStore
+    @EnvironmentObject private var extensions: MangaExtensionStore
     @State private var dubProgress: [Int: LibraryDubProgress] = [:]
     @Environment(\.scenePhase) private var scene
     @Environment(\.dynamicTypeSize) private var textSize
@@ -94,11 +97,31 @@ struct CombinedLibraryView: View {
                     do { try await Task.sleep(for: .seconds(60)) } catch { return }
                 }
             }
-            .refreshable {
-                async let watched: Void = anime.reloadLibrary()
-                async let books: Void = loadReading(refresh: true)
-                _ = await (watched, books)
+            .refreshable { await refreshLibrary() }
+            .libraryRefreshStatus()
+    }
+    /// Pull to refresh: both lists update in place, then the shown titles'
+    /// covers and the reading titles' linked sources are checked.
+    private func refreshLibrary() async {
+        let before = anime.entries
+        async let watched: Void = anime.reloadLibrary(silent: true)
+        async let books: Void = loadReading(refresh: true)
+        _ = await (watched, books)
+        guard !Task.isCancelled else { return }
+        let shown = items
+        var covers: [URL] = [], series: [MangaBakaSeries] = []
+        for item in shown {
+            switch item {
+            case .anime(let entry): if let url = entry.media?.coverURL { covers.append(url) }
+            case .reading(let entry):
+                if let value = entry.series { series.append(value); if let url = value.coverURL { covers.append(url) } }
             }
+        }
+        LibraryRefreshCenter.shared.check(
+            sources: LibraryRefreshCenter.sources(for: series, account: reading, links: links, reading: mangaReading),
+            covers: covers, listSummary: LibraryRefreshCenter.newEpisodes(before: before, after: anime.entries),
+            listFailed: (anime.isSignedIn && anime.libraryError != nil) || (reading.connected && reading.libraryError != nil),
+            extensions: extensions, reading: mangaReading)
     }
     private var filters: some View {
         ScrollView(.horizontal, showsIndicators: false) {

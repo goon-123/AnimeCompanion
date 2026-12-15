@@ -11,6 +11,7 @@ struct SavedSeriesLibraryView: View {
     @EnvironmentObject private var catalog: SavedCatalog
     @EnvironmentObject private var categories: SavedCategoryStore
     @EnvironmentObject private var contentPreferences: AppStore
+    @EnvironmentObject private var extensions: MangaExtensionStore
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let query: String
@@ -97,6 +98,12 @@ struct SavedSeriesLibraryView: View {
             .padding(18).padding(.bottom, selecting ? 80 : 0)
             .frame(maxWidth: 1100).frame(maxWidth: .infinity)
         }
+        // Checks the shown series' sources for new chapters; the status below follows it.
+        .refreshable {
+            LibraryRefreshCenter.shared.check(sources: shown.flatMap { $0.sources.map(\.title) }, covers: [],
+                                              extensions: extensions, reading: reading)
+        }
+        .libraryRefreshStatus()
         .accessibilityIdentifier("manga-library")
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) { if selecting { selectionBar(shown) } }

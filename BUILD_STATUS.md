@@ -1,3 +1,63 @@
+## Covers offline and pull to refresh (0.62.61, build 216)
+
+[Unsigned IPA for build 216](IPA_LINK_216)
+
+[CI on main](CI_LINK_216) passed. CORE_LINE_216 Scrolling, offline covers and
+refresh still need checking on a phone.
+
+- **Covers show at once.** A cover already seen shows on the first frame
+  when it scrolls back into view or a screen opens again, with no
+  placeholder. Covers decode in parallel, so a screen of new covers fills
+  in faster.
+- **Covers stay on the device.** Every cover in My Library (AniList and
+  MangaBaka) and in Saved series is kept on the device and shows offline
+  and after a restart. They download on Wi‑Fi outside Low Data Mode, a few
+  at a time. Saved-series covers load through their source, at most 60
+  per launch, so a large library catches up over a few launches. A cover
+  that's already kept is never downloaded again.
+- **Changed covers update.** Library covers are checked with the server at
+  most every three days when you pull to refresh, and weekly on Wi‑Fi. An
+  unchanged cover costs a short reply with no image. A new cover replaces
+  the old one in place. If the server can't be reached or sends something
+  that isn't a picture, the kept cover stays. Saved-series covers update
+  when the source gives the series a new cover address; until the new one
+  loads, the kept cover still shows.
+- **Pull to refresh everywhere.** All, Anime, Manga & Novels and Saved
+  series. The list reloads in place, then the shown series' linked and
+  saved sources are checked for new chapters, three at a time. A small
+  capsule at the bottom shows progress and ends with a summary, such as
+  "3 new chapters in 2 series" or "1 new episode". Sources that need
+  website verification are listed in the summary and never opened.
+- **Scroll position holds.** Manga & Novels no longer shrinks to its first
+  page while it refreshes, and Anime no longer adds a progress line above
+  the list. Filters, sorting and grid size are unchanged by a refresh.
+- **Less network.** Switching back to Manga & Novels within five minutes
+  reuses the list unless something was saved. A source checked in the last
+  five minutes isn't checked again.
+
+Phone checks
+
+1. My Library and Saved series: scroll down a long way and back up. Covers
+   are there immediately, with no placeholder or flicker.
+2. Leave the app on Wi‑Fi for a minute, then turn on Airplane Mode, quit
+   and reopen. My Library and Saved series covers still show.
+3. Pull down in All, Anime, Manga & Novels and Saved series. After the
+   spinner, a capsule at the bottom counts sources and then shows a
+   summary. Scroll position, filter, sort and titles per row stay.
+4. Manga & Novels, scrolled halfway down a long list: pull to refresh. The
+   list doesn't jump or shrink.
+5. Switch between All and Manga & Novels a few times: Manga & Novels
+   doesn't reload each time.
+6. With a source that needs website verification, pull in Saved series:
+   the summary says so and no verification page opens.
+7. Then the build 215 checks below (1 to 8).
+8. Build 214: All tab look, manga score and status, For you values, backup
+   picker.
+9. Build 213: import preview, re-import, Undo, installing a source, titles
+   per row and pinch.
+10. Build 212: Saved series grid, categories and the linked mark.
+11. Build 210: the reader bugs in KNOWN_BUGS.md.
+
 ## Linked sources and duplicates (0.62.60, build 215)
 
 [Unsigned IPA for build 215](IPA_LINK)
