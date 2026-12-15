@@ -107,8 +107,9 @@ struct SavedCatalogWorker: View {
             .map { ($0.title.id, $0) }, uniquingKeysWith: { $0.updatedAt > $1.updatedAt ? $0 : $1 })
         let items = reading.state.records.filter { $0.saved && (filter.allowsMatureSources || !$0.title.source.adult) }
             .map { SavedCatalog.Item(id: $0.id, title: $0.title.manga.title, link: byTitle[$0.id]?.library) }
-        var linked: [String: String] = [:]
-        for group in reading.state.linkedGroups { for member in group.members { linked[member] = group.id } }
+        // Sources of one series: never reported as duplicates of each other.
+        let linked = Dictionary(reading.state.linkedGroups.flatMap { group in group.members.map { ($0, group.id) } },
+                                uniquingKeysWith: { first, _ in first })
         let input = Input(items: items, linked: linked, filter: filter, active: phase == .active && !reading.loading && !links.loading)
         Color.clear.task(id: input, priority: .background) {
             guard input.active else { return }
