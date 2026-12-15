@@ -1,9 +1,11 @@
 ## Covers offline and pull to refresh (0.62.61, build 216)
 
-[Unsigned IPA for build 216](IPA_LINK_216)
+[Unsigned IPA for build 216](https://github.com/goon-123/AnimeCompanion/actions/runs/49649626440/artifacts/16933338212)
 
-[CI on main](CI_LINK_216) passed. CORE_LINE_216 Scrolling, offline covers and
-refresh still need checking on a phone.
+[CI on main](https://github.com/goon-123/AnimeCompanion/actions/runs/49649626440) passed. Core ran
+819 tests, 12 skipped, 0 failures, including the new cover record,
+revalidation and list merge tests. Scrolling, offline covers and refresh
+still need checking on a phone.
 
 - **Covers show at once.** A cover already seen shows on the first frame
   when it scrolls back into view or a screen opens again, with no

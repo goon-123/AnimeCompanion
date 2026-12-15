@@ -1,6 +1,6 @@
 ## Covers offline and pull to refresh (0.62.61, build 216)
 
-[Unsigned IPA for build 216](IPA_LINK_216)
+[Unsigned IPA for build 216](https://github.com/goon-123/AnimeCompanion/actions/runs/49649626440/artifacts/16933338212)
 
 Core:
 
