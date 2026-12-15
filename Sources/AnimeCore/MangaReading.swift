@@ -73,6 +73,8 @@ public struct MangaReadingRecord: Codable, Identifiable, Sendable {
     public var lastChapterURL: String?
     public var chapterURLs: [String]?
     public var savedAt: Date?
+    /// Bookmarked chapter URLs. `nil` until the first bookmark, so older saves decode unchanged.
+    public var bookmarks: Set<String>?
     public var unreadCount: Int? {
         guard let chapterURLs else { return nil }
         let read = Set(positions.filter(\.completed).map(\.chapterURL))
