@@ -1,6 +1,10 @@
 ## Tachimanga import and titles per row (0.62.58, build 213)
 
-IPA_LINK_PENDING
+[Unsigned IPA for build 213](https://github.com/goon-123/AnimeCompanion/actions/runs/49579278205/artifacts/16902374695)
+
+[CI on main](https://github.com/goon-123/AnimeCompanion/actions/runs/49579278205) passed. Core ran
+798 tests, 12 skipped, 0 failures, including the new backup, import and
+grid tests. The import and grid still need checking on a phone.
 
 - **Import from Tachimanga.** Saved series → display menu → "Import from
   Tachimanga…", or Settings → Import from Tachimanga. Choose a `.tachibk` or

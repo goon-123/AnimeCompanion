@@ -1,6 +1,6 @@
 ## Tachimanga import and titles per row (0.62.58, build 213)
 
-IPA_LINK_PENDING
+[Unsigned IPA for build 213](https://github.com/goon-123/AnimeCompanion/actions/runs/49579278205/artifacts/16902374695)
 
 Backup reading (AnimeCore, tested on Linux):
 
