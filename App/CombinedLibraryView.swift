@@ -53,7 +53,7 @@ struct CombinedLibraryView: View {
                 }
                 if let error = anime.libraryError, anime.isSignedIn { NoticeView(message: error) { Task { await anime.reloadLibrary() } } }
                 if let error = reading.libraryError, reading.connected { NoticeView(message: error) { Task { await loadReading(refresh: true) } } }
-                results(values)
+                results(values).environment(\.keepsArtwork, true)
                 if anime.loadingLibrary || reading.loadingLibrary { ProgressView("Loading your stories…").frame(maxWidth: .infinity).padding() }
                 if values.isEmpty && !anime.loadingLibrary && !reading.loadingLibrary {
                     ContentUnavailableView("No matching titles", systemImage: "books.vertical",

@@ -72,6 +72,7 @@ final class AppResetCoordinator: ObservableObject {
             await ArtworkPipeline.shared.clearMemory()
             await MangaImagePipeline.shared.clearMemory()
             await MangaImagePipeline.covers.clearMemory()
+            await CoverArchive.shared.removeAll()
             do {
                 try await Task.detached(priority: .userInitiated) {
                     try AppResetKeychain.clear()

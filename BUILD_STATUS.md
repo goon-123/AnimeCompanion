@@ -1,3 +1,24 @@
+## Library covers and one linked-series page (0.62.56, build 211)
+
+IPA link pending; CI run starting.
+
+Covers for your AniList and MangaBaka libraries and for Saved series are now
+kept on the phone. They show offline and are not downloaded again on each
+launch. Library covers download in the background on Wi-Fi only, a few at a
+time. Saved-series covers are kept as they appear. Kept covers are cleared
+when the app is reset, and the oldest are removed after 400 MB.
+
+A series linked to a reading source now opens the same page from Library,
+Saved series and Explore. That page shows the Chapters tab first.
+
+Phone checks
+
+1. Open a linked series from Library, then the same series from Saved series.
+   Both pages should match and open on Chapters.
+2. On Wi-Fi, open Library and wait a minute. Turn on Airplane Mode, force-quit
+   the app and reopen it. Library and Saved series covers should still show.
+3. On cellular, check that opening Library downloads only the covers on screen.
+
 ## Reader recovery and Next (0.62.55, build 210)
 
 [Unsigned IPA for build 210](https://github.com/goon-123/AnimeCompanion/actions/runs/49047842877/artifacts/16648667033)

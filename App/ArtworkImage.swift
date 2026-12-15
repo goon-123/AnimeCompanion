@@ -36,6 +36,21 @@ actor ArtworkPipeline {
             try await self.decode(key, refresh: refresh)
         }
     }
+    /// Keep library covers on the device, a few downloads at a time.
+    func keep(_ urls: [URL]) async {
+        var pending = urls[...]
+        let data = self.data
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<3 {
+                guard let next = pending.popFirst() else { break }
+                group.addTask { await data.keep(next) }
+            }
+            while await group.next() != nil {
+                guard !Task.isCancelled, let next = pending.popFirst() else { continue }
+                group.addTask { await data.keep(next) }
+            }
+        }
+    }
     private func decode(_ key: Key, refresh: Bool) async throws -> ArtworkBitmap {
         if !refresh, let image = cache.value(for: key) { return image }
         if refresh { generation &+= 1; cache.remove { $0.url == key.url } }
@@ -70,6 +85,7 @@ actor ArtworkPipeline {
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions as CFDictionary) else { throw ArtworkError.invalidData }
         return ArtworkBitmap(image: image, expiresAt: bytes.expiresAt)
     }
+    func keepCover(_ url: URL) async { await data.keep(url) }
     func clearMemory() async {
         generation &+= 1; cache.removeAll()
         await data.clearMemory()
@@ -91,6 +107,7 @@ struct ArtworkPhaseView<Content: View>: View {
     var animatesCachedImages = false
     var retryToken = 0
     var pipeline = ArtworkPipeline.shared
+    @Environment(\.keepsArtwork) private var keepsArtwork
     @ViewBuilder let content: (AsyncImagePhase) -> Content
     @State private var phase = AsyncImagePhase.empty
     @State private var loaded: LoadID?
@@ -114,12 +131,15 @@ struct ArtworkPhaseView<Content: View>: View {
                     guard !Task.isCancelled, loaded == requested else { return }
                     var instant = Transaction(); instant.disablesAnimations = !animatesCachedImages
                     withTransaction(instant) { phase = .success(Image(decorative: bitmap.image, scale: displayScale)) }
+                    if keepsArtwork { await pipeline.keepCover(url) }
                     return
                 }
                 do {
                     let bitmap = try await pipeline.image(at: url, pixels: requested.pixels, refresh: refresh)
                     guard !Task.isCancelled, loaded == requested else { return }
                     phase = .success(Image(decorative: bitmap.image, scale: displayScale))
+                    // Library and saved-series covers: store the bytes just shown.
+                    if keepsArtwork { await pipeline.keepCover(url) }
                 } catch is CancellationError {} catch {
                     guard !Task.isCancelled, loaded == requested else { return }
                     phase = .failure(error)
@@ -143,5 +163,14 @@ struct ArtworkImage<Content: View, Placeholder: View>: View {
                 if let image = phase.image { content(image).transition(.opacity) }
             }.animation(.easeOut(duration: reduceMotion ? 0.12 : 0.32), value: phase.image != nil)
         }
+    }
+}
+
+private struct KeepsArtworkKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// Set on the library and saved-series screens: covers shown there are kept on the device.
+    var keepsArtwork: Bool {
+        get { self[KeepsArtworkKey.self] }
+        set { self[KeepsArtworkKey.self] = newValue }
     }
 }

@@ -123,6 +123,8 @@ actor MangaImagePipeline {
         let animation = MangaAnimation(source: source, maxPixelSize: maxPixelSize, first: image)
         return MangaBitmap(image: image, tiles: tiles, animation: animation)
     }
+    /// Downloaded bytes still in memory, so a cover just shown can be kept on the device.
+    func cachedBytes(for key: MangaImageKey) -> Data? { bytes.value(for: key) }
     func clearMemory() {
         generation &+= 1; bytes.removeAll(); images.removeAll(); recentlyDisplayed.removeAll()
     }
@@ -134,6 +136,7 @@ struct MangaCover: View {
     let title: MangaTitleReference
     var width: CGFloat = 180
     @Environment(\.displayScale) private var scale
+    @Environment(\.keepsArtwork) private var keepsArtwork
     @State private var loaded: (key: MangaImageKey, bitmap: MangaBitmap)?
     private var bitmap: MangaBitmap? { loaded?.key == key ? loaded?.bitmap : nil }
     @AppStorage(MangaAnimation.enabledKey) private var animatedImages = true
@@ -159,14 +162,26 @@ struct MangaCover: View {
                 guard loaded?.key != key else { return }
                 loaded = nil
                 guard !image.imageURL.isEmpty else { return }
-                let request = image, source = title.source, requested = key, store = extensions
+                let request = image, source = title.source, requested = key, store = extensions, keep = keepsArtwork
+                // Saved-series covers are kept on the device under the source and
+                // address, so they show offline and without asking the extension again.
+                let archiveKey = CoverArchive.key(source: source.id, imageURL: request.imageURL)
                 do {
                     let value = try await MangaImagePipeline.covers.image(key: requested, width: Int(width * scale)) {
-                        try await MangaRuntime.$quietSourceLoad.withValue(true) {
+                        if let saved = await CoverArchive.shared.data(for: archiveKey) { return saved }
+                        let data = try await MangaRuntime.$quietSourceLoad.withValue(true) {
                             try await store.imageData(source, image: request)
                         }
+                        if keep { await CoverArchive.shared.store(data, for: archiveKey) }
+                        return data
                     }
                     guard !Task.isCancelled, requested == key else { return }; loaded = (requested, value)
+                    if keep {
+                        let kept = await CoverArchive.shared.contains(archiveKey)
+                        if !kept, let data = await MangaImagePipeline.covers.cachedBytes(for: requested) {
+                            await CoverArchive.shared.store(data, for: archiveKey)
+                        }
+                    }
                 } catch {}
             }
             .onDisappear { loaded = nil }

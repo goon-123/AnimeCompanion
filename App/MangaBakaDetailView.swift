@@ -12,7 +12,7 @@ struct LinkedSavedStoryView: View {
     var body: some View {
         Group {
             if let series {
-                MangaBakaDetailView(series: series, opensChapters: true).id(series.id)
+                MangaBakaDetailView(series: series).id(series.id)
             } else if let error {
                 ContentUnavailableView {
                     Label("MangaBaka details unavailable", systemImage: "book.closed")
@@ -50,7 +50,6 @@ struct MangaBakaDetailView: View {
     @Namespace private var tabIndicator
     @AppStorage("series.layout.manga.v1") private var sectionOrder = ""
     @State var series: MangaBakaSeries
-    private let opensChapters: Bool
     private var linkedSource: MangaSourceLink? {
         guard series.type != "novel", let target = account.sourceLinkTarget(for: series) else { return nil }
         return sourceLinks.link(for: target)
@@ -63,6 +62,8 @@ struct MangaBakaDetailView: View {
     @State private var refreshToken = 0
     @State private var preview: AnimeImagePreview?
     @State private var selectedTab = MangaTab.read
+    /// Set once the person picks a tab, so a source link that loads late does not move them.
+    @State private var pickedTab = false
     @State private var arranging = false
     @State private var navigationTitleVisible = true
     private enum MangaTab: String, CaseIterable { case read = "Read", info = "More Info", similar = "Similar" }
@@ -72,12 +73,13 @@ struct MangaBakaDetailView: View {
         if layout.visible.contains(.related) { result.append(.similar) }
         return result
     }
-    private var hasReadingTab: Bool { layout.visible.contains(.reading) || (opensChapters && linkedSource != nil) }
-    init(series: MangaBakaSeries, opensChapters: Bool = false) {
-        self.opensChapters = opensChapters
+    /// A series linked to a reading source looks the same wherever it is opened
+    /// (Library, Saved series, Explore): Chapters tab shown and selected first.
+    private var hasReadingTab: Bool { layout.visible.contains(.reading) || linkedSource != nil }
+    init(series: MangaBakaSeries) {
         _series = State(initialValue: series)
         let saved = UserDefaults.standard.string(forKey: "series.layout.manga.v1") ?? ""
-        _selectedTab = State(initialValue: opensChapters || SeriesDetailLayout(page: .manga, saved: saved).visible.contains(.reading) ? .read : .info)
+        _selectedTab = State(initialValue: SeriesDetailLayout(page: .manga, saved: saved).visible.contains(.reading) ? .read : .info)
     }
     private var entry: MangaBakaLibraryEntry? { account.entries[series.id] }
     private var layout: SeriesDetailLayout { SeriesDetailLayout(page: .manga, saved: sectionOrder) }
@@ -127,6 +129,9 @@ struct MangaBakaDetailView: View {
             .fullScreenCover(item: $preview) { AnimeImageViewer(preview: $0) }
             .onChange(of: preferences.mangaBakaContent) { _, _ in preview = nil }
             .onChange(of: tabs) { _, value in if !value.contains(selectedTab) { selectedTab = .info } }
+            .onChange(of: linkedSource?.title.id, initial: true) { _, linked in
+                if linked != nil, !pickedTab { selectedTab = .read }
+            }
     }
     private var detailScroll: some View {
         ScrollView {
@@ -187,6 +192,7 @@ struct MangaBakaDetailView: View {
         HStack(spacing: 0) {
             ForEach(tabs, id: \.self) { tab in
                 Button {
+                    pickedTab = true
                     withAnimation(AppMotion.page(reduceMotion)) { selectedTab = tab }
                 } label: {
                     VStack(spacing: 14) {

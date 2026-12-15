@@ -15,6 +15,21 @@ No other reports currently listed.
 
 ## Fixed
 
+### Build 211 (0.62.56) — awaiting phone confirmation
+
+### Linked series looks different from Library than from Saved series
+
+- Reported: 15 December 2026, on 0.62.55 (210).
+- What happened: a series linked to a reading source opened one page from
+  the Library and another from Saved series.
+- Fix: both open the same MangaBaka page, which shows Chapters first.
+
+### Covers for saved series and the library are not kept on the phone
+
+- Reported: 15 December 2026, on 0.62.55 (210).
+- What happened: covers were downloaded again and did not show offline.
+- Fix: Library and Saved series covers are kept on the phone.
+
 ### Build 210 (0.62.55) — awaiting phone confirmation
 
 The reader now handles interruptions independently of the slider, checks

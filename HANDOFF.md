@@ -1,3 +1,24 @@
+## Library covers and one linked-series page (0.62.56, build 211)
+
+IPA link pending; CI run starting.
+
+`Sources/AnimeCore/CoverArchive.swift` is an actor that stores covers on disk
+under Application Support/CoverArchive, excluded from backup. It evicts the
+least recently shown covers above 400 MB. `ArtworkDataClient` reads the
+archive before the network, falls back to it when a request fails, and
+stores covers when asked with `keep`. The `keepsArtwork` environment value
+is set on the Library, MangaBaka library and Saved series grids.
+`ArtworkPhaseView` and `MangaCover` keep any cover they show there. Source
+covers use the key `source|<source id>|<image URL>`, so an archived cover
+loads without calling the extension. `LibraryCoverKeeper` keeps every AniList
+and MangaBaka library cover in the background, three at a time, off
+cellular and Low Data Mode. App reset clears the archive.
+
+`MangaBakaDetailView` no longer takes `opensChapters`. A linked series always
+shows the Chapters tab and selects it first unless the person has picked
+another tab. Library routes and `LinkedSavedStoryView` now open the same
+page. New tests are in `Tests/AnimeCoreTests/CoverArchiveTests.swift`.
+
 ## Reader recovery and Next (0.62.55, build 210)
 
 [Unsigned IPA for build 210](https://github.com/goon-123/AnimeCompanion/actions/runs/49047842877/artifacts/16648667033)

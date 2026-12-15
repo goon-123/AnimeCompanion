@@ -27,7 +27,7 @@ struct MangaBakaLibraryView: View {
     }
     var body: some View {
         Group {
-            if account.connected { connectedLibrary }
+            if account.connected { connectedLibrary.environment(\.keepsArtwork, true) }
             else {
                 ContentUnavailableView {
                     Label("Your reading life, together", systemImage: "books.vertical")

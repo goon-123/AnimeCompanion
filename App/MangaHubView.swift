@@ -86,7 +86,7 @@ struct MangaHubView: View {
                                     }.buttonStyle(.plain)
                                 }
                             }.scrollTargetLayout()
-                        }.scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned)
+                        }.scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned).environment(\.keepsArtwork, true)
                     }
                 }
                 sectionHeading("Saved stories", count: saved.count)
@@ -102,7 +102,7 @@ struct MangaHubView: View {
                                 MangaTitleCard(title: entry.title, saved: true)
                             }.buttonStyle(.plain).accessibilityIdentifier("manga-saved-title-\(index)")
                         }
-                    }
+                    }.environment(\.keepsArtwork, true)
                 }
                 discoverCard
             }.padding(18).frame(maxWidth: 1100).frame(maxWidth: .infinity)

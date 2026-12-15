@@ -23,6 +23,8 @@ public struct ArtworkData: Sendable {
 public actor ArtworkDataClient {
     private struct Key: Hashable, Sendable { let url: URL; let refresh: Bool }
     private let transport: any HTTPTransport
+    /// Library and saved-series covers kept on the device. Nil for injected transports.
+    private let archive: CoverArchive?
     private let httpCache: URLCache?
     private var cache = BoundedCache<URL, ArtworkData>(maximumCount: 64, maximumCost: 24_000_000)
     private let requests = RequestCoalescer<Key, ArtworkData>()
@@ -30,9 +32,10 @@ public actor ArtworkDataClient {
     private var refreshing: [URL: UUID] = [:]
     private var latestWrites: [URL: UUID] = [:]
 
-    public init(transport: (any HTTPTransport)? = nil) {
-        if let transport { self.transport = transport; httpCache = nil }
+    public init(transport: (any HTTPTransport)? = nil, archive: CoverArchive? = nil) {
+        if let transport { self.transport = transport; httpCache = nil; self.archive = archive }
         else {
+            self.archive = archive ?? .shared
             let configuration = URLSessionConfiguration.default
             configuration.httpCookieStorage = nil
             configuration.httpShouldSetCookies = false
@@ -45,10 +48,11 @@ public actor ArtworkDataClient {
         }
     }
     /// Read public cached bytes without starting a network request.
-    public func cachedImage(at url: URL) -> ArtworkData? {
+    public func cachedImage(at url: URL) async -> ArtworkData? {
         guard ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil,
               url.user == nil, url.password == nil else { return nil }
         if let value = cache.value(for: url) { return value }
+        if let value = await archived(url) { return value }
         var request = URLRequest(url: url)
         request.setValue("image/*", forHTTPHeaderField: "Accept")
         guard let saved = httpCache?.cachedResponse(for: request),
@@ -60,16 +64,42 @@ public actor ArtworkDataClient {
         cache.insert(value, for: url, cost: saved.data.count, expiresAt: value.expiresAt)
         return value
     }
-    public func image(at url: URL, refresh: Bool = false) async throws -> ArtworkData {
+    /// `keep` stores the downloaded cover on the device (library and saved series).
+    public func image(at url: URL, refresh: Bool = false, keep: Bool = false) async throws -> ArtworkData {
         try Task.checkCancellation()
         guard ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil,
               url.user == nil, url.password == nil else { throw ArtworkError.invalidURL }
         let refresh = refresh || refreshing[url] != nil
         if !refresh, let value = cache.value(for: url) { return value }
+        if !refresh, let value = await archived(url) { return value }
         // A retry never joins a normal request that URLCache may be satisfying from disk.
-        return try await requests.value(for: Key(url: url, refresh: refresh)) {
-            try await self.fetch(url, refresh: refresh)
+        let value: ArtworkData
+        do {
+            value = try await requests.value(for: Key(url: url, refresh: refresh)) {
+                try await self.fetch(url, refresh: refresh)
+            }
+        } catch {
+            // Offline or a failed retry: a kept cover is still the right picture.
+            if !(error is CancellationError), let saved = await archived(url) { return saved }
+            throw error
         }
+        if keep, let archive { await archive.store(value.data, for: CoverArchive.key(for: url)) }
+        return value
+    }
+    /// Keep this cover on the device: from memory when it was just shown,
+    /// otherwise downloaded once. Covers already kept cost no request.
+    public func keep(_ url: URL) async {
+        guard let archive else { return }
+        let key = CoverArchive.key(for: url)
+        if await archive.contains(key) { return }
+        if let value = cache.value(for: url) { await archive.store(value.data, for: key); return }
+        _ = try? await image(at: url, keep: true)
+    }
+    private func archived(_ url: URL) async -> ArtworkData? {
+        guard let archive, let data = await archive.data(for: CoverArchive.key(for: url)) else { return nil }
+        let value = ArtworkData(data: data, expiresAt: Date().addingTimeInterval(300))
+        cache.insert(value, for: url, cost: data.count, expiresAt: value.expiresAt)
+        return value
     }
     private func fetch(_ url: URL, refresh: Bool) async throws -> ArtworkData {
         if !refresh, let value = cache.value(for: url) { return value }
@@ -100,8 +130,9 @@ public actor ArtworkDataClient {
         return value
     }
     public func clearMemory() { generation &+= 1; cache.removeAll() }
-    public func discard(_ url: URL) {
+    public func discard(_ url: URL) async {
         cache.remove(url)
+        await archive?.remove(CoverArchive.key(for: url))
         httpCache?.removeCachedResponse(for: URLRequest(url: url))
     }
 
