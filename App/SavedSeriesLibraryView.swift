@@ -56,6 +56,12 @@ struct SavedSeriesLibraryView: View {
 
     private struct SeriesRef: Identifiable { let id: String }
 
+    /// Pull to refresh: the saved list is local, so only its sources are checked.
+    private func refreshSources(_ shown: [MangaLibraryEntry]) async {
+        LibraryRefreshCenter.shared.check(sources: shown.flatMap { $0.sources.map(\.title) }, covers: [],
+                                          extensions: extensions, reading: reading)
+    }
+
     private var showMature: Bool { contentPreferences.mangaBakaContent.allowsMatureSources }
     private var regular: Bool { sizeClass == .regular }
     private var preferredColumns: Int {
@@ -99,10 +105,7 @@ struct SavedSeriesLibraryView: View {
             .frame(maxWidth: 1100).frame(maxWidth: .infinity)
         }
         // Checks the shown series' sources for new chapters; the status below follows it.
-        .refreshable {
-            LibraryRefreshCenter.shared.check(sources: shown.flatMap { $0.sources.map(\.title) }, covers: [],
-                                              extensions: extensions, reading: reading)
-        }
+        .refreshable { await refreshSources(shown) }
         .libraryRefreshStatus()
         .accessibilityIdentifier("manga-library")
         .scrollDismissesKeyboard(.interactively)

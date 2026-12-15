@@ -120,8 +120,9 @@ public actor ArtworkDataClient {
         request.setValue("image/*", forHTTPHeaderField: "Accept")
         if let etag = record.etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
         if let modified = record.lastModified { request.setValue(modified, forHTTPHeaderField: "If-Modified-Since") }
-        let data: Data, response: HTTPURLResponse
-        do { (data, response) = try await transport.data(for: request) } catch { return .unavailable }
+        let reply: (Data, HTTPURLResponse)
+        do { reply = try await transport.data(for: request) } catch { return .unavailable }
+        let (data, response) = reply
         var confirmed = record; confirmed.checkedAt = now
         switch response.statusCode {
         case 304:
