@@ -410,8 +410,8 @@ private struct LibraryImportPreview: View {
                 if !plan.links.isEmpty {
                     Divider().padding(.leading, 60)
                     LibraryImportToggle(title: "Link MangaBaka entries", symbol: "link", tint: .mint,
-                                        detail: account.connected ? "\(plan.links.count) tracked series open their MangaBaka page from Saved. Existing links stay."
-                                            : "Connect MangaBaka to link \(plan.links.count) tracked series.",
+                                        detail: account.connected ? "Links \(plan.links.count) series to their MangaBaka page. This doesn't add them to your MangaBaka list: Saved series shows which are in it. Existing links stay."
+                                            : "Connect MangaBaka to link \(plan.links.count) series to their MangaBaka page.",
                                         isOn: $model.options.links).disabled(!account.connected)
                 }
             }.libraryImportCard()
@@ -719,7 +719,7 @@ private struct LibraryImportDone: View {
                     line("bookmark.fill", .orange, "\(undo.result.bookmarks) bookmarks", undo.result.bookmarks)
                     line("folder.fill", .orange, "\(undo.result.categorized) series sorted into categories" +
                          (undo.result.categoriesCreated > 0 ? " · \(undo.result.categoriesCreated) new" : ""), undo.result.categorized)
-                    line("link", .mint, "\(undo.result.linked) MangaBaka links", undo.result.linked)
+                    line("link", .mint, "\(undo.result.linked) linked to MangaBaka (not added to your list)", undo.result.linked)
                 }.libraryImportCard()
 
                 if plan.items.contains(where: { $0.needsInstall && undo.result.imported.contains($0.title?.id ?? "") }) {

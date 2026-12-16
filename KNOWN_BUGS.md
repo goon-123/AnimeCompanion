@@ -15,6 +15,48 @@ No other reports currently listed.
 
 ## Fixed
 
+### Build 219 (0.62.64) — awaiting phone confirmation
+
+### Linked series show the linked icon but aren't in my MangaBaka list
+
+- Reported: 16 December 2026, on 0.62.63 (218).
+- What happened: many saved series showed the MangaBaka link icon, but
+  weren't in the MangaBaka reading list. Most came from the Tachimanga
+  import, and nothing showed whether a series was only linked or actually
+  tracked.
+- Cause: the import (and any link) only records which MangaBaka series a
+  saved series belongs to. The app showed every link as if the series were
+  tracked, and the import screen called them "tracked series".
+- Fix: the app keeps the MangaBaka reading list separately from links
+  (`MangaBakaReadingList`, checked on demand and kept per account). A link
+  alone shows a mint link; a series in the list shows its status symbol in
+  the status colour; Saved series cards say "Not in MangaBaka list". The
+  import screen now says links don't add series to the list.
+
+### No way to see which linked series are tracked, or to add them
+
+- Reported: 16 December 2026, on 0.62.63 (218).
+- What happened: there was no way to check the whole library against the
+  MangaBaka list or to add linked series to it.
+- Fix: Saved series → grid menu → Check MangaBaka list (also from a notice
+  when linked series are missing). It reads the whole list, shows what's
+  in it and what isn't, lets you pick series one by one or all at once,
+  shows what each would be added as, asks before adding, and never changes
+  an entry already in the list or progress on the phone. Sign-in and
+  connection problems stop the run with a clear message and Try again.
+
+### "Open in [source]" reopens the MangaBaka page
+
+- Reported: 16 December 2026, on 0.62.63 (218).
+- What happened: on a linked series, choosing Open [source] page showed the
+  MangaBaka page again; going back revealed the source page underneath.
+- Cause: Saved series (and some other lists) opened the MangaBaka page with
+  a view link, and SwiftUI keeps such a page above every page pushed after
+  it with a route, so the source page went underneath.
+- Fix: every series and source page now opens through a route, registered
+  on every navigation stack, so Open [source] page goes on top and Back
+  returns to the series page, then to the list.
+
 ### Build 218 (0.62.63) — awaiting phone confirmation
 
 ### Dropped doesn't show in red

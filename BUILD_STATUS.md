@@ -1,3 +1,79 @@
+## MangaBaka: linked versus tracked, list check, source navigation (0.62.64, build 219)
+
+IPA link, CI and UI test results: pending.
+
+- **Linked isn't the same as tracked.** A link only says which MangaBaka
+  series a saved series is. The app now keeps your MangaBaka reading list
+  (checked when you open Saved series, at most every 6 hours, and kept on
+  the phone) and shows the difference on every card: a mint link means
+  linked only; a status symbol in the status colour (yellow Reading, green
+  Completed, blue Plan to read, orange Paused, red Dropped) means it's in
+  your list. Under the cover: "Reading · Ch. 12" or "Not in MangaBaka
+  list". An orange mark means the last progress sync failed.
+- **Check MangaBaka list.** Saved series → grid menu → Check MangaBaka
+  list, or the notice above the grid ("N linked series aren't in your
+  MangaBaka list"). It reads your whole list and shows how many saved
+  series are in it, linked but not in it, not linked, or linked with
+  another account. Pick series one by one or Select all, choose Automatic
+  (Reading if you've started it here, otherwise Plan to read) or a status,
+  and keep Private entries on or off. Each row says what it will be added
+  as; Add asks first. Each series is read again before adding, so one
+  already in your list is left exactly as it is. Only the status and the
+  last whole chapter finished on the phone are sent: no ratings or notes.
+  A sign-in or connection problem stops the run with the reason, Reconnect
+  and Try the rest again; failures can be retried.
+- **Filters.** Saved series' filter menu adds "In MangaBaka list" and
+  "Linked, not in list".
+- **Status card on series pages.** The source page and the MangaBaka page
+  of a saved series have a Status card: one line closed ("Saved · 2
+  sources · Reading · Synced"), and open: saved on this device, sources,
+  MangaBaka link, reading list (status and chapter, or Add to list, or
+  Check), and progress sync (automatic or manual, last chapter sent, and
+  Retry when it failed).
+- **Open [source] page opens the source.** From a linked series' MangaBaka
+  page, Open [source] page now opens on top, and Back returns to the
+  MangaBaka page, then to the list. Every series and source page in the
+  app now opens the same way, from Saved, Home, history, the source lists
+  and search.
+- **Import wording.** The Tachimanga import says links don't add series to
+  your MangaBaka list.
+
+Phone checks
+
+1. Saved series: series in your MangaBaka list show a coloured status
+   symbol in the corner; linked series that aren't show only the mint link
+   and "Not in MangaBaka list" under the cover (turn on Show source and
+   unread if the line is hidden).
+2. The notice above the grid counts the linked series missing from your
+   list. Filter → "Linked, not in list" shows exactly those.
+3. Tap the notice (or grid menu → Check MangaBaka list). Check the counts.
+   Select two series, see what each will be added as, tap Add, confirm.
+   They show "Added as …" and move to In your list. On MangaBaka's site
+   they're there, private, with the status shown.
+4. Turn on airplane mode and try to add one: the run stops and says
+   MangaBaka can't be reached; nothing else changes. Turn it off and Try
+   the rest again.
+5. Open a linked series from Saved → ⋯ → Open [source] page: the source
+   page opens on top. Back returns to the MangaBaka page, Back again to
+   Saved. Try it with a series linked to two sources, and from Home's
+   Continue reading and from reading history.
+6. Open a series page and tap Status: the rows match the card. For a
+   linked series not in your list, Add to list asks first, then shows its
+   status.
+7. Read a chapter of a series with automatic progress on: Status says
+   Synced with the chapter. If it fails (airplane mode), the card shows the
+   orange mark and Retry.
+8. Then the build 218 checks below (1 to 6).
+9. Build 217: touch and hold, selection, duplicate matching (1 to 6).
+10. Build 216: covers, offline covers, pull to refresh.
+11. Build 215: linked sources and duplicates (1 to 8).
+12. Build 214: All tab look, manga score and status, For you values,
+    backup picker.
+13. Build 213: import preview, re-import, Undo, installing a source, titles
+    per row and pinch.
+14. Build 212: Saved series grid, categories and the linked mark.
+15. Build 210: the reader bugs in KNOWN_BUGS.md.
+
 ## Status colours, Explore badges and the dub filter (0.62.63, build 218)
 
 [Unsigned IPA for build 218](https://github.com/goon-123/AnimeCompanion/actions/runs/49805057312/artifacts/17007245759)

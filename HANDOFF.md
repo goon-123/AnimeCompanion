@@ -1,3 +1,72 @@
+## MangaBaka: linked versus tracked, list check, source navigation (0.62.64, build 219)
+
+IPA link, CI and UI test results: see BUILD_STATUS.md.
+
+Linked versus tracked (the model):
+
+- `Sources/AnimeCore/MangaBakaTracking.swift`: `MangaBakaReadingList`
+  (account id, checked date, series id → state and chapter),
+  `MangaBakaTrackingState` (local, otherAccount, unchecked, notInList,
+  tracked), `MangaBakaSyncRecord`/`MangaBakaSyncLog` (last chapter sync per
+  link: pending, synced, failed), `MangaBakaTrackingCheck` (saved entries
+  against the list; what an add sends), `MangaBakaAddOutcome` and
+  `MangaBakaRunProblem` (sign-in, offline, busy: stops a run). Tests in
+  `MangaBakaTrackingTests`.
+- A `MangaSourceLink` is metadata only. Never treat a link as tracked; ask
+  `MangaBakaStore.trackingState(_:)` / `tracking(memberIDs:byTitle:)`.
+- `MangaBakaStore` keeps `readingList` per account in
+  `Application Support/MangaBakaPrivate/<account>.list.json` and the sync
+  log in `progress-sync.json` (removed with the account and on app reset;
+  previews keep them in memory). `checkReadingList()` pages through
+  `/v1/my/library` without touching the list on screen;
+  `checkReadingListIfStale()` runs when Saved series appears (6 hours).
+  A complete All-states library load replaces the list; `loadEntry`,
+  `save`, `remove`, `progressEntry` and progress updates keep a checked
+  list current (an unchecked list stays unchecked).
+  `addToReadingList` reads the entry first and leaves an existing one
+  alone, then POSTs status plus local chapter (no rating or note).
+  `advanceChapterProgress` writes the sync log.
+
+UI:
+
+- `SeriesBadge(sources:tracking:syncFailed:)`: stack count, mint link for
+  linked only, status symbol in `TrackingStatusTone` colour for tracked,
+  orange mark for a failed sync; always on a dark capsule (`colorScheme`
+  dark). `SeriesTracking` and `SeriesTrackingLine` in
+  `SavedSeriesComponents.swift`; words in `SeriesTrackingText`.
+- `MangaBakaTrackingCheckView` (sheet from Saved series' grid menu and its
+  notice): check, select, status choice, private toggle, per-row preview,
+  confirmation, sequential add with Stop, waits once when MangaBaka asks to
+  slow down, stops on sign-in/offline, Try again.
+- `SeriesStatusCard` on `MangaTitleDetailView` and on the MangaBaka page's
+  Read tab of a linked series.
+- Saved series filters `tracked` and `notInList` (raw values are stored in
+  `savedSeries.filter`; the old values are kept).
+
+Navigation (root cause of "Open in [source] reopens MangaBaka"):
+
+- In a `NavigationStack(path:)` a page opened by a view-destination
+  `NavigationLink { View }` stays above every route appended later. Saved
+  series opened the MangaBaka page that way, so Open [source] page (a
+  route) went underneath.
+- Every manga page now opens through a route: `MangaTitleRoute`,
+  `LinkedSeriesRoute`, `LinkedMangaRoute`, `MangaSearchRoute` and the new
+  `MangaSourceBrowseRoute`, plus `SavedSeriesLink` for saved cards.
+  `AppNavigationStack` registers them on every stack, sheets included
+  (`mangaReadingNavigation()`); the duplicate registrations were removed.
+  Don't add view-destination links to manga pages.
+
+Tests:
+
+- `MangaBakaTrackingUITests` (preview flag `--ui-tracking-preview` with
+  `--ui-customization-preview` and `--ui-webtoon-preview`):
+  `MangaTrackingPreview` saves and links three Glass House titles (73
+  Reading, 75 Completed, 76 not in the list) and the preview transport
+  accepts adds in memory. Covers the indicators and filter, the check and
+  add, and Back order after Open [source] page.
+- `ExplorePresentationUITests`: the dub link is scrolled to before the
+  check (it sits below the fold on iPad).
+
 ## Status colours, Explore badges and the dub filter (0.62.63, build 218)
 
 [Unsigned IPA for build 218](https://github.com/goon-123/AnimeCompanion/actions/runs/49805057312/artifacts/17007245759)

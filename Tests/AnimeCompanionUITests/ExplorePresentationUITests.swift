@@ -69,7 +69,8 @@ final class ExplorePresentationUITests: XCTestCase {
         let moreInfo = app.buttons["More Info"]
         if moreInfo.waitForExistence(timeout: 35) { reveal(moreInfo, in: app); moreInfo.tap() }
         let dubLink = app.buttons["detail-episodes-dubbed"]
-        XCTAssertTrue(dubLink.waitForExistence(timeout: 15))
+        // On iPad the episode facts sit below the fold and appear once scrolled to.
+        _ = dubLink.waitForExistence(timeout: 5)
         reveal(dubLink, in: app); dubLink.tap()
         let detailedDub = app.staticTexts["detail-dub-count"]
         XCTAssertTrue(detailedDub.waitForExistence(timeout: 35))
