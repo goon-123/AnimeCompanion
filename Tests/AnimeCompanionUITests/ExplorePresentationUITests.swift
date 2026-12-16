@@ -42,7 +42,11 @@ final class ExplorePresentationUITests: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         let app = launchPreview()
-        app.openExploreSearch()
+        // The header search now opens the all-catalog search. Trending's See all
+        // (from Top 10 or its shelf) opens the season-free list this test checks.
+        let seeAll = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["explore-category-topTen", "explore-category-trending"])).firstMatch
+        reveal(seeAll, in: app)
+        seeAll.tap()
         let search = app.textFields["discovery-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         selectList(in: app)
@@ -154,7 +158,10 @@ final class ExplorePresentationUITests: XCTestCase {
         let scroll = app.contentSurface
         for _ in 0..<24 {
             let bounds = scroll.frame
-            if element.isHittable, element.frame.midY > max(bounds.minY, app.navigationBars.firstMatch.frame.maxY) + 20,
+            // Explore hides its navigation bar; its floating header is about 60 pt tall.
+            let bar = app.navigationBars.firstMatch
+            let top = bar.exists ? bar.frame.maxY : bounds.minY + 60
+            if element.isHittable, element.frame.midY > max(bounds.minY, top) + 20,
                element.frame.midY < bounds.maxY - 65 { return }
             let backwards = element.exists && element.frame.height > 0 ? element.frame.midY < bounds.midY : !upward
             let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: backwards ? 0.35 : 0.75))
