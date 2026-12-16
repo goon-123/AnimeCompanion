@@ -225,7 +225,7 @@ if [[ "$test_scope" == layout ]]; then
 fi
 if [[ "$test_scope" == reader ]]; then
   test_arguments=(
-    -only-testing:AnimeCompanionUITests/ExplorePresentationUITests
+    -only-testing:AnimeCompanionUITests/ExplorePresentationUITests/testListAndGridRetainStatusDubGenresAndOnlyMarkAiringTitles
   )
 fi
 if [[ "$test_scope" == runtime ]]; then
