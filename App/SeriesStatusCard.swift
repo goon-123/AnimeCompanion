@@ -50,7 +50,7 @@ struct SeriesStatusCard: View {
             }
             .padding(14)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .accessibilityIdentifier("series-status-card")
+            .accessibilityElement(children: .contain).accessibilityIdentifier("series-status-card")
             .confirmationDialog("Add to your MangaBaka list?", isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } }),
                                 titleVisibility: .visible, presenting: choosing) { choice in
                 Button("Add to MangaBaka") { add(choice.status, tracking: tracking) }.accessibilityIdentifier("series-status-confirm-add")
@@ -130,14 +130,17 @@ struct SeriesStatusCard: View {
         }.font(.subheadline)
     }
 
-    private func row<Value: View>(_ symbol: String, _ title: String, id: String? = nil, @ViewBuilder value: () -> Value) -> some View {
+    /// A row reads as one element, unless it holds a control (`interactive`):
+    /// then the control stays its own element, with its own identifier.
+    private func row<Value: View>(_ symbol: String, _ title: String, id: String? = nil, interactive: Bool = false,
+                                  @ViewBuilder value: () -> Value) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: symbol).font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 18)
             Text(title).foregroundStyle(.secondary)
             Spacer(minLength: 12)
             value()
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: interactive ? AccessibilityChildBehavior.contain : .combine)
         .accessibilityIdentifier(id ?? "series-status-row")
     }
 
@@ -152,7 +155,7 @@ struct SeriesStatusCard: View {
 
     @ViewBuilder private func listRow(_ tracking: SeriesTracking) -> some View {
         if !account.connected {
-            row("checklist", "Reading list") {
+            row("checklist", "Reading list", interactive: true) {
                 Button("Connect MangaBaka") { connecting = true }.font(.subheadline.weight(.semibold))
             }
         } else {
@@ -167,7 +170,7 @@ struct SeriesStatusCard: View {
                     }
                 }
             case .notInList:
-                row("checklist", "Reading list") {
+                row("checklist", "Reading list", interactive: true) {
                     Menu {
                         Section("Add as") {
                             Button(automaticLabel(tracking)) { choosing = AddChoice(status: nil) }
@@ -183,7 +186,7 @@ struct SeriesStatusCard: View {
                 Text("Linked to MangaBaka but not in your reading list, so its progress isn't tracked there.")
                     .font(.caption).foregroundStyle(.secondary)
             case .unchecked:
-                row("checklist", "Reading list") {
+                row("checklist", "Reading list", interactive: true) {
                     if account.checkingList { ProgressView().controlSize(.small) }
                     else {
                         Button("Check") { Task { await account.checkReadingList() } }.font(.subheadline.weight(.semibold))
@@ -220,7 +223,7 @@ struct SeriesStatusCard: View {
                         .foregroundStyle(.secondary)
                 }
             }.font(.caption).padding(.leading, 28)
-                .accessibilityIdentifier("series-status-sync")
+                .accessibilityElement(children: .contain).accessibilityIdentifier("series-status-sync")
         } else if tracking.state.isTracked {
             Text("No progress sent from this device yet.").font(.caption).foregroundStyle(.secondary).padding(.leading, 28)
         }

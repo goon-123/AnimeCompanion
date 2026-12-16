@@ -313,7 +313,9 @@ struct AnimeDetailView: View {
                 }.padding(.top, 8)
             }
             .font(.caption).foregroundStyle(.secondary)
-        }.frame(maxWidth: .infinity, alignment: .leading).companionPanel(padding: 12).accessibilityIdentifier("detail-information")
+        }.frame(maxWidth: .infinity, alignment: .leading).companionPanel(padding: 12)
+            // A container, so the studio, dub schedule and dates keep their own identifiers.
+            .accessibilityElement(children: .contain).accessibilityIdentifier("detail-information")
     }
     private func fact(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) { Text(label).font(.caption2).foregroundStyle(.secondary); Text(value).font(.caption.weight(.medium)) }
