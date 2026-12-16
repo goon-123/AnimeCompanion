@@ -23,12 +23,14 @@ No other reports currently listed.
 - What happened: touching and holding any series in Saved series ended the
   app every time, so its actions (Select, Link, Categories, Remove) couldn't
   be used.
-- Fix: the larger card shown above the actions is shown by the system away
-  from the Saved series screen. It read the cover store from that screen and
-  had no fixed size. It now has a fixed size and is given the cover store
-  directly, and covers no longer depend on the screen's display scale. A UI
-  test touches and holds a saved series on iPhone and iPad, then uses Select
-  and Link with another series.
+- Cause (reproduced in the simulator): the larger card shown above the
+  actions is put on screen by the system, away from the Saved series screen.
+  Its cover looked for the app's source store on that screen, didn't find
+  it, and SwiftUI stopped the app.
+- Fix: the card is given the source store directly and has a fixed size, and
+  covers no longer depend on the screen's display scale. A UI test touches
+  and holds a saved series, then uses Select series and Link with another
+  series.
 
 ### Build 214 (0.62.59) — awaiting phone confirmation
 

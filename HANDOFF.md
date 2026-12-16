@@ -4,7 +4,13 @@
 
 Crash:
 
-- Touch and hold on a saved series crashed every time. CRASH_CAUSE
+- Touch and hold on a saved series crashed every time. Reproduced on the
+  216 code in the simulator; the crashing thread was
+  `EnvironmentObject.error()` ← `MangaCover.key.getter` ←
+  `MangaCover.body`: the `contextMenu(menuItems:preview:)` preview is hosted
+  by UIKit outside the grid's view tree, so `@EnvironmentObject
+  MangaExtensionStore` was missing. (The crash watcher now prints the
+  crashing thread's frames to the job log.)
   `SavedSeriesLibraryView.cell` now uses `SavedSeriesPreview`
   (`SavedSeriesComponents.swift`): fixed 232 × 348 cover, no
   `GeometryReader`, given `.environmentObject(extensions)` and
