@@ -81,7 +81,9 @@ final class ExplorePresentationUITests: XCTestCase {
         app.returnToBrowsing()
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         app.buttons["Clear category search"].tap()
-        app.buttons["discovery-status"].tap()
+        // On iPhone the status chip sits past the screen edge of the chip row.
+        let status = app.buttons["discovery-status"]
+        revealChip(status, in: app); status.tap()
         app.buttons["Releasing"].tap()
         let dot = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-airing-")).firstMatch
         XCTAssertTrue(dot.waitForExistence(timeout: 40))
@@ -179,6 +181,17 @@ final class ExplorePresentationUITests: XCTestCase {
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.05)
         }
         XCTAssertTrue(element.isHittable, "Could not reveal \(element.identifier)")
+    }
+    /// Scrolls the horizontal filter chips until `chip` can be tapped.
+    @MainActor private func revealChip(_ chip: XCUIElement, in app: XCUIApplication) {
+        XCTAssertTrue(chip.waitForExistence(timeout: 10))
+        for _ in 0..<4 where !chip.isHittable {
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            let y = chip.frame.midY, width = app.frame.width
+            origin.withOffset(CGVector(dx: width * 0.8, dy: y))
+                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: width * 0.25, dy: y)))
+        }
+        XCTAssertTrue(chip.isHittable, "Could not reveal \(chip.identifier)")
     }
     @MainActor private func capture(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
