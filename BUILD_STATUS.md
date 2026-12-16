@@ -1,10 +1,12 @@
 ## Touch and hold, selection and duplicate matching (0.62.62, build 217)
 
-Unsigned IPA for build 217: added when CI on main finishes.
+[Unsigned IPA for build 217](https://github.com/goon-123/AnimeCompanion/actions/runs/49720038970/artifacts/16965275624)
 
-The touch-and-hold crash was reproduced on build 216's code in the
-simulator, and the new touch-and-hold UI test passes on the fixed code
-(iPhone). Core's 14 new matching tests pass.
+[CI on main](https://github.com/goon-123/AnimeCompanion/actions/runs/49720038970) passed. Core ran 833 tests, 12 skipped, 0 failures,
+including the 14 new matching tests. The touch-and-hold crash was
+reproduced on build 216's code in the simulator, and the new touch-and-hold
+UI test passes on the fixed code on iPhone and iPad. Matching and the
+selection bar still need checking on a phone with your library.
 
 - **Touch and hold works again.** Touching and holding a series in Saved
   series no longer ends the app. The menu has Continue reading, Compare

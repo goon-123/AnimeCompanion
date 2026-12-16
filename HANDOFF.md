@@ -1,6 +1,6 @@
 ## Touch and hold, selection and duplicate matching (0.62.62, build 217)
 
-Unsigned IPA for build 217: added when CI on main finishes.
+[Unsigned IPA for build 217](https://github.com/goon-123/AnimeCompanion/actions/runs/49720038970/artifacts/16965275624)
 
 Crash:
 
