@@ -1,6 +1,11 @@
 ## Status colours, Explore badges and the dub filter (0.62.63, build 218)
 
-Unsigned IPA for build 218: added when CI on main finishes.
+[Unsigned IPA for build 218](https://github.com/goon-123/AnimeCompanion/actions/runs/49805057312/artifacts/17007245759)
+
+CI on main passed (Core 838 tests, 0 failures). UI tests for this build
+are in `ExplorePresentationUITests`; they were run on the throwaway branch
+`claude/explore-consistency-uitest` (reader job scoped to that class), which
+can be deleted. See BUILD_STATUS.md for the results.
 
 Status palette:
 

@@ -1,8 +1,17 @@
 ## Status colours, Explore badges and the dub filter (0.62.63, build 218)
 
-Unsigned IPA for build 218: added when CI on main finishes.
+[Unsigned IPA for build 218](https://github.com/goon-123/AnimeCompanion/actions/runs/49805057312/artifacts/17007245759)
 
-CI results: added when CI on main finishes.
+[CI on main](https://github.com/goon-123/AnimeCompanion/actions/runs/49805057312) passed. Core ran 838 tests, 12 skipped, 0 failures,
+including the 5 new status tests. In the iPhone and iPad simulators the
+new Explore dub filter test passes (header button, the bar that says
+what's on, Clear), and so do the shelf badge and featured card tests.
+Two older Explore tests no longer matched Explore's layout (no navigation
+bar, the header search opening the all-catalog search, the dub count on
+its own page) and were updated. The See all test passes its list checks
+on both (Watching and Completed, DUB, genres, no false airing marks); its
+last step, the dub count on the English dub page, is waiting for a re-run
+because GitHub had no Intel Mac runner free.
 
 - **One set of status colours.** Watching is yellow, Completed green and
   Dropped red, with Paused orange and Planning blue, everywhere a series
