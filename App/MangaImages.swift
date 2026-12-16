@@ -52,6 +52,17 @@ actor MangaImagePipeline {
     nonisolated func remembered(_ key: MangaImageKey, width: Int) -> MangaBitmap? {
         memory?.value(for: variant(for: key, width: width))
     }
+    /// The cover at this width, or else at the nearest width already decoded,
+    /// to show while the right size loads.
+    nonisolated func rememberedAnySize(_ key: MangaImageKey, width: Int) -> MangaBitmap? {
+        guard let memory else { return nil }
+        let wanted = variant(for: key, width: width)
+        if let exact = memory.value(for: wanted) { return exact }
+        let others = Self.widths.filter { $0 != wanted.width }
+            .sorted { abs($0 - wanted.width) == abs($1 - wanted.width) ? $0 > $1 : abs($0 - wanted.width) < abs($1 - wanted.width) }
+        for other in others { if let value = memory.value(for: Variant(key: key, width: other)) { return value } }
+        return nil
+    }
 
     func image(key: MangaImageKey, width: Int, refresh: Bool = false, prefetch: Bool = false,
                loader: @escaping @Sendable () async throws -> Data) async throws -> MangaBitmap {
@@ -161,12 +172,17 @@ struct MangaCover: View {
     @Environment(\.displayScale) private var scale
     @Environment(\.keepsArtwork) private var keepsArtwork
     @State private var loaded: (key: MangaImageKey, bitmap: MangaBitmap)?
-    private var pixelWidth: Int { Int(width * scale) }
+    /// A screen outside a window (a touch-and-hold preview) can report no scale.
+    private var pixelScale: CGFloat { scale.isFinite && scale > 0 ? scale : 2 }
+    private var pixelWidth: Int {
+        let pixels = width * pixelScale
+        return pixels.isFinite && pixels > 0 ? Int(min(pixels, 4000)) : 0
+    }
     /// The loaded cover, or one already decoded in memory, so a cover that
-    /// scrolls back into view shows on its first frame.
+    /// scrolls back into view, or shows at another size, appears on its first frame.
     private var bitmap: MangaBitmap? {
         if let loaded, loaded.key == key { return loaded.bitmap }
-        return MangaImagePipeline.covers.remembered(key, width: pixelWidth)
+        return MangaImagePipeline.covers.rememberedAnySize(key, width: pixelWidth)
     }
     @AppStorage(MangaAnimation.enabledKey) private var animatedImages = true
     private var image: SourceMangaImage { SourceMangaImage(index: 0, imageURL: title.coverAddress) }
@@ -176,7 +192,7 @@ struct MangaCover: View {
             Group {
                 if let bitmap, let animation = bitmap.animation, animatedImages {
                     MangaAnimatedImage(still: bitmap.image, animation: animation)
-                } else if let bitmap { Image(decorative: bitmap.image, scale: scale).resizable().scaledToFill() }
+                } else if let bitmap { Image(decorative: bitmap.image, scale: pixelScale).resizable().scaledToFill() }
                 else {
                     LinearGradient(colors: [Color(red: 0.19, green: 0.23, blue: 0.37), .black], startPoint: .topLeading, endPoint: .bottomTrailing)
                         .overlay { Image(systemName: "book.closed").font(.system(size: max(18, geometry.size.width * 0.18))).foregroundStyle(.white.opacity(0.35)) }

@@ -152,3 +152,32 @@ struct SavedSeriesCard: View {
         return parts.joined(separator: ", ")
     }
 }
+
+/// The larger card shown above a saved series' touch-and-hold actions. Its
+/// size is fixed and it gets the cover store passed in, because the system
+/// shows it outside the grid's screen.
+struct SavedSeriesPreview: View {
+    let entry: MangaLibraryEntry
+    let linked: Bool
+    private var record: MangaReadingRecord { entry.primary }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Color.clear.frame(width: 232, height: 348)
+                .overlay { MangaCover(title: record.title, width: 232) }
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(alignment: .topTrailing) { SeriesBadge(sources: entry.sources.count, tracked: linked).padding(8) }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(record.title.manga.title).font(.headline).lineLimit(2)
+                Text(entry.hasSeveralSources ? "\(record.title.source.name) +\(entry.sources.count - 1)" : record.title.source.name)
+                    .font(.caption.weight(.medium)).foregroundStyle(MangaStyle.accent).lineLimit(1)
+                Text(LinkedSourceText.summary(record)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let url = record.lastChapterURL, let point = record.position(for: url) {
+                    Text("Read to " + point.chapterName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .frame(width: 232, alignment: .leading)
+        }
+        .padding(12)
+        .background(Theme.surface)
+    }
+}

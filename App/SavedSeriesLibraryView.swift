@@ -399,8 +399,9 @@ struct SavedSeriesLibraryView: View {
                     Divider()
                     Button("Remove from saved", systemImage: "bookmark.slash", role: .destructive) { removal = [entry] }
                 } preview: {
-                    SavedSeriesCard(record: entry.primary, linked: link != nil, sources: entry.sources.count, width: 220, showsDetails: false)
-                        .frame(width: 220)
+                    // The system hosts the preview away from this screen: give it what it reads.
+                    SavedSeriesPreview(entry: entry, linked: link != nil)
+                        .environmentObject(extensions)
                         .environment(\.keepsArtwork, true)
                 }
         }
