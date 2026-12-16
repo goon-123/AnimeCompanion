@@ -89,7 +89,7 @@ final class MangaBakaTrackingUITests: XCTestCase {
         let series = app.scrollViews["mangabaka-detail-scroll"]
         XCTAssertTrue(series.waitForExistence(timeout: 20), app.debugDescription)
         let options = app.buttons["manga-linked-source-options"]
-        app.revealInContent(options, upward: false)
+        app.revealInContent(options)
         options.tap()
         let open = app.buttons["Open Glass House page"]
         XCTAssertTrue(open.waitForExistence(timeout: 10)); open.tap()
@@ -101,7 +101,7 @@ final class MangaBakaTrackingUITests: XCTestCase {
 
         // The status card on the source page says it's tracked.
         let status = app.buttons["series-status-toggle"]
-        app.revealInContent(status, upward: false)
+        app.revealInContent(status)
         XCTAssertTrue(status.waitForExistence(timeout: 10)); status.tap()
         let list = app.descendants(matching: .any)["series-status-list"]
         XCTAssertTrue(list.waitForExistence(timeout: 10), app.debugDescription)
