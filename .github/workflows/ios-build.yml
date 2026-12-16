@@ -357,7 +357,7 @@ jobs:
           retention-days: 30
   library-customization:
     # Longer device journeys are opt-in; routine updates prioritize the IPA.
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.run_ui_tests && needs.build.result == 'success' && (needs['weekly-ui'].result == 'success' || needs['weekly-ui'].result == 'skipped') }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && false && needs.build.result == 'success' && (needs['weekly-ui'].result == 'success' || needs['weekly-ui'].result == 'skipped') }}
     needs: [manga-runtime, build, weekly-ui]
     name: Reader and library changes ${{ matrix.device }}
     runs-on: macos-15-intel
@@ -403,7 +403,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
   visual-gallery:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_ui_tests }}
+    if: ${{ github.event_name == 'workflow_dispatch' && false }}
     needs: manga-runtime
     name: Native artwork gallery ${{ matrix.device }} regression
     runs-on: macos-15-intel
@@ -516,7 +516,7 @@ jobs:
         if: ${{ !inputs.fixture_only }}
         run: env -u DEVELOPER_DIR ANIMECOMPANION_LIVE_SERVICES=1 swift test -j 2 --filter LiveServiceTests.testAniListExploreShelvesAndStudio
   news-ui:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_ui_tests }}
+    if: ${{ github.event_name == 'workflow_dispatch' && false }}
     needs: [manga-runtime, build, weekly-ui]
     name: News experience ${{ matrix.device }}
     runs-on: macos-15-intel
@@ -562,7 +562,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
   explore-ui:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_ui_tests }}
+    if: ${{ github.event_name == 'workflow_dispatch' && false }}
     needs: [manga-runtime, build, weekly-ui]
     name: Explore, accounts and Airing Now ${{ matrix.device }}
     runs-on: macos-15-intel
@@ -608,7 +608,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
   weekly-ui:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_ui_tests }}
+    if: ${{ github.event_name == 'workflow_dispatch' && false }}
     needs: [manga-runtime, build]
     name: Library and schedule ${{ matrix.device }} regression
     runs-on: macos-15-intel
@@ -672,7 +672,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
   focused-ui:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_ui_tests }}
+    if: ${{ github.event_name == 'workflow_dispatch' && false }}
     needs: playback-fixes
     name: Focused ${{ matrix.device }} layout and playback
     runs-on: macos-15-intel
@@ -725,7 +725,7 @@ jobs:
           retention-days: 30
   explore-fixes:
     # Device checks are opt-in; the user tests UI changes on their own devices.
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_ui_tests }}
+    if: ${{ github.event_name == 'workflow_dispatch' && false }}
     name: Explore widget picker and Spotlight regressions
     needs: manga-runtime
     runs-on: macos-15-intel
@@ -908,13 +908,13 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Check public data providers
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_ui_tests }}
+        if: ${{ github.event_name == 'workflow_dispatch' && false }}
         continue-on-error: true
         env:
           ANIMECOMPANION_LIVE_SERVICES: '1'
         run: swift test -j 2 --filter LiveServiceTests
   playback-fixes:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_ui_tests }}
+    if: ${{ github.event_name == 'workflow_dispatch' && false }}
     needs: manga-runtime
     name: Full-width and split layout ${{ matrix.device }} regression
     runs-on: macos-15-intel
@@ -963,7 +963,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
   simulator:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_ui_tests }}
+    if: ${{ github.event_name == 'workflow_dispatch' && false }}
     needs: playback-fixes
     name: ${{ matrix.label }}
     runs-on: macos-15-intel

@@ -234,6 +234,23 @@ final class WebtoonReaderUITests: XCTestCase {
         XCTAssertTrue(position.waitForExistence(timeout: 10))
         XCTAssertTrue(position.label.contains("Page 1 of 8"))
     }
+    @MainActor
+    func testSavedSeriesTouchAndHoldShowsItsActions() {
+        let app = launch()
+        openFirstTitle(app)
+        app.buttons["manga-save-title"].tap()
+        app.terminate(); app.launch()
+        app.openMangaCollection("saved")
+        let saved = app.buttons["manga-saved-title-0"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 10))
+        capture("Saved-Before-Hold", app)
+        saved.press(forDuration: 1.5)
+        let remove = app.buttons["Remove from saved"]
+        let shown = remove.waitForExistence(timeout: 10)
+        capture("Saved-After-Hold", app)
+        XCTAssertEqual(app.state, .runningForeground, "Touch and hold must not end the app")
+        XCTAssertTrue(shown, "Touch and hold must show the series actions")
+    }
     @MainActor private func launch(failure: Bool = false, chapterFailure: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
