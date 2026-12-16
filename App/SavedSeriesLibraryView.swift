@@ -92,16 +92,19 @@ struct SavedSeriesLibraryView: View {
         let shown = visible(entries, links: linkMap)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 26) {
-                if !history.isEmpty && query.isEmpty && !selecting { continueReading }
+                // Kept (dimmed) while selecting, so nothing above the grid moves and the scroll position holds.
+                if !history.isEmpty && query.isEmpty {
+                    continueReading.disabled(selecting).opacity(selecting ? 0.35 : 1)
+                }
                 VStack(alignment: .leading, spacing: 14) {
                     header(total: entries.count, shown: shown.count)
                     if !categories.categories.isEmpty || !entries.isEmpty { categoryStrip(entries) }
                     if filter != .all { activeFilter }
                     content(entries: entries, shown: shown, links: linkMap)
                 }
-                if !selecting { discoverCard }
+                discoverCard.disabled(selecting).opacity(selecting ? 0.35 : 1)
             }
-            .padding(18).padding(.bottom, selecting ? 80 : 0)
+            .padding(18)
             .frame(maxWidth: 1100).frame(maxWidth: .infinity)
         }
         // Checks the shown series' sources for new chapters; the status below follows it.
@@ -110,7 +113,20 @@ struct SavedSeriesLibraryView: View {
         .accessibilityIdentifier("manga-library")
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) { if selecting { selectionBar(shown) } }
+        .toolbar {
+            // Select from anywhere in the list, not only from the header.
+            if !entries.isEmpty && filter != .duplicates {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(selecting ? "Done" : "Select") {
+                        withAnimation(AppMotion.content(reduceMotion)) { if selecting { endSelection() } else { selecting = true } }
+                    }
+                    .fontWeight(selecting ? .semibold : .regular)
+                    .accessibilityIdentifier("saved-series-select")
+                }
+            }
+        }
         .animation(AppMotion.content(reduceMotion), value: selecting)
+        .sensoryFeedback(.selection, trigger: selection)
         .animation(AppMotion.content(reduceMotion), value: columnCount)
         .sensoryFeedback(.selection, trigger: columnCount)
         .onChange(of: categories.categories) { _, value in
@@ -202,29 +218,14 @@ struct SavedSeriesLibraryView: View {
 
     private func header(total: Int, shown: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            if selecting {
-                Text(selection.isEmpty ? "Select series" : "\(selection.count) selected")
-                    .font(.title3.bold()).contentTransition(.numericText())
-                Spacer(minLength: 8)
-                Button(selection.count == shown && shown > 0 ? "Deselect all" : "Select all") { toggleSelectAll() }
-                    .font(.subheadline.weight(.medium)).disabled(shown == 0)
-                Button("Done") { withAnimation { endSelection() } }
-                    .font(.subheadline.bold()).buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
-                    .tint(Theme.accent).foregroundStyle(.black)
-            } else {
-                Text("Saved series").font(.title3.bold())
-                Text("\(total)").font(.caption.weight(.semibold)).monospacedDigit()
-                    .padding(.horizontal, 9).padding(.vertical, 4)
-                    .background(.white.opacity(0.08), in: Capsule()).foregroundStyle(.secondary)
-                Spacer(minLength: 8)
-                if total > 0 && filter != .duplicates {
-                    Button("Select") { withAnimation { selecting = true } }
-                        .font(.subheadline.weight(.medium)).accessibilityIdentifier("saved-series-select")
-                }
-                HStack(spacing: 4) {
-                    filterMenu
-                    displayMenu
-                }
+            Text("Saved series").font(.title3.bold())
+            Text("\(total)").font(.caption.weight(.semibold)).monospacedDigit()
+                .padding(.horizontal, 9).padding(.vertical, 4)
+                .background(.white.opacity(0.08), in: Capsule()).foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            HStack(spacing: 4) {
+                filterMenu
+                displayMenu
             }
         }
     }
@@ -392,7 +393,7 @@ struct SavedSeriesLibraryView: View {
                         linking = SeriesRef(id: entry.primary.id)
                     }.disabled(entry.sources.count >= MangaSeriesGroup.maximumMembers)
                     SavedCategoryMenu(seriesIDs: entry.memberIDs) { choosingCategories = entry.memberIDs }
-                    Button("Select", systemImage: "checkmark.circle") {
+                    Button("Select series", systemImage: "checkmark.circle") {
                         withAnimation { selecting = true; selection = [entry.id] }
                     }
                     Divider()
@@ -439,56 +440,37 @@ struct SavedSeriesLibraryView: View {
     }
 
     private func comparisons(entries: [MangaLibraryEntry], links: [String: MangaSourceLink]) -> some View {
-        let byRecord = Dictionary(entries.flatMap { entry in entry.memberIDs.map { ($0, entry) } }, uniquingKeysWith: { first, _ in first })
-        let pairs = catalog.pairs.filter { pair in
-            guard let a = byRecord[pair.first], let b = byRecord[pair.second], a.id != b.id else { return false }
-            return matches(a) || matches(b)
+        let pairs = catalog.pairs(in: entries).filter { matches($0.first) || matches($0.second) }
+        return DuplicateReviewList(
+            pairs: pairs,
+            link: { link($0, in: links) },
+            linkPair: { chosen in Task { await link(chosen) } },
+            linkAll: { chosen in Task { await linkAll(chosen) } },
+            ignore: { pair in withAnimation(AppMotion.content(reduceMotion)) { catalog.ignore(pair) } },
+            remove: { removal = [$0] })
+    }
+
+    /// Links every confirmed pair; pairs that share a series become one series.
+    private func linkAll(_ pairs: [SeriesMatchPair]) async {
+        var parent: [String: String] = [:]
+        func root(_ id: String) -> String {
+            var id = id
+            while let next = parent[id], next != id { id = next }
+            return id
         }
-        let width = min(220, SavedGridSize.cardWidth(width: gridWidth - 24, columns: 2))
-        return LazyVStack(alignment: .leading, spacing: 16) {
-            if pairs.isEmpty {
-                ContentUnavailableView("No duplicates found", systemImage: "square.on.square",
-                                       description: Text("Series saved from more than one source show up here, so you can link them as one."))
-            }
-            ForEach(pairs) { pair in
-                if let first = byRecord[pair.first], let second = byRecord[pair.second] {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Label(pair.match.rawValue, systemImage: pair.match == .duplicate ? "square.on.square.fill" : "square.on.square")
-                            .font(.headline)
-                        HStack(alignment: .top, spacing: 12) {
-                            ForEach([first, second], id: \.id) { entry in
-                                VStack(alignment: .leading, spacing: 8) {
-                                    NavigationLink { destination(entry, link: link(entry, in: links)) } label: {
-                                        SavedSeriesCard(record: entry.primary, linked: link(entry, in: links) != nil,
-                                                        sources: entry.sources.count, width: width)
-                                    }.buttonStyle(.plain)
-                                    Text(LinkedSourceText.summary(entry.primary)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                    if let url = entry.primary.lastChapterURL, let point = entry.primary.position(for: url) {
-                                        Text(point.chapterName).font(.caption.bold()).lineLimit(1)
-                                        Text("Page \(point.pageIndex + 1) of \(point.pageCount)").font(.caption).foregroundStyle(.secondary)
-                                    } else { Text("Not started").font(.caption).foregroundStyle(.secondary) }
-                                    Button("Remove", role: .destructive) { removal = [entry] }
-                                        .font(.subheadline).buttonStyle(.bordered).buttonBorderShape(.capsule)
-                                }.frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                        HStack(spacing: 10) {
-                            Button {
-                                Task { await link([first, second]) }
-                            } label: { Label("Link as one series", systemImage: "link") }
-                                .font(.subheadline.weight(.semibold)).buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
-                                .tint(Theme.accent).foregroundStyle(.black)
-                                .disabled(first.sources.count + second.sources.count > MangaSeriesGroup.maximumMembers)
-                                .accessibilityIdentifier("saved-duplicate-link")
-                            Button("Not a duplicate") { withAnimation { catalog.ignore(pair) } }
-                                .font(.subheadline.weight(.medium)).buttonStyle(.bordered).buttonBorderShape(.capsule)
-                        }
-                    }.padding(14).background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
-                }
-            }
+        var entries: [String: MangaLibraryEntry] = [:]
+        for pair in pairs {
+            entries[pair.first.id] = pair.first; entries[pair.second.id] = pair.second
+            let a = root(pair.first.id), b = root(pair.second.id)
+            if a != b { parent[b] = a }
         }
-        .environment(\.keepsArtwork, true)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = max(1, $0) }
+        let groups = Dictionary(grouping: entries.values, by: { root($0.id) }).values
+        for group in groups {
+            // The series read most recently keeps its source as the one that opens.
+            let ordered = group.sorted { ($0.lastReadAt ?? .distantPast) > ($1.lastReadAt ?? .distantPast) }
+            guard ordered.reduce(0, { $0 + $1.sources.count }) <= MangaSeriesGroup.maximumMembers else { continue }
+            await link(ordered)
+        }
     }
 
     /// Links whole series as one, keeping the first one's preferred source and every category.
@@ -503,38 +485,74 @@ struct SavedSeriesLibraryView: View {
 
     // MARK: Selection
 
+    /// Floats over the list while selecting: the count, a hint, and what can be done with the selection.
     private func selectionBar(_ shown: [MangaLibraryEntry]) -> some View {
         let chosen = shown.filter { selection.contains($0.id) }
         let sourceCount = chosen.reduce(0) { $0 + $1.sources.count }
-        return HStack(spacing: 10) {
-            Button { choosingCategories = chosen.flatMap(\.memberIDs) } label: {
-                Label("Categories", systemImage: "folder").frame(maxWidth: .infinity)
+        let canLink = chosen.count >= 2 && sourceCount <= MangaSeriesGroup.maximumMembers
+        let allShown = !shown.isEmpty && shown.allSatisfy { selection.contains($0.id) }
+        let hint: String = {
+            switch chosen.count {
+            case 0: return "Tap series to select them"
+            case 1: return "Select another to link them as one"
+            default:
+                return sourceCount > MangaSeriesGroup.maximumMembers
+                    ? "One series can link up to \(MangaSeriesGroup.maximumMembers) sources"
+                    : "Link as one series with \(sourceCount) sources"
             }
-            .buttonStyle(.borderedProminent).tint(Theme.accent).foregroundStyle(.black)
-            .accessibilityIdentifier("saved-selection-categories")
-            .disabled(chosen.isEmpty)
-            Button { linkingSelection = chosen } label: {
-                Label("Link", systemImage: "link").frame(maxWidth: .infinity)
+        }()
+        return VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                Button { withAnimation(AppMotion.content(reduceMotion)) { endSelection() } } label: {
+                    Image(systemName: "xmark").font(.subheadline.weight(.bold))
+                        .frame(width: 34, height: 34).background(Color.white.opacity(0.1), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("Done selecting").accessibilityIdentifier("saved-selection-done")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(chosen.isEmpty ? "Select series" : "\(chosen.count) selected")
+                        .font(.headline).monospacedDigit().contentTransition(.numericText())
+                    Text(hint).font(.caption).foregroundStyle(sourceCount > MangaSeriesGroup.maximumMembers ? Color.orange : .secondary)
+                        .lineLimit(1).contentTransition(.opacity)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                Button(allShown ? "Deselect all" : "Select all") { toggleSelectAll() }
+                    .font(.subheadline.weight(.semibold)).disabled(shown.isEmpty)
+                    .accessibilityIdentifier("saved-selection-all")
             }
-            .buttonStyle(.bordered)
-            .disabled(chosen.count < 2 || sourceCount > MangaSeriesGroup.maximumMembers)
-            .accessibilityHint("Links the selected series as one series with several sources")
-            .accessibilityIdentifier("saved-selection-link")
-            Button(role: .destructive) { removal = chosen } label: {
-                Label("Remove", systemImage: "bookmark.slash").frame(maxWidth: .infinity)
+            HStack(spacing: 8) {
+                Button { linkingSelection = chosen } label: {
+                    Label("Link", systemImage: "link").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(SelectionActionStyle(prominent: canLink))
+                .disabled(!canLink)
+                .accessibilityHint("Links the selected series as one series with several sources")
+                .accessibilityIdentifier("saved-selection-link")
+                Button { choosingCategories = chosen.flatMap(\.memberIDs) } label: {
+                    Label("Categories", systemImage: "folder").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(SelectionActionStyle(prominent: false))
+                .disabled(chosen.isEmpty)
+                .accessibilityIdentifier("saved-selection-categories")
+                Button(role: .destructive) { removal = chosen } label: {
+                    Label("Remove", systemImage: "bookmark.slash").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(SelectionActionStyle(prominent: false, destructive: true))
+                .disabled(chosen.isEmpty)
+                .accessibilityIdentifier("saved-selection-remove")
             }
-            .buttonStyle(.bordered).accessibilityIdentifier("saved-selection-remove")
-            .disabled(chosen.isEmpty)
+            .labelStyle(SelectionLabelStyle(compact: !regular))
         }
-        .font(.subheadline.weight(.semibold)).controlSize(.large).buttonBorderShape(.capsule)
-        .labelStyle(SelectionLabelStyle(compact: !regular))
-        .padding(10)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(.white.opacity(0.08)))
-        .shadow(color: .black.opacity(0.25), radius: 16, y: 6)
+        .padding(14)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(.white.opacity(0.08)))
+        .shadow(color: .black.opacity(0.3), radius: 18, y: 8)
         .frame(maxWidth: 560)
-        .padding(.horizontal, 18).padding(.bottom, 8)
+        .padding(.horizontal, 14).padding(.bottom, 6)
+        .animation(.snappy(duration: reduceMotion ? 0.12 : 0.25), value: chosen.count)
         .transition(.move(edge: .bottom).combined(with: .opacity))
+        .accessibilityIdentifier("saved-selection-bar")
     }
 
     private func toggle(_ id: String) {
@@ -542,7 +560,9 @@ struct SavedSeriesLibraryView: View {
     }
     private func toggleSelectAll() {
         let ids = Set(visible(entries, links: linkByTitle).map(\.id))
-        withAnimation(.snappy(duration: 0.2)) { selection = selection == ids ? [] : ids }
+        withAnimation(.snappy(duration: 0.2)) {
+            if !ids.isEmpty && ids.isSubset(of: selection) { selection.subtract(ids) } else { selection.formUnion(ids) }
+        }
     }
     private func endSelection() { selecting = false; selection = [] }
 
@@ -611,6 +631,24 @@ struct SavedSeriesLibraryView: View {
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.accent.opacity(0.18)))
         }.buttonStyle(.plain).accessibilityIdentifier("manga-discover-stories")
+    }
+}
+
+/// The selection bar's buttons: the main action filled with the accent once it can run.
+private struct SelectionActionStyle: ButtonStyle {
+    let prominent: Bool
+    var destructive = false
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(prominent ? Color.black : destructive ? Color.red : Color.primary)
+            .frame(minHeight: 44)
+            .padding(.horizontal, 10)
+            .background(prominent ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color.white.opacity(0.1)), in: Capsule())
+            .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.snappy(duration: 0.2), value: prominent)
     }
 }
 

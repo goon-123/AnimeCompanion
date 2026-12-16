@@ -51,9 +51,14 @@ final class MangaReadingStore: ObservableObject {
     }
     /// Saves `title`, unless it looks like a series already in Saved: then it
     /// returns the matches so the person can link it, keep both or cancel.
-    func saveOrAsk(_ title: MangaTitleReference, chapters: [SourceMangaChapter], showMature: Bool) async -> DuplicateSaveRequest? {
-        let matches = duplicates(of: title, showMature: showMature)
-        guard matches.isEmpty else { return DuplicateSaveRequest(title: title, chapters: chapters, matches: Array(matches.prefix(6))) }
+    /// `cover` is the fingerprint of the cover just shown, when it's on the device.
+    func saveOrAsk(_ title: MangaTitleReference, chapters: [SourceMangaChapter], cover: UInt64? = nil,
+                   showMature: Bool) async -> DuplicateSaveRequest? {
+        let found = Array(duplicates(of: title, cover: cover, showMature: showMature).prefix(6))
+        guard found.isEmpty else {
+            return DuplicateSaveRequest(title: title, chapters: chapters, matches: found.map(\.entry),
+                                        details: Dictionary(found.map { ($0.entry.id, $0.match) }, uniquingKeysWith: { first, _ in first }))
+        }
         await save(title, saved: true, chapters: chapters)
         return nil
     }
@@ -87,9 +92,10 @@ final class MangaReadingStore: ObservableObject {
     }
     /// Saved series that look like `title`, for the person to confirm. Empty when
     /// it's already saved or linked, so saving it again never asks twice.
-    func duplicates(of title: MangaTitleReference, showMature: Bool) -> [MangaLibraryEntry] {
+    /// Titles, authors, catalog entries and covers count; a cover alone is only a possible match.
+    func duplicates(of title: MangaTitleReference, cover: UInt64? = nil, showMature: Bool) -> [(entry: MangaLibraryEntry, match: SeriesMatch)] {
         guard !loading, !unreadable, record(title.id)?.saved != true, state.group(containing: title.id) == nil else { return [] }
-        return MangaDuplicateFinder.matches(for: title, in: libraryEntries(showMature: showMature), identities: catalog.identities)
+        return catalog.matches(for: title, cover: cover, among: libraryEntries(showMature: showMature))
     }
     /// Linked sources whose chapter numbers line up with `id`'s, so progress applies to them too.
     func sourcesSharingProgress(with id: String) -> [String] {

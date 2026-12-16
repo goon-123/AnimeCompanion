@@ -466,7 +466,11 @@ private struct MangaTitleDetailContent: View {
             return
         }
         let title = current, chapters = model.chapters, mature = showMature
-        Task { duplicate = await reading.saveOrAsk(title, chapters: chapters, showMature: mature) }
+        Task {
+            // The cover on screen counts too, so a series saved under another title is still recognized.
+            let cover = await CoverFingerprints.ofShownCover(title, extensions: extensions)
+            duplicate = await reading.saveOrAsk(title, chapters: chapters, cover: cover, showMature: mature)
+        }
     }
     private var status: String {
         switch model.manga.status {

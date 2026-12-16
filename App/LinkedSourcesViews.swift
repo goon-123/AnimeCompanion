@@ -478,9 +478,8 @@ struct LinkSeriesPicker: View {
         let own = entries.first { $0.contains(titleID) }
         let ownCount = own?.sources.count ?? 1
         let others = entries.filter { !$0.contains(titleID) }
-        let suggested = reading.record(titleID).map {
-            MangaDuplicateFinder.matches(for: $0.title, in: others, identities: catalog.identities)
-        } ?? []
+        let ranked = suggestions(own: own, others: others)
+        let suggested = ranked.0, best = ranked.1
         let suggestedIDs = Set(suggested.map(\.id))
         let rest = others.filter { !suggestedIDs.contains($0.id) }
             .sorted { $0.primary.title.manga.title.localizedStandardCompare($1.primary.title.manga.title) == .orderedAscending }
@@ -488,14 +487,18 @@ struct LinkSeriesPicker: View {
             List {
                 if query.isEmpty {
                     if !suggested.isEmpty {
-                        Section("Looks like the same series") {
-                            ForEach(suggested) { row($0, ownCount: ownCount) }
+                        Section {
+                            ForEach(suggested) { row($0, ownCount: ownCount, match: best[$0.id]) }
+                        } header: {
+                            Text("Looks like the same series")
+                        } footer: {
+                            Text("Matched by catalog entries, other titles, authors and covers kept on this device. Check before linking.")
                         }
                     }
                     Section("Saved series") { ForEach(rest) { row($0, ownCount: ownCount) } }
                 } else {
                     let found = (suggested + rest).filter(matches)
-                    Section { ForEach(found) { row($0, ownCount: ownCount) } }
+                    Section { ForEach(found) { row($0, ownCount: ownCount, match: best[$0.id]) } }
                     if found.isEmpty { ContentUnavailableView.search(text: query) }
                 }
             }
@@ -519,17 +522,42 @@ struct LinkSeriesPicker: View {
         entry.sources.contains { $0.title.manga.title.localizedCaseInsensitiveContains(query) || $0.title.source.name.localizedCaseInsensitiveContains(query) }
     }
 
-    private func row(_ entry: MangaLibraryEntry, ownCount: Int) -> some View {
+    /// Every source of this series is compared; each other series keeps its best match, best first.
+    private func suggestions(own: MangaLibraryEntry?, others: [MangaLibraryEntry]) -> ([MangaLibraryEntry], [String: SeriesMatch]) {
+        let sources = own?.sources ?? reading.record(titleID).map { [$0] } ?? []
+        var best: [String: SeriesMatch] = [:]
+        var suggested: [MangaLibraryEntry] = []
+        for source in sources {
+            for found in catalog.matches(for: source.title, cover: catalog.cover(of: source.id), among: others) {
+                if let known = best[found.entry.id] {
+                    if found.match.score > known.score { best[found.entry.id] = found.match }
+                } else {
+                    best[found.entry.id] = found.match
+                    suggested.append(found.entry)
+                }
+            }
+        }
+        suggested.sort { (best[$0.id]?.score ?? 0) > (best[$1.id]?.score ?? 0) }
+        return (suggested, best)
+    }
+
+    private func row(_ entry: MangaLibraryEntry, ownCount: Int, match: SeriesMatch? = nil) -> some View {
         let fits = ownCount + entry.sources.count <= MangaSeriesGroup.maximumMembers
         return Button { confirming = entry } label: {
             HStack(spacing: 12) {
-                MangaCover(title: entry.primary.title, width: 40).frame(width: 40, height: 60)
+                MangaCover(title: entry.primary.title, width: match == nil ? 40 : 56)
+                    .frame(width: match == nil ? 40 : 56, height: match == nil ? 60 : 84)
                     .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
+                    if let match { MatchConfidenceLabel(confidence: match.confidence).scaleEffect(0.9, anchor: .leading) }
                     Text(entry.primary.title.manga.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
                     Text(entry.sources.map(\.title.source.name).joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     Text(fits ? LinkedSourceText.summary(entry.primary) : "Too many sources to link")
                         .font(.caption2).foregroundStyle(fits ? Color.secondary : Color.orange).lineLimit(1)
+                    if let match {
+                        Text(match.reasons.map(\.label).joined(separator: " · ")).font(.caption2)
+                            .foregroundStyle(match.reasons.contains(where: \.isCaution) ? Color.orange : Color.secondary).lineLimit(2)
+                    }
                 }
                 Spacer(minLength: 4)
                 if entry.hasSeveralSources { SeriesBadge(sources: entry.sources.count, tracked: false, compact: true) }
@@ -558,6 +586,8 @@ struct DuplicateSaveRequest: Identifiable {
     let title: MangaTitleReference
     let chapters: [SourceMangaChapter]
     let matches: [MangaLibraryEntry]
+    /// What suggests each match, by entry ID.
+    var details: [String: SeriesMatch] = [:]
 }
 
 /// Asks before saving a possible duplicate: link it as another source of the
@@ -596,6 +626,15 @@ struct DuplicateSaveSheet: View {
                             card("Adding", title: request.title, detail: newDetail, accent: true)
                         }
                         .id(match.id).transition(.opacity)
+                        if let detail = request.details[match.id] {
+                            VStack(alignment: .leading, spacing: 8) {
+                                MatchConfidenceLabel(confidence: detail.confidence)
+                                MatchReasonChips(reasons: detail.reasons)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(12).background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .id("why-" + match.id).transition(.opacity)
+                        }
                         if request.matches.count > 1 { otherMatches }
                         actions(match)
                     }

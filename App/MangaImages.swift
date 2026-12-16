@@ -261,4 +261,15 @@ struct SourceCoverStore: Sendable {
     func isKept(archive: CoverArchive = .shared) async -> Bool {
         await archive.record(for: titleKey)?.origin == address
     }
+    /// Where the cover kept for this title came from, or nil when none is kept.
+    /// Changes when a new cover replaces it, without reading the picture.
+    func keptOrigin(archive: CoverArchive = .shared) async -> String? {
+        if let record = await archive.record(for: titleKey) { return record.origin ?? "kept" }
+        return await archive.contains(addressKey) ? "address|" + address : nil
+    }
+    /// The cover kept for this title, from the device only.
+    func keptData(archive: CoverArchive = .shared) async -> Data? {
+        if let data = await archive.data(for: titleKey) { return data }
+        return await archive.data(for: addressKey)
+    }
 }

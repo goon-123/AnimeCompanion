@@ -88,6 +88,7 @@ struct MangaBakaSourceLinkSection: View {
 
 /// Offered both after a contextual library search and when browsing a source directly.
 struct MangaSourceLinkControl: View {
+    @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var links: MangaSourceLinkStore
     @EnvironmentObject private var reading: MangaReadingStore
@@ -175,7 +176,9 @@ struct MangaSourceLinkControl: View {
     }
     /// A source linked to MangaBaka is saved too, asking first if it looks like a saved series.
     private func saveLinked() async {
-        duplicate = await reading.saveOrAsk(title, chapters: chapters, showMature: contentPreferences.mangaBakaContent.allowsMatureSources)
+        let cover = await CoverFingerprints.ofShownCover(title, extensions: extensions)
+        duplicate = await reading.saveOrAsk(title, chapters: chapters, cover: cover,
+                                            showMature: contentPreferences.mangaBakaContent.allowsMatureSources)
     }
 }
 

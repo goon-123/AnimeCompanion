@@ -234,6 +234,38 @@ final class WebtoonReaderUITests: XCTestCase {
         XCTAssertTrue(position.waitForExistence(timeout: 10))
         XCTAssertTrue(position.label.contains("Page 1 of 8"))
     }
+    /// Touch and hold on a saved series used to end the app. Its actions must
+    /// show, Select must start selecting with the floating bar, and the link
+    /// picker must open from the same menu.
+    @MainActor
+    func testSavedSeriesTouchAndHoldShowsItsActionsAndSelects() {
+        let app = launch()
+        openFirstTitle(app)
+        app.buttons["manga-save-title"].tap()
+        app.terminate(); app.launch()
+        app.openMangaCollection("saved")
+        let saved = app.buttons["manga-saved-title-0"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 10))
+        saved.press(forDuration: 1.5)
+        XCTAssertTrue(app.buttons["Remove from saved"].waitForExistence(timeout: 10), "Touch and hold must show the series actions")
+        XCTAssertEqual(app.state, .runningForeground, "Touch and hold must not end the app")
+        capture("Saved-Context-Menu", app)
+        app.buttons["Select series"].tap()
+        let done = app.buttons["saved-selection-done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "Select must show the floating selection bar")
+        XCTAssertFalse(app.buttons["saved-selection-link"].isEnabled, "One series can't be linked on its own")
+        XCTAssertTrue(app.buttons["saved-selection-remove"].isEnabled)
+        capture("Saved-Selecting", app)
+        done.tap()
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        saved.press(forDuration: 1.5)
+        let linkAction = app.buttons["Link with another series…"]
+        XCTAssertTrue(linkAction.waitForExistence(timeout: 10)); linkAction.tap()
+        XCTAssertTrue(app.navigationBars["Link a series"].waitForExistence(timeout: 10), "The link picker must open from the menu")
+        capture("Saved-Link-Picker", app)
+        app.navigationBars["Link a series"].buttons["Cancel"].tap()
+        XCTAssertEqual(app.state, .runningForeground)
+    }
     @MainActor private func launch(failure: Bool = false, chapterFailure: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
