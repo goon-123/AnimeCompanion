@@ -36,6 +36,8 @@ final class MangaBakaStore: ObservableObject {
         self.keychain = keychain ?? MangaBakaAccountKeychain()
         self.api = api ?? MangaBakaClient()
         #endif
+        if !previewAccounts, let data = try? Data(contentsOf: syncLogFile),
+           let log = try? JSONDecoder().decode(MangaBakaSyncLog.self, from: data) { syncLog = log }
     }
     @Published private(set) var savedAccounts: [MangaBakaAccountIdentity] = []
     @Published private(set) var activeAccountID: UUID?
@@ -107,6 +109,7 @@ final class MangaBakaStore: ObservableObject {
         activeAccountID = value.selectedID; credential = value.selected?.credential
         profile = value.selected?.profile; connected = credential != nil
         accountError = nil; notice = nil
+        readingList = activeAccountID.flatMap { storedList($0) }
         recommendationCache = cache(for: activeAccountID)
         if let credential {
             let scoped = try? recommendationCache.load(credential: credential)
@@ -215,6 +218,7 @@ final class MangaBakaStore: ObservableObject {
             if id == activeAccountID { activate(next) }
             else { accounts = next; savedAccounts = next.identities }
             try? cache(for: id).clear()
+            try? FileManager.default.removeItem(at: listFile(id))
         } catch { accountError = error.localizedDescription }
     }
     func prepareForAppReset() {
@@ -222,7 +226,7 @@ final class MangaBakaStore: ObservableObject {
         refreshTasks.values.forEach { $0.task.cancel() }; refreshTasks.removeAll()
         recommendationTask?.cancel(); recommendationTask = nil
         credential = nil; connected = false; accounts = .init(); savedAccounts = []; activeAccountID = nil
-        clearLibrary()
+        clearLibrary(); readingList = nil; syncLog = MangaBakaSyncLog()
     }
     func disconnect() { if let id = activeAccountID { removeAccount(id) } }
     private func clearLibrary() {
@@ -231,6 +235,7 @@ final class MangaBakaStore: ObservableObject {
         recommendationSnapshot = nil; recommendationCacheNotice = nil
         libraryGeneration = UUID(); library = []; entries = [:]; libraryState = nil; libraryPage = 0; refreshSeen = nil; libraryCompletedAt = nil
         loadingLibrary = false; hasMoreLibrary = false; libraryTotal = nil; libraryError = nil
+        listCheck?.cancel(); listCheck = nil; checkingList = false; listCheckError = nil; listCheckLoaded = 0; listCheckTotal = nil
     }
     private func validCredential() async throws -> MangaBakaCredential {
         guard let current = credential else { throw MangaBakaError.unauthorized }
@@ -420,6 +425,12 @@ final class MangaBakaStore: ObservableObject {
             for entry in response.items { entries[entry.id] = entry }
             libraryPage = page; hasMoreLibrary = response.hasNext; libraryTotal = response.total
             if !response.hasNext { libraryCompletedAt = Date(); completedRevision = revision }
+            // The whole list, every state, is the reading list as it is now.
+            if !response.hasNext, state == nil, let id = profile?.id {
+                setReadingList(MangaBakaReadingList(accountID: id, library: library))
+            } else {
+                noteList(response.items.map { entry -> (Int, MangaBakaReadingList.Entry?) in (entry.id, MangaBakaReadingList.Entry(entry)) })
+            }
         } catch is CancellationError {} catch { if connectionID == attempt, libraryGeneration == request { libraryError = error.localizedDescription } }
     }
     func loadEntry(_ series: MangaBakaSeries) async throws -> MangaBakaLibraryEntry? {
@@ -428,6 +439,7 @@ final class MangaBakaStore: ObservableObject {
             let value = try await api.entry(id: series.id, credential: validCredential())?.attaching(series)
             guard attempt == connectionID else { throw CancellationError() }
             entries[series.id] = value
+            noteList([(series.id, value.map(MangaBakaReadingList.Entry.init))])
             return value
         } catch {
             guard attempt == connectionID else { throw CancellationError() }
@@ -446,10 +458,12 @@ final class MangaBakaStore: ObservableObject {
             guard let confirmed = try await api.entry(id: series.id, credential: key)?.attaching(series) else { throw MangaBakaError.invalidResponse }
             guard attempt == connectionID else { throw CancellationError() }
             entries[series.id] = confirmed
+            noteList([(series.id, MangaBakaReadingList.Entry(confirmed))])
             notice = "Saved to MangaBaka."
         } catch is CancellationError { throw CancellationError() }
         catch {
             guard attempt == connectionID else { throw CancellationError() }
+            noteList([(series.id, MangaBakaReadingList.Entry(state: update.state, chapter: update.chapter))])
             notice = "Saved on MangaBaka. Refresh to load the latest progress."
         }
         libraryPage = 0; revision = UUID()
@@ -459,15 +473,34 @@ final class MangaBakaStore: ObservableObject {
         let key = try await validCredential()
         try checkProgressAccount(link, connection: expectedConnection)
         guard let entry = try await api.entry(id: link.library.seriesID, credential: key) else {
+            try checkProgressAccount(link, connection: expectedConnection)
+            noteList([(link.library.seriesID, nil)])
             throw MangaBakaError.message("Add this title to your MangaBaka library before updating progress.")
         }
         try checkProgressAccount(link, connection: expectedConnection)
         guard entry.id == link.library.seriesID else { throw MangaBakaError.invalidResponse }
+        noteList([(entry.id, MangaBakaReadingList.Entry(entry))])
         return entry
     }
-    /// Re-read the remote value and patch only forward chapter progress on the linked account.
+    /// Re-read the remote value and patch only forward chapter progress on the
+    /// linked account. The result is kept in the sync log for the series page.
     func advanceChapterProgress(for link: MangaSourceLink, chapter: Double, expectedConnection: UUID,
                                 isAllowed: @escaping () -> Bool) async throws -> Double {
+        let previous = syncLog.record(for: link.id)
+        do {
+            let value = try await sendChapterProgress(for: link, chapter: chapter, expectedConnection: expectedConnection, isAllowed: isAllowed)
+            setSync(.init(outcome: .synced, chapter: value), for: link)
+            return value
+        } catch is CancellationError {
+            if syncLog.record(for: link.id)?.outcome == .pending { setSync(previous, for: link) }
+            throw CancellationError()
+        } catch {
+            setSync(.init(outcome: .failed, chapter: chapter, message: error.localizedDescription), for: link)
+            throw error
+        }
+    }
+    private func sendChapterProgress(for link: MangaSourceLink, chapter: Double, expectedConnection: UUID,
+                                     isAllowed: @escaping () -> Bool) async throws -> Double {
         _ = try MangaBakaProgressUpdate(chapter: chapter)
         try checkProgressAccount(link, connection: expectedConnection)
         guard isAllowed() else { throw CancellationError() }
@@ -477,8 +510,11 @@ final class MangaBakaStore: ObservableObject {
         let key = try await validCredential()
         try checkProgressAccount(link, connection: expectedConnection)
         guard isAllowed() else { throw CancellationError() }
+        setSync(.init(outcome: .pending, chapter: chapter), for: link)
         guard let entry = try await api.entry(id: id, credential: key) else {
-            throw MangaBakaError.message("This title is no longer in your MangaBaka library. Link it again before updating progress.")
+            try checkProgressAccount(link, connection: expectedConnection)
+            noteList([(id, nil)])
+            throw MangaBakaError.message("This title isn't in your MangaBaka reading list. Add it to the list before updating progress.")
         }
         try checkProgressAccount(link, connection: expectedConnection)
         guard isAllowed() else { throw CancellationError() }
@@ -514,6 +550,7 @@ final class MangaBakaStore: ObservableObject {
         let value = series.flatMap { try? entry.attaching($0) } ?? entry
         entries[entry.id] = value
         library = library.map { $0.id == value.id ? value : $0 }
+        noteList([(value.id, MangaBakaReadingList.Entry(value))])
         libraryPage = 0; revision = UUID()
     }
     func remove(_ series: MangaBakaSeries, expectedConnection: UUID? = nil) async throws {
@@ -524,7 +561,156 @@ final class MangaBakaStore: ObservableObject {
         try await api.remove(id: series.id, credential: validCredential())
         guard attempt == connectionID else { throw CancellationError() }
         entries[series.id] = nil; library.removeAll { $0.id == series.id }; libraryPage = 0
+        noteList([(series.id, nil)])
         notice = "Removed from your MangaBaka library."; revision = UUID()
+    }
+
+    // MARK: Reading list and sync results
+
+    // A link to a MangaBaka series says which MangaBaka page a saved series
+    // belongs to. It is not tracking: only the reading list says what is in
+    // the person's MangaBaka list, with which status.
+
+    /// The connected account's whole reading list as last checked, kept on
+    /// this device so the library can show what is tracked without a request.
+    @Published private(set) var readingList: MangaBakaReadingList?
+    @Published private(set) var checkingList = false
+    @Published private(set) var listCheckError: String?
+    /// Entries read so far by a running check, and the list's size when MangaBaka gives it.
+    @Published private(set) var listCheckLoaded = 0
+    @Published private(set) var listCheckTotal: Int?
+    /// The last chapter update sent for each linked series on this device.
+    @Published private(set) var syncLog = MangaBakaSyncLog()
+    private var listCheck: Task<Void, Never>?
+
+    /// The list for the connected account, or nil when it hasn't been checked.
+    var currentReadingList: MangaBakaReadingList? {
+        guard let list = readingList, connected, list.accountID == profile?.id else { return nil }
+        return list
+    }
+    /// Where a series with these links stands with the connected account.
+    func trackingState(_ links: [MangaSourceLink]) -> MangaBakaTrackingState {
+        MangaBakaTrackingState(links: links, accountID: connected ? profile?.id : nil, list: currentReadingList)
+    }
+    /// The last sync result for this link, when it was sent with the connected account.
+    func syncRecord(_ link: MangaSourceLink?) -> MangaBakaSyncRecord? {
+        guard let link, connected, link.library.accountID == profile?.id else { return nil }
+        return syncLog.record(for: link.id)
+    }
+
+    /// Reads the whole reading list, every page, without changing the list on
+    /// screen. A check already running is joined rather than started twice.
+    func checkReadingList() async {
+        if let listCheck { await listCheck.value; return }
+        guard connected else { listCheckError = "Connect MangaBaka to check your reading list."; return }
+        let connection = connectionID
+        checkingList = true; listCheckError = nil; listCheckLoaded = 0; listCheckTotal = nil
+        let work = Task { [weak self] in
+            guard let self else { return }
+            defer { if self.connectionID == connection { self.checkingList = false; self.listCheck = nil } }
+            do {
+                if self.profile == nil { await self.refreshProfile() }
+                guard connection == self.connectionID else { throw CancellationError() }
+                guard let accountID = self.profile?.id else { throw MangaBakaError.unauthorized }
+                var all: [MangaBakaLibraryEntry] = [], seen = Set<Int>(), page = 1
+                while true {
+                    try Task.checkCancellation()
+                    let response = try await self.api.library(self.validCredential(), page: page, state: nil)
+                    guard connection == self.connectionID else { throw CancellationError() }
+                    let fresh = response.items.filter { seen.insert($0.id).inserted }
+                    all += fresh
+                    self.listCheckLoaded = all.count; self.listCheckTotal = response.total
+                    guard response.hasNext else { break }
+                    guard !fresh.isEmpty else { throw MangaBakaError.message("MangaBaka sent the same page twice. Try the check again.") }
+                    page += 1
+                }
+                for entry in all { self.entries[entry.id] = entry }
+                self.setReadingList(MangaBakaReadingList(accountID: accountID, library: all))
+            } catch is CancellationError {} catch {
+                if connection == self.connectionID { self.listCheckError = error.localizedDescription }
+            }
+        }
+        listCheck = work
+        await work.value
+    }
+    /// Checks the list when it was never checked for this account, or not for `age` seconds.
+    func checkReadingListIfStale(age: TimeInterval = 6 * 3600) async {
+        guard connected, !checkingList else { return }
+        if let list = currentReadingList, Date().timeIntervalSince(list.checkedAt) < age { return }
+        await checkReadingList()
+    }
+
+    /// Adds a linked series to the reading list. The entry is read first: one
+    /// already in the list (added elsewhere since the check) is left exactly as
+    /// it is. Throws for connection and account problems.
+    func addToReadingList(_ item: MangaBakaTrackingCheck.Item, update: MangaBakaLibraryUpdate,
+                          expectedConnection: UUID) async throws -> MangaBakaAddOutcome {
+        let id = item.seriesID
+        guard connected, expectedConnection == connectionID, profile?.id == item.link.library.accountID else { throw CancellationError() }
+        guard saving.insert(id).inserted else { return .failed("This entry is being saved. Try again in a moment.") }
+        defer { saving.remove(id) }
+        let key = try await validCredential()
+        guard expectedConnection == connectionID else { throw CancellationError() }
+        if let existing = try await api.entry(id: id, credential: key) {
+            guard expectedConnection == connectionID else { throw CancellationError() }
+            noteList([(id, MangaBakaReadingList.Entry(existing))])
+            return .alreadyInList(.init(existing))
+        }
+        guard expectedConnection == connectionID else { throw CancellationError() }
+        try await api.save(id: id, update: update, existing: false, credential: key)
+        guard expectedConnection == connectionID else { throw CancellationError() }
+        // A confirmed write stays added if only the follow-up read fails.
+        let confirmed = try? await api.entry(id: id, credential: key)
+        guard expectedConnection == connectionID else { throw CancellationError() }
+        let entry = confirmed.map(MangaBakaReadingList.Entry.init) ?? .init(state: update.state, chapter: update.chapter)
+        noteList([(id, entry)])
+        libraryPage = 0; revision = UUID()
+        return .added(entry)
+    }
+
+    private func setReadingList(_ list: MangaBakaReadingList?) {
+        readingList = list
+        #if DEBUG
+        if previewAccounts { return }
+        #endif
+        guard let id = activeAccountID else { return }
+        let file = listFile(id)
+        guard let list, let data = try? JSONEncoder().encode(list) else { try? FileManager.default.removeItem(at: file); return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+    /// Keeps a checked list current as entries are read, saved or removed.
+    /// An unchecked list stays unchecked: one entry says nothing about the rest.
+    /// `changes` pairs series ids with their entry, or nil when not in the list.
+    private func noteList(_ changes: [(Int, MangaBakaReadingList.Entry?)]) {
+        guard var list = currentReadingList else { return }
+        for (id, entry) in changes where id > 0 {
+            if let entry { list.entries[id] = entry } else { list.remove(id) }
+        }
+        guard list != readingList else { return }
+        setReadingList(list)
+    }
+    private func setSync(_ record: MangaBakaSyncRecord?, for link: MangaSourceLink) {
+        if let record { syncLog.set(record, for: link.id) } else { syncLog.clear(link.id) }
+        #if DEBUG
+        if previewAccounts { return }
+        #endif
+        guard let data = try? JSONEncoder().encode(syncLog) else { return }
+        try? FileManager.default.createDirectory(at: syncLogFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: syncLogFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+    private var privateDirectory: URL {
+        cacheDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("MangaBakaPrivate", isDirectory: true)
+    }
+    private func listFile(_ id: UUID) -> URL { privateDirectory.appendingPathComponent(id.uuidString.lowercased() + ".list.json") }
+    private var syncLogFile: URL { privateDirectory.appendingPathComponent("progress-sync.json") }
+    private func storedList(_ id: UUID) -> MangaBakaReadingList? {
+        #if DEBUG
+        if previewAccounts { return nil }
+        #endif
+        guard let data = try? Data(contentsOf: listFile(id)) else { return nil }
+        return try? JSONDecoder().decode(MangaBakaReadingList.self, from: data)
     }
 }
 
