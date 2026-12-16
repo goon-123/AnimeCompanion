@@ -144,6 +144,7 @@ struct DuplicateReviewList: View {
 /// Two saved series side by side, with what suggests they are one series.
 struct SeriesMatchCard: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @EnvironmentObject private var account: MangaBakaStore
     let pair: SeriesMatchPair
     let link: (MangaLibraryEntry) -> MangaSourceLink?
     let linkPair: ([MangaLibraryEntry]) -> Void
@@ -213,7 +214,8 @@ struct SeriesMatchCard: View {
                     .overlay { MangaCover(title: record.title, width: coverWidth) }
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(alignment: .topTrailing) {
-                        SeriesBadge(sources: entry.sources.count, tracked: link(entry) != nil, compact: true).padding(6)
+                        SeriesBadge(sources: entry.sources.count, tracking: account.trackingState(link(entry).map { [$0] } ?? []), compact: true)
+                            .padding(6)
                     }
                     .frame(maxWidth: coverWidth)
             }

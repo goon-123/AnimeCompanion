@@ -34,15 +34,31 @@ enum LibraryCustomizationPreview {
             return try JSONDecoder().decode([MangaBakaLibraryEntry].self, from: JSONSerialization.data(withJSONObject: values))
                 .filter { state == nil || $0.state == state }
         }
-        let values: [[String: Any]] = [73, 74, 75].map { id in
+        return try JSONDecoder().decode([MangaBakaLibraryEntry].self, from: JSONSerialization.data(withJSONObject: listValues))
+            .filter { state == nil || $0.state == state }
+    }
+    static var listValues: [[String: Any]] {
+        [73, 74, 75].map { id in
             ["series_id": id, "series": series(id), "state": id == 75 ? "completed" : "reading", "progress_chapter": id == 75 ? 40 : 4.5]
         }
-        return try JSONDecoder().decode([MangaBakaLibraryEntry].self, from: JSONSerialization.data(withJSONObject: values))
-            .filter { state == nil || $0.state == state }
+    }
+    /// Reads and adds to the preview list one entry at a time (tracking preview only).
+    static func trackingEntry(_ request: URLRequest, url: URL) throws -> (Data, HTTPURLResponse)? {
+        guard MangaTrackingPreview.active, url.path.hasPrefix("/v1/my/library/"), let id = Int(url.lastPathComponent) else { return nil }
+        let method = request.httpMethod ?? "GET"
+        var status = 200
+        let payload: [String: Any]
+        if method == "POST" || method == "PUT" {
+            MangaTrackingPreview.added.add(id, body: request.httpBody); payload = ["data": true]
+        } else if let entry = MangaTrackingPreview.added.entry(id) ?? listValues.first(where: { $0["series_id"] as? Int == id }) {
+            payload = ["data": entry]
+        } else { payload = ["data": NSNull()]; status = 404 }
+        return (try JSONSerialization.data(withJSONObject: payload), HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }
 }
 struct LibraryCustomizationTransport: HTTPTransport {
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if let url = request.url, url.host == "api.mangabaka.org", let response = try LibraryCustomizationPreview.trackingEntry(request, url: url) { return response }
         guard let url = request.url, url.host == "api.mangabaka.org", request.httpMethod == nil || request.httpMethod == "GET" else { throw ServiceError.invalidResponse }
         let payload: [String: Any]
         if MangaBakaAccountsPreview.active && url.path == "/v1/my/profile" {
@@ -58,13 +74,17 @@ struct LibraryCustomizationTransport: HTTPTransport {
             }
             let paginated = LibraryCustomizationPreview.controlsActive && all.contains { $0.id == 807 }
             let entries = paginated ? all.filter { page == 1 ? $0.id != 807 : $0.id == 807 } : all
-            payload = ["data": entries.map { entry -> [String: Any] in ["series_id": entry.id, "series": LibraryCustomizationPreview.series(entry.id),
-                "state": entry.state, "progress_chapter": entry.chapter ?? 0, "rating": entry.rating.map { $0 as Any } ?? NSNull(), "updated_at": entry.updatedAt.map { $0 as Any } ?? NSNull()] },
-                "pagination": ["page": page, "count": all.count, "next": paginated && page == 1 ? "/owned-page-2" as Any : NSNull()]]
+            var data = entries.map { entry -> [String: Any] in ["series_id": entry.id, "series": LibraryCustomizationPreview.series(entry.id),
+                "state": entry.state, "progress_chapter": entry.chapter ?? 0, "rating": entry.rating.map { $0 as Any } ?? NSNull(), "updated_at": entry.updatedAt.map { $0 as Any } ?? NSNull()] }
+            if MangaTrackingPreview.active { data += MangaTrackingPreview.added.all.filter { state == nil || $0["state"] as? String == state } }
+            payload = ["data": data,
+                "pagination": ["page": page, "count": MangaTrackingPreview.active ? data.count : all.count, "next": paginated && page == 1 ? "/owned-page-2" as Any : NSNull()]]
         } else if url.path.hasPrefix("/v1/my/library/") { payload = ["data": NSNull()] }
         else if url.path.hasSuffix("/recommendations") { payload = ["results": []] }
         else if url.path.hasSuffix("/status") { payload = ["cold_start": true, "library_count": 3] }
-        else if let id = Int(url.lastPathComponent), [73, 74, 75].contains(id) { payload = ["data": LibraryCustomizationPreview.series(id)] }
+        else if let id = Int(url.lastPathComponent), [73, 74, 75].contains(id) || (MangaTrackingPreview.active && id == MangaTrackingPreview.notInList) {
+            payload = ["data": LibraryCustomizationPreview.series(id)]
+        }
         else { payload = ["data": []] }
         return (try JSONSerialization.data(withJSONObject: payload), HTTPURLResponse(url: url, statusCode: url.path.hasPrefix("/v1/my/library/") ? 404 : 200, httpVersion: nil, headerFields: nil)!)
     }

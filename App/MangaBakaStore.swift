@@ -235,7 +235,8 @@ final class MangaBakaStore: ObservableObject {
         recommendationSnapshot = nil; recommendationCacheNotice = nil
         libraryGeneration = UUID(); library = []; entries = [:]; libraryState = nil; libraryPage = 0; refreshSeen = nil; libraryCompletedAt = nil
         loadingLibrary = false; hasMoreLibrary = false; libraryTotal = nil; libraryError = nil
-        listCheck?.cancel(); listCheck = nil; checkingList = false; listCheckError = nil; listCheckLoaded = 0; listCheckTotal = nil
+        listCheck?.cancel(); listCheck = nil; checkingList = false; listCheckError = nil; listCheckProblem = nil
+        listCheckLoaded = 0; listCheckTotal = nil
     }
     private func validCredential() async throws -> MangaBakaCredential {
         guard let current = credential else { throw MangaBakaError.unauthorized }
@@ -576,6 +577,8 @@ final class MangaBakaStore: ObservableObject {
     @Published private(set) var readingList: MangaBakaReadingList?
     @Published private(set) var checkingList = false
     @Published private(set) var listCheckError: String?
+    /// Set when the check stopped for the account or the connection, not this list.
+    @Published private(set) var listCheckProblem: MangaBakaRunProblem?
     /// Entries read so far by a running check, and the list's size when MangaBaka gives it.
     @Published private(set) var listCheckLoaded = 0
     @Published private(set) var listCheckTotal: Int?
@@ -602,9 +605,9 @@ final class MangaBakaStore: ObservableObject {
     /// screen. A check already running is joined rather than started twice.
     func checkReadingList() async {
         if let listCheck { await listCheck.value; return }
-        guard connected else { listCheckError = "Connect MangaBaka to check your reading list."; return }
+        guard connected else { listCheckError = "Connect MangaBaka to check your reading list."; listCheckProblem = .signIn; return }
         let connection = connectionID
-        checkingList = true; listCheckError = nil; listCheckLoaded = 0; listCheckTotal = nil
+        checkingList = true; listCheckError = nil; listCheckProblem = nil; listCheckLoaded = 0; listCheckTotal = nil
         let work = Task { [weak self] in
             guard let self else { return }
             defer { if self.connectionID == connection { self.checkingList = false; self.listCheck = nil } }
@@ -627,7 +630,10 @@ final class MangaBakaStore: ObservableObject {
                 for entry in all { self.entries[entry.id] = entry }
                 self.setReadingList(MangaBakaReadingList(accountID: accountID, library: all))
             } catch is CancellationError {} catch {
-                if connection == self.connectionID { self.listCheckError = error.localizedDescription }
+                if connection == self.connectionID {
+                    self.listCheckProblem = MangaBakaRunProblem(error)
+                    self.listCheckError = self.listCheckProblem?.message ?? error.localizedDescription
+                }
             }
         }
         listCheck = work

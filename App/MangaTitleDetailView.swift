@@ -222,6 +222,7 @@ private struct MangaTitleDetailContent: View {
                         readingAction
                         LinkedSourcesBar(titleID: title.id, switchSource: switchSource)
                         MangaSourceLinkControl(title: current, requestedTarget: linkingTo, chapters: model.chapters)
+                        SeriesStatusCard(titleID: title.id)
                     }.padding(.horizontal, 20).accessibilityIdentifier("manga-primary-actions")
                     if visibleSections.isEmpty {
                         Text("Details are hidden. Use Arrange sections in the options menu to show more.")

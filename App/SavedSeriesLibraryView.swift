@@ -18,12 +18,16 @@ struct SavedSeriesLibraryView: View {
     let history: [MangaReadingRecord]
 
     enum Filter: String, CaseIterable {
-        case all = "All series", several = "Several sources", linked = "Linked", unlinked = "Not linked", duplicates = "Possible duplicates"
+        case all = "All series", several = "Several sources", linked = "Linked"
+        case tracked = "In MangaBaka list", notInList = "Linked, not in list"
+        case unlinked = "Not linked", duplicates = "Possible duplicates"
         var icon: String {
             switch self {
             case .all: return "square.grid.2x2"
             case .several: return "square.stack"
             case .linked: return "link"
+            case .tracked: return "checklist"
+            case .notInList: return "link.circle"
             case .unlinked: return "link.badge.plus"
             case .duplicates: return "square.on.square"
             }
@@ -52,6 +56,9 @@ struct SavedSeriesLibraryView: View {
     /// A series whose sources are being compared, or that's being linked with another.
     @State private var comparing: SeriesRef?
     @State private var linking: SeriesRef?
+    @State private var checkingList = false
+    /// The "not in your list" count the person dismissed; the notice returns when it changes.
+    @AppStorage("savedSeries.trackingNotice.dismissed") private var dismissedMissing = -1
     @StateObject private var sourcesLoader = LinkedSourcesLoader()
 
     private struct SeriesRef: Identifiable { let id: String }
@@ -86,10 +93,19 @@ struct SavedSeriesLibraryView: View {
         entry.memberIDs.lazy.compactMap { links[$0] }.first
     }
 
+    /// Where each saved series stands with MangaBaka, by entry id.
+    private func trackingMap(_ entries: [MangaLibraryEntry]) -> [String: SeriesTracking] {
+        let byTitle = links.linksByTitle
+        guard !byTitle.isEmpty else { return [:] }
+        return Dictionary(entries.map { ($0.id, account.tracking(memberIDs: $0.memberIDs, byTitle: byTitle)) }, uniquingKeysWith: { first, _ in first })
+    }
+
     var body: some View {
         let entries = entries
         let linkMap = linkByTitle
-        let shown = visible(entries, links: linkMap)
+        let tracking = trackingMap(entries)
+        let shown = visible(entries, links: linkMap, tracking: tracking)
+        let missing = tracking.values.filter { $0.state == .notInList }.count
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 26) {
                 // Kept (dimmed) while selecting, so nothing above the grid moves and the scroll position holds.
@@ -98,9 +114,10 @@ struct SavedSeriesLibraryView: View {
                 }
                 VStack(alignment: .leading, spacing: 14) {
                     header(total: entries.count, shown: shown.count)
+                    if missing > 0, missing != dismissedMissing, filter != .duplicates, !selecting { trackingNotice(missing) }
                     if !categories.categories.isEmpty || !entries.isEmpty { categoryStrip(entries) }
                     if filter != .all { activeFilter }
-                    content(entries: entries, shown: shown, links: linkMap)
+                    content(entries: entries, shown: shown, links: linkMap, tracking: tracking)
                 }
                 discoverCard.disabled(selecting).opacity(selecting ? 0.35 : 1)
             }
@@ -133,7 +150,10 @@ struct SavedSeriesLibraryView: View {
             if !categoryID.isEmpty, !value.contains(where: { $0.id.uuidString == categoryID }) { categoryID = "" }
         }
         .onChange(of: filter) { _, value in if value == .duplicates { endSelection() } }
+        // Keeps "in your list" current without a request on every visit.
+        .task(id: account.connectionID) { await account.checkReadingListIfStale() }
         .sheet(isPresented: $importing) { LibraryImportSheet() }
+        .sheet(isPresented: $checkingList) { MangaBakaTrackingCheckView() }
         .sheet(isPresented: $editingCategories) {
             AppNavigationStack { SavedCategoryEditor(savedIDs: Set(entries.map(\.primary.id))) }.presentationDetents([.medium, .large])
         }
@@ -189,7 +209,8 @@ struct SavedSeriesLibraryView: View {
     private func inCategory(_ entry: MangaLibraryEntry, _ category: SavedCategory) -> Bool {
         entry.memberIDs.contains { categories.value.contains($0, in: category.id) }
     }
-    private func visible(_ entries: [MangaLibraryEntry], links: [String: MangaSourceLink]) -> [MangaLibraryEntry] {
+    private func visible(_ entries: [MangaLibraryEntry], links: [String: MangaSourceLink],
+                         tracking: [String: SeriesTracking]) -> [MangaLibraryEntry] {
         let filtered = entries.filter { entry in
             if let category = selectedCategory, !inCategory(entry, category) { return false }
             guard matches(entry) else { return false }
@@ -197,6 +218,8 @@ struct SavedSeriesLibraryView: View {
             case .all, .duplicates: return true
             case .several: return entry.hasSeveralSources
             case .linked: return link(entry, in: links) != nil
+            case .tracked: return tracking[entry.id]?.state.isTracked == true
+            case .notInList: return tracking[entry.id]?.state == .notInList
             case .unlinked: return link(entry, in: links) == nil
             }
         }
@@ -257,6 +280,8 @@ struct SavedSeriesLibraryView: View {
             Toggle("Show source and unread", isOn: $showsDetails.animation(AppMotion.content(reduceMotion)))
             Divider()
             Button("Edit categories", systemImage: "folder.badge.gearshape") { editingCategories = true }
+            Button("Check MangaBaka list…", systemImage: "checklist") { checkingList = true }
+                .accessibilityIdentifier("saved-series-check-list")
             Button("Import from Tachimanga…", systemImage: "tray.and.arrow.down") { importing = true }
         } label: {
             controlIcon("square.grid.2x2", active: preferredColumns != 0)
@@ -314,6 +339,33 @@ struct SavedSeriesLibraryView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    /// Linked series that aren't in the MangaBaka list, once the list was checked.
+    private func trackingNotice(_ missing: Int) -> some View {
+        HStack(spacing: 12) {
+            Button { checkingList = true } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "link").font(.subheadline.weight(.bold)).foregroundStyle(LinkStyle.tint)
+                        .frame(width: 32, height: 32).background(LinkStyle.tint.opacity(0.14), in: Circle())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(missing == 1 ? "1 linked series isn't in your MangaBaka list" : "\(missing) linked series aren't in your MangaBaka list")
+                            .font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
+                        Text("Review and choose which to add").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+                }.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("saved-series-tracking-notice")
+            Button { withAnimation(AppMotion.content(reduceMotion)) { dismissedMissing = missing } } label: {
+                Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("Hide this notice")
+        }
+        .padding(12).background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+        .transition(.opacity)
+    }
+
     private var activeFilter: some View {
         Button { withAnimation(AppMotion.content(reduceMotion)) { filter = .all } } label: {
             HStack(spacing: 6) {
@@ -332,22 +384,23 @@ struct SavedSeriesLibraryView: View {
     // MARK: Content
 
     @ViewBuilder
-    private func content(entries: [MangaLibraryEntry], shown: [MangaLibraryEntry], links: [String: MangaSourceLink]) -> some View {
+    private func content(entries: [MangaLibraryEntry], shown: [MangaLibraryEntry], links: [String: MangaSourceLink],
+                         tracking: [String: SeriesTracking]) -> some View {
         if filter == .duplicates {
             comparisons(entries: entries, links: links)
         } else if shown.isEmpty {
             emptyState(entries: entries)
         } else {
-            grid(shown, links: links)
+            grid(shown, links: links, tracking: tracking)
         }
     }
 
-    private func grid(_ entries: [MangaLibraryEntry], links: [String: MangaSourceLink]) -> some View {
+    private func grid(_ entries: [MangaLibraryEntry], links: [String: MangaSourceLink], tracking: [String: SeriesTracking]) -> some View {
         let width = cardWidth
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: SavedGridSize.spacing, alignment: .top), count: columnCount),
                          spacing: showsDetails && width >= 110 ? 18 : SavedGridSize.spacing) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                cell(entry, link: link(entry, in: links), width: width)
+                cell(entry, link: link(entry, in: links), tracking: tracking[entry.id] ?? .local, width: width)
                     .accessibilityIdentifier("manga-saved-title-\(index)")
             }
         }
@@ -369,8 +422,8 @@ struct SavedSeriesLibraryView: View {
     }
 
     @ViewBuilder
-    private func cell(_ entry: MangaLibraryEntry, link: MangaSourceLink?, width: CGFloat) -> some View {
-        let card = SavedSeriesCard(record: entry.primary, linked: link != nil, sources: entry.sources.count, width: width,
+    private func cell(_ entry: MangaLibraryEntry, link: MangaSourceLink?, tracking: SeriesTracking, width: CGFloat) -> some View {
+        let card = SavedSeriesCard(record: entry.primary, tracking: tracking, sources: entry.sources.count, width: width,
                                    showsDetails: showsDetails, selecting: selecting, selected: selection.contains(entry.id))
         if selecting {
             Button { toggle(entry.id) } label: { card }.buttonStyle(.plain)
@@ -400,7 +453,7 @@ struct SavedSeriesLibraryView: View {
                     Button("Remove from saved", systemImage: "bookmark.slash", role: .destructive) { removal = [entry] }
                 } preview: {
                     // The system hosts the preview away from this screen: give it what it reads.
-                    SavedSeriesPreview(entry: entry, linked: link != nil)
+                    SavedSeriesPreview(entry: entry, tracking: tracking)
                         .environmentObject(extensions)
                         .environment(\.keepsArtwork, true)
                 }
@@ -553,7 +606,8 @@ struct SavedSeriesLibraryView: View {
         if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
     }
     private func toggleSelectAll() {
-        let ids = Set(visible(entries, links: linkByTitle).map(\.id))
+        let entries = entries
+        let ids = Set(visible(entries, links: linkByTitle, tracking: trackingMap(entries)).map(\.id))
         withAnimation(.snappy(duration: 0.2)) {
             if !ids.isEmpty && ids.isSubset(of: selection) { selection.subtract(ids) } else { selection.formUnion(ids) }
         }

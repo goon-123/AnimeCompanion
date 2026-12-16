@@ -108,6 +108,11 @@ public struct MangaBakaTrackingCheck: Sendable {
         public let state: MangaBakaTrackingState
         /// The highest whole chapter finished on this device, across the series' sources.
         public let localChapter: Double?
+        public init(seriesKey: String, link: MangaSourceLink, title: MangaTitleReference,
+                    state: MangaBakaTrackingState, localChapter: Double?) {
+            self.seriesKey = seriesKey; self.link = link; self.title = title
+            self.state = state; self.localChapter = localChapter
+        }
         public var id: String { link.id }
         public var seriesID: Int { link.library.seriesID }
         public var name: String { link.library.title.isEmpty ? title.manga.title : link.library.title }

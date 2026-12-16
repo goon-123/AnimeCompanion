@@ -3,24 +3,30 @@ import AnimeCore
 
 // MARK: Badge
 
-/// The corner badge on a saved series. A stack with a count shows a series
-/// read from several sources; a mint link shows it's tracked on MangaBaka.
+/// The corner badge on a saved series. A stack with a count shows a series read
+/// from several sources. A mint link shows a MangaBaka link only; a series in
+/// the MangaBaka reading list shows its status symbol in the status colour
+/// instead. An orange mark shows the last progress sync failed.
 struct SeriesBadge: View {
     let sources: Int
-    let tracked: Bool
+    var tracking: MangaBakaTrackingState = .local
+    var syncFailed = false
     var compact = false
+    private var glyph: CGFloat { compact ? 8.5 : 10.5 }
     var body: some View {
-        if sources > 1 || tracked {
+        if sources > 1 || tracking != .local || syncFailed {
             HStack(spacing: compact ? 3 : 4) {
                 if sources > 1 {
-                    Image(systemName: "square.stack.fill").font(.system(size: compact ? 8.5 : 10.5, weight: .bold))
+                    Image(systemName: "square.stack.fill").font(.system(size: glyph, weight: .bold))
                     Text("\(sources)").font(.system(size: compact ? 10 : 12, weight: .bold, design: .rounded)).monospacedDigit()
                 }
-                if sources > 1 && tracked {
+                if sources > 1 && tracking != .local {
                     Capsule().fill(Color.white.opacity(0.3)).frame(width: 1, height: compact ? 9 : 11)
                 }
-                if tracked {
-                    Image(systemName: "link").font(.system(size: compact ? 8.5 : 10.5, weight: .heavy)).foregroundStyle(LinkStyle.tint)
+                trackingGlyph
+                if syncFailed {
+                    Image(systemName: "exclamationmark.circle.fill").font(.system(size: glyph + 1, weight: .bold))
+                        .foregroundStyle(StatusPalette.orange)
                 }
             }
             .foregroundStyle(.white)
@@ -29,16 +35,53 @@ struct SeriesBadge: View {
             .background(Color.black.opacity(0.4), in: Capsule())
             .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5))
             .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+            // Always on a dark capsule over the cover: use the bright status colours.
+            .environment(\.colorScheme, .dark)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
+        }
+    }
+    @ViewBuilder private var trackingGlyph: some View {
+        switch tracking {
+        case .local: EmptyView()
+        case .tracked(let entry):
+            let tone = TrackingStatusTone(reading: entry.state)
+            Image(systemName: tone.symbol(reading: true)).font(.system(size: glyph + 1.5, weight: .bold)).foregroundStyle(tone.color)
+        case .otherAccount:
+            Image(systemName: "link").font(.system(size: glyph, weight: .heavy)).foregroundStyle(.white.opacity(0.55))
+        case .unchecked, .notInList:
+            Image(systemName: "link").font(.system(size: glyph, weight: .heavy)).foregroundStyle(LinkStyle.tint)
         }
     }
     private var label: String {
         var parts: [String] = []
         if sources > 1 { parts.append("\(sources) linked sources") }
-        if tracked { parts.append("Linked to MangaBaka") }
+        if let text = SeriesTrackingText.accessibility(tracking) { parts.append(text) }
+        if syncFailed { parts.append("Last MangaBaka sync failed") }
         return parts.joined(separator: ", ")
     }
+}
+
+/// Words for a series' MangaBaka state, shared by badges, cards and the status card.
+enum SeriesTrackingText {
+    static func accessibility(_ state: MangaBakaTrackingState) -> String? {
+        switch state {
+        case .local: return nil
+        case .otherAccount: return "Linked through another MangaBaka account"
+        case .unchecked: return "Linked to MangaBaka, list not checked"
+        case .notInList: return "Linked to MangaBaka, not in your list"
+        case .tracked(let entry): return entry.label + " in your MangaBaka list"
+        }
+    }
+    /// A short line for cards; nil where the badge says enough.
+    static func card(_ state: MangaBakaTrackingState) -> String? {
+        switch state {
+        case .local, .otherAccount, .unchecked: return nil
+        case .notInList: return "Not in MangaBaka list"
+        case .tracked(let entry): return entry.label + (entry.chapter.map { $0 > 0 ? " · Ch. " + chapter($0) : "" } ?? "")
+        }
+    }
+    static func chapter(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...2))) }
 }
 
 /// Up to three source covers fanned out, for the source selector.
@@ -568,7 +611,7 @@ struct LinkSeriesPicker: View {
                     }
                 }
                 Spacer(minLength: 4)
-                if entry.hasSeveralSources { SeriesBadge(sources: entry.sources.count, tracked: false, compact: true) }
+                if entry.hasSeveralSources { SeriesBadge(sources: entry.sources.count, compact: true) }
             }.contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(!fits || working)

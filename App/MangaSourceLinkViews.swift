@@ -20,7 +20,10 @@ struct MangaBakaSourceLinkSection: View {
                 HStack(spacing: 14) {
                     MangaCover(title: source, width: 54).frame(width: 54, height: 80)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
-                        .overlay(alignment: .bottomTrailing) { LinkedMark(diameter: 22).offset(x: 7, y: 7) }
+                        .overlay(alignment: .bottomTrailing) {
+                            LinkedMark(diameter: 22, tracking: account.tracking(memberIDs: reading.linkedSources(of: link.title.id).map(\.id) + [link.title.id],
+                                                                                byTitle: links.linksByTitle)).offset(x: 7, y: 7)
+                        }
                         .padding(.trailing, 4).padding(.bottom, 4)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Reading from").font(.caption.weight(.semibold)).foregroundStyle(LinkStyle.tint)
@@ -117,7 +120,8 @@ struct MangaSourceLinkControl: View {
                 let current = links.link(for: target)
                 Text(target.title).font(.subheadline.bold()).lineLimit(2)
                 if let current, memberIDs.contains(current.title.id) {
-                    LinkedPill(text: "Linked to your library")
+                    // A link names the MangaBaka series; only the reading list says it's tracked.
+                    LinkedPill(text: linkText(account.trackingState([current])))
                     if current.title.id == title.id {
                         Button("MangaBaka progress", systemImage: "checkmark.circle") { progressSettings = true }
                             .font(.subheadline).accessibilityIdentifier("manga-linked-progress")
@@ -141,9 +145,9 @@ struct MangaSourceLinkControl: View {
                 }
                 Button("Choose a different library entry") { choosing = true }.font(.caption)
             } else {
-                Button { choosing = true } label: { Label("Link to My Library", systemImage: "link.badge.plus") }
+                Button { choosing = true } label: { Label("Link to MangaBaka", systemImage: "link.badge.plus") }
                     .buttonStyle(.bordered).accessibilityIdentifier("manga-link-to-library")
-                Text("Find this series on MangaBaka, add it to your library and open this source from it.").font(.caption).foregroundStyle(.secondary)
+                Text("Find this series on MangaBaka, add it to your reading list and open this source from it.").font(.caption).foregroundStyle(.secondary)
             }
             if let error = links.error { Text(error).font(.caption).foregroundStyle(.orange) }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
@@ -171,6 +175,13 @@ struct MangaSourceLinkControl: View {
                 AppNavigationStack { MangaLibrarySourcePicker(title: title) { chosen = $0; savePending = true } }
             }
             .sheet(item: $duplicate) { DuplicateSaveSheet(request: $0) }
+    }
+    private func linkText(_ state: MangaBakaTrackingState) -> String {
+        switch state {
+        case .tracked(let entry): return "In your MangaBaka list · " + entry.label
+        case .notInList: return "Linked · not in your list"
+        default: return "Linked to MangaBaka"
+        }
     }
     /// A source linked to MangaBaka is saved too, asking first if it looks like a saved series.
     private func saveLinked() async {

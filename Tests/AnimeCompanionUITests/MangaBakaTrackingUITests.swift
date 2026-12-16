@@ -1,0 +1,120 @@
+import XCTest
+import UIKit
+
+/// Saved series linked to MangaBaka: what's tracked, adding to the list, and
+/// opening a series' source from its MangaBaka page. Owned fixtures only: The
+/// Glass Harbor is Reading and Orbit Runner Completed in the preview list;
+/// Lanterns After Rain is linked but not in it.
+final class MangaBakaTrackingUITests: XCTestCase {
+    @MainActor private func launch() -> XCUIApplication {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-reset-content-preferences", "--ui-phase2-preview", "--ui-customization-preview",
+                               "--ui-webtoon-preview", "--ui-tracking-preview", "--ui-webtoon-session", UUID().uuidString]
+        app.launch()
+        XCTAssertTrue(app.appTab("My Library").waitForExistence(timeout: 25))
+        app.openMangaCollection("saved")
+        return app
+    }
+    @MainActor private func card(_ app: XCUIApplication, _ title: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'manga-saved-title-' AND label BEGINSWITH %@", title)).firstMatch
+    }
+    @MainActor private func waitForLabel(_ element: XCUIElement, containing text: String, timeout: TimeInterval = 20) {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", text), object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: timeout), .completed,
+                       "Expected “\(text)” in “\(element.exists ? element.label : "missing element")”\n")
+    }
+    @MainActor private func capture(_ name: String, _ app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "Tracking-\(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone")-\(name)"
+        attachment.lifetime = .keepAlways; add(attachment)
+    }
+
+    /// A link alone isn't tracking: each card says whether its series is in the list.
+    @MainActor func testSavedSeriesTellLinkedFromTracked() {
+        let app = launch()
+        let harbor = card(app, "The Glass Harbor"), orbit = card(app, "Orbit Runner"), lanterns = card(app, "Lanterns After Rain")
+        XCTAssertTrue(harbor.waitForExistence(timeout: 20), app.debugDescription)
+        waitForLabel(harbor, containing: "Reading in your MangaBaka list")
+        waitForLabel(orbit, containing: "Completed in your MangaBaka list")
+        waitForLabel(lanterns, containing: "not in your list")
+        let notice = app.buttons["saved-series-tracking-notice"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 10), "A linked series missing from the list must be pointed out")
+        XCTAssertTrue(notice.label.contains("1 linked series"))
+        capture("Saved-Linked-And-Tracked", app)
+
+        // The filter shows only linked series that aren't in the list.
+        app.buttons["saved-series-filter"].tap()
+        app.buttons["Linked, not in list"].tap()
+        XCTAssertTrue(lanterns.waitForExistence(timeout: 10))
+        XCTAssertFalse(harbor.exists); XCTAssertFalse(orbit.exists)
+        capture("Saved-Filter-Not-In-List", app)
+    }
+
+    /// Only the series the person picks are added, after a preview and a confirmation.
+    @MainActor func testCheckAddsOnlyTheChosenSeries() {
+        let app = launch()
+        let notice = app.buttons["saved-series-tracking-notice"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 25), app.debugDescription); notice.tap()
+        let candidate = app.buttons["tracking-candidate-76"]
+        XCTAssertTrue(candidate.waitForExistence(timeout: 20), app.debugDescription)
+        let missing = app.descendants(matching: .any)["tracking-summary-missing"]
+        XCTAssertTrue(missing.waitForExistence(timeout: 5)); XCTAssertTrue(missing.label.contains("1"), missing.label)
+        let add = app.buttons["tracking-add-selected"]
+        XCTAssertFalse(add.isEnabled, "Nothing is added until a series is chosen")
+        candidate.tap()
+        waitForLabel(candidate, containing: "Will add as Plan to read", timeout: 5)
+        capture("Check-Preview", app)
+        XCTAssertTrue(add.isEnabled); add.tap()
+        let confirm = app.buttons["Add 1 to MangaBaka"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10), "Adding must ask first\n" + app.debugDescription)
+        capture("Check-Confirm", app)
+        confirm.tap()
+        XCTAssertTrue(app.staticTexts["tracking-result-added"].waitForExistence(timeout: 20), app.debugDescription)
+        waitForLabel(candidate, containing: "Added as Plan to read")
+        XCTAssertTrue(app.descendants(matching: .any)["tracking-summary-tracked"].label.contains("3"))
+        capture("Check-Added", app)
+        app.buttons["Done"].firstMatch.tap()
+        waitForLabel(card(app, "Lanterns After Rain"), containing: "Plan to read in your MangaBaka list")
+        XCTAssertFalse(app.buttons["saved-series-tracking-notice"].exists, "Nothing is left to add")
+    }
+
+    /// "Open [source] page" on a linked series opens the source on top, and
+    /// Back returns to the series page, then to Saved.
+    @MainActor func testOpeningTheSourceFromALinkedSeriesKeepsBackInOrder() {
+        let app = launch()
+        let harbor = card(app, "The Glass Harbor")
+        XCTAssertTrue(harbor.waitForExistence(timeout: 20), app.debugDescription); harbor.tap()
+        let series = app.scrollViews["mangabaka-detail-scroll"]
+        XCTAssertTrue(series.waitForExistence(timeout: 20), app.debugDescription)
+        let options = app.buttons["manga-linked-source-options"]
+        app.revealInContent(options, upward: false)
+        options.tap()
+        let open = app.buttons["Open Glass House page"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10)); open.tap()
+        let title = app.staticTexts["manga-detail-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 20), "The source page must open\n" + app.debugDescription)
+        XCTAssertTrue(title.isHittable, "The source page must be on top, not under the series page")
+        XCTAssertFalse(series.exists && series.isHittable, "The series page must not cover the source page")
+        capture("Source-On-Top", app)
+
+        // The status card on the source page says it's tracked.
+        let status = app.buttons["series-status-toggle"]
+        app.revealInContent(status, upward: false)
+        XCTAssertTrue(status.waitForExistence(timeout: 10)); status.tap()
+        let list = app.descendants(matching: .any)["series-status-list"]
+        XCTAssertTrue(list.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(list.label.contains("Reading"), list.label)
+        capture("Source-Status-Card", app)
+
+        app.navigationBars.buttons.firstMatch.tap()
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: title)
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 10), .completed, "Back must leave the source page")
+        XCTAssertTrue(series.waitForExistence(timeout: 10)); XCTAssertTrue(series.isHittable, "Back must return to the series page")
+        capture("Back-To-Series", app)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(card(app, "The Glass Harbor").waitForExistence(timeout: 10), "Back again must return to Saved")
+        XCTAssertFalse(app.staticTexts["manga-detail-title"].exists, "No source page may be left underneath")
+    }
+}

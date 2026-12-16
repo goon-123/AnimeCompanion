@@ -128,10 +128,6 @@ struct MangaBakaDetailView: View {
                     .environment(\.animeDetailContext, true).toolbar(.visible, for: .navigationBar)
                     .animeNavigation().mangaBakaNavigation()
             }
-            .navigationDestination(for: MangaTitleRoute.self) { route in
-                MangaTitleDetailView(title: route.title, linkingTo: route.linkingTo, resumeOnOpen: route.resume).id(route)
-                    .toolbar(.visible, for: .navigationBar)
-            }
             .navigationDestination(for: MangaBakaAnimeSearchRoute.self) { route in
                 DiscoveryBrowseView(category: .trending, selection: .current(), initialQuery: route.title)
                     .id(route).toolbar(.visible, for: .navigationBar).animeNavigation().mangaBakaNavigation()
@@ -371,6 +367,7 @@ struct MangaBakaDetailView: View {
             }
         } else {
             MangaBakaSourceLinkSection(series: series, showsChapterList: true)
+            if let linkedSource { SeriesStatusCard(titleID: linkedSource.title.id) }
             if let linkedSource, let readingTitle {
                 MangaTitleDetailView(title: readingTitle, linkingTo: linkedSource.library, chaptersOnly: true,
                                      refreshID: refreshToken)
