@@ -240,15 +240,27 @@ final class WebtoonReaderUITests: XCTestCase {
     @MainActor
     func testSavedSeriesTouchAndHoldShowsItsActionsAndSelects() {
         let app = launch()
-        openFirstTitle(app)
-        app.buttons["manga-save-title"].tap()
+        // Saves from the title's header, which doesn't wait for chapters to load.
+        let source = app.buttons["manga-source-preview-en"]
+        XCTAssertTrue(source.waitForExistence(timeout: 20), app.debugDescription); source.tap()
+        let title = app.buttons["manga-title-0"]
+        XCTAssertTrue(title.waitForExistence(timeout: 20), app.debugDescription); title.tap()
+        let save = app.buttons["manga-save-title"]
+        XCTAssertTrue(save.waitForExistence(timeout: 20), app.debugDescription)
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: save)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 20), .completed); save.tap()
+        let savedLabel = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Saved series'"), object: save)
+        XCTAssertEqual(XCTWaiter.wait(for: [savedLabel], timeout: 20), .completed, app.debugDescription)
         app.terminate(); app.launch()
         app.openMangaCollection("saved")
         let saved = app.buttons["manga-saved-title-0"]
-        XCTAssertTrue(saved.waitForExistence(timeout: 10))
+        XCTAssertTrue(saved.waitForExistence(timeout: 20), app.debugDescription)
+        capture("Saved-Before-Hold", app)
         saved.press(forDuration: 1.5)
-        XCTAssertTrue(app.buttons["Remove from saved"].waitForExistence(timeout: 10), "Touch and hold must show the series actions")
+        let remove = app.buttons["Remove from saved"]
+        let shown = remove.waitForExistence(timeout: 10)
         XCTAssertEqual(app.state, .runningForeground, "Touch and hold must not end the app")
+        XCTAssertTrue(shown, "Touch and hold must show the series actions\n" + app.debugDescription)
         capture("Saved-Context-Menu", app)
         app.buttons["Select series"].tap()
         let done = app.buttons["saved-selection-done"]
