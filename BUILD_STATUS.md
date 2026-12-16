@@ -1,3 +1,67 @@
+## Touch and hold, selection and duplicate matching (0.62.62, build 217)
+
+[Unsigned IPA for build 217](IPA_LINK)
+
+CI_SUMMARY
+
+- **Touch and hold works again.** Touching and holding a series in Saved
+  series no longer ends the app. The menu has Continue reading, Compare
+  sources, Link with another series, Categories, Select series and Remove
+  from saved, above a larger card with the cover, source, chapter count and
+  where you read to.
+- **Select from anywhere.** Select is in the navigation bar, which stays at
+  the top while you scroll, and in each series' touch-and-hold menu. The
+  page doesn't move when you start or finish selecting: Continue reading and
+  Find your next story stay in place, dimmed.
+- **A floating selection bar.** It shows how many series are selected, a
+  hint such as "Link as one series with 3 sources", Select all, and Link,
+  Categories and Remove. Link lights up once two or more series can be
+  linked. Each tap gives a light haptic.
+- **Duplicates found by cover too.** Covers already kept on the phone get a
+  small fingerprint (no downloads), so the same cover on two sources is
+  noticed even when the titles differ. This is combined with MangaBaka,
+  AniList and MAL IDs, the title, other titles a source lists in its
+  description, romanized spellings ("Shoujo" and "Shojo"), similar titles,
+  and authors and artists. A matching cover alone is only a possible match,
+  and different authors count against one.
+- **Reviewing possible duplicates.** Saved series → filter → Possible
+  duplicates groups pairs into Very likely the same, Likely the same and
+  Possible matches. Each pair shows both covers side by side with title,
+  source, chapter count, authors and where you read to, and chips saying
+  why (Same catalog entry, Alternative title, Similar cover, Same author;
+  Different authors in orange). Link as one series, Not the same, or remove
+  either one. "Link all very likely" links those pairs after you confirm.
+- **Same matching when saving and linking.** Saving a series that looks
+  like one you have shows how sure the match is and why. Link with another
+  series lists the closest matches first, with their confidence.
+- Nothing is ever linked without your confirmation.
+
+Phone checks
+
+1. Saved series: touch and hold several series, including one with several
+   sources. The app stays open and the menu and larger card show. Try each
+   action: Continue reading, Compare sources, Link with another series,
+   Categories, Select series, Remove from saved (then Cancel).
+2. Touch and hold in All, Anime and Manga & Novels too: menus open and
+   their actions work.
+3. Scroll far down Saved series and tap Select in the navigation bar. The
+   list doesn't jump. Select a few series: the bar counts them and the hint
+   changes. Tap Done or the X: you're still at the same place.
+4. Select two series of the same story and tap Link. They become one entry
+   with both sources.
+5. Possible duplicates: check the groups and the reasons. Tap Not the same
+   on one pair: it goes and doesn't come back after a restart.
+6. Save a series from a second source with a different title but the same
+   cover or author: the prompt shows how sure the match is and why.
+7. Then the build 216 checks below (1 to 6).
+8. Build 215: linked sources and duplicates (1 to 8).
+9. Build 214: All tab look, manga score and status, For you values, backup
+   picker.
+10. Build 213: import preview, re-import, Undo, installing a source, titles
+    per row and pinch.
+11. Build 212: Saved series grid, categories and the linked mark.
+12. Build 210: the reader bugs in KNOWN_BUGS.md.
+
 ## Covers offline and pull to refresh (0.62.61, build 216)
 
 [Unsigned IPA for build 216](https://github.com/goon-123/AnimeCompanion/actions/runs/49649626440/artifacts/16933338212)

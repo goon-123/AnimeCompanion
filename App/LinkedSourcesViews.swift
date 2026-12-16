@@ -470,6 +470,9 @@ struct LinkSeriesPicker: View {
     @State private var query = ""
     @State private var confirming: MangaLibraryEntry?
     @State private var working = false
+    /// Closest matches, worked out once rather than on every keystroke.
+    @State private var ranked: Ranked?
+    private struct Ranked { let entries: [MangaLibraryEntry]; let best: [String: SeriesMatch] }
 
     private var showMature: Bool { contentPreferences.mangaBakaContent.allowsMatureSources }
 
@@ -478,8 +481,9 @@ struct LinkSeriesPicker: View {
         let own = entries.first { $0.contains(titleID) }
         let ownCount = own?.sources.count ?? 1
         let others = entries.filter { !$0.contains(titleID) }
-        let ranked = suggestions(own: own, others: others)
-        let suggested = ranked.0, best = ranked.1
+        let current = Dictionary(others.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let suggested = ranked?.entries.compactMap { current[$0.id] } ?? []
+        let best = ranked?.best ?? [:]
         let suggestedIDs = Set(suggested.map(\.id))
         let rest = others.filter { !suggestedIDs.contains($0.id) }
             .sorted { $0.primary.title.manga.title.localizedStandardCompare($1.primary.title.manga.title) == .orderedAscending }
@@ -503,6 +507,10 @@ struct LinkSeriesPicker: View {
                 }
             }
             .searchable(text: $query, prompt: "Search saved series")
+            .task(id: others.map(\.id)) {
+                let found = suggestions(own: own, others: others)
+                ranked = Ranked(entries: found.0, best: found.1)
+            }
             .navigationTitle("Link a series").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(working) } }
             .confirmationDialog(confirming.map { "Link “\($0.primary.title.manga.title)”?" } ?? "Link series?",

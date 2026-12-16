@@ -15,6 +15,21 @@ No other reports currently listed.
 
 ## Fixed
 
+### Build 217 (0.62.62) — awaiting phone confirmation
+
+### The app crashes when I long-press a series in the local library
+
+- Reported: 16 December 2026, on 0.62.61 (216).
+- What happened: touching and holding any series in Saved series ended the
+  app every time, so its actions (Select, Link, Categories, Remove) couldn't
+  be used.
+- Fix: the larger card shown above the actions is shown by the system away
+  from the Saved series screen. It read the cover store from that screen and
+  had no fixed size. It now has a fixed size and is given the cover store
+  directly, and covers no longer depend on the screen's display scale. A UI
+  test touches and holds a saved series on iPhone and iPad, then uses Select
+  and Link with another series.
+
 ### Build 214 (0.62.59) — awaiting phone confirmation
 
 ### All tab shows anime differently from the Anime tab

@@ -1,3 +1,77 @@
+## Touch and hold, selection and duplicate matching (0.62.62, build 217)
+
+[Unsigned IPA for build 217](IPA_LINK)
+
+Crash:
+
+- Touch and hold on a saved series crashed every time. CRASH_CAUSE
+  `SavedSeriesLibraryView.cell` now uses `SavedSeriesPreview`
+  (`SavedSeriesComponents.swift`): fixed 232 × 348 cover, no
+  `GeometryReader`, given `.environmentObject(extensions)` and
+  `keepsArtwork` explicitly. `MangaCover` guards a zero or non-finite
+  display scale and size (`pixelScale`, `pixelWidth` clamped to 4000).
+- `WebtoonReaderUITests.testSavedSeriesTouchAndHoldShowsItsActionsAndSelects`
+  (reader scope) saves a title, touches and holds it, checks the app stays
+  in the foreground, uses Select series and the floating bar, then opens
+  Link with another series.
+
+Selection:
+
+- Select/Done is a `ToolbarItem(.topBarTrailing)` from
+  `SavedSeriesLibraryView` (`saved-series-select`), beside the hub's ⋯
+  menu, plus "Select series" in the context menu. The header no longer
+  changes while selecting, and Continue reading and Discover stay (disabled,
+  dimmed), so the scroll position holds.
+- `selectionBar`: X (`saved-selection-done`), count and hint, Select all
+  (`saved-selection-all`), and Link, Categories, Remove with
+  `SelectionActionStyle` (Link is filled once it can run).
+  `.sensoryFeedback(.selection, trigger: selection)`.
+
+Matching (core, `Sources/AnimeCore/SeriesMatching.swift`):
+
+- `CoverHash`: trims flat borders, averages into 9 × 8 cells and makes a
+  64-bit difference hash; nil for flat pictures. Distance is the number of
+  differing bits: 6 or less is the same cover, 12 or less similar.
+- `SeriesFingerprint`: titles (source title, labelled alternative titles
+  from the description, MangaBaka titles), creators (author and artist,
+  placeholders dropped), catalog IDs (`mb:`, `al:`, `mal:`), cover hash.
+- `SeriesMatcher.compare` scores: shared catalog ID +100, same provider
+  with another ID −60; same title +60, alternative title +55, romanized
+  +45, similar title +45/+30/+15; same cover +40, similar +22; shared
+  creator +25, different creators −20. Very likely ≥ 85, likely ≥ 55,
+  possible ≥ 35, so a cover alone (at most 40) is only possible.
+  `matches(_:group:ignored:)` compares candidates from title, word,
+  creator and ID buckets and every pair of covers, skips sources of one
+  series and dismissed pairs, and ignores a cover shared by five or more
+  series (placeholder art). Tests in `SeriesMatchingTests`.
+
+Matching (app):
+
+- `CoverFingerprints` (actor, `Caches/cover-fingerprints.json`) hashes
+  covers already in `CoverArchive` (`SourceCoverStore.keptOrigin` /
+  `keptData`), 60 per batch, never downloading; a new cover address is
+  hashed again. `ofShownCover` hashes the cover just shown on a title page
+  for the save prompt.
+- `SavedCatalog` keeps fingerprints and `matches` (computed off the main
+  actor, newest request wins), `pairs(in:)` for the review,
+  `matches(for:cover:among:)` for the save prompt and link picker, and
+  `ignore(_:)` for every member pair (`savedSeries.ignoredPairs`). The save
+  warning only fires for likely matches or better.
+- `DuplicateReviewViews.swift`: `DuplicateReviewList` (groups by
+  confidence; Link all very likely excludes pairs with a caution and links
+  connected pairs as one series, up to 16 sources), `SeriesMatchCard`,
+  `MatchConfidenceLabel`, `MatchReasonChips`, `SavedSeriesDestination`.
+  `DuplicateSaveSheet` shows the confidence and reasons from
+  `DuplicateSaveRequest.details`; `LinkSeriesPicker` ranks with the same
+  matcher across every source of the series.
+- `MangaImagePipeline.rememberedAnySize` shows a decoded cover of another
+  width while the right one loads.
+
+Limits: a cover is only compared once it's kept on the phone (build 216
+keeps them on Wi‑Fi, 60 per launch). Alternative titles come from what a
+source puts in its description. MangaBaka lookups are the existing slow,
+cached ones.
+
 ## Covers offline and pull to refresh (0.62.61, build 216)
 
 [Unsigned IPA for build 216](https://github.com/goon-123/AnimeCompanion/actions/runs/49649626440/artifacts/16933338212)

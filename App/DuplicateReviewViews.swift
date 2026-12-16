@@ -105,9 +105,12 @@ struct DuplicateReviewList: View {
                     let shown = pairs.filter { $0.match.confidence == level }
                     if !shown.isEmpty {
                         Section {
-                            ForEach(shown) { pair in
-                                SeriesMatchCard(pair: pair, link: link, linkPair: linkPair, ignore: ignore, remove: remove)
-                                    .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 0.96))))
+                            // One pair per row on a phone, two side by side on a wide screen.
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
+                                ForEach(shown) { pair in
+                                    SeriesMatchCard(pair: pair, link: link, linkPair: linkPair, ignore: ignore, remove: remove)
+                                        .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 0.96))))
+                                }
                             }
                         } header: {
                             HStack(spacing: 8) {
