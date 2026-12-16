@@ -1,8 +1,10 @@
 ## Touch and hold, selection and duplicate matching (0.62.62, build 217)
 
-[Unsigned IPA for build 217](IPA_LINK)
+Unsigned IPA for build 217: added when CI on main finishes.
 
-CI_SUMMARY
+The touch-and-hold crash was reproduced on build 216's code in the
+simulator, and the new touch-and-hold UI test passes on the fixed code
+(iPhone). Core's 14 new matching tests pass.
 
 - **Touch and hold works again.** Touching and holding a series in Saved
   series no longer ends the app. The menu has Continue reading, Compare

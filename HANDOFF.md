@@ -1,6 +1,6 @@
 ## Touch and hold, selection and duplicate matching (0.62.62, build 217)
 
-[Unsigned IPA for build 217](IPA_LINK)
+Unsigned IPA for build 217: added when CI on main finishes.
 
 Crash:
 
@@ -20,6 +20,12 @@ Crash:
   (reader scope) saves a title, touches and holds it, checks the app stays
   in the foreground, uses Select series and the floating bar, then opens
   Link with another series.
+
+Reader UI tests: on the Intel simulators, `openFirstTitle` (used by the
+other `WebtoonReaderUITests`) timed out waiting for `manga-read`, which
+only appears once the preview chapters load. The new test saves from the
+title header (`manga-save-title`) and doesn't depend on it. The others
+weren't changed; check them before relying on the reader scope.
 
 Selection:
 
