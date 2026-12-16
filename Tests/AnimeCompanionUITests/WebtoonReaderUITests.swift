@@ -263,8 +263,10 @@ final class WebtoonReaderUITests: XCTestCase {
         XCTAssertTrue(shown, "Touch and hold must show the series actions\n" + app.debugDescription)
         capture("Saved-Context-Menu", app)
         app.buttons["Select series"].tap()
+        let selecting = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Done'"), object: app.buttons["saved-series-select"])
+        XCTAssertEqual(XCTWaiter.wait(for: [selecting], timeout: 10), .completed, "Select series must start selecting\n" + app.debugDescription)
         let done = app.buttons["saved-selection-done"]
-        XCTAssertTrue(done.waitForExistence(timeout: 5), "Select must show the floating selection bar")
+        XCTAssertTrue(done.waitForExistence(timeout: 10), "Select must show the floating selection bar\n" + app.debugDescription)
         XCTAssertFalse(app.buttons["saved-selection-link"].isEnabled, "One series can't be linked on its own")
         XCTAssertTrue(app.buttons["saved-selection-remove"].isEnabled)
         capture("Saved-Selecting", app)

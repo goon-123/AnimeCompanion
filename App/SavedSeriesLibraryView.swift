@@ -553,7 +553,6 @@ struct SavedSeriesLibraryView: View {
         .padding(.horizontal, 14).padding(.bottom, 6)
         .animation(.snappy(duration: reduceMotion ? 0.12 : 0.25), value: chosen.count)
         .transition(.move(edge: .bottom).combined(with: .opacity))
-        .accessibilityIdentifier("saved-selection-bar")
     }
 
     private func toggle(_ id: String) {
