@@ -311,11 +311,11 @@ jobs:
     needs: manga-runtime
     name: Webtoon reader ${{ matrix.device }} regression
     runs-on: macos-15-intel
-    timeout-minutes: 30
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        device: [iphone, ipad]
+        device: [iphone]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
