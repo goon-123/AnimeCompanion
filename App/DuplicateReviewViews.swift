@@ -63,15 +63,6 @@ struct MatchReasonChips: View {
     }
 }
 
-/// A linked series opens its one series page; others open the source they read from.
-struct SavedSeriesDestination: View {
-    let entry: MangaLibraryEntry
-    let link: MangaSourceLink?
-    var body: some View {
-        if let link { LinkedSavedStoryView(link: link) } else { MangaTitleDetailView(title: entry.primary.title) }
-    }
-}
-
 // MARK: Review
 
 /// Saved series that may be one series, grouped by how sure the match is.
@@ -217,7 +208,7 @@ struct SeriesMatchCard: View {
             if !list.contains(where: { SeriesMatcher.creatorKey($0) == SeriesMatcher.creatorKey(name) }) { list.append(name) }
         }
         return VStack(alignment: .leading, spacing: 6) {
-            NavigationLink { SavedSeriesDestination(entry: entry, link: link(entry)) } label: {
+            SavedSeriesLink(title: entry.primary.title, link: link(entry)) {
                 Color.clear.aspectRatio(2.0 / 3, contentMode: .fit)
                     .overlay { MangaCover(title: record.title, width: coverWidth) }
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

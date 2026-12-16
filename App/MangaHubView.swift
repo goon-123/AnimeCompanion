@@ -86,7 +86,7 @@ struct MangaHubView: View {
                 .accessibilityHint("Asks for confirmation. Saved titles and reading progress are kept.")
             if history.isEmpty { ContentUnavailableView("No reading history yet", systemImage: "clock", description: Text("The chapters you read will appear here.")) }
             ForEach(history) { record in
-                NavigationLink { MangaTitleDetailView(title: record.title) } label: {
+                NavigationLink(value: MangaTitleRoute(title: record.title)) {
                     HStack(spacing: 14) {
                         MangaCover(title: record.title, width: 60).frame(width: 60, height: 86).clipShape(RoundedRectangle(cornerRadius: 8))
                         VStack(alignment: .leading, spacing: 5) {

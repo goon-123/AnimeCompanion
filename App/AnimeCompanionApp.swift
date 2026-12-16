@@ -471,7 +471,7 @@ struct AppTabs: View {
         navigationSurface.modifier(AppSettingsPresenter(presentation: navigation.settings, enabled: navigation.supplementary == nil))
             .sheet(item: $navigation.supplementary) { destination in
             AppNavigationStack {
-                supplementary(destination.kind).animeNavigation().mangaBakaNavigation().mangaReadingNavigation()
+                supplementary(destination.kind).animeNavigation().mangaBakaNavigation()
                     .environment(\.animeSplitPresentation, false)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { navigation.supplementary = nil } } }
             }.environment(\.companionDockPresentation, nil)

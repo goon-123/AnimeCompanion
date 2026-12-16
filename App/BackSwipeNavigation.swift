@@ -24,7 +24,9 @@ struct AppNavigationStack<Root: View>: View {
         }
     }
     private var supportedRoot: some View {
-        root.background(BackSwipeBridge(enabled: true, rootBack: rootBack ?? (isPresented ? { dismiss() } : nil)))
+        // Manga routes work in every stack, including sheets.
+        root.mangaReadingNavigation()
+            .background(BackSwipeBridge(enabled: true, rootBack: rootBack ?? (isPresented ? { dismiss() } : nil)))
     }
 }
 

@@ -189,7 +189,7 @@ struct MangaInstalledSourcesView: View {
             heading("Pinned", count: pinned.count)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 150), spacing: 10)], spacing: 10) {
                 ForEach(pinned) { source in
-                    NavigationLink { MangaSourceBrowseView(source: source) } label: {
+                    NavigationLink(value: MangaSourceBrowseRoute(source: source)) {
                         VStack(spacing: 8) {
                             icon(source, size: 54)
                             Text(source.name).font(.caption.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
@@ -209,7 +209,7 @@ struct MangaInstalledSourcesView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(recent) { source in
-                        NavigationLink { MangaSourceBrowseView(source: source) } label: {
+                        NavigationLink(value: MangaSourceBrowseRoute(source: source)) {
                             HStack(spacing: 10) {
                                 icon(source, size: 34)
                                 VStack(alignment: .leading, spacing: 1) {
@@ -276,7 +276,7 @@ struct MangaInstalledSourcesView: View {
     private func row(_ source: MangaSourceReference) -> some View {
         let isPinned = reading.state.pinnedSources.contains(source.id)
         return HStack(spacing: 12) {
-            NavigationLink { MangaSourceBrowseView(source: source) } label: {
+            NavigationLink(value: MangaSourceBrowseRoute(source: source)) {
                 HStack(spacing: 12) {
                     icon(source, size: 40)
                     VStack(alignment: .leading, spacing: 3) {

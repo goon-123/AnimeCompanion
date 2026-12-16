@@ -168,7 +168,7 @@ struct HomeWidgetContent: View {
             } else {
                 LazyVGrid(columns: cardColumns, alignment: .leading, spacing: 12) {
                     ForEach(recent) { record in
-                        NavigationLink { MangaTitleDetailView(title: record.title, resumeOnOpen: true) } label: {
+                        NavigationLink(value: MangaTitleRoute(title: record.title, resume: true)) {
                             HomeContinueReadingCard(record: record)
                         }.buttonStyle(.plain).accessibilityIdentifier("home-read-" + record.id)
                     }
@@ -208,7 +208,7 @@ struct HomeWidgetContent: View {
                 quickLink("Reading sources", detail: "Extensions & history", symbol: "book.closed", tab: .manga)
                 NavigationLink { CommunityFeedView() } label: { shortcutLabel("Community", detail: "Conversations & episodes", symbol: "bubble.left.and.bubble.right") }
                 NavigationLink { SourcesSettingsView() } label: { shortcutLabel("Sources & playback", detail: "Manage your connections", symbol: "puzzlepiece.extension") }.accessibilityIdentifier("home-sources")
-                NavigationLink { MangaBakaRecommendationsView().mangaBakaNavigation() } label: { shortcutLabel("For your next read", detail: "MangaBaka recommendations", symbol: "sparkles") }
+                NavigationLink(value: MangaBakaBrowseRoute(query: MangaBakaQuery(shelf: .recommended))) { shortcutLabel("For your next read", detail: "MangaBaka recommendations", symbol: "sparkles") }
                 Button { settings = true } label: { shortcutLabel("Settings", detail: "Accounts & preferences", symbol: "gearshape") }
             }.buttonStyle(.plain)
         }

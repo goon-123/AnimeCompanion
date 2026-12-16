@@ -59,7 +59,7 @@ struct MangaReadingHistoryView: View {
                     ForEach(groups) { group in
                         Section(group.title) {
                             ForEach(group.records) { record in
-                                NavigationLink { MangaTitleDetailView(title: record.title, resumeOnOpen: true) } label: {
+                                NavigationLink(value: MangaTitleRoute(title: record.title, resume: true)) {
                                     MangaHistoryRow(record: record)
                                 }
                                 .accessibilityIdentifier("manga-history-" + record.id)

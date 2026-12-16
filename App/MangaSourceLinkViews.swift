@@ -47,9 +47,7 @@ struct MangaBakaSourceLinkSection: View {
                     }.accessibilityLabel("Linked source options").accessibilityIdentifier("manga-linked-source-options")
                 }
                 if !showsChapterList {
-                    NavigationLink {
-                        MangaTitleDetailView(title: source, linkingTo: target, resumeOnOpen: true)
-                    } label: {
+                    NavigationLink(value: MangaTitleRoute(title: source, resume: true, linkingTo: target)) {
                         Label("Continue reading", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 7)
                     }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(LinkStyle.tint).foregroundStyle(.black)
                         .accessibilityIdentifier("manga-linked-source-continue")

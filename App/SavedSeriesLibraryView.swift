@@ -375,7 +375,7 @@ struct SavedSeriesLibraryView: View {
         if selecting {
             Button { toggle(entry.id) } label: { card }.buttonStyle(.plain)
         } else {
-            NavigationLink { destination(entry, link: link) } label: { card }
+            SavedSeriesLink(title: entry.primary.title, link: link) { card }
                 .buttonStyle(.plain)
                 .contextMenu {
                     NavigationLink(value: MangaTitleRoute(title: entry.primary.title, resume: true)) {
@@ -405,12 +405,6 @@ struct SavedSeriesLibraryView: View {
                         .environment(\.keepsArtwork, true)
                 }
         }
-    }
-
-    /// A series linked to MangaBaka opens its one series page; others open the source they read from.
-    @ViewBuilder
-    private func destination(_ entry: MangaLibraryEntry, link: MangaSourceLink?) -> some View {
-        if let link { LinkedSavedStoryView(link: link) } else { MangaTitleDetailView(title: entry.primary.title) }
     }
 
     @ViewBuilder
@@ -584,7 +578,7 @@ struct SavedSeriesLibraryView: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 14) {
                     ForEach(reading.onePerSeries(history).prefix(8)) { recent in
-                        NavigationLink { MangaTitleDetailView(title: recent.title, resumeOnOpen: true) } label: {
+                        NavigationLink(value: MangaTitleRoute(title: recent.title, resume: true)) {
                             continueCard(recent).frame(width: regular ? 340 : 300)
                         }.buttonStyle(.plain)
                     }

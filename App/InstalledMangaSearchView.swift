@@ -180,7 +180,7 @@ struct InstalledMangaSearchView: View {
     private func sourceResults(_ source: MangaSourceReference) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                NavigationLink { MangaSourceBrowseView(source: source, initialQuery: search, linkingTo: linkingTo) } label: {
+                NavigationLink(value: MangaSourceBrowseRoute(source: source, initialQuery: search, linkingTo: linkingTo)) {
                     HStack(spacing: 8) {
                         Text(source.name).font(.headline).foregroundStyle(.primary)
                         Text(source.language.uppercased()).font(.caption).foregroundStyle(.secondary)
@@ -199,7 +199,7 @@ struct InstalledMangaSearchView: View {
             else if model.verificationRequired.contains(source.id) { verificationAction(source) }
             else if let error = model.errors[source.id] {
                 Text(error).font(.caption).foregroundStyle(.orange)
-                NavigationLink("Open source to retry") { MangaSourceBrowseView(source: source, initialQuery: search, linkingTo: linkingTo) }.font(.caption)
+                NavigationLink("Open source to retry", value: MangaSourceBrowseRoute(source: source, initialQuery: search, linkingTo: linkingTo)).font(.caption)
             } else if let page = model.results[source.id] {
                 if page.mangas.isEmpty { Text("No results found").font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 12) }
                 else { posters(Array(page.mangas.prefix(8)).map { .init(source: source, manga: $0) }) }
@@ -215,16 +215,16 @@ struct InstalledMangaSearchView: View {
         } else {
             // Some extensions draw their own check inside the foreground
             // search. Let that source show its interactive sheet.
-            NavigationLink {
-                MangaSourceBrowseView(source: source, initialQuery: search, linkingTo: linkingTo)
-            } label: { Label(label, systemImage: "checkmark.shield") }.font(.caption)
+            NavigationLink(value: MangaSourceBrowseRoute(source: source, initialQuery: search, linkingTo: linkingTo)) {
+                Label(label, systemImage: "checkmark.shield")
+            }.font(.caption)
         }
     }
     private func posters(_ titles: [MangaTitleReference]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: 12) {
                 ForEach(titles) { title in
-                    NavigationLink { MangaTitleDetailView(title: title, linkingTo: linkingTo) } label: {
+                    NavigationLink(value: MangaTitleRoute(title: title, linkingTo: linkingTo)) {
                         VStack(alignment: .leading, spacing: 5) {
                             MangaCover(title: title, width: 120).frame(width: 120, height: 174).clipShape(RoundedRectangle(cornerRadius: 12))
                             Text(title.manga.title).font(.caption.weight(.semibold)).lineLimit(2).foregroundStyle(.primary)

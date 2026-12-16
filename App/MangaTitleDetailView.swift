@@ -295,7 +295,7 @@ private struct MangaTitleDetailContent: View {
     /// that page (or to link it), the pill only shows the link.
     @ViewBuilder private func linkedPill(_ link: MangaSourceLink) -> some View {
         if linkingTo == nil {
-            NavigationLink { LinkedSavedStoryView(link: link) } label: {
+            NavigationLink(value: LinkedSeriesRoute(link: link)) {
                 LinkedPill(text: "Series page", showsChevron: true)
             }.buttonStyle(.plain)
                 .accessibilityLabel("Linked to MangaBaka. Open series page")

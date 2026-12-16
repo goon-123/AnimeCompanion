@@ -21,7 +21,7 @@ struct LinkedSavedStoryView: View {
                     Text(error)
                 } actions: {
                     Button("Try again") { retry += 1 }.buttonStyle(.borderedProminent)
-                    NavigationLink("Open \(link.title.source.name)") { MangaTitleDetailView(title: link.title) }
+                    NavigationLink("Open \(link.title.source.name)", value: MangaTitleRoute(title: link.title))
                 }
             } else {
                 ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)

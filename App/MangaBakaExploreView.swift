@@ -100,7 +100,7 @@ struct MediaExploreView: View {
                     searchLink(.catalogs, identifier: "unified-explore-search")
                         .padding(.trailing, 18).padding(.bottom, 16)
                 }
-            }.mangaBakaNavigation().mangaReadingNavigation()
+            }.mangaBakaNavigation()
             .task(id: "\(design.rawValue)-\(preferences.mangaBakaContent.saved)", priority: .utility) {
                 guard design == .classic else { return }
                 do { try await Task.sleep(for: .milliseconds(700)) } catch { return }

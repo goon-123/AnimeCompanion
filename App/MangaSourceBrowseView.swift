@@ -164,7 +164,7 @@ struct MangaSourceBrowseView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 12)], spacing: 12) {
                     ForEach(Array(model.mangas.enumerated()), id: \.element.id) { index, manga in
                         let title = MangaTitleReference(source: source, manga: manga)
-                        NavigationLink { MangaTitleDetailView(title: title, linkingTo: linkingTo) } label: {
+                        NavigationLink(value: MangaTitleRoute(title: title, linkingTo: linkingTo)) {
                             MangaTitleCard(title: title, saved: reading.record(title.id)?.saved == true)
                         }.buttonStyle(.plain).accessibilityIdentifier("manga-title-\(index)")
                     }

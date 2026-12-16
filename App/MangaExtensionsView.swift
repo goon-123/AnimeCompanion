@@ -292,7 +292,7 @@ struct MangaExtensionDetailView: View {
                         }
                     }
                     ForEach(installed.activeSources.filter { MangaLanguages.matches($0.language, filter: sourceLanguage) }, id: \.index) { source in
-                            NavigationLink { MangaSourceBrowseView(source: MangaSourceReference(installation: installed, source: source)) } label: {
+                            NavigationLink(value: MangaSourceBrowseRoute(source: MangaSourceReference(installation: installed, source: source))) {
                             HStack(spacing: 12) {
                                 MangaExtensionIcon(entry: entry)
                                 VStack(alignment: .leading, spacing: 3) {
