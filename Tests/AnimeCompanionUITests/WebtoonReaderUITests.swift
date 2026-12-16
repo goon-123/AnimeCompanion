@@ -237,19 +237,26 @@ final class WebtoonReaderUITests: XCTestCase {
     @MainActor
     func testSavedSeriesTouchAndHoldShowsItsActions() {
         let app = launch()
-        openFirstTitle(app)
-        app.buttons["manga-save-title"].tap()
+        let source = app.buttons["manga-source-preview-en"]
+        XCTAssertTrue(source.waitForExistence(timeout: 20), app.debugDescription); source.tap()
+        let title = app.buttons["manga-title-0"]
+        XCTAssertTrue(title.waitForExistence(timeout: 20), app.debugDescription); title.tap()
+        let save = app.buttons["manga-save-title"]
+        XCTAssertTrue(save.waitForExistence(timeout: 20), app.debugDescription)
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: save)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 20), .completed); save.tap()
+        let savedLabel = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Saved series'"), object: save)
+        XCTAssertEqual(XCTWaiter.wait(for: [savedLabel], timeout: 20), .completed, app.debugDescription)
         app.terminate(); app.launch()
         app.openMangaCollection("saved")
         let saved = app.buttons["manga-saved-title-0"]
-        XCTAssertTrue(saved.waitForExistence(timeout: 10))
-        capture("Saved-Before-Hold", app)
+        XCTAssertTrue(saved.waitForExistence(timeout: 20), app.debugDescription)
         saved.press(forDuration: 1.5)
         let remove = app.buttons["Remove from saved"]
         let shown = remove.waitForExistence(timeout: 10)
-        capture("Saved-After-Hold", app)
+        print("LONGPRESS-STATE: \(app.state.rawValue) shown=\(shown)")
         XCTAssertEqual(app.state, .runningForeground, "Touch and hold must not end the app")
-        XCTAssertTrue(shown, "Touch and hold must show the series actions")
+        XCTAssertTrue(shown, "Touch and hold must show the series actions\n" + app.debugDescription)
     }
     @MainActor private func launch(failure: Bool = false, chapterFailure: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
