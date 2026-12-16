@@ -64,9 +64,12 @@ final class ExplorePresentationUITests: XCTestCase {
         capture("Explore-Simple-Tracked-List")
 
         app.buttons["discovery-entry-1"].tap()
-        // The full dub count lives on the series' English dub page.
+        // The full dub count lives on the series' English dub page, linked from
+        // More Info (the series page opens on Episodes).
+        let moreInfo = app.buttons["More Info"]
+        if moreInfo.waitForExistence(timeout: 35) { reveal(moreInfo, in: app); moreInfo.tap() }
         let dubLink = app.buttons["detail-episodes-dubbed"]
-        XCTAssertTrue(dubLink.waitForExistence(timeout: 35))
+        XCTAssertTrue(dubLink.waitForExistence(timeout: 15))
         reveal(dubLink, in: app); dubLink.tap()
         let detailedDub = app.staticTexts["detail-dub-count"]
         XCTAssertTrue(detailedDub.waitForExistence(timeout: 35))
