@@ -65,7 +65,17 @@ Tests:
   accepts adds in memory. Covers the indicators and filter, the check and
   add, and Back order after Open [source] page.
 - `ExplorePresentationUITests`: the dub link is scrolled to before the
-  check (it sits below the fold on iPad).
+  check.
+
+Accessibility identifiers:
+
+- An `.accessibilityIdentifier` on a stack (with a background or panel)
+  replaces the identifiers of everything inside it. That hid the dub
+  schedule link in the anime Information panel ("detail-information") and
+  every control in the manga page's action block ("manga-primary-actions"),
+  Status included. They now use `.accessibilityElement(children: .contain)`
+  before the identifier; do the same for any new container identifier.
+  Rows that read as one element (`.combine`) must not hold a button.
 
 ## Status colours, Explore badges and the dub filter (0.62.63, build 218)
 
