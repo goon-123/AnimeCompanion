@@ -14,7 +14,7 @@ enum MangaTrackingPreview {
     static let notInList = 76
     static let linked: [(title: Int, series: Int)] = [(0, 73), (1, 75), (2, notInList)]
 
-    static func title(_ index: Int) -> MangaTitleReference {
+    @MainActor static func title(_ index: Int) -> MangaTitleReference {
         let source = MangaSourceReference(installation: MangaReaderPreview.extensionState.installations[0],
                                           source: MangaReaderPreview.runtimeSource)
         return MangaTitleReference(source: source, manga: MangaReaderPreview.titles[index])
