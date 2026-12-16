@@ -64,10 +64,16 @@ final class ExplorePresentationUITests: XCTestCase {
         capture("Explore-Simple-Tracked-List")
 
         app.buttons["discovery-entry-1"].tap()
+        // The full dub count lives on the series' English dub page.
+        let dubLink = app.buttons["detail-episodes-dubbed"]
+        XCTAssertTrue(dubLink.waitForExistence(timeout: 35))
+        reveal(dubLink, in: app); dubLink.tap()
         let detailedDub = app.staticTexts["detail-dub-count"]
-        reveal(detailedDub, in: app)
         XCTAssertTrue(detailedDub.waitForExistence(timeout: 35))
-        XCTAssertTrue(detailedDub.label.contains("26/26"), "Details must retain the full dub count")
+        let fullCount = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "26/26"), object: detailedDub)
+        XCTAssertEqual(XCTWaiter.wait(for: [fullCount], timeout: 35), .completed, "Details must retain the full dub count")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(dubLink.waitForExistence(timeout: 15))
         app.returnToBrowsing()
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         app.buttons["Clear category search"].tap()
