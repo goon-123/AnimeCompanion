@@ -94,6 +94,37 @@ final class ExplorePresentationUITests: XCTestCase {
         selectList(in: app)
     }
 
+    /// Explore's own header opens the dub filters; the shelves then say which
+    /// filter is on, and one tap clears it. Shelf posters carry the same
+    /// rating badges as My Library.
+    @MainActor
+    func testExploreHeaderDubFilterShowsWhatIsActiveAndClears() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let app = launchPreview()
+        let header = app.buttons["explore-dub-filter-toolbar"]
+        XCTAssertTrue(header.waitForExistence(timeout: 10))
+        XCTAssertEqual(header.value as? String, "All anime")
+        XCTAssertFalse(app.buttons["explore-active-dub-filters"].exists)
+        let rating = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-rating-")).firstMatch
+        XCTAssertTrue(rating.waitForExistence(timeout: 40), "Explore shelves show AniList ratings on their posters")
+
+        header.tap()
+        XCTAssertTrue(app.buttons["dub-filter-available"].waitForExistence(timeout: 10))
+        app.buttons["dub-filter-available"].tap()
+        app.buttons["Done"].tap()
+        let active = app.buttons["explore-active-dub-filters"]
+        XCTAssertTrue(active.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(active.label.contains("Dub available"), active.label)
+        XCTAssertEqual(header.value as? String, "Dub available")
+        capture("Explore-Dub-Filter-Active")
+
+        app.buttons["explore-clear-dub-filters"].tap()
+        let cleared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: active)
+        XCTAssertEqual(XCTWaiter.wait(for: [cleared], timeout: 10), .completed)
+        XCTAssertEqual(header.value as? String, "All anime")
+    }
+
     @MainActor private func launchPreview() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-library-preview", "--ui-reset-content-preferences"]

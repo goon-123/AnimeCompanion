@@ -169,8 +169,11 @@ struct SeriesWatchActions: View {
                     .accessibilityIdentifier("detail-library-status")
             }
             if let entry = store.entry(for: anime.id) {
-                Text("\(entry.status?.label ?? "In library") · \(entry.progressValue) / \(anime.episodes.map(String.init) ?? "?") watched")
-                    .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    AnimeListStatusBadge(entry: entry, identifier: "detail-hero-list-status")
+                    Text("\(entry.progressValue) / \(anime.episodes.map(String.init) ?? "?") watched")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             TrackingFeedback(anime: anime)
         }

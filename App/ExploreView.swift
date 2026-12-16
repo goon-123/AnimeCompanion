@@ -63,7 +63,6 @@ struct ExploreView: View {
         }.background(Theme.background.ignoresSafeArea())
             .navigationTitle("Explore").navigationBarTitleDisplayMode(.inline).animeNavigation()
             .toolbar(.hidden, for: .navigationBar)
-            .environment(\.posterArtworkBadgesEnabled, false)
             .modifier(ExploreWidgetSupport(surface: .anime, refreshID: widgetRefreshID))
             .appSettingsSheet(isPresented: $showSettings)
             .sheet(isPresented: $showDisplay) { DisplayOptionsView(scope: .explore) }
@@ -81,13 +80,14 @@ struct ExploreView: View {
     private var hasCatalogNotices: Bool {
         let checkingDubs = dubFilters.selection.isActive && !dubs.loaded
         let unavailableDubs = dubFilters.selection.dub != .all && dubs.loaded && dubs.unavailable
-        return checkingDubs || error != nil || unavailableDubs
+        return dubFilters.selection.isActive || checkingDubs || error != nil || unavailableDubs
     }
     private var spotlightLeadsPage: Bool {
         !hasCatalogNotices && ExplorePreferences(surface: .anime, saved: savedLayout).visible.first == .catalog(.spotlight)
     }
     private var catalogNotices: some View {
         VStack(alignment: .leading, spacing: 10) {
+            ActiveDubFiltersBar { showDubFilters = true }.padding(.horizontal)
             if dubFilters.selection.isActive && !dubs.loaded { ProgressView("Checking English dubs…").frame(maxWidth: .infinity) }
             if let error { NoticeView(message: error) { Task { await load(refresh: true) } }.padding(.horizontal) }
             if dubFilters.selection.dub != .all && dubs.loaded && dubs.unavailable {

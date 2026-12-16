@@ -1,3 +1,59 @@
+## Status colours, Explore badges and the dub filter (0.62.63, build 218)
+
+Unsigned IPA for build 218: added when CI on main finishes.
+
+CI results: added when CI on main finishes.
+
+- **One set of status colours.** Watching is yellow, Completed green and
+  Dropped red, with Paused orange and Planning blue, everywhere a series
+  appears: Explore, search, My Library and series details. Manga and
+  novels use the same colours (Reading is yellow). In light mode the
+  colours are a shade darker so small text stays readable.
+- **My Library shows the status too.** With the All filter on, each card
+  shows its status. The status filters have a coloured dot, and the All,
+  Anime and Manga & Novels tabs share one filter-chip style.
+- **Series details.** The status on the watchlist strip, under the hero
+  and on the tracking menu uses the same colour and icon.
+- **DUB and rating badges in Explore.** Explore's shelves, Top 10, See all
+  lists, search, Home's trending shelves and related series show the same
+  poster badges as My Library: DUB above the AniList rating at the bottom
+  right, the green airing dot at the top left. Grid cards use My Library's
+  grid size and list rows and shelves its list size. The line of text that
+  repeated them below Explore's posters is gone.
+- **Dub filter in Explore.** A filter button in Explore's header (filled
+  while a filter is on), and Dub filters, Browse seasons and Display
+  options in its ⋯ menu. While a filter is on, a bar above the shelves
+  says which, with Clear. The filter applies to every shelf, Top 10 and
+  See all list, together with each list's own filters and sort.
+
+Phone checks
+
+1. Explore: posters show DUB and the star rating at the bottom right, the
+   same as My Library. Check a shelf, Top 10 and a See all list (List and
+   Grid).
+2. Set one anime to Dropped and one to Paused on AniList. In Explore and
+   search their status is red and orange; Watching is yellow, Completed
+   green.
+3. My Library → Anime → All: each card shows its status in the same
+   colours. Pick one status: the cards leave it out. The status chips have
+   coloured dots. Check the All tab too.
+4. Open a Watching, a Completed and a Dropped series: the status in the
+   details uses the same colour.
+5. Explore: tap the filter button in the header, choose Dub available,
+   Done. The bar above the shelves says "Dub available"; the shelves only
+   show dubbed titles. Open a See all list: it's filtered too, and its
+   genre and sort still work. Tap Clear.
+6. Light mode: the status colours are readable.
+7. Then the build 217 checks below (1 to 6).
+8. Build 216: covers, offline covers, pull to refresh.
+9. Build 215: linked sources and duplicates (1 to 8).
+10. Build 214: All tab look, manga score and status, For you values,
+    backup picker.
+11. Build 213: import preview, re-import, Undo, installing a source, titles
+    per row and pinch.
+12. Build 212: Saved series grid, categories and the linked mark.
+13. Build 210: the reader bugs in KNOWN_BUGS.md.
+
 ## Touch and hold, selection and duplicate matching (0.62.62, build 217)
 
 [Unsigned IPA for build 217](https://github.com/goon-123/AnimeCompanion/actions/runs/49720038970/artifacts/16965275624)

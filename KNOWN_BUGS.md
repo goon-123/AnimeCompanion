@@ -15,6 +15,39 @@ No other reports currently listed.
 
 ## Fixed
 
+### Build 218 (0.62.63) — awaiting phone confirmation
+
+### Dropped doesn't show in red
+
+- Reported: 16 December 2026, on 0.62.62 (217).
+- What happened: anime list status colours weren't the same everywhere.
+  In Explore, Watching was yellow and Completed green, but Dropped (and
+  Paused, Planning) showed grey, and My Library and series details didn't
+  colour the status at all.
+- Fix: one status palette for the whole app (`TrackingStatusTone` in
+  AnimeCore, colours and icons in `App/TrackingStatusStyle.swift`):
+  Watching yellow, Completed green, Dropped red, Paused orange, Planning
+  blue. Explore, search, My Library (cards and status filters) and series
+  details all use it, and manga statuses follow the same colours.
+
+### Explore cards don't show the dub and rating badges
+
+- Reported: 16 December 2026, on 0.62.62 (217).
+- What happened: My Library posters show a small DUB badge and an AniList
+  rating; Explore's posters didn't (Explore had them turned off and showed
+  a line of text instead, and See all lists showed neither).
+- Fix: Explore, See all, search, Home's trending shelves and related
+  series use the same poster badges as My Library, at the same sizes:
+  grid cards like My Library's grid, list rows and shelves like its list.
+
+### There's no dub filter in Explore
+
+- Reported: 16 December 2026, on 0.62.62 (217).
+- What happened: the dub filter could only be found in See all lists and in
+  Settings; Explore's own header had no way to open it.
+- Fix: a filter button in Explore's header (and Dub filters in its ⋯ menu).
+  While a filter is on, a bar above the shelves says which, with Clear.
+
 ### Build 217 (0.62.62) — awaiting phone confirmation
 
 ### The app crashes when I long-press a series in the local library

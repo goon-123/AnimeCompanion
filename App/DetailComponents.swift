@@ -120,6 +120,8 @@ struct RelatedAnimeCard: View {
             }
             if let caption { Text(caption.replacingOccurrences(of: "_", with: " ").capitalized).font(.caption2).foregroundStyle(Theme.highlight).lineLimit(1) }
             Text(anime.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true).foregroundStyle(.primary)
+            // The same list status as Explore's cards, in the shared palette.
+            if anime.type != "MANGA" { DiscoveryLibraryBadge(anime: Anime(related: anime), identifierPrefix: "related") }
         }.frame(width: posterWidth, alignment: .leading)
     }
 }

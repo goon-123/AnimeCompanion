@@ -56,6 +56,7 @@ struct MediaExploreView: View {
     @EnvironmentObject private var preferences: AppStore
     @EnvironmentObject private var reading: MangaBakaStore
     @EnvironmentObject private var navigation: AppNavigationStore
+    @EnvironmentObject private var dubFilters: DiscoveryFilterStore
     @State private var visitedCatalogs = Set<String>()
     @AppStorage("app.mediaSection") private var mode = "anime"
     @AppStorage(ExploreDesign.storageKey) private var designValue = ExploreDesign.classic.rawValue
@@ -133,10 +134,16 @@ struct MediaExploreView: View {
                 .accessibilityValue(mode == "anime" ? "Anime" : "Manga & Novels")
                 .accessibilityIdentifier("explore-media-switch")
             if mode == "written" { searchLink(.manga, identifier: "explore-search") }
+            // The dub filters belong to the anime catalog, beside its other controls.
+            if mode == "anime" { DubFilterHeaderButton { filters = true } }
             Menu {
                 if mode == "written" {
                     NavigationLink(value: MangaReadingDestination.sources) { Label("Installed sources", systemImage: "square.stack.3d.up") }
                     NavigationLink(value: MangaReadingDestination.saved) { Label("Saved series", systemImage: "books.vertical") }
+                } else {
+                    Button("Dub filters", systemImage: "line.3.horizontal.decrease") { filters = true }
+                    Button("Browse seasons", systemImage: "calendar") { seasons = true }
+                    Button("Display options", systemImage: "rectangle.grid.2x2") { display = true }
                 }
                 Button("Customize Explore", systemImage: "slider.horizontal.3") { customizing = true }
                 Button("Settings", systemImage: "gearshape") { settings = true }

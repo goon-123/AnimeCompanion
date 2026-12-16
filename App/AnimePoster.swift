@@ -3,12 +3,14 @@ import AnimeCore
 
 enum AnimePosterBadgeStyle: Equatable {
     case standard, compact, none
+    /// Grid cards: standard badges, or compact on cards narrower than
+    /// LibraryCard's compact width. My Library and Explore grids share it.
+    case tile
 }
 
 /// All listing artwork shares the Library badge layout. The parent owns sizing,
 /// navigation and context menus; this view never starts its own metadata request.
 struct AnimePoster: View {
-    @Environment(\.posterArtworkBadgesEnabled) private var badgesEnabled
     let anime: Anime
     var dub: LibraryDubProgress? = nil
     var identifierPrefix = "explore"
@@ -19,34 +21,13 @@ struct AnimePoster: View {
     var body: some View {
         AnimeRowArtwork(anime: anime, identifierPrefix: artworkIdentifierPrefix ?? identifierPrefix)
             .overlay {
-                if badgeStyle != .none && badgesEnabled {
+                if badgeStyle != .none {
                     AnimePosterBadges(anime: anime, dub: dub, identifierPrefix: identifierPrefix, style: badgeStyle)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
             .contentShape(Rectangle())
     }
-}
-
-private struct PosterArtworkBadgesKey: EnvironmentKey { static let defaultValue = true }
-extension EnvironmentValues {
-    var posterArtworkBadgesEnabled: Bool {
-        get { self[PosterArtworkBadgesKey.self] }
-        set { self[PosterArtworkBadgesKey.self] = newValue }
-    }
-}
-
-struct DiscoveryPosterSummary: View {
-    @EnvironmentObject private var dubs: ExploreDubStore
-    let anime: Anime
-    private var text: String {
-        var values: [String] = []
-        if let score = anime.averageScore { values.append(String(format: "%.1f", Double(score) / 10)) }
-        if dubs.progress(for: anime)?.hasAvailableDub == true { values.append("DUB") }
-        if anime.isCurrentlyAiring { values.append("Airing") }
-        return values.joined(separator: " · ")
-    }
-    var body: some View { if !text.isEmpty { Text(text).font(.caption2.weight(.medium)).foregroundStyle(.secondary).lineLimit(1) } }
 }
 
 /// Also used on the featured artwork, which can be a landscape banner. All
@@ -104,7 +85,7 @@ private struct AnimePosterMetrics {
     let style: AnimePosterBadgeStyle
     private var miniature: Bool { width < 60 }
     private var narrow: Bool { width < 115 }
-    private var compact: Bool { style == .compact }
+    private var compact: Bool { style == .compact || (style == .tile && LibraryCard.isCompact(width)) }
     var airingInset: CGFloat { miniature ? 3 : narrow ? 6 : 8 }
     var inset: CGFloat { miniature ? 3 : compact ? 5 : airingInset }
     var spacing: CGFloat { miniature ? 2 : compact ? 3 : narrow ? 4 : 6 }

@@ -41,19 +41,39 @@ struct CompanionSectionHeading: View {
     }
 }
 
+/// One filter chip for the whole app: Library status tabs, the All tab,
+/// Saved series and Explore's See all filters share this look.
 struct CompanionFilterChip: View {
     let title: String
     let selected: Bool
+    /// A list-status filter shows its status colour as a dot before the name.
+    var tone: TrackingStatusTone? = nil
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title).font(.subheadline.weight(selected ? .semibold : .medium))
-                .padding(.horizontal, 15).frame(minHeight: 44)
-                .foregroundStyle(selected ? Theme.accent : Color.secondary)
-                .background(selected ? Theme.accent.opacity(0.12) : Theme.surface, in: Capsule())
-                .overlay { Capsule().stroke(selected ? Theme.accent.opacity(0.25) : Theme.border) }
-                .contentShape(Capsule())
+            CompanionFilterChipLabel(title: title, selected: selected, tone: tone)
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// The chip's look on its own, for chips that open a menu of choices.
+struct CompanionFilterChipLabel: View {
+    let title: String
+    let selected: Bool
+    var tone: TrackingStatusTone? = nil
+    /// Menus add a small chevron so the chip reads as a list of choices.
+    var opensMenu = false
+    var body: some View {
+        HStack(spacing: 7) {
+            if let tone { TrackingStatusDot(tone: tone) }
+            Text(title).lineLimit(1)
+            if opensMenu { Image(systemName: "chevron.down").font(.caption2.weight(.bold)).accessibilityHidden(true) }
+        }.font(.subheadline.weight(selected ? .semibold : .medium))
+            .padding(.horizontal, 15).frame(minHeight: 44)
+            .foregroundStyle(selected ? Theme.accent : Color.secondary)
+            .background(selected ? Theme.accent.opacity(0.12) : Theme.surface, in: Capsule())
+            .overlay { Capsule().stroke(selected ? Theme.accent.opacity(0.25) : Theme.border) }
+            .contentShape(Capsule())
     }
 }
 

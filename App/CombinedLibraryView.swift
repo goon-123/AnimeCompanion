@@ -59,6 +59,7 @@ struct CombinedLibraryView: View {
                 if let error = anime.libraryError, anime.isSignedIn { NoticeView(message: error) { Task { await anime.reloadLibrary() } } }
                 if let error = reading.libraryError, reading.connected { NoticeView(message: error) { Task { await loadReading(refresh: true) } } }
                 results(values).environment(\.keepsArtwork, true)
+                    .environment(\.showsListStatus, status == .all)
                 if anime.loadingLibrary || reading.loadingLibrary { ProgressView("Loading your stories…").frame(maxWidth: .infinity).padding() }
                 if values.isEmpty && !anime.loadingLibrary && !reading.loadingLibrary {
                     ContentUnavailableView("No matching titles", systemImage: "books.vertical",
@@ -127,7 +128,7 @@ struct CombinedLibraryView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(CombinedLibraryStatus.allCases) { value in
-                    CompanionFilterChip(title: value.label, selected: status == value) { status = value }
+                    CompanionFilterChip(title: value.label, selected: status == value, tone: TrackingStatusTone(value)) { status = value }
                         .accessibilityIdentifier("combined-library-status-" + value.rawValue)
                 }
             }

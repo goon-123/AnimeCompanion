@@ -143,7 +143,7 @@ struct MangaBakaLibraryView: View {
             extensions: extensions, reading: reading)
     }
     private func status(_ title: String, value: String) -> some View {
-        CompanionFilterChip(title: title, selected: state == value) { state = value }
+        CompanionFilterChip(title: title, selected: state == value, tone: value == "all" ? nil : TrackingStatusTone(reading: value)) { state = value }
             .accessibilityIdentifier("mangabaka-library-status-" + value)
     }
 }
@@ -154,10 +154,7 @@ struct MangaBakaLibraryRow: View {
     let entry: MangaBakaLibraryEntry
     let series: MangaBakaSeries
     var posterWidth: CGFloat = 128
-    private var statusText: String {
-        let status = MangaBakaReadingStatus(rawValue: entry.state)?.label ?? entry.state.capitalized
-        return series.formatLabel + " · " + status
-    }
+    private var statusLabel: String { MangaBakaReadingStatus(rawValue: entry.state)?.label ?? entry.state.capitalized }
     private var progressText: String {
         let chapter = "Ch. " + (entry.chapter ?? 0).formatted()
         guard let volume = entry.volume else { return chapter }
@@ -184,7 +181,10 @@ struct MangaBakaLibraryRow: View {
             Text(series.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text(statusText).font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 0) {
+                Text(series.formatLabel + " · ").foregroundStyle(.secondary)
+                Text(statusLabel).foregroundStyle(TrackingStatusTone(reading: entry.state).color)
+            }.font(.caption)
             VStack(alignment: .leading, spacing: 7) {
                 Text(progressText + (series.totalChapters.map { " / " + $0.formatted() } ?? ""))
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)

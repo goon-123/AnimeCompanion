@@ -62,7 +62,6 @@ struct HomeWidgetContent: View {
     }
     var body: some View {
         widget(section)
-            .environment(\.posterArtworkBadgesEnabled, false)
             .animation(AppMotion.content(reduceMotion), value: animatedItemIDs)
             .appSettingsSheet(isPresented: $settings)
             .sheet(item: $watching) { WatchAnimeView(anime: $0) }

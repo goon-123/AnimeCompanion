@@ -100,44 +100,26 @@ final class ExploreDubStore: ObservableObject {
     }
 }
 
-/// List status stays live with the shared AniList store. Ratings and English
-/// availability belong to AnimePoster, keeping discovery metadata to one row.
+/// List status stays live with the shared AniList store, in the shared
+/// status palette (TrackingStatusStyle). Ratings and English availability
+/// belong to AnimePoster's artwork badges.
 struct DiscoveryLibraryBadge: View {
     @EnvironmentObject private var store: AppStore
     let anime: Anime
     var identifierPrefix = "explore"
 
     var body: some View {
-        libraryBadge.font(.caption2.weight(.medium))
-    }
-    @ViewBuilder private var libraryBadge: some View {
         if store.isSignedIn {
-            HStack(spacing: 4) {
-                Image(systemName: libraryIcon).accessibilityHidden(true)
-                Text(libraryLabel).accessibilityIdentifier("\(identifierPrefix)-library-\(anime.id)")
-            }.foregroundStyle(libraryColor).padding(.horizontal, 7).padding(.vertical, 4)
-                .background(libraryColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 5))
+            TrackingStatusBadge(tone: TrackingStatusTone(entry?.status), label: libraryLabel,
+                identifier: "\(identifierPrefix)-library-\(anime.id)")
         }
     }
+    private var entry: LibraryEntry? { store.entry(for: anime.id) }
     private var libraryLabel: String {
-        if let entry = store.entry(for: anime.id) { return entry.status?.label ?? "In library" }
+        if let entry { return entry.status?.label ?? "In library" }
         if store.loadingLibrary { return "Syncing list…" }
         if store.libraryError != nil { return "List unavailable" }
         return "Not on list"
-    }
-    private var libraryIcon: String {
-        switch store.entry(for: anime.id)?.status {
-        case .completed: return "checkmark.circle.fill"
-        case .watching, .rewatching: return "play.circle.fill"
-        default: return store.entry(for: anime.id) == nil ? "books.vertical" : "bookmark.fill"
-        }
-    }
-    private var libraryColor: Color {
-        switch store.entry(for: anime.id)?.status {
-        case .completed: return .mint
-        case .watching, .rewatching: return Theme.highlight
-        default: return .secondary
-        }
     }
 }
 
@@ -166,7 +148,7 @@ struct DiscoveryDataNote: View {
     @EnvironmentObject private var dubs: ExploreDubStore
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Green dot: currently airing. DUB on a poster means English audio is available. Star badges show AniList ratings out of 10. Open details for dub announcements, episode counts and dates.")
+            Text("Green dot: currently airing. DUB on a poster means English audio is available. Star badges show AniList ratings out of 10. List status: yellow is watching, green completed, red dropped. Open details for dub announcements, episode counts and dates.")
             if dubs.unavailable {
                 Text(dubs.notice ?? "Some dub information is temporarily unavailable.")
                 Button("Retry dub information") { Task { await dubs.load(using: store.dubs, refresh: true) } }.disabled(dubs.loading)

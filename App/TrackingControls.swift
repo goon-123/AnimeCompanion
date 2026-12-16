@@ -36,7 +36,12 @@ struct ProgressControl: View {
                     if entry != nil { Button("Start rewatch from episode 1", systemImage: "arrow.counterclockwise") {
                         perform { try await store.save(anime: anime, progress: 0, status: .rewatching) }
                     } }
-                } label: { Label(entry?.status?.label ?? "Add to AniList", systemImage: "checklist").frame(minHeight: 44) }.disabled(busy)
+                } label: {
+                    Label(entry.map { $0.status?.label ?? "In library" } ?? "Add to AniList",
+                          systemImage: entry.map { TrackingStatusTone($0.status).symbol() } ?? "checklist")
+                        .foregroundStyle(entry.map { TrackingStatusTone($0.status).color } ?? Theme.accent)
+                        .frame(minHeight: 44)
+                }.disabled(busy)
                 Spacer()
                 Button("Edit", systemImage: "pencil") { editing = true }.disabled(busy).accessibilityIdentifier("tracking-edit")
             }

@@ -155,7 +155,7 @@ struct DiscoveryBrowseView: View {
                .onChange(of: filters) { _, _ in scroll.scrollTo("discovery-top", anchor: .top) }
                .onChange(of: dubFilters.selection) { _, _ in paginationPaused = false; scroll.scrollTo("discovery-top", anchor: .top) }
           }
-        }.background(Theme.background).environment(\.posterArtworkBadgesEnabled, false)
+        }.background(Theme.background)
             .navigationTitle(titleOverride ?? category.label(season: selection)).navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
             .toolbar {
@@ -190,9 +190,7 @@ struct DiscoveryBrowseView: View {
             .contentShape(Rectangle()).onTapGesture { searching = true }
     }
     private func chip(_ label: String, selected: Bool) -> some View {
-        Text(label).font(.subheadline.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 11)
-            .foregroundStyle(selected ? Theme.accent : Color.secondary)
-            .background(selected ? Theme.accent.opacity(0.12) : Theme.surface, in: RoundedRectangle(cornerRadius: 9))
+        CompanionFilterChipLabel(title: label, selected: selected, opensMenu: true)
     }
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -335,7 +333,7 @@ struct DiscoveryAnimeTile: View {
       VStack(alignment: .leading, spacing: 4) {
         AnimeLink(id: anime.id, preview: anime) {
             VStack(alignment: .leading, spacing: 7) {
-                AnimePoster(anime: anime, cornerRadius: 8).aspectRatio(1 / 1.45, contentMode: .fit)
+                AnimePoster(anime: anime, cornerRadius: 8, badgeStyle: .tile).aspectRatio(1 / 1.45, contentMode: .fit)
                 Text(anime.displayTitle).font(.subheadline.bold()).lineLimit(2, reservesSpace: true)
                 DiscoveryLibraryBadge(anime: anime)
             }.foregroundStyle(.primary).frame(maxWidth: posterWidth, maxHeight: .infinity, alignment: .topLeading)

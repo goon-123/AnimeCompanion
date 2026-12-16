@@ -3,6 +3,7 @@ import AnimeCore
 
 struct LibraryAnimeRow: View {
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.showsListStatus) private var showsStatus
     @ScaledMetric(relativeTo: .caption) private var genreHeight: CGFloat = 44
     let entry: LibraryEntry
     let anime: Anime
@@ -19,6 +20,7 @@ struct LibraryAnimeRow: View {
                             .lineLimit(textSize.isAccessibilitySize ? nil : 3)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                        if showsStatus { AnimeListStatusBadge(entry: entry, identifier: "library-list-status-\(anime.id)") }
                         LibraryEntryProgress(entry: entry, anime: anime)
                         if !(anime.genres ?? []).isEmpty {
                             // The independent genre buttons sit above this reserved
@@ -47,6 +49,7 @@ struct LibraryAnimeRow: View {
 struct LibraryAnimeTile: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.libraryCardWidth) private var cardWidth
+    @Environment(\.showsListStatus) private var showsStatus
     let entry: LibraryEntry
     let anime: Anime
     let dub: LibraryDubProgress?
@@ -55,11 +58,12 @@ struct LibraryAnimeTile: View {
       VStack(alignment: .leading, spacing: 0) {
         AnimeLink(id: anime.id) {
             VStack(alignment: .leading, spacing: 0) {
-                AnimePoster(anime: anime, dub: dub, identifierPrefix: "library", cornerRadius: 0, badgeStyle: compact ? .compact : .standard).aspectRatio(1 / 1.45, contentMode: .fit)
+                AnimePoster(anime: anime, dub: dub, identifierPrefix: "library", cornerRadius: 0, badgeStyle: .tile).aspectRatio(1 / 1.45, contentMode: .fit)
                 VStack(alignment: .leading, spacing: 10) {
                     Text(anime.displayTitle).font(compact ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
                         .lineLimit(textSize.isAccessibilitySize ? 4 : 2, reservesSpace: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    if !compact && showsStatus { AnimeListStatusBadge(entry: entry, identifier: "library-list-status-\(anime.id)") }
                     if !compact { LibraryEntryProgress(entry: entry, anime: anime) }
                 }.padding(.horizontal, compact ? 7 : 10).padding(.top, compact ? 8 : 12).padding(.bottom, compact ? 8 : 4)
             }.foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .topLeading)

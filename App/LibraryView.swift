@@ -101,27 +101,29 @@ struct LibraryView: View {
                         }
                         if let error = store.libraryError { NoticeView(message: error) { Task { await store.reloadLibrary() } } }
                         if store.loadingLibrary { ProgressView("Syncing AniList…").frame(maxWidth: .infinity) }
-                        if layout == "grid" {
-                            LibraryPosterGrid(filtered, scope: .anime, identifier: "library-grid") { entry in
-                                if let anime = entry.media {
-                                    LibraryAnimeTile(entry: entry, anime: anime, dub: dubProgress[anime.id], posterWidth: .infinity)
-                                }
-                            }
-                        } else {
-                            LazyVStack(spacing: 12) {
-                                ForEach(filtered) { entry in
+                        Group {
+                            if layout == "grid" {
+                                LibraryPosterGrid(filtered, scope: .anime, identifier: "library-grid") { entry in
                                     if let anime = entry.media {
-                                        LibraryAnimeRow(entry: entry, anime: anime, dub: dubProgress[anime.id], posterWidth: posters.listPosterWidth(in: contentWidth))
+                                        LibraryAnimeTile(entry: entry, anime: anime, dub: dubProgress[anime.id], posterWidth: .infinity)
                                     }
                                 }
-                            }.accessibilityIdentifier("library-list")
-                        }
+                            } else {
+                                LazyVStack(spacing: 12) {
+                                    ForEach(filtered) { entry in
+                                        if let anime = entry.media {
+                                            LibraryAnimeRow(entry: entry, anime: anime, dub: dubProgress[anime.id], posterWidth: posters.listPosterWidth(in: contentWidth))
+                                        }
+                                    }
+                                }.accessibilityIdentifier("library-list")
+                            }
+                        }.environment(\.showsListStatus, selected == nil)
                         if filtered.isEmpty && !store.loadingLibrary && store.libraryError == nil {
                             ContentUnavailableView(query.isEmpty ? "Your \(selected?.label.lowercased() ?? "all anime") list is empty" : "No matching anime",
                                                    systemImage: "books.vertical", description: Text(query.isEmpty ? "Add a title from Explore." : "Try another title or list status."))
                         }
                         if let notice = dubs.notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
-                        Text("DUB marks English audio availability. Yellow: behind the original broadcast. Green: caught up. Countdown uses the original broadcast.").font(.caption2).foregroundStyle(.secondary)
+                        Text("DUB marks English audio availability. Yellow: behind the original broadcast. Green: caught up. Countdown uses the original broadcast. List status uses the same colours everywhere: yellow watching, green completed, red dropped.").font(.caption2).foregroundStyle(.secondary)
                         if let date = store.savedAt { Text("Last synced \(date.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.secondary) }
                     }.padding(.horizontal, 20).padding(.vertical).readableContent(width: layout == "grid" ? 1180 : 1000)
                 }.accessibilityIdentifier("library-scroll").scrollDismissesKeyboard(.interactively).refreshable { await refreshLibrary() }
@@ -175,21 +177,11 @@ struct LibraryView: View {
     private var statusTabs: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 9) {
-                Button { selected = nil } label: {
-                    Text("All").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44)
-                        .foregroundStyle(selected == nil ? Theme.accent : Color.secondary)
-                        .background(selected == nil ? Theme.accent.opacity(0.12) : Theme.surface, in: Capsule())
-                        .overlay { Capsule().stroke(selected == nil ? Theme.accent.opacity(0.25) : Theme.border).allowsHitTesting(false) }
-                }.buttonStyle(.plain).accessibilityIdentifier("library-status-all")
-                    .accessibilityAddTraits(selected == nil ? .isSelected : [])
+                CompanionFilterChip(title: "All", selected: selected == nil) { selected = nil }
+                    .accessibilityIdentifier("library-status-all")
                 ForEach(statuses) { status in
-                    Button { selected = status } label: {
-                        Text(status.label).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44)
-                            .foregroundStyle(selected == status ? Theme.accent : Color.secondary)
-                            .background(selected == status ? Theme.accent.opacity(0.12) : Theme.surface, in: Capsule())
-                            .overlay { Capsule().stroke(selected == status ? Theme.accent.opacity(0.25) : Theme.border).allowsHitTesting(false) }
-                    }.buttonStyle(.plain).accessibilityIdentifier("library-status-\(status.rawValue)")
-                        .accessibilityAddTraits(selected == status ? .isSelected : [])
+                    CompanionFilterChip(title: status.label, selected: selected == status, tone: TrackingStatusTone(status)) { selected = status }
+                        .accessibilityIdentifier("library-status-\(status.rawValue)")
                 }
             }
         }

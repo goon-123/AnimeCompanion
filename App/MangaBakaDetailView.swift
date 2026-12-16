@@ -202,8 +202,12 @@ struct MangaBakaDetailView: View {
                     .accessibilityIdentifier("mangabaka-linked-pill")
             }
             if let entry {
-                Text((MangaBakaReadingStatus(rawValue: entry.state)?.label ?? entry.state.capitalized) + " · Chapter " + (entry.chapter ?? 0).formatted())
-                    .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    TrackingStatusBadge(tone: TrackingStatusTone(reading: entry.state),
+                        label: MangaBakaReadingStatus(rawValue: entry.state)?.label ?? entry.state.capitalized,
+                        reading: true, identifier: "mangabaka-detail-list-status")
+                    Text("Chapter " + (entry.chapter ?? 0).formatted()).font(.caption).foregroundStyle(.secondary)
+                }
             }
             MangaBakaBadges(series: series)
             if layout.visible.contains(.synopsis) { story }

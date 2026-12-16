@@ -1,3 +1,63 @@
+## Status colours, Explore badges and the dub filter (0.62.63, build 218)
+
+Unsigned IPA for build 218: added when CI on main finishes.
+
+Status palette:
+
+- `TrackingStatusTone` (AnimeCore, `TrackingStatusTone.swift`) maps
+  `LibraryStatus`, MangaBaka states and `CombinedLibraryStatus` to active,
+  repeating, planned, paused, completed, dropped and untracked. Tests in
+  `TrackingStatusToneTests`.
+- `App/TrackingStatusStyle.swift` is the only place status colours and
+  icons are defined: `StatusPalette` (yellow, green, red, orange, blue;
+  light-mode shades checked for at least 4.5:1 contrast on white, system
+  colours in dark mode), `TrackingStatusBadge`, `AnimeListStatusBadge`,
+  `TrackingStatusDot` and the `showsListStatus` environment value.
+- `DiscoveryLibraryBadge` (Explore, search, featured, Top 10, related)
+  draws `TrackingStatusBadge`; the label keeps its
+  `{prefix}-library-{id}` identifier as static text for the UI tests.
+  `AiringCatchUpState.color` uses the palette's green and yellow.
+- Library cards show `AnimeListStatusBadge` when `showsListStatus` is set:
+  `LibraryView` when no status is selected, `CombinedLibraryView` for
+  `.all`. `CompanionFilterChip` takes an optional `tone` (dot) and shares
+  `CompanionFilterChipLabel` with See all's menu chips; Library's status
+  tabs now use it.
+- Details: `AnimeWatchlistStrip`, `CinematicAnimeHero` and
+  `ProgressControl` colour the status; MangaBaka details, library rows and
+  tiles colour the reading state.
+
+Badges:
+
+- The `posterArtworkBadgesEnabled` environment key is gone (Explore,
+  unified Explore, `DiscoveryBrowseView` and Home turned badges off with
+  it). Views that must stay clean pass `badgeStyle: .none` explicitly, as
+  Home's progress cards, schedule rows and Airing Now already did.
+- `DiscoveryPosterSummary` is gone; `AnimeCard` and Top 10 show the poster
+  badges and `DiscoveryLibraryBadge` instead.
+- New `AnimePosterBadgeStyle.tile`: standard badges, compact below
+  `LibraryCard.isCompact` width. Used by `LibraryAnimeTile`,
+  `DiscoveryAnimeTile` and `ExploreStoryCard` in grids; shelves and list
+  rows stay `.compact`, as `LibraryAnimeRow` is.
+- `RelatedAnimeCard` shows `DiscoveryLibraryBadge`;
+  `RelatedSeriesShelf` adds `statusHeight` when signed in.
+
+Dub filter:
+
+- `DubFilterHeaderButton` (classic header with glass, unified header
+  without) has the `explore-dub-filter-toolbar` identifier, so
+  `openExploreControl` taps it directly. The classic ⋯ menu adds Dub
+  filters, Browse seasons and Display options for anime (those sheets
+  already existed in `ExploreView` but nothing opened them).
+- `ActiveDubFiltersBar` (`explore-active-dub-filters`, Clear:
+  `explore-clear-dub-filters`) shows in classic Explore's notices (an
+  active filter now counts as a notice, so the spotlight doesn't run under
+  the header) and replaces unified Explore's bordered notice.
+- UI test: `ExplorePresentationUITests.testExploreHeaderDubFilterShowsWhatIsActiveAndClears`.
+
+Not changed: the all-catalog search (`UnifiedExploreSearchView`) doesn't
+apply the dub filter, so a typed search finds every title; "Browse anime"
+from it does. The filter sheet's footer now says where it applies.
+
 ## Touch and hold, selection and duplicate matching (0.62.62, build 217)
 
 [Unsigned IPA for build 217](https://github.com/goon-123/AnimeCompanion/actions/runs/49720038970/artifacts/16965275624)

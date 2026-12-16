@@ -108,7 +108,7 @@ struct TopTrendingAnimeWidget: View {
             }.buttonStyle(.plain).foregroundStyle(.primary)
                 .accessibilityLabel("Number \(rank). \(anime.displayTitle)")
             HStack(spacing: 4) {
-                DiscoveryPosterSummary(anime: anime)
+                DiscoveryLibraryBadge(anime: anime, identifierPrefix: "top-ten")
                 Spacer(minLength: 0)
                 Button {
                     if store.isSignedIn { editing = anime } else { settings = true }

@@ -99,7 +99,6 @@ struct UnifiedExploreView: View {
                 }.font(.caption).foregroundStyle(.secondary)
             }.padding(20).padding(.bottom, 20).frame(maxWidth: 1180).frame(maxWidth: .infinity)
         }.background(Theme.background).navigationTitle("Explore").navigationBarTitleDisplayMode(.inline)
-            .environment(\.posterArtworkBadgesEnabled, false)
             .toolbar(.hidden, for: .navigationBar).animeNavigation()
             .accessibilityIdentifier("unified-explore-" + design.rawValue)
             .modifier(ExploreWidgetSupport(surface: surface, refreshID: widgetRefreshID))
@@ -175,6 +174,7 @@ struct UnifiedExploreView: View {
                     Text("Find your next favorite.").font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
+                DubFilterHeaderButton(glass: false) { dubFilters = true }
                 Menu {
                     NavigationLink(value: MangaReadingDestination.sources) { Label("Installed sources", systemImage: "square.stack.3d.up") }
                     NavigationLink(value: MangaReadingDestination.saved) { Label("Saved series", systemImage: "books.vertical") }
@@ -196,8 +196,7 @@ struct UnifiedExploreView: View {
                 }
             }
             if filters.selection.isActive {
-                Button { dubFilters = true } label: { Label("Anime dub filters active · Adjust", systemImage: "line.3.horizontal.decrease") }
-                    .font(.caption).buttonStyle(.bordered)
+                ActiveDubFiltersBar { dubFilters = true }
                 if dubs.loading { ProgressView("Checking English dubs…") }
                 if dubs.unavailable { Text("Dub information is incomplete. Manga and novels remain available.").font(.caption).foregroundStyle(.secondary) }
             }
@@ -275,7 +274,7 @@ struct UnifiedExploreView: View {
             if !items.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 14) {
-                        ForEach(items) { item in ExploreStoryLink(item: item) { ExploreStoryCard(item: item).frame(width: 150) } }
+                        ForEach(items) { item in ExploreStoryLink(item: item) { ExploreStoryCard(item: item, badgeStyle: .compact).frame(width: 150) } }
                     }
                 }
             } else if !isLoading { Text("No titles match your current settings.").font(.caption).foregroundStyle(.secondary) }
@@ -340,10 +339,11 @@ struct ExploreStoryLink<Content: View>: View {
 struct ExploreStoryCover: View {
     let item: ExploreStory
     let width: CGFloat
+    var badgeStyle: AnimePosterBadgeStyle = .compact
     var body: some View {
         Group {
             switch item {
-            case .anime(let value): AnimeCover(anime: value, width: width)
+            case .anime(let value): AnimeCover(anime: value, width: width, badgeStyle: badgeStyle)
             case .reading(let value): MangaBakaCover(series: value, width: width)
             }
         }.frame(width: width, height: width * 1.45).clipped().contentShape(Rectangle())
@@ -352,10 +352,12 @@ struct ExploreStoryCover: View {
 
 struct ExploreStoryCard: View {
     let item: ExploreStory
+    /// Grids size badges like My Library's grid; shelves pass .compact, as list rows do.
+    var badgeStyle: AnimePosterBadgeStyle = .tile
     @EnvironmentObject private var reading: MangaBakaStore
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            GeometryReader { geometry in ExploreStoryCover(item: item, width: geometry.size.width) }
+            GeometryReader { geometry in ExploreStoryCover(item: item, width: geometry.size.width, badgeStyle: badgeStyle) }
                 .aspectRatio(1 / 1.45, contentMode: .fit)
                 .overlay(alignment: .bottomLeading) { LibraryFormatBadge(title: item.format).padding(7) }
             Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true)
@@ -364,7 +366,7 @@ struct ExploreStoryCard: View {
             case .reading(let value):
                 HStack(spacing: 6) {
                     if let score = value.rating { Label(score.formatted(.number.precision(.fractionLength(0))) + "%", systemImage: "star.fill").foregroundStyle(Theme.highlight) }
-                    if let entry = reading.entries[value.id] { Text(MangaBakaReadingStatus(rawValue: entry.state)?.label ?? entry.state.capitalized).foregroundStyle(Theme.accent) }
+                    if let entry = reading.entries[value.id] { Text(MangaBakaReadingStatus(rawValue: entry.state)?.label ?? entry.state.capitalized).foregroundStyle(TrackingStatusTone(reading: entry.state).color) }
                     else { Text(value.status.capitalized).foregroundStyle(.secondary) }
                 }.font(.caption2).lineLimit(1)
             }

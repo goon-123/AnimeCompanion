@@ -23,7 +23,7 @@ struct MangaBakaLibraryTile: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !compact {
                     Text(MangaBakaReadingStatus(rawValue: entry.state)?.label ?? entry.state.capitalized)
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(TrackingStatusTone(reading: entry.state).color)
                     Text("Ch. " + (entry.chapter ?? 0).formatted() + (full.totalChapters.map { " / " + $0.formatted() } ?? ""))
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }

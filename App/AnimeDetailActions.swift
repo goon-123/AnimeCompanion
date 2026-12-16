@@ -17,9 +17,11 @@ struct AnimeWatchlistStrip: View {
             HStack(spacing: 8) {
                 Button(action: edit) {
                     HStack(spacing: 9) {
-                        Image(systemName: entry == nil ? "bookmark" : "checklist").foregroundStyle(Theme.accent)
+                        Image(systemName: entry.map { TrackingStatusTone($0.status).symbol() } ?? "bookmark")
+                            .foregroundStyle(entry.map { TrackingStatusTone($0.status).color } ?? Theme.accent)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(entry?.status?.label ?? "Add to watchlist").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                            Text(entry.map { $0.status?.label ?? "In library" } ?? "Add to watchlist").font(.caption.weight(.semibold))
+                                .foregroundStyle(entry.map { TrackingStatusTone($0.status).color } ?? Theme.accent)
                             if entry != nil {
                                 Text("\(entry?.progressValue ?? 0) / \(anime.episodes.map(String.init) ?? "?") watched")
                                     .font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(.primary)

@@ -210,7 +210,7 @@ private struct AiringWatchlistCard: View {
 private struct AiringReleaseProgress: View {
     let status: LibraryAiringProgress
     let animeID: Int
-    private var color: Color { status.state == .behind ? Theme.highlight : status.state.color }
+    private var color: Color { status.state.color }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
