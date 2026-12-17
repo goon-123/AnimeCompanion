@@ -12,7 +12,8 @@ struct LibraryView: View {
     @EnvironmentObject private var dubs: ExploreDubStore
     @EnvironmentObject private var mangaExtensions: MangaExtensionStore
     @EnvironmentObject private var mangaReading: MangaReadingStore
-    @AppStorage("library.layout") private var layout = "list"
+    private var layoutChoice = SeriesLayoutChoice(.libraryAnime)
+    private var layout: String { layoutChoice.mode.rawValue }
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.animeSplitPresentation) private var usesSplit
     @Environment(\.scenePhase) private var scenePhase
@@ -103,19 +104,17 @@ struct LibraryView: View {
                         if store.loadingLibrary { ProgressView("Syncing AniList…").frame(maxWidth: .infinity) }
                         Group {
                             if layout == "grid" {
-                                LibraryPosterGrid(filtered, scope: .anime, identifier: "library-grid") { entry in
+                                SeriesGrid(filtered, collection: .libraryAnime, identifier: "library-grid") { entry in
                                     if let anime = entry.media {
                                         LibraryAnimeTile(entry: entry, anime: anime, dub: dubProgress[anime.id], posterWidth: .infinity)
                                     }
                                 }
                             } else {
-                                LazyVStack(spacing: 12) {
-                                    ForEach(filtered) { entry in
-                                        if let anime = entry.media {
-                                            LibraryAnimeRow(entry: entry, anime: anime, dub: dubProgress[anime.id], posterWidth: posters.listPosterWidth(in: contentWidth))
-                                        }
+                                SeriesList(items: filtered, identifier: "library-list") { entry in
+                                    if let anime = entry.media {
+                                        LibraryAnimeRow(entry: entry, anime: anime, dub: dubProgress[anime.id], posterWidth: posters.listPosterWidth(in: contentWidth))
                                     }
-                                }.accessibilityIdentifier("library-list")
+                                }
                             }
                         }.environment(\.showsListStatus, selected == nil)
                         if filtered.isEmpty && !store.loadingLibrary && store.libraryError == nil {
@@ -187,21 +186,21 @@ struct LibraryView: View {
         }
     }
     private var libraryControls: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        Group {
             if textSize.isAccessibilitySize {
-                resultCount
-                HStack(spacing: 10) { layoutPicker; sortMenu }
-                if layout == "grid" { LibraryGridMenu(.anime, identifier: "library-columns", height: 44, showsTitle: true) }
-            } else {
-                // Titles per row sits beside the layout picker, or below it on narrow phones.
-                LibraryGridControls(.anime, identifier: "library-columns", height: 44, showsMenu: layout == "grid") {
+                VStack(alignment: .leading, spacing: 8) {
                     resultCount
-                } trailing: {
-                    layoutPicker.frame(width: 144)
-                    sortMenu
+                    HStack(spacing: 10) { layoutControl; sortMenu }
                 }
+            } else {
+                SeriesControlsRow(.libraryAnime, identifier: "library-layout", columnsIdentifier: "library-columns") {
+                    resultCount
+                } trailing: { sortMenu }
             }
         }
+    }
+    private var layoutControl: some View {
+        SeriesLayoutControl(.libraryAnime, identifier: "library-layout", columnsIdentifier: "library-columns")
     }
     private var resultCount: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -210,12 +209,6 @@ struct LibraryView: View {
             Text(sort.rawValue + (reversed ? " · Reversed" : "")).font(.caption2).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-    private var layoutPicker: some View {
-        Picker("Library layout", selection: $layout) {
-            Text("List").tag("list")
-            Text("Grid").tag("grid")
-        }.pickerStyle(.segmented).accessibilityIdentifier("library-layout")
     }
     private var sortMenu: some View {
         Menu {

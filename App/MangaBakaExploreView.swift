@@ -264,9 +264,11 @@ struct MangaBakaCard: View {
 /// Missing values are left out rather than shown as "Unknown".
 struct MangaBakaSeriesFacts: View {
     let series: MangaBakaSeries
+    /// Off where the cover already shows the score.
+    var showsRating = true
     var body: some View {
         HStack(spacing: 8) {
-            if let rating = series.rating, rating > 0 {
+            if showsRating, let rating = series.rating, rating > 0 {
                 Label(rating.formatted(.number.precision(.fractionLength(0))) + "%", systemImage: "star.fill")
                     .foregroundStyle(.yellow).monospacedDigit()
             }

@@ -2,71 +2,119 @@ import SwiftUI
 import UIKit
 import AnimeCore
 
-/// The My Library grid a titles-per-row choice belongs to.
-enum LibraryGridScope: String, CaseIterable {
-    case all, anime, reading
-    var title: String {
-        switch self { case .all: return "All"; case .anime: return "Anime"; case .reading: return "Manga & Novels" }
+// The one grid, layout control and card system every series collection uses:
+// My Library, Saved series, Explore, Discovery, feeds, sources, search and Stacks.
+
+// MARK: Preferences
+
+/// Copies older layout settings into each collection's own keys, once per launch.
+enum SeriesLayoutDefaults {
+    static let prepared: Void = {
+        let defaults = UserDefaults.standard
+        // The Anime tab's old “per row” menu saved a count its grid never used.
+        let flag = "library.grid.migrated.v1"
+        if !defaults.bool(forKey: flag) {
+            defaults.set(true, forKey: flag)
+            if let old = defaults.object(forKey: "library.columns") as? Int, old > 0 {
+                let pad = UIDevice.current.userInterfaceIdiom == .pad
+                defaults.set(min(old, SeriesGridLayout.maximumCount), forKey: SeriesCollection.libraryAnime.columnsKey(regular: pad))
+            }
+        }
+        // Anime Explore's “See all” used one count for every window.
+        let explore = "collections.animeBrowse.migrated.v1"
+        if !defaults.bool(forKey: explore) {
+            defaults.set(true, forKey: explore)
+            if let old = defaults.object(forKey: "discovery.columns") as? Int, old > 0 {
+                let pad = UIDevice.current.userInterfaceIdiom == .pad
+                let key = SeriesCollection.animeBrowse.columnsKey(regular: pad)
+                if defaults.object(forKey: key) == nil { defaults.set(min(old, SeriesGridLayout.maximumCount), forKey: key) }
+            }
+        }
+        SeriesCollection.migrate(defaults)
+    }()
+}
+
+/// Grid or list for one collection, remembered across launches.
+struct SeriesLayoutChoice: DynamicProperty {
+    @AppStorage private var value: String
+    let collection: SeriesCollection
+    init(_ collection: SeriesCollection) {
+        _ = SeriesLayoutDefaults.prepared
+        self.collection = collection
+        _value = AppStorage(wrappedValue: collection.defaultLayout.rawValue, collection.layoutKey)
+    }
+    var mode: SeriesLayoutMode {
+        get { SeriesLayoutMode(rawValue: value) ?? collection.defaultLayout }
+        nonmutating set { value = newValue.rawValue }
+    }
+    var isGrid: Bool { mode == .grid }
+    var binding: Binding<SeriesLayoutMode> { Binding(get: { mode }, set: { mode = $0 }) }
+    /// "grid" or "list", for saved library views.
+    var raw: Binding<String> {
+        Binding(get: { mode.rawValue }, set: { if let value = SeriesLayoutMode(rawValue: $0) { mode = value } })
     }
 }
 
-/// Titles per row for one library tab. iPhone-width and iPad-width windows each
+/// Titles per row for one collection. iPhone-width and iPad-width windows each
 /// remember their own choice; 0 is Automatic, sized by Grid cover size.
-struct LibraryGridDensity: DynamicProperty {
+struct SeriesGridDensity: DynamicProperty {
     @AppStorage private var compact: Int
     @AppStorage private var regular: Int
     @AppStorage("library.shared.grid.minimum.v1") private var minimum = 140.0
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var textSize
-    let scope: LibraryGridScope
-
-    init(_ scope: LibraryGridScope, regular forcedRegular: Bool? = nil) {
-        self.scope = scope
-        Self.migrateOldAnimeColumns()
-        _compact = AppStorage(wrappedValue: 0, Self.key(scope, regular: false))
-        _regular = AppStorage(wrappedValue: 0, Self.key(scope, regular: true))
-        self.forcedRegular = forcedRegular
-    }
+    let collection: SeriesCollection
     private let forcedRegular: Bool?
 
-    static func key(_ scope: LibraryGridScope, regular: Bool) -> String {
-        "library.grid.\(scope.rawValue).columns.\(regular ? "regular" : "compact")"
+    init(_ collection: SeriesCollection, regular forcedRegular: Bool? = nil) {
+        _ = SeriesLayoutDefaults.prepared
+        self.collection = collection
+        self.forcedRegular = forcedRegular
+        _compact = AppStorage(wrappedValue: 0, collection.columnsKey(regular: false))
+        _regular = AppStorage(wrappedValue: 0, collection.columnsKey(regular: true))
     }
 
     var isRegular: Bool { forcedRegular ?? (sizeClass == .regular) }
+    var accessible: Bool { textSize.isAccessibilitySize }
     var preferred: Int { isRegular ? regular : compact }
-    var range: ClosedRange<Int> { LibraryGridLayout.range(regular: isRegular) }
     func set(_ value: Int) { if isRegular { regular = value } else { compact = value } }
     func columns(width: CGFloat) -> Int {
-        LibraryGridLayout.columns(width: Double(width), preferred: preferred, regular: isRegular,
-                                  minimum: minimum, accessible: textSize.isAccessibilitySize)
+        SeriesGridLayout.columns(width: Double(width), preferred: preferred, minimum: minimum, accessible: accessible)
+    }
+    /// The counts this window can show, or the usual ones before a grid has been measured.
+    func choices(width: CGFloat?) -> ClosedRange<Int> {
+        guard let width, width > 0 else { return isRegular ? 3...10 : 2...5 }
+        return SeriesGridLayout.choices(width: Double(width), accessible: accessible)
     }
     var label: String { preferred == 0 ? "Automatic" : "\(preferred) per row" }
 
-    /// Back to Automatic on every tab, for Display options' reset.
+    /// Back to Automatic everywhere, for Display options' reset.
     static func resetAll() {
-        for scope in LibraryGridScope.allCases {
-            for regular in [false, true] { UserDefaults.standard.removeObject(forKey: key(scope, regular: regular)) }
+        for collection in SeriesCollection.allCases {
+            for regular in [false, true] { UserDefaults.standard.removeObject(forKey: collection.columnsKey(regular: regular)) }
         }
     }
+}
 
-    /// The Anime tab's old “per row” menu saved a count its grid never used.
-    /// Carry a choice someone made there over to the grid that now honours it.
-    private static func migrateOldAnimeColumns() {
-        let defaults = UserDefaults.standard, flag = "library.grid.migrated.v1"
-        guard !defaults.bool(forKey: flag) else { return }
-        defaults.set(true, forKey: flag)
-        guard let old = defaults.object(forKey: "library.columns") as? Int, old > 0 else { return }
-        let pad = UIDevice.current.userInterfaceIdiom == .pad
-        let range = LibraryGridLayout.range(regular: pad)
-        defaults.set(min(max(old, range.lowerBound), range.upperBound), forKey: key(.anime, regular: pad))
+/// The last measured width of each collection's grid, so its titles-per-row
+/// menu offers what the window can actually show.
+@MainActor
+final class SeriesGridWidths: ObservableObject {
+    static let shared = SeriesGridWidths()
+    @Published private(set) var widths: [SeriesCollection: CGFloat] = [:]
+    func set(_ width: CGFloat, for collection: SeriesCollection) {
+        guard width > 0, abs((widths[collection] ?? 0) - width) > 0.5 else { return }
+        widths[collection] = width
     }
 }
+
+// MARK: Environment
 
 private struct LibraryCardWidthKey: EnvironmentKey { static let defaultValue: CGFloat? = nil }
 
 extension EnvironmentValues {
-    /// The width of each card in a library grid, so tiles can drop detail when narrow.
+    /// The width of each card in a series grid, so cards show the amount of
+    /// detail that width allows. Shelves set it to their fixed card width.
     var libraryCardWidth: CGFloat? {
         get { self[LibraryCardWidthKey.self] }
         set { self[LibraryCardWidthKey.self] = newValue }
@@ -75,74 +123,148 @@ extension EnvironmentValues {
 
 enum LibraryCard {
     /// Cards narrower than this show their cover and title only.
-    static func isCompact(_ width: CGFloat?) -> Bool { (width ?? .infinity) < 100 }
+    static func isCompact(_ width: CGFloat?) -> Bool { (width ?? .infinity) < 96 }
 }
 
-/// A My Library grid with the tab's chosen titles per row. Pinch to change it.
-struct LibraryPosterGrid<Items: RandomAccessCollection, Cell: View>: View where Items.Element: Identifiable {
+// MARK: Tokens
+
+/// Shared sizes for series cards and the controls above them.
+enum SeriesCardStyle {
+    static let columnSpacing = CGFloat(SeriesGridLayout.spacing)
+    static let rowSpacing: CGFloat = 16
+    static let listSpacing: CGFloat = 12
+    static func cornerRadius(_ detail: SeriesCardDetail) -> CGFloat { detail == .compact ? 12 : 16 }
+    static let rowCornerRadius: CGFloat = 18
+    /// The layout controls match the system segmented control's height and corners.
+    static let controlHeight: CGFloat = 32
+    static let controlRadius: CGFloat = 9
+    static let layoutPickerWidth: CGFloat = 108
+    static let coverRatio = CGFloat(1 / SeriesCardMetrics.coverAspect)
+}
+
+/// The text heights a card reserves, scaled with Dynamic Type, so a card's
+/// height never depends on what a series has.
+struct SeriesCardLineMetrics: DynamicProperty {
+    @ScaledMetric(relativeTo: .subheadline) var titleLine: CGFloat = 20
+    @ScaledMetric(relativeTo: .caption) var compactTitleLine: CGFloat = 16
+    @ScaledMetric(relativeTo: .caption) var detailLine: CGFloat = 22
+    @ScaledMetric(relativeTo: .caption) var chipRow: CGFloat = 44
+}
+
+/// The card detail for the current grid, from its card width and text size.
+struct SeriesCardDetailReader: DynamicProperty {
+    @Environment(\.libraryCardWidth) private var width
+    @Environment(\.dynamicTypeSize) private var textSize
+    var detail: SeriesCardDetail { SeriesCardDetail.forWidth(width.map { Double($0) }, accessible: textSize.isAccessibilitySize) }
+    var accessible: Bool { textSize.isAccessibilitySize }
+}
+
+// MARK: Grid
+
+/// A grid with the collection's chosen titles per row. Pinch to change it.
+/// Every card gets the same width, so the same detail and the same height.
+struct SeriesGrid<Items: RandomAccessCollection, Cell: View>: View where Items.Element: Identifiable {
     private let items: Items
-    private var density: LibraryGridDensity
+    private let collection: SeriesCollection
+    private var density: SeriesGridDensity
     private let identifier: String
     private let cell: (Items.Element) -> Cell
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var width: CGFloat = 0
     @State private var pinch: CGFloat = 1
 
-    init(_ items: Items, scope: LibraryGridScope, identifier: String, @ViewBuilder cell: @escaping (Items.Element) -> Cell) {
+    init(_ items: Items, collection: SeriesCollection, identifier: String, @ViewBuilder cell: @escaping (Items.Element) -> Cell) {
         self.items = items
-        density = LibraryGridDensity(scope)
+        self.collection = collection
+        density = SeriesGridDensity(collection)
         self.identifier = identifier
         self.cell = cell
     }
 
     var body: some View {
         let count = density.columns(width: width)
-        let cardWidth = CGFloat(LibraryGridLayout.cardWidth(width: Double(width), columns: count))
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: CGFloat(LibraryGridLayout.spacing), alignment: .top), count: count),
-                  alignment: .leading, spacing: cardWidth < 100 ? 16 : 22) {
+        let cardWidth = CGFloat(SeriesGridLayout.cardWidth(width: Double(width), columns: count))
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: SeriesCardStyle.columnSpacing, alignment: .top), count: count),
+                  alignment: .leading, spacing: SeriesCardStyle.rowSpacing) {
             ForEach(items) { item in cell(item) }
         }
         .environment(\.libraryCardWidth, width > 0 ? cardWidth : nil)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max(0, $0) }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { value in
+            width = max(0, value)
+            SeriesGridWidths.shared.set(width, for: collection)
+        }
         .scaleEffect(pinch, anchor: .top)
         .simultaneousGesture(
             MagnifyGesture(minimumScaleDelta: 0.04)
                 .onChanged { value in pinch = min(max(value.magnification, 0.92), 1.08) }
                 .onEnded { value in
-                    let next = LibraryGridLayout.pinched(from: count, magnification: Double(value.magnification), regular: density.isRegular)
+                    let next = SeriesGridLayout.pinched(from: count, magnification: Double(value.magnification),
+                                                        width: Double(width), accessible: density.accessible)
                     withAnimation(.snappy(duration: reduceMotion ? 0.12 : 0.32)) {
                         pinch = 1
                         if let next { density.set(next) }
                     }
                 }
         )
-        .animation(.snappy(duration: reduceMotion ? 0.12 : 0.32), value: density.preferred)
+        .animation(.snappy(duration: reduceMotion ? 0.12 : 0.32), value: count)
         .sensoryFeedback(.selection, trigger: density.preferred)
         .accessibilityIdentifier(identifier)
     }
 }
 
-/// Titles per row for one tab, from the library's controls.
-struct LibraryGridMenu: View {
-    private var density: LibraryGridDensity
+/// A list of series rows with the shared spacing.
+struct SeriesList<Items: RandomAccessCollection, Row: View>: View where Items.Element: Identifiable {
+    let items: Items
+    let identifier: String
+    @ViewBuilder let row: (Items.Element) -> Row
+    var body: some View {
+        LazyVStack(spacing: SeriesCardStyle.listSpacing) {
+            ForEach(items) { item in row(item) }
+        }.accessibilityIdentifier(identifier)
+    }
+}
+
+// MARK: Layout control
+
+/// Grid or list: My Library's segmented control of two icons, the same width
+/// and look on every page. VoiceOver reads the segments as Grid and List.
+struct SeriesLayoutPicker: View {
+    @Binding var selection: SeriesLayoutMode
+    let identifier: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        Picker("Layout", selection: Binding(get: { selection }, set: { value in
+            withAnimation(.snappy(duration: reduceMotion ? 0.12 : 0.28)) { selection = value }
+        })) {
+            Image(systemName: "square.grid.2x2").accessibilityLabel("Grid").tag(SeriesLayoutMode.grid)
+            Image(systemName: "list.bullet").accessibilityLabel("List").tag(SeriesLayoutMode.list)
+        }
+        .pickerStyle(.segmented)
+        .frame(width: SeriesCardStyle.layoutPickerWidth)
+        .sensoryFeedback(.selection, trigger: selection)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+/// Titles per row: the grid icon and the chosen count. Offers what fits this window.
+struct SeriesGridSizeMenu: View {
+    private var density: SeriesGridDensity
+    @ObservedObject private var widths = SeriesGridWidths.shared
     private let identifier: String
-    private let height: CGFloat
     private let showsTitle: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// `height` matches the controls beside it: 34 next to a segmented picker, 44 next to icon buttons.
-    /// `showsTitle` spells the choice out when the menu sits on a line of its own.
-    init(_ scope: LibraryGridScope, identifier: String, height: CGFloat = 34, showsTitle: Bool = false) {
-        density = LibraryGridDensity(scope)
+    init(_ collection: SeriesCollection, identifier: String, showsTitle: Bool = false) {
+        density = SeriesGridDensity(collection)
         self.identifier = identifier
-        self.height = height
         self.showsTitle = showsTitle
     }
     var body: some View {
+        let choices = density.choices(width: widths.widths[density.collection])
         Menu {
             Section("Titles per row") {
                 MenuChoice(title: "Automatic", selected: density.preferred == 0) { choose(0) }
                     .accessibilityIdentifier("\(optionPrefix)-0")
-                ForEach(Array(density.range), id: \.self) { count in
+                ForEach(Array(choices), id: \.self) { count in
                     MenuChoice(title: "\(count) per row", selected: density.preferred == count) { choose(count) }
                         .accessibilityIdentifier("\(optionPrefix)-\(count)")
                 }
@@ -151,20 +273,22 @@ struct LibraryGridMenu: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: icon)
-                if showsTitle {
-                    Text(density.preferred == 0 ? "Automatic per row" : "\(density.preferred) per row").monospacedDigit()
-                    Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-                } else if density.preferred > 0 {
-                    Text("\(density.preferred)").monospacedDigit()
-                }
+                Text(showsTitle ? density.label : density.preferred == 0 ? "Auto" : "\(density.preferred)")
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                if showsTitle { Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary) }
             }
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(density.preferred > 0 ? Theme.accent : .primary)
-            .padding(.horizontal, 10).frame(minWidth: 44, minHeight: height)
-            .background(density.preferred > 0 ? Theme.accent.opacity(0.12) : Theme.surface, in: RoundedRectangle(cornerRadius: height > 40 ? 12 : 10))
-            .overlay { RoundedRectangle(cornerRadius: height > 40 ? 12 : 10).stroke(density.preferred > 0 ? Theme.accent.opacity(0.25) : Theme.border).allowsHitTesting(false) }
-            .contentTransition(.numericText())
-            .frame(minHeight: 44).contentShape(Rectangle())
+            .foregroundStyle(density.preferred > 0 ? Theme.accent : Color.primary)
+            .padding(.horizontal, 11)
+            .frame(minWidth: 44, minHeight: SeriesCardStyle.controlHeight)
+            .background(density.preferred > 0 ? Theme.accent.opacity(0.12) : Theme.surface,
+                        in: RoundedRectangle(cornerRadius: SeriesCardStyle.controlRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: SeriesCardStyle.controlRadius, style: .continuous)
+                    .stroke(density.preferred > 0 ? Theme.accent.opacity(0.25) : Theme.border).allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Titles per row: \(density.label)")
@@ -186,21 +310,45 @@ struct LibraryGridMenu: View {
     }
 }
 
-/// A tab's control row with the titles-per-row menu just before its trailing
-/// controls. When that row would be too tight, the menu takes a line of its own.
-struct LibraryGridControls<Leading: View, Trailing: View>: View {
-    private let scope: LibraryGridScope
+/// The standard layout control: the titles-per-row button, shown only for the
+/// grid, then grid or list. My Library's controls, used everywhere.
+struct SeriesLayoutControl: View {
+    private var layout: SeriesLayoutChoice
+    private let collection: SeriesCollection
     private let identifier: String
-    private let height: CGFloat
-    private let showsMenu: Bool
+    private let columnsIdentifier: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    init(_ collection: SeriesCollection, identifier: String, columnsIdentifier: String) {
+        layout = SeriesLayoutChoice(collection)
+        self.collection = collection
+        self.identifier = identifier
+        self.columnsIdentifier = columnsIdentifier
+    }
+    var body: some View {
+        HStack(spacing: 8) {
+            if layout.isGrid {
+                SeriesGridSizeMenu(collection, identifier: columnsIdentifier)
+                    .transition(.scale(scale: 0.8, anchor: .trailing).combined(with: .opacity))
+            }
+            SeriesLayoutPicker(selection: layout.binding, identifier: identifier)
+        }
+        .animation(.snappy(duration: reduceMotion ? 0.12 : 0.28), value: layout.mode)
+    }
+}
+
+/// A page's control row: its own controls on the left, the layout control on
+/// the right. When that row would be too tight, the layout control takes a line of its own.
+struct SeriesControlsRow<Leading: View, Trailing: View>: View {
+    private let collection: SeriesCollection
+    private let identifier: String
+    private let columnsIdentifier: String
     private let leading: Leading
     private let trailing: Trailing
-    init(_ scope: LibraryGridScope, identifier: String, height: CGFloat = 34, showsMenu: Bool,
+    init(_ collection: SeriesCollection, identifier: String, columnsIdentifier: String,
          @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
-        self.scope = scope
+        self.collection = collection
         self.identifier = identifier
-        self.height = height
-        self.showsMenu = showsMenu
+        self.columnsIdentifier = columnsIdentifier
         self.leading = leading()
         self.trailing = trailing()
     }
@@ -209,37 +357,341 @@ struct LibraryGridControls<Leading: View, Trailing: View>: View {
             HStack(spacing: 10) {
                 leading
                 Spacer(minLength: 8)
-                if showsMenu { LibraryGridMenu(scope, identifier: identifier, height: height).transition(.opacity) }
+                SeriesLayoutControl(collection, identifier: identifier, columnsIdentifier: columnsIdentifier)
                 trailing
             }
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
                     leading
                     Spacer(minLength: 8)
                     trailing
                 }
-                if showsMenu { LibraryGridMenu(scope, identifier: identifier, height: 34, showsTitle: true).transition(.opacity) }
+                SeriesLayoutControl(collection, identifier: identifier, columnsIdentifier: columnsIdentifier)
             }
         }
     }
 }
 
-/// Titles per row for every tab, in Display options.
+extension SeriesControlsRow where Trailing == EmptyView {
+    init(_ collection: SeriesCollection, identifier: String, columnsIdentifier: String, @ViewBuilder leading: () -> Leading) {
+        self.init(collection, identifier: identifier, columnsIdentifier: columnsIdentifier, leading: leading, trailing: { EmptyView() })
+    }
+}
+
+/// Titles per row for every collection, in Display options.
 struct LibraryGridSettings: View {
     let regular: Bool
     var body: some View {
-        ForEach(LibraryGridScope.allCases, id: \.self) { scope in
-            LibraryGridSettingRow(density: LibraryGridDensity(scope, regular: regular))
+        ForEach(SeriesCollection.allCases, id: \.self) { collection in
+            LibraryGridSettingRow(density: SeriesGridDensity(collection, regular: regular))
         }
     }
 }
 
 private struct LibraryGridSettingRow: View {
-    var density: LibraryGridDensity
+    var density: SeriesGridDensity
     var body: some View {
-        Picker(density.scope.title, selection: Binding(get: { density.preferred }, set: { density.set($0) })) {
+        Picker(density.collection.title, selection: Binding(get: { density.preferred }, set: { density.set($0) })) {
             Text("Automatic").tag(0)
-            ForEach(Array(density.range), id: \.self) { Text("\($0) per row").tag($0) }
-        }.accessibilityIdentifier("library-display-columns-\(density.scope.rawValue)")
+            ForEach(Array(density.choices(width: nil)), id: \.self) { Text("\($0) per row").tag($0) }
+        }.accessibilityIdentifier("library-display-columns-\(density.collection.rawValue)")
+    }
+}
+
+// MARK: Card shell
+
+/// A series cover at the shared portrait shape. The content fills it.
+struct SeriesCardCover<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        Color.clear
+            .aspectRatio(SeriesCardStyle.coverRatio, contentMode: .fit)
+            .overlay { content() }
+            .clipped()
+            .contentShape(Rectangle())
+    }
+}
+
+/// The title and detail lines under a grid cover. Their height depends only on
+/// the card's width and the text size, so every card in a grid lines up.
+/// Each detail line is one line; longer text truncates.
+struct SeriesCardInfo<Details: View>: View {
+    let title: String
+    var titleIdentifier: String? = nil
+    @ViewBuilder let details: (SeriesCardDetail) -> Details
+    private var reader = SeriesCardDetailReader()
+    private var lines = SeriesCardLineMetrics()
+    init(title: String, titleIdentifier: String? = nil, @ViewBuilder details: @escaping (SeriesCardDetail) -> Details) {
+        self.title = title
+        self.titleIdentifier = titleIdentifier
+        self.details = details
+    }
+    var body: some View {
+        let detail = reader.detail
+        let compact = detail == .compact
+        let titleLines = SeriesCardMetrics.titleLines(accessible: reader.accessible)
+        let titleHeight = CGFloat(titleLines) * (compact ? lines.compactTitleLine : lines.titleLine)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(compact ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
+                .lineLimit(titleLines)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, minHeight: titleHeight, maxHeight: titleHeight, alignment: .topLeading)
+                .accessibilityIdentifier(ifPresent: titleIdentifier)
+            if detail.detailLines > 0 {
+                ZStack(alignment: .topLeading) {
+                    Color.clear
+                    VStack(alignment: .leading, spacing: 4) { details(detail) }
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                .frame(height: CGFloat(detail.detailLines) * (lines.detailLine + 4) - 4)
+                .clipped()
+            }
+        }
+        .foregroundStyle(.primary)
+        .padding(.horizontal, compact ? 7 : 10)
+        .padding(.vertical, compact ? 7 : 10)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+/// The row of genres or tags at the bottom of a full-size card. The space is
+/// kept even when a series has none. Hidden on smaller cards.
+struct SeriesCardChips<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    private var reader = SeriesCardDetailReader()
+    private var lines = SeriesCardLineMetrics()
+    init(@ViewBuilder content: @escaping () -> Content) { self.content = content }
+    var body: some View {
+        if reader.detail.showsChips {
+            ZStack(alignment: .leading) {
+                Color.clear
+                content()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: lines.chipRow)
+            .clipped()
+            .padding(.horizontal, 10)
+            .padding(.bottom, 6)
+        }
+    }
+}
+
+/// A thin reading or watching progress bar along the bottom of a cover.
+struct SeriesCoverProgress: View {
+    let value: Double?
+    var tint: Color = Theme.accent
+    var body: some View {
+        if let value, value > 0 {
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(.black.opacity(0.45))
+                    Rectangle().fill(tint).frame(width: geometry.size.width * min(1, max(0, value)))
+                }
+            }
+            .frame(height: 3)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// A score on a cover's corner, the same for anime, manga and novels.
+/// `score` is out of 100, shown out of 10 like AniList's.
+struct SeriesScoreBadge: View {
+    let score: Double
+    var identifier: String? = nil
+    var body: some View {
+        GeometryReader { geometry in
+            let metrics = CoverBadgeMetrics(width: geometry.size.width, style: .tile)
+            Color.clear.overlay(alignment: .bottomTrailing) {
+                HStack(spacing: metrics.spacing) {
+                    Image(systemName: "star.fill").foregroundStyle(Color.yellow)
+                    Text(score / 10, format: .number.precision(.fractionLength(1))).foregroundStyle(Color.white)
+                }
+                .font(.system(size: metrics.ratingSize, weight: .semibold)).monospacedDigit()
+                .padding(.horizontal, metrics.horizontalPadding).padding(.vertical, metrics.verticalPadding)
+                .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: metrics.radius))
+                .fixedSize()
+                .padding(metrics.inset)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("Rated \(score / 10, specifier: "%.1f") out of 10"))
+                .accessibilityIdentifier(identifier ?? "series-score")
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// A series' format (Manga, Novel, Manhwa…) on a cover's top corner, sized to the cover.
+struct SeriesFormatBadge: View {
+    let title: String
+    var body: some View {
+        GeometryReader { geometry in
+            let metrics = CoverBadgeMetrics(width: geometry.size.width, style: .tile)
+            Text(title.uppercased())
+                .font(.system(size: metrics.dubSize, weight: .heavy)).tracking(metrics.letterSpacing)
+                .foregroundStyle(Color.white).lineLimit(1)
+                .padding(.horizontal, metrics.horizontalPadding).padding(.vertical, metrics.verticalPadding)
+                .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: metrics.radius))
+                .fixedSize()
+                .padding(metrics.inset)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A row of small tags that runs off the card's edge rather than wrapping.
+/// It fills the space it's given, so give it a height.
+struct SeriesTagRow<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        Color.clear
+            .overlay(alignment: .leading) { HStack(spacing: 6) { content() }.fixedSize() }
+            .clipped()
+    }
+}
+
+/// A genre or tag name, the same shape as the anime genre buttons.
+struct SeriesTagChip: View {
+    let title: String
+    var body: some View {
+        Text(title).font(.caption.weight(.medium)).lineLimit(1).fixedSize()
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(Theme.secondarySurface, in: Capsule())
+            .overlay { Capsule().stroke(Theme.border, lineWidth: 1) }
+    }
+}
+
+extension View {
+    /// Sets an identifier only when there is one, leaving the view's own otherwise.
+    @ViewBuilder func accessibilityIdentifier(ifPresent identifier: String?) -> some View {
+        if let identifier { accessibilityIdentifier(identifier) } else { self }
+    }
+    /// The shared card surface: background, border and corners.
+    func seriesCardChrome(highlighted: Bool = false) -> some View { modifier(SeriesCardChrome(highlighted: highlighted)) }
+}
+
+private struct SeriesCardChrome: ViewModifier {
+    let highlighted: Bool
+    private var reader = SeriesCardDetailReader()
+    init(highlighted: Bool) { self.highlighted = highlighted }
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: SeriesCardStyle.cornerRadius(reader.detail), style: .continuous)
+        content
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(Theme.surface, in: shape)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(highlighted ? Theme.accent : Theme.border, lineWidth: highlighted ? 3 : 1).allowsHitTesting(false) }
+            .contentShape(shape)
+    }
+}
+
+// MARK: List row shell
+
+/// A list row: cover on the left, title and details beside it, and an optional
+/// row of genres along the bottom. Every row with the same cover width is the
+/// same height; long titles and extra details truncate instead of growing it.
+struct SeriesListRow<Main: View, Footer: View>: View {
+    let posterWidth: CGFloat
+    var reservesFooter = true
+    @ViewBuilder let main: () -> Main
+    @ViewBuilder let footer: () -> Footer
+    @Environment(\.dynamicTypeSize) private var textSize
+    private var lines = SeriesCardLineMetrics()
+    init(posterWidth: CGFloat, reservesFooter: Bool = true, @ViewBuilder main: @escaping () -> Main,
+         @ViewBuilder footer: @escaping () -> Footer) {
+        self.posterWidth = posterWidth
+        self.reservesFooter = reservesFooter
+        self.main = main
+        self.footer = footer
+    }
+    var body: some View {
+        let height = CGFloat(SeriesCardMetrics.rowHeight(posterWidth: Double(posterWidth), titleLine: Double(lines.titleLine),
+            detailLine: Double(lines.detailLine), chipRow: reservesFooter ? Double(lines.chipRow) : 0,
+            accessible: textSize.isAccessibilitySize))
+        let shape = RoundedRectangle(cornerRadius: SeriesCardStyle.rowCornerRadius, style: .continuous)
+        ZStack(alignment: .bottomLeading) {
+            main().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            if reservesFooter {
+                footer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: lines.chipRow)
+                    .clipped()
+                    .padding(.leading, posterWidth + 12).padding(.trailing, 12).padding(.bottom, 8)
+            }
+        }
+        .frame(height: height)
+        .frame(maxWidth: .infinity)
+        .background(Theme.surface, in: shape)
+        .clipShape(shape)
+        .overlay { shape.stroke(Theme.border, lineWidth: 1).allowsHitTesting(false) }
+    }
+}
+
+extension SeriesListRow where Footer == EmptyView {
+    /// A row without a footer row of tags.
+    init(posterWidth: CGFloat, @ViewBuilder main: @escaping () -> Main) {
+        self.init(posterWidth: posterWidth, reservesFooter: false, main: main, footer: { EmptyView() })
+    }
+}
+
+/// The inside of a list row: the cover filling the row's height, then the
+/// title and up to three detail lines.
+struct SeriesRowContent<Cover: View, Details: View>: View {
+    let title: String
+    let posterWidth: CGFloat
+    var reservesFooter = true
+    var titleIdentifier: String? = nil
+    @ViewBuilder let cover: () -> Cover
+    @ViewBuilder let details: () -> Details
+    private var lines = SeriesCardLineMetrics()
+    @Environment(\.dynamicTypeSize) private var textSize
+    init(title: String, posterWidth: CGFloat, reservesFooter: Bool = true, titleIdentifier: String? = nil,
+         @ViewBuilder cover: @escaping () -> Cover, @ViewBuilder details: @escaping () -> Details) {
+        self.title = title
+        self.posterWidth = posterWidth
+        self.reservesFooter = reservesFooter
+        self.titleIdentifier = titleIdentifier
+        self.cover = cover
+        self.details = details
+    }
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            Color.clear.frame(width: posterWidth)
+                .overlay { cover() }
+                .clipped()
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.subheadline.weight(.semibold))
+                    .lineLimit(SeriesCardMetrics.titleLines(accessible: textSize.isAccessibilitySize))
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier(ifPresent: titleIdentifier)
+                VStack(alignment: .leading, spacing: 4) { details() }
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(.primary)
+            .padding(12)
+            .padding(.bottom, reservesFooter ? lines.chipRow : 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// The width of list-row covers on a page, from Display options.
+struct SeriesListPosterWidth: DynamicProperty {
+    private var posters = PosterPreferences(.library)
+    @Environment(\.dynamicTypeSize) private var textSize
+    func width(in available: CGFloat) -> CGFloat {
+        CGFloat(LibraryArtworkSizing.listWidth(preferred: posters.listWidth, availableWidth: Double(max(0, available)),
+                                               accessible: textSize.isAccessibilitySize))
     }
 }

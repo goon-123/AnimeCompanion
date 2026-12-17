@@ -55,7 +55,7 @@ struct PosterPreferences: DynamicProperty {
         listWidth = PosterLayout.defaultListWidth(isTablet: pad)
         gridWidth = pad ? 360 : 280; shelfWidth = pad ? 230 : 150
         columns = pad ? 4 : 2
-        if scope == .library { libraryGridMinimum = 140; LibraryGridDensity.resetAll() }
+        if scope == .library { libraryGridMinimum = 140; SeriesGridDensity.resetAll() }
         featuredHeight = pad ? 700 : 620
         if scope == .explore { fillFeaturedScreen = true; balancedFeatured = false }
     }
@@ -84,13 +84,13 @@ struct DisplayOptionsView: View {
                     } header: {
                         Text("Titles per row")
                     } footer: {
-                        Text("Each tab remembers its own choice. You can also pinch a library grid to change it. Narrow windows never shrink covers below a readable size.")
+                        Text("Each page remembers its own choice, separately for phone-width and iPad-width windows. You can also pinch a grid, or use the grid button beside Grid and List. Narrow windows never shrink covers below a readable size.")
                     }
                 }
                 Section("Grid view") {
                     if preferences.scope == .library {
                         sizeControl("Grid cover size", value: preferences.$libraryGridMinimum, range: 100...260, key: "grid-size")
-                        Text("Used by tabs set to Automatic. Larger sizes fit fewer titles per row.")
+                        Text("Used by pages set to Automatic. Larger sizes fit fewer titles per row.")
                             .font(.caption).foregroundStyle(.secondary)
                     } else {
                     Picker("Entries per row", selection: preferences.$columns) {

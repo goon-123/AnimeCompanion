@@ -3,7 +3,7 @@ import Foundation
 /// Explicitly scoped preferences. Credentials, callbacks, migration markers and
 /// device-specific folder bookmarks must never enter a portable backup.
 public enum DeviceSyncPreferences {
-    public static let keys: Set<String> = [
+    public static let keys: Set<String> = Set<String>([
         "appearance.scheme.v1", "appearance.theme.v1", "home.sections.v1", "home.ipadArtworkSize.v1", "navigation.tabs.v1",
         "display.ipad.layout", "explore.design", "explore.layout.anime.v1", "explore.layout.reading.v1",
         "explore.layout.discovery.v1", "explore.layout.grid.v1",
@@ -24,8 +24,9 @@ public enum DeviceSyncPreferences {
         "news.readingHistory", "news.reader.v1", "news.preferences.v1", "news.compact", "news.unreadOnly", "news.popularPeriod",
         "accounts.selectedProvider", "explore.poster.fillScreen", "explore.poster.balanced",
         "explore.poster.list", "explore.poster.grid", "explore.poster.shelf", "explore.poster.featured",
-        "library.poster.list", "library.poster.grid", "library.poster.shelf", "library.poster.featured"
-    ]
+        "library.poster.list", "library.poster.grid", "library.poster.shelf", "library.poster.featured",
+        "mangabaka.stacks.saved.v1"
+    ]).union(SeriesCollection.syncedKeys)
 }
 
 public enum DeviceSyncPreference: Codable, Equatable, Sendable {

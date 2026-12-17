@@ -11,7 +11,8 @@ struct CombinedLibraryView: View {
     @State private var dubProgress: [Int: LibraryDubProgress] = [:]
     @Environment(\.scenePhase) private var scene
     @Environment(\.dynamicTypeSize) private var textSize
-    @AppStorage("mangabaka.library.layout") private var layout = "grid"
+    private var layoutChoice = SeriesLayoutChoice(.libraryAll)
+    private var layout: String { layoutChoice.mode.rawValue }
     @AppStorage("library.combined.defaultStatus") private var defaultStatus = LibraryScope.combined.initialStatus
     @State private var status = CombinedLibraryStatus(rawValue: LibraryScope.combined.openingStatus()) ?? .active
     @AppStorage("combined.library.sort") private var sortValue = ReadingLibrarySort.title.rawValue
@@ -33,7 +34,7 @@ struct CombinedLibraryView: View {
             LazyVStack(alignment: .leading, spacing: 16) {
                 HStack {
                     CompanionSectionHeading(title: "All your stories", subtitle: "\(values.count) titles loaded")
-                    LibrarySavedViewsMenu(query: $search, status: $status, sort: $sortValue, ascending: $ascending, layout: $layout)
+                    LibrarySavedViewsMenu(query: $search, status: $status, sort: $sortValue, ascending: $ascending, layout: layoutChoice.raw)
                 }
                 filters
                 HStack {
@@ -42,13 +43,8 @@ struct CombinedLibraryView: View {
                         .accessibilityIdentifier("combined-library-search")
                     if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }.accessibilityLabel("Clear library search") }
                 }.padding(13).background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-                LibraryGridControls(.all, identifier: "combined-library-columns", showsMenu: layout == "grid") {
+                SeriesControlsRow(.libraryAll, identifier: "reading-library-layout", columnsIdentifier: "combined-library-columns") {
                     ReadingLibrarySortControls(scope: .combined, sortValue: $sortValue, ascending: $ascending)
-                } trailing: {
-                    Picker("Library layout", selection: $layout) {
-                        Image(systemName: "square.grid.2x2").accessibilityLabel("Poster grid").tag("grid")
-                        Image(systemName: "list.bullet").accessibilityLabel("Detailed list").tag("list")
-                    }.pickerStyle(.segmented).frame(width: 108).accessibilityIdentifier("reading-library-layout")
                 }
                 if !anime.isSignedIn || !reading.connected {
                     Button { settings = true } label: {
@@ -138,7 +134,7 @@ struct CombinedLibraryView: View {
     /// manga and novels as in Manga & Novels.
     @ViewBuilder private func results(_ values: [CombinedLibraryItem]) -> some View {
         if layout == "grid" {
-            LibraryPosterGrid(values, scope: .all, identifier: "combined-library-grid") { item in
+            SeriesGrid(values, collection: .libraryAll, identifier: "combined-library-grid") { item in
                 switch item {
                 case .anime(let entry):
                     if let media = entry.media {
@@ -151,23 +147,21 @@ struct CombinedLibraryView: View {
                 }
             }
         } else {
-            LazyVStack(spacing: 12) {
-                ForEach(values) { item in
-                    switch item {
-                    case .anime(let entry):
-                        if let media = entry.media {
-                            LibraryAnimeRow(entry: entry, anime: media, dub: dubProgress[media.id], posterWidth: listPosterWidth)
-                        }
-                    case .reading(let entry):
-                        if let series = entry.series {
-                            readingLink(item, series: series) {
-                                MangaBakaLibraryRow(entry: entry, series: series, posterWidth: listPosterWidth)
-                                    .accessibilityIdentifier("combined-title-" + item.id)
-                            }
+            SeriesList(items: values, identifier: "combined-library-list") { item in
+                switch item {
+                case .anime(let entry):
+                    if let media = entry.media {
+                        LibraryAnimeRow(entry: entry, anime: media, dub: dubProgress[media.id], posterWidth: listPosterWidth)
+                    }
+                case .reading(let entry):
+                    if let series = entry.series {
+                        readingLink(item, series: series) {
+                            MangaBakaLibraryRow(entry: entry, series: series, posterWidth: listPosterWidth)
+                                .accessibilityIdentifier("combined-title-" + item.id)
                         }
                     }
                 }
-            }.accessibilityIdentifier("combined-library-list")
+            }
         }
     }
     private func readingLink<Content: View>(_ item: CombinedLibraryItem, series: MangaBakaSeries, @ViewBuilder content: () -> Content) -> some View {

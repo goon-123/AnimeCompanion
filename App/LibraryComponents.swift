@@ -1,10 +1,11 @@
 import SwiftUI
 import AnimeCore
 
+/// An anime in a library list. Every row with the same cover width is the
+/// same height; the genres sit in a reserved row along the bottom.
 struct LibraryAnimeRow: View {
-    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.showsListStatus) private var showsStatus
-    @ScaledMetric(relativeTo: .caption) private var genreHeight: CGFloat = 44
+    @Environment(\.dynamicTypeSize) private var textSize
     let entry: LibraryEntry
     let anime: Anime
     var dub: LibraryDubProgress? = nil
@@ -13,98 +14,80 @@ struct LibraryAnimeRow: View {
     private var coverWidth: CGFloat { textSize.isAccessibilitySize ? min(posterWidth, 100) : posterWidth }
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
+        SeriesListRow(posterWidth: coverWidth) {
             AnimeLink(id: anime.id) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(anime.displayTitle).font(.subheadline.weight(.semibold))
-                            .lineLimit(textSize.isAccessibilitySize ? nil : 3)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if showsStatus { AnimeListStatusBadge(entry: entry, identifier: "library-list-status-\(anime.id)") }
-                        LibraryEntryProgress(entry: entry, anime: anime)
-                        if !(anime.genres ?? []).isEmpty {
-                            // The independent genre buttons sit above this reserved
-                            // area; the rest of the card remains one detail link.
-                            Color.clear.frame(height: genreHeight)
-                        }
-                    }.foregroundStyle(.primary).padding(14)
-                        .frame(maxWidth: .infinity, minHeight: coverWidth * 1.45, alignment: .topLeading)
-                        .padding(.leading, coverWidth)
-                        // Artwork measures the completed metadata layout, so it fills
-                        // long titles, genre space and Dynamic Type rows edge to edge.
-                        .overlay(alignment: .leading) {
-                            AnimePoster(anime: anime, dub: dub, identifierPrefix: "library", cornerRadius: 0).frame(width: coverWidth)
-                        }.contentShape(Rectangle())
+                SeriesRowContent(title: anime.displayTitle, posterWidth: coverWidth) {
+                    AnimePoster(anime: anime, dub: dub, identifierPrefix: "library", cornerRadius: 0)
+                        .overlay { SeriesCoverProgress(value: completion) }
+                } details: {
+                    if showsStatus { AnimeListStatusBadge(entry: entry, identifier: "library-list-status-\(anime.id)") }
+                    Text("Watched \(entry.progressValue)/\(anime.episodes.map(String.init) ?? "?")")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    LibraryNextEpisodeLabel(entry: entry, anime: anime)
+                }
             }.buttonStyle(.plain).accessibilityIdentifier("library-entry-\(anime.id)")
+        } footer: {
             AnimeGenres(anime: anime).accessibilityIdentifier("library-genres-\(anime.id)")
-                .padding(.leading, coverWidth + 14).padding(.trailing, 14).padding(.bottom, 14)
         }
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
-            .clipShape(RoundedRectangle(cornerRadius: 18))
-            .overlay { RoundedRectangle(cornerRadius: 18).stroke(Theme.border, lineWidth: 1).allowsHitTesting(false) }
-            .modifier(LibraryEntryActions(entry: entry, anime: anime))
+        .modifier(LibraryEntryActions(entry: entry, anime: anime))
+    }
+    private var completion: Double? {
+        guard let total = anime.episodes, total > 0 else { return nil }
+        return min(1, Double(entry.progressValue) / Double(total))
     }
 }
 
+/// An anime in a library grid: the shared card shell, so every card in the
+/// grid is the same size whatever the title's length or the details it has.
 struct LibraryAnimeTile: View {
-    @Environment(\.dynamicTypeSize) private var textSize
-    @Environment(\.libraryCardWidth) private var cardWidth
     @Environment(\.showsListStatus) private var showsStatus
     let entry: LibraryEntry
     let anime: Anime
     let dub: LibraryDubProgress?
     var posterWidth: CGFloat = 360
     var body: some View {
-      VStack(alignment: .leading, spacing: 0) {
-        AnimeLink(id: anime.id) {
-            VStack(alignment: .leading, spacing: 0) {
-                AnimePoster(anime: anime, dub: dub, identifierPrefix: "library", cornerRadius: 0, badgeStyle: .tile).aspectRatio(1 / 1.45, contentMode: .fit)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(anime.displayTitle).font(compact ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
-                        .lineLimit(textSize.isAccessibilitySize ? 4 : 2, reservesSpace: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if !compact && showsStatus { AnimeListStatusBadge(entry: entry, identifier: "library-list-status-\(anime.id)") }
-                    if !compact { LibraryEntryProgress(entry: entry, anime: anime) }
-                }.padding(.horizontal, compact ? 7 : 10).padding(.top, compact ? 8 : 12).padding(.bottom, compact ? 8 : 4)
-            }.foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .topLeading)
-                .contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityIdentifier("library-entry-\(anime.id)")
-        if !compact {
-            AnimeGenres(anime: anime).accessibilityIdentifier("library-genres-\(anime.id)")
-                .padding(.horizontal, 10).padding(.bottom, 6)
+        VStack(alignment: .leading, spacing: 0) {
+            AnimeLink(id: anime.id) {
+                VStack(alignment: .leading, spacing: 0) {
+                    SeriesCardCover {
+                        AnimePoster(anime: anime, dub: dub, identifierPrefix: "library", cornerRadius: 0, badgeStyle: .tile)
+                    }.overlay { SeriesCoverProgress(value: completion) }
+                    SeriesCardInfo(title: anime.displayTitle) { detail in
+                        HStack(spacing: 4) {
+                            if showsStatus { LibraryStatusIcon(entry: entry, identifier: "library-list-status-\(anime.id)") }
+                            Text("Watched \(entry.progressValue)/\(anime.episodes.map(String.init) ?? "?")")
+                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary).layoutPriority(1)
+                            // One line: the countdown follows the count and truncates.
+                            if detail == .standard { LibraryNextEpisodeLabel(entry: entry, anime: anime) }
+                        }
+                        if detail.detailLines > 1 { LibraryNextEpisodeLabel(entry: entry, anime: anime) }
+                    }
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityIdentifier("library-entry-\(anime.id)")
+            SeriesCardChips { AnimeGenres(anime: anime).accessibilityIdentifier("library-genres-\(anime.id)") }
         }
-      }.frame(maxWidth: posterWidth, maxHeight: .infinity, alignment: .topLeading)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay { RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1).allowsHitTesting(false) }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .modifier(LibraryEntryActions(entry: entry, anime: anime))
+        .seriesCardChrome()
+        .frame(maxWidth: posterWidth)
+        .frame(maxWidth: .infinity, alignment: .top)
+        .modifier(LibraryEntryActions(entry: entry, anime: anime))
     }
-    /// Narrow grid cards keep the cover and title; progress stays in the context menu and details.
-    private var compact: Bool { LibraryCard.isCompact(cardWidth) }
+    private var completion: Double? {
+        guard let total = anime.episodes, total > 0 else { return nil }
+        return min(1, Double(entry.progressValue) / Double(total))
+    }
 }
 
-/// Text stays authoritative for ongoing series whose total episode count is unknown.
-/// The decorative track is shown only for a known, positive total.
-private struct LibraryEntryProgress: View {
+/// A list status as its coloured symbol, for cards with room for one line.
+/// VoiceOver reads the status name.
+struct LibraryStatusIcon: View {
     let entry: LibraryEntry
-    let anime: Anime
+    var identifier: String? = nil
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text("Watched \(entry.progressValue)/\(anime.episodes.map(String.init) ?? "?")")
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let total = anime.episodes, total > 0 {
-                GeometryReader { geometry in
-                    Capsule().fill(Theme.accent.opacity(0.12))
-                        .overlay(alignment: .leading) {
-                            Capsule().fill(Theme.accent)
-                                .frame(width: geometry.size.width * min(1, max(0, Double(entry.progressValue) / Double(total))))
-                        }
-                }.frame(height: 3).accessibilityHidden(true)
-            }
-            LibraryNextEpisodeLabel(entry: entry, anime: anime)
-        }
+        let tone = TrackingStatusTone(entry.status)
+        Image(systemName: tone.symbol())
+            .font(.caption.weight(.semibold)).foregroundStyle(tone.color)
+            .accessibilityLabel(entry.status?.label ?? "In library")
+            .accessibilityIdentifier(ifPresent: identifier)
     }
 }
 

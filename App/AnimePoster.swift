@@ -43,7 +43,7 @@ struct AnimePosterBadges: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let metrics = AnimePosterMetrics(width: geometry.size.width, style: style)
+            let metrics = CoverBadgeMetrics(width: geometry.size.width, style: style)
             Color.clear
                 .overlay(alignment: .topLeading) {
                     DiscoveryAiringDot(anime: anime, overArtwork: true, identifierPrefix: identifierPrefix,
@@ -78,9 +78,10 @@ struct AnimePosterBadges: View {
     }
 }
 
-/// Library grids retain their reference sizes. Other listings use less artwork
+/// Badge sizes on a cover, shared by anime, manga and novel cards. Library grids
+/// retain their reference sizes. Other listings use less artwork
 /// for rating/dub metadata; schedule artwork omits the overlay altogether.
-private struct AnimePosterMetrics {
+struct CoverBadgeMetrics {
     let width: CGFloat
     let style: AnimePosterBadgeStyle
     private var miniature: Bool { width < 60 }

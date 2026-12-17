@@ -10,7 +10,8 @@ struct MangaBakaLibraryView: View {
     @AppStorage("library.reading.defaultStatus") private var defaultStatus = LibraryScope.reading.initialStatus
     @State private var state = LibraryScope.reading.openingStatus()
     @State private var search = ""
-    @AppStorage("mangabaka.library.layout") private var layout = "grid"
+    private var layoutChoice = SeriesLayoutChoice(.libraryReading)
+    private var layout: String { layoutChoice.mode.rawValue }
     @AppStorage("mangabaka.library.sort") private var sortValue = ReadingLibrarySort.updated.rawValue
     @AppStorage("mangabaka.library.ascending") private var ascending = false
     @Environment(\.dynamicTypeSize) private var textSize
@@ -73,13 +74,8 @@ struct MangaBakaLibraryView: View {
                     Spacer()
                     if let total = account.libraryTotal { Text("\(total.formatted()) titles").font(.caption).foregroundStyle(.secondary) }
                 }
-                LibraryGridControls(.reading, identifier: "reading-library-columns", showsMenu: layout == "grid") {
+                SeriesControlsRow(.libraryReading, identifier: "reading-library-layout", columnsIdentifier: "reading-library-columns") {
                     ReadingLibrarySortControls(scope: .reading, sortValue: $sortValue, ascending: $ascending)
-                } trailing: {
-                    Picker("Library layout", selection: $layout) {
-                        Image(systemName: "square.grid.2x2").accessibilityLabel("Poster grid").tag("grid")
-                        Image(systemName: "list.bullet").accessibilityLabel("Detailed list").tag("list")
-                    }.pickerStyle(.segmented).frame(width: 108).accessibilityIdentifier("reading-library-layout")
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -103,7 +99,7 @@ struct MangaBakaLibraryView: View {
                         description: Text(account.hasMoreLibrary ? "More entries are available as you scroll." : "Add a series from Explore, or choose another reading status."))
                 }
                 if layout == "grid" {
-                    LibraryPosterGrid(entries, scope: .reading, identifier: "mangabaka-library-grid") { entry in
+                    SeriesGrid(entries, collection: .libraryReading, identifier: "mangabaka-library-grid") { entry in
                         if let series = entry.series {
                             NavigationLink(value: MangaBakaSeriesRoute(series: series)) { MangaBakaLibraryTile(entry: entry, series: series) }
                                 .buttonStyle(.plain)
@@ -111,7 +107,7 @@ struct MangaBakaLibraryView: View {
                         }
                     }
                 } else {
-                    ForEach(entries) { entry in
+                    SeriesList(items: entries, identifier: "mangabaka-library-list") { entry in
                         if let series = entry.series {
                             NavigationLink(value: MangaBakaSeriesRoute(series: series)) {
                                 MangaBakaLibraryRow(entry: entry, series: series,
@@ -148,58 +144,47 @@ struct MangaBakaLibraryView: View {
     }
 }
 
-/// A reading-library entry in the list layout, laid out like the Anime tab's rows.
+/// A reading-library entry in the list layout: the same row shape as the Anime tab.
 struct MangaBakaLibraryRow: View {
     @EnvironmentObject private var account: MangaBakaStore
     let entry: MangaBakaLibraryEntry
     let series: MangaBakaSeries
     var posterWidth: CGFloat = 128
-    private var statusLabel: String { MangaBakaReadingStatus(rawValue: entry.state)?.label ?? entry.state.capitalized }
     private var progressText: String {
         let chapter = "Ch. " + (entry.chapter ?? 0).formatted()
         guard let volume = entry.volume else { return chapter }
         return chapter + " · Vol. " + volume.formatted()
     }
     var body: some View {
-        details(account.complete(series))
-            .foregroundStyle(.primary).padding(14)
-            .frame(maxWidth: .infinity, minHeight: posterWidth * 1.45, alignment: .topLeading)
-            .padding(.leading, posterWidth)
-            // The cover measures the finished text, so it fills long titles edge to edge.
-            .overlay(alignment: .leading) {
+        let full = account.complete(series)
+        SeriesListRow(posterWidth: posterWidth) {
+            SeriesRowContent(title: series.displayTitle, posterWidth: posterWidth) {
                 MangaBakaCover(series: series, width: posterWidth, cornerRadius: 0, fillsHeight: true)
-                    .overlay(alignment: .topLeading) { LibraryFormatBadge(title: series.formatLabel).padding(7) }
-            }
-            .contentShape(Rectangle())
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
-            .clipShape(RoundedRectangle(cornerRadius: 18))
-            .overlay { RoundedRectangle(cornerRadius: 18).stroke(Theme.border, lineWidth: 1).allowsHitTesting(false) }
-            .onAppear { account.needDetails(series) }
-    }
-    private func details(_ series: MangaBakaSeries) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(series.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 0) {
-                Text(series.formatLabel + " · ").foregroundStyle(.secondary)
-                Text(statusLabel).foregroundStyle(TrackingStatusTone(reading: entry.state).color)
-            }.font(.caption)
-            VStack(alignment: .leading, spacing: 7) {
-                Text(progressText + (series.totalChapters.map { " / " + $0.formatted() } ?? ""))
+                    .overlay(alignment: .topLeading) { SeriesFormatBadge(title: series.formatLabel) }
+                    .overlay { SeriesCoverProgress(value: progress(full), tint: .mint) }
+            } details: {
+                ReadingStatusLabel(state: entry.state)
+                Text(progressText + (full.totalChapters.map { " / " + $0.formatted() } ?? ""))
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                if let total = series.totalChapters, total > 0 {
-                    ProgressView(value: min(max(0, entry.chapter ?? 0), total), total: total).tint(.mint)
+                HStack(spacing: 10) {
+                    MangaBakaSeriesFacts(series: full)
+                    if let rating = entry.rating {
+                        Text("Your score \(rating)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
                 }
             }
-            HStack(spacing: 10) {
-                MangaBakaSeriesFacts(series: series)
-                if let rating = entry.rating {
-                    Text("Your score \(rating)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
+        } footer: {
+            SeriesTagRow {
+                MangaSourceLinkBadge(series: series)
+                ForEach(full.genres.prefix(5), id: \.self) { SeriesTagChip(title: $0.label) }
             }
-            MangaSourceLinkBadge(series: series)
         }
+        .contentShape(Rectangle())
+        .onAppear { account.needDetails(series) }
+    }
+    private func progress(_ series: MangaBakaSeries) -> Double? {
+        guard let total = series.totalChapters, total > 0 else { return nil }
+        return min(1, max(0, (entry.chapter ?? 0) / total))
     }
 }
 
