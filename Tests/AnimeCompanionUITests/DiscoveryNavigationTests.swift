@@ -37,8 +37,9 @@ final class DiscoveryNavigationTests: XCTestCase {
         let marker = app.descendants(matching: .any)["discovery-pagination"].firstMatch
         if marker.exists {
             let previous = app.staticTexts["discovery-count"].label
-            reveal(marker, scrolling: scroll, upward: true)
-            scroll.swipeUp()
+            // The marker goes away once the season's last page has loaded.
+            for _ in 0..<25 where marker.exists && !marker.isHittable { scroll.swipeUp() }
+            if marker.exists { scroll.swipeUp() }
             let appended = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", previous),
                                                      object: app.staticTexts["discovery-count"])
             XCTAssertEqual(XCTWaiter.wait(for: [appended], timeout: 35), .completed)

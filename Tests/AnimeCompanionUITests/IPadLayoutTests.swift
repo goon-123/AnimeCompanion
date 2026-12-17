@@ -126,10 +126,14 @@ final class IPadLayoutTests: XCTestCase {
         let twoColumnWidth = entry.frame.width
         chooseRows(3, button: "discovery-columns", in: app)
         XCTAssertGreaterThan(twoColumnWidth, entry.frame.width + 15)
-        // Three per row leaves room for every detail line and the genres.
+        // Cards 140 pt or wider show the genres; three per row on a phone is narrower.
         let genres = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-genres-")).firstMatch
-        XCTAssertTrue(genres.exists)
-        XCTAssertTrue(genres.label.hasPrefix("Genres: "))
+        if entry.frame.width >= 140 {
+            XCTAssertTrue(genres.exists)
+            XCTAssertTrue(genres.label.hasPrefix("Genres: "))
+        } else {
+            XCTAssertFalse(genres.exists, "Narrow cards leave the genres to the list")
+        }
         capture("Explore-Three-Columns-Portrait")
         rotate(.landscapeLeft, in: app)
         capture("Explore-Three-Columns-Landscape")

@@ -192,7 +192,7 @@ final class PolishedDesignUITests: XCTestCase {
         return app
     }
     @MainActor private func assertGenre(_ name: String, in app: XCUIApplication) {
-        XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 15), "The \(name) page did not open\n" + app.debugDescription)
         XCTAssertTrue(app.appTab("Explore").isSelected)
         let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", name), object: app.buttons["discovery-genre"])
         XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 10), .completed, "The opened page must apply the tapped genre, not retain old filters")

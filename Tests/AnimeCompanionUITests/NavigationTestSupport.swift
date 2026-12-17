@@ -110,7 +110,19 @@ extension XCUIApplication {
                 if unified.exists && unified.isHittable { unified.tap() }
             }
         }
-        XCTAssertTrue(browse.waitForExistence(timeout: 10), "Browse anime is missing\n" + debugDescription)
+        if !browse.waitForExistence(timeout: 10) {
+            // Name where the search went, if it opened in another tab's pages.
+            let tree = debugDescription
+            var found = [String]()
+            for tab in ["Home", "My Library"] {
+                let button = appTab(tab)
+                guard button.exists, button.isHittable else { continue }
+                button.tap()
+                if buttons["Browse anime"].waitForExistence(timeout: 4) { found.append(tab) }
+            }
+            XCTFail("Browse anime is missing" + (found.isEmpty ? "" : "; the search opened in " + found.joined(separator: ", ")) + "\n" + tree)
+            return
+        }
         // The story search opens with its keyboard up; dragging its page puts it away.
         for _ in 0..<6 where keyboards.firstMatch.exists || !browse.isHittable {
             let up = keyboards.firstMatch.exists
@@ -216,7 +228,11 @@ extension XCUIApplication {
 
     @MainActor func returnToBrowsing() {
         let back = buttons["back-to-browsing"]
-        if back.exists { back.tap() } else { navigationBars.buttons.firstMatch.tap() }
+        if back.exists { back.tap(); return }
+        // The iPad sidebar's bar comes first; its button shows or hides the sidebar.
+        let system = navigationBars.buttons["BackButton"]
+        if system.exists && system.isHittable { system.tap(); return }
+        navigationBars.buttons.matching(NSPredicate(format: "identifier != 'ToggleSidebar'")).firstMatch.tap()
     }
 
     @MainActor func enterPlaybackEpisode(_ number: Int) {
