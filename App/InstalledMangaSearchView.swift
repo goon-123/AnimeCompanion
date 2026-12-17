@@ -257,12 +257,14 @@ struct InstalledMangaSearchView: View {
                                                   tint: best.match.confidence == .possible ? .orange : .green)
                                     }
                                 }
-                            Text(title.manga.title).font(.caption.weight(.semibold)).lineLimit(2).foregroundStyle(.primary)
+                            // Every card keeps room for two title lines and the
+                            // chapter count, so a shelf's cards stay one size.
+                            Text(title.manga.title).font(.caption.weight(.semibold)).lineLimit(2, reservesSpace: true)
+                                .multilineTextAlignment(.leading).foregroundStyle(.primary)
                             Text(title.source.name).font(.caption2).lineLimit(1).foregroundStyle(MangaStyle.accent)
-                            if let count = counts[title.id] {
-                                Text(count == 1 ? "1 chapter" : "\(count) chapters").font(.caption2.weight(.medium))
-                                    .monospacedDigit().foregroundStyle(.secondary)
-                            }
+                            Text(chapterCount(counts[title.id])).font(.caption2.weight(.medium)).lineLimit(1)
+                                .monospacedDigit().foregroundStyle(.secondary)
+                                .accessibilityHidden(counts[title.id] == nil)
                         }.frame(width: 120, alignment: .leading)
                     }.buttonStyle(.plain).accessibilityIdentifier("unified-source-title-" + title.source.sourceID + "-" + title.manga.url)
                 }
@@ -277,6 +279,10 @@ struct InstalledMangaSearchView: View {
         } else {
             NavigationLink(value: MangaTitleRoute(title: title, linkingTo: linkingTo), label: label)
         }
+    }
+    private func chapterCount(_ count: Int?) -> String {
+        guard let count else { return " " }
+        return count == 1 ? "1 chapter" : "\(count) chapters"
     }
     private func posterTag(_ text: String, tint: Color) -> some View {
         Text(text).font(.caption2.weight(.bold)).foregroundStyle(.black)
