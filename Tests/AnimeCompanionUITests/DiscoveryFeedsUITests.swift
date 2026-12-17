@@ -42,11 +42,15 @@ final class DiscoveryFeedsUITests: XCTestCase {
         scroll(app.scrollViews["explore-scroll"], to: onExplore, app)
         capture("Explore", app)
 
-        // On Home too, where View All opens the whole feed.
+        // On Home too, after a relaunch, so the feed and its pin are saved.
+        // The app starts on Home on both devices; on iPad, switching tabs from
+        // Explore can leave the sidebar sliding over Home's bar.
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "--ui-fresh-feeds-and-chapters" || $0 == "--ui-reset-content-preferences" }
+        app.launch()
+        XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 20), app.debugDescription)
         // Home is a lazy list and the feed sits below Continue reading, so it
         // only exists once it's scrolled near.
-        app.appTab("Home").tap()
-        XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 15), app.debugDescription)
         let onHome = element(app, "discovery-feed-Harbor Picks")
         scroll(app.scrollViews["home-dashboard"], to: onHome, app)
         capture("Home", app)
@@ -57,6 +61,7 @@ final class DiscoveryFeedsUITests: XCTestCase {
         goBack(from: "Harbor Picks", app)
 
         // Customize Home places it with the widgets.
+        XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["home-actions"].tap()
         app.buttons["home-customize"].tap()
         let hide = app.buttons["home-hide-feed-Harbor Picks"]
@@ -65,15 +70,6 @@ final class DiscoveryFeedsUITests: XCTestCase {
         XCTAssertTrue(element(app, "home-drag-feed-Harbor Picks").exists, "A pinned feed can be dragged like a widget\n" + app.debugDescription)
         capture("Home-Editing", app)
         app.buttons["home-finish-editing"].tap()
-
-        // Still there after a relaunch.
-        app.terminate()
-        app.launchArguments.removeAll { $0 == "--ui-fresh-feeds-and-chapters" || $0 == "--ui-reset-content-preferences" }
-        app.launch()
-        XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 20), app.debugDescription)
-        let again = element(app, "discovery-feed-Harbor Picks")
-        scroll(app.scrollViews["home-dashboard"], to: again, app)
-        XCTAssertTrue(again.exists, "Feeds and their Home pin survive a relaunch\n" + app.debugDescription)
     }
 
     @MainActor
