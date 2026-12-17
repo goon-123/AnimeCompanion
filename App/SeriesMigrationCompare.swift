@@ -212,7 +212,8 @@ struct MigrationCompareView: View {
                 MigrationMatchChips(match: match)
                 if let error { failure(error) }
                 if let outcome { result(outcome) }
-                else {
+                // After Undo the choices come back, so the person can pick the other one.
+                if outcome == nil || undone {
                     if let transfer, inLibrary || transfer.hasProgress {
                         MigrationCarryList(transfer: transfer, fromName: from.source.name, categories: categoryCount,
                                            mangaBaka: mangaBakaLinked)
