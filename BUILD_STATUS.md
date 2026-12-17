@@ -1,3 +1,169 @@
+## Discovery feeds and the chapter list toolbar (0.62.66, build 221)
+
+IPA link: pending (CI on main is building it).
+
+- CI on the branch: Core regressions passed (new `DiscoveryFeedTests` and
+  `ChapterListTests`); the app compiled for iPhone and iPad. CI on main
+  and the UI test results are added below when they finish.
+
+- **Discovery feeds.** In Manga Discovery, pick genres, tags, exclusions,
+  a format, a status and a sort, then tap Save as feed (the toolbar
+  button, or the one under the filters). The editor shows a live preview
+  of the feed as it will look, with:
+  - a name (suggested from the filters);
+  - an icon (24 choices) and an accent colour (10, named so they suit
+    every theme);
+  - a display style: Carousel, Grid, Featured card (a cover collage on
+    a soft gradient) or Compact card (one slim row);
+  - where it's pinned: Home, Manga Explore or both;
+  - "Leave out my library", which hides series you've saved or have in
+    your MangaBaka list.
+
+  Genres, tags and status can be changed from the editor too.
+- **On Home and Explore.** A pinned feed shows its icon, name, a few
+  genre and tag chips and View all. View all opens the whole feed with
+  its filters and sort applied, loading more as you scroll. A feed's
+  touch-and-hold menu has View all, Edit feed, Refresh, Display (the four
+  styles) and All feeds.
+- **Placement.** Pinned feeds are part of the existing customization:
+  - Customize Home lists them with the widgets. Each feed has a toggle
+    to unpin it, a Display picker, and drag to move it between widgets.
+    "Pin a discovery feed" and the widget picker's Discovery feeds
+    section add one; "New discovery feed" creates one pinned to Home.
+  - Customize Explore (Manga, and both mixed Explore designs) works the
+    same way, with "Add a discovery feed".
+- **Managing feeds.** Manga Explore has a row of feed shortcuts with
+  Manage feeds at the end. The Discovery feeds page can:
+  - favourite feeds (favourites stay at the top) and drag to reorder;
+  - edit, rename, duplicate and delete, with a confirmation before
+    deleting;
+  - pin to Home or Explore;
+  - add the ready-made feeds under Try one. Hidden Gems and Recently
+    Released Manhwa are always offered. Power & Progression and Dark
+    Fantasy are offered when MangaBaka has their tags.
+
+  Deleting a feed takes it off Home and Explore and leaves your library
+  as it is.
+- **Fresh but fast.** A feed's last results are kept on the phone and
+  shown at once, covers included, while newer results load in the
+  background. Results older than 30 minutes refresh when the feed is
+  shown. Pull to refresh on Home, on Explore or on a feed's page reloads
+  them. Offline, a feed keeps its last results and its page says what
+  went wrong, with Try again. A feed with no matches says so and offers
+  Edit feed.
+- **Backups.** Feeds, their pins and the chapter and episode settings
+  below are part of AniNext backups and device sync.
+- **Chapter list toolbar.** Above every chapter list there's now a slim
+  bar. On the left it shows how many chapters there are, how many
+  scanlation groups (when there's more than one) and how many are shown
+  when a filter or search narrows the list. On the right are three
+  buttons:
+  - Search the chapter list.
+  - An arrow that reverses the order at once. It points up for
+    ascending and down for descending, and keeps the sort you chose
+    (lowest or highest chapter number, oldest or newest upload, A to Z
+    or Z to A).
+  - Sort and filter, with a dot when a filter is on.
+
+  The bar sticks below the navigation bar while you scroll long lists.
+- **Sort and filter sheet.** Two tabs, and every change applies at once.
+  - **Filter:** unread or read, bookmarked, downloaded and scanlation
+    groups. Downloaded is shown greyed out: AniNext doesn't save manga
+    chapters for offline reading yet.
+  - **Sort:** chapter number, source order, upload date or chapter name.
+    Tapping the chosen sort again reverses it.
+  - **Defaults:** Use as default for new series; Apply to all series
+    (after a confirmation); and Reset.
+- **Scanlation groups.** When a series has several groups, the sheet
+  lists each one with its chapter count.
+  - **Filter mode** hides the groups you turn off.
+  - **Priority mode** lets you drag groups into your preferred order.
+    Each chapter then shows once, from the highest-ranked group that has
+    it, with the next group filling any gaps. A "+N" pill on the chapter
+    (and Other versions in its touch-and-hold menu) opens the other
+    groups' versions. Reading the next chapter follows the same order.
+- **Remembered per series.** Sorting, filters and group choices are kept
+  for each series. They survive restarts, going back and forth, and
+  refreshing the source. Series you haven't changed use your defaults,
+  and the old Newest first setting becomes the default direction.
+  Reading progress, bookmarks, links and tracking aren't touched. This
+  works the same on source pages, MangaBaka-linked pages and novels
+  (they use the same series page).
+- **Show current chapter** (⋯ above the list) still finds your chapter
+  when a filter hides it. It pauses the filters, without changing them,
+  and says so with a tap to turn them back on.
+- **Anime episodes** get the same bar: search, an arrow that flips
+  oldest or newest first (now remembered for each anime), and a sheet
+  with All, Unwatched or Watched, the order, and Make default.
+
+Phone checks
+
+1. Explore → Manga → Discovery: pick two genres, a tag, exclude another
+   tag and choose a sort. Tap Save as feed. While you change the name,
+   icon, colour and style, the preview changes with them. Turn on Home
+   as well as Manga Explore and Save. The feed is on Manga Explore and
+   on Home. View all opens the full list with the same filters and sort
+   (check the chips at the top), and more load as you scroll.
+2. Touch and hold the feed → Display: try Carousel, Grid, Featured card
+   and Compact card, on Home and on Explore. Check the colour in light
+   and dark mode and in another theme, and on iPad.
+3. Explore's feed shortcuts → Manage feeds. Under Try one, add Hidden
+   Gems and Recently Released Manhwa. Star one: it moves to Favorites.
+   Drag to reorder, swipe to Duplicate and Delete (it asks first), and
+   touch and hold → Rename.
+4. Home → ⋯ → Customize. The feed is listed with the widgets: drag it
+   above a widget, change its Display, then turn it off (it's unpinned
+   from Home only). Pin a discovery feed brings it back. Do the same in
+   Customize Explore (Add a discovery feed).
+5. Edit a feed and turn on Leave out my library: series you've saved
+   disappear from it.
+6. Pull to refresh on Home: pinned feeds reload. Turn on airplane mode
+   and reopen the app: feeds still show their covers. A feed's page says
+   it couldn't load, with Try again. Give a feed filters that match
+   nothing: it says No series yet with Edit feed.
+7. Open a long series (100+ chapters). The bar above the list shows the
+   chapter count, and the group count when there are several groups.
+   Tap the arrow: the order flips at once, with a light tap, and the
+   arrow turns. Scroll down: the bar stays at the top, below the title
+   bar. Try a MangaBaka-linked page and a series opened from Saved.
+8. Tap the filter button. Unread only: a dot appears on the button and
+   "N shown" on the left. Try Read, Bookmarked, and every sort on the
+   Sort tab (tap the chosen one again to flip it). Downloaded is greyed
+   out. Reset brings back your defaults.
+9. A series with several scanlation groups: in Filter mode, each group
+   is listed with its count, and turning one off hides its chapters.
+   Switch to Priority and drag a group to the top. Each chapter shows
+   once; where your top group skipped a chapter, another group's version
+   shows. "+1" on a chapter opens the other versions. Read a chapter and
+   go to the next one: it follows your ranking.
+10. Change the sort on one series, then open another: it still uses your
+    defaults. Use as default for new series and Apply to all series
+    (confirm) change the others. Close the app completely and reopen:
+    every series keeps its settings. Pull to refresh the series: still
+    the same, and read marks and bookmarks are unchanged.
+11. Filter to Unread, then ⋯ → Show current chapter on a series whose
+    current chapter is read. The list jumps to it with "Filters are off
+    to show your current chapter"; tap that to turn them back on.
+12. Search icon: type a chapter number. "N shown" updates; tap the icon
+    again to close and clear the search.
+13. An anime page: Episodes has the same bar. Flip the arrow, leave, and
+    come back: still flipped for that anime only. The filter sheet
+    offers All, Unwatched and Watched, the order and Make default.
+14. A light novel from a source has the same chapter bar.
+15. Then build 220's checks below (1 to 9).
+16. Build 219: linked versus tracked and the MangaBaka list check (1 to
+    7).
+17. Build 218: Explore badges, status colours and the dub filter (1 to 6).
+18. Build 217: touch and hold, selection, duplicate matching (1 to 6).
+19. Build 216: covers, offline covers, pull to refresh.
+20. Build 215: linked sources and duplicates (1 to 8).
+21. Build 214: All tab look, manga score and status, For you values,
+    backup picker.
+22. Build 213: import preview, re-import, Undo, installing a source, titles
+    per row and pinch.
+23. Build 212: Saved series grid, categories and the linked mark.
+24. Build 210: the reader bugs in KNOWN_BUGS.md.
+
 ## Search all sources, series migration and the in-app browser (0.62.65, build 220)
 
 IPA link: https://github.com/goon-123/AnimeCompanion/actions/runs/49969384616/artifacts/17080933094

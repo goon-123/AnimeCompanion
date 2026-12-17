@@ -1,3 +1,170 @@
+## Discovery feeds and the chapter list toolbar (0.62.66, build 221)
+
+IPA link, CI and UI test results: see BUILD_STATUS.md.
+
+Discovery feeds, Core (`Sources/AnimeCore/DiscoveryFeeds.swift`, tests in
+`DiscoveryFeedTests`):
+
+- `DiscoveryFeedQuery` wraps the Discovery page's own `MangaBakaQuery`
+  (genres, tags, exclusions, format, status, publisher, text, sort), so
+  feeds use the same filters and API as Discovery. `suggestedName` and
+  `chips` come from it.
+- `DiscoveryFeed`: name, `symbol` (from `DiscoveryFeed.symbols`),
+  `DiscoveryFeedAccent` (named, so feeds suit every theme), query,
+  `DiscoveryFeedStyle` (carousel, grid, featured, compact), favorite,
+  `excludeLibrary`. `DiscoveryFeed.examples(...)` gives the Try one feeds
+  (Hidden Gems and Recently Released Manhwa always; Power & Progression
+  and Dark Fantasy when the taxonomy has their tags).
+- `DiscoveryFeeds` (UserDefaults `discovery.feeds.v1`, up to 40):
+  add, update, remove, duplicate, setFavorite, move (favorites first in
+  `arranged`).
+- Pins aren't stored on the feed. They're entries in the existing
+  layouts, so the existing customization screens place, hide and order
+  them:
+  - Home: `HomePreferences.slots` (`HomeSlot.section` /
+    `HomeSlot.feed`), with `pinFeed` (after Reading), `unpinFeed`,
+    `visibleSlots(feeds:)` and `moveSlots`. Old saved orders decode
+    unchanged.
+  - Explore: `ExploreRow.feed(UUID)` on the surfaces that accept feeds
+    (`ExploreSurface.feedSurfaces`: Manga and both mixed designs).
+    `DiscoveryFeedPins.setExplore` writes every one of those surfaces, so
+    a pin follows the chosen Explore design.
+  - Rows for deleted feeds are skipped (`visible(feeds:)`).
+- `DiscoveryFeedResults`: `staleAfter` is 30 minutes, `previewLimit` is
+  18. `visible(...)` applies the content settings and de-duplicates. With
+  `excludeLibrary` it also leaves out the `DiscoveryLibrary`: MangaBaka
+  IDs from saved series' links and the MangaBaka list, plus title keys
+  for unlinked saves.
+- `DiscoveryFeedCache`: one JSON file per feed under Caches/DiscoveryFeeds
+  (2 MB cap). It isn't backed up; the feeds themselves are.
+  `DiscoveryFeedQuery.signature` leaves the date out, so "recently
+  released" feeds keep their cache from one day to the next.
+- `DeviceSyncPreferences.keys` gains `discovery.feeds.v1`,
+  `chapters.preferences.v1` and `episodes.newestFirst.v1` (backups and
+  device sync).
+
+Discovery feeds, App:
+
+- `App/DiscoveryFeedStore.swift`: routes, `DiscoveryFeedPins`,
+  `DiscoveryFeedActions` (save, update, delete, duplicate: one way for
+  every screen) and `DiscoveryFeedLoader.shared`.
+  - The loader shows the cached snapshot at once and refreshes it when
+    stale or when asked. One task runs per feed and signature; a changed
+    query cancels the old one. It loads 30 results.
+  - `MangaBakaClient.feedPage` returns the items and the raw data for
+    the cache.
+  - `DiscoveryFeedLibrary.make` builds the library to exclude.
+- `App/DiscoveryFeedViews.swift`:
+  - `DiscoveryFeedSection`: the four styles, with the chips, the icon and
+    View all. The featured style uses `DiscoveryFeedCollage`.
+  - `DiscoveryFeedView`: the full feed, paged with
+    `AutomaticPageFooter`, pull to refresh, and the cached results plus
+    a notice when a refresh fails.
+  - `DiscoveryFeedMenu`: the touch-and-hold items. Hosts that have their
+    own context menu (Home widgets, Explore rows) pass `hostMenu: true`
+    and include `DiscoveryFeedMenu` in their menu, because SwiftUI only
+    shows the innermost context menu.
+- `App/DiscoveryFeedEditor.swift`: the editor with a live preview (it
+  loads the draft's query through the same loader). It is opened by
+  Save as feed (`MangaBakaBrowseView`, `discovery-save-feed` and
+  `discovery-save-feed-inline`), New feed, Edit feed and the
+  Home/Explore pickers (`pinHome` and `pinExplore` set the starting
+  pins).
+- `App/DiscoveryFeedManager.swift`:
+  - `DiscoveryFeedManagerView` (Favorites and the rest, reorder, swipe
+    and context actions, Try one).
+  - `DiscoveryFeedShortcuts` (the row at the top of Manga Explore).
+  - `DiscoveryFeedPinPicker(place:)` (from Customize Home and Customize
+    Explore).
+  - `DiscoveryFeedStylePicker`.
+- Home: `HomeWidgetFrame` and `HomeWidgetDropDelegate` work on
+  `HomeSlot`. A feed's identifiers are "home-hide-feed-<name>",
+  "home-drag-feed-<name>" and "home-options-feed-<name>".
+  `HomeCustomizationView` lists slots, and `HomeWidgetPicker` has a
+  Discovery feeds section. Pull to refresh reloads pinned feeds.
+- Explore: `ExploreCustomizationView` adds "Add a discovery feed" and
+  feed rows. `ExploreRows` renders `.feed` rows, and
+  `UnifiedExploreView`'s pull to refresh reloads the surface's pinned
+  feeds.
+- Hosted feeds keep their own "discovery-feed-<name>" identifier. Hosts
+  use `accessibilityIdentifier(ifPresent:)` and only set theirs on
+  non-feed rows.
+
+Chapter list, Core (`Sources/AnimeCore/ChapterListOptions.swift`, tests
+in `ChapterListTests`):
+
+- `ChapterListOptions`: sort (`ChapterSortKey`: number, source, uploaded,
+  name), descending, read filter, bookmarked and downloaded (tri-state),
+  group mode (filter or priority), hidden groups, group priority.
+  `activeFilterCount` counts priority mode as a filter. `general` drops
+  the per-series group choices, and `withoutFilters` keeps the sort.
+- `ChapterList.arrange` filters, then folds by group priority, then
+  sorts. It returns the chapters, the alternates for each shown chapter
+  and the total. In priority mode each chapter number shows once, from
+  the best-ranked group that has it; chapters without a number aren't
+  folded. Chapters without a group count as `ChapterList.noGroup`.
+- `ChapterListPreferences` (`chapters.preferences.v1`): defaults plus
+  per-series options keyed by `MangaTitleReference.id`, the 600 most
+  recently changed. `applyEverywhere` replaces every series' general
+  options and keeps their group choices. The legacy
+  `manga.chaptersNewestFirst` switch becomes the default direction until
+  something is saved.
+- `EpisodeOrderPreferences` (`episodes.newestFirst.v1`, in
+  `AnimeEpisodeFilter.swift`) lists the anime IDs that run newest first
+  (500 most recent).
+
+Chapter list, App:
+
+- `App/ChapterListControls.swift`:
+  - `StickyListHeader` pins a header while its list scrolls. It offsets
+    the header inside an overlay `GeometryReader`, measured in the
+    `StickyListSpace.name` coordinate space. `.stickyListSpace()` names
+    that space on a container that starts below the navigation bar.
+    It's applied in `MangaTitleDetailView` (on the ScrollView),
+    `MangaBakaDetailView` and `AnimeDetailView` (after
+    `ignoresSafeArea`, so the space starts where the visible area does).
+  - `ChapterListToolbar`: the counts, search, the direction arrow and
+    filters. It's opaque once stuck.
+  - `ChapterListOptionsSheet`: the Filter and Sort tabs, groups,
+    defaults and reset.
+- `MangaTitleDetailView`:
+  - `chapterSection` uses the toolbar and the sheet.
+  - `readingSequence(for:)` gives the reader the source order with
+    hidden groups removed and priority folding applied, so next and
+    previous follow the list.
+  - `jump(to:)` sets `filtersPaused` instead of changing saved filters.
+  - Chapter rows have a "+N" versions menu (`manga-chapter-versions`).
+  - Novels from sources use this page, so they get all of it.
+- `AnimeEpisodesSection`: the same toolbar, `EpisodeListOptionsSheet`,
+  and the order remembered per anime. Search now opens from the
+  toolbar (`chapter-search-button`, then `anime-episode-search`).
+- There are no manga chapter downloads, so the Downloaded filter is
+  shown disabled with a footer. `ChapterList.arrange` takes a
+  `downloaded` set for when they exist.
+
+Tests and fixtures:
+
+- `--ui-chapter-groups-preview`: the preview source's titles get 127
+  chapters from three groups (Harbor Scans 1 to 60, Tide Team 1 to 40
+  and 50 to 60, Lantern TL 30 to 45), newest first like a real source.
+- `--ui-fresh-feeds-and-chapters` (DEBUG, in `FirstRunSetup.prepare`)
+  clears feeds, chapter and episode settings and the Home layout.
+- `ChapterListToolbarUITests`:
+  - The arrow, priority mode ("60 shown" and the versions pill), the
+    sticky bar below the navigation bar after scrolling, hiding a group
+    ("111 shown"), settings after a relaunch, and Reset.
+  - The Sort tab (A to Z, Z to A) and search.
+- `DiscoveryFeedsUITests`:
+  - Save as feed from Discovery with a name, a style and both pins.
+    Then the feed on Explore and Home, View all, Home customization's
+    feed controls, and the feed still there after a relaunch.
+  - The manager's Try one, Duplicate, and opening a feed.
+- `LibraryDetailImprovementsUITests` taps the search button before
+  typing in episode search.
+- UI runs use the throwaway branch `claude/discovery-feeds-uitest` (other
+  UI jobs off, the reader scope narrowed to these tests). It can be
+  deleted.
+
 ## Search all sources, series migration and the in-app browser (0.62.65, build 220)
 
 IPA link, CI and UI test results: see BUILD_STATUS.md.
