@@ -478,9 +478,20 @@ struct AppTabs: View {
                 UserDefaults.standard.set(preferences.saved, forKey: AppTabPreferences.storageKey)
                 UserDefaults.standard.set(ProcessInfo.processInfo.arguments.contains("--ui-customization-preview") ? "all" : "anime", forKey: "library.mediaSection")
                 UserDefaults.standard.set("anime", forKey: "app.mediaSection")
+                // Each test starts from every page's default Grid or List and titles per row.
+                for collection in SeriesCollection.allCases {
+                    var keys = [collection.layoutKey, collection.columnsKey(regular: false), collection.columnsKey(regular: true)]
+                    keys += [collection.legacyLayoutKey, collection.legacyColumnsKey(regular: false), collection.legacyColumnsKey(regular: true)].compactMap { $0 }
+                    for key in keys { UserDefaults.standard.removeObject(forKey: key) }
+                }
             } else if !LibraryCustomizationPreview.active && (MangaReaderPreview.active || ProcessInfo.processInfo.arguments.contains("--ui-phase2-preview")) {
                 UserDefaults.standard.set(AppTabPreferences(hidden: [.home, .downloads]).saved, forKey: AppTabPreferences.storageKey)
                 UserDefaults.standard.set("anime", forKey: "library.mediaSection")
+            }
+            // The anime library preview is about AniList's list: open My Library
+            // on Anime whatever an earlier test left selected.
+            if ProcessInfo.processInfo.arguments.contains("--ui-library-preview") && !LibraryCustomizationPreview.active {
+                UserDefaults.standard.set(LibrarySection.anime.rawValue, forKey: LibrarySection.storageKey)
             }
             #endif
             navigation.applyLayoutPreference(); navigation.applyTabPreferences()

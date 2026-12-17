@@ -33,7 +33,7 @@ final class PolishedDesignUITests: XCTestCase {
     @MainActor
     func testExploreGenreShortcutReplacesStaleSearchAndSurvivesDetailBackNavigation() throws {
         let app = launchPreview()
-        app.appTab("Explore").tap(); app.openExploreSearch()
+        app.appTab("Explore").tap(); app.openAnimeCatalogSearch()
         let search = app.textFields["discovery-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         app.chooseLayout("List")
@@ -59,7 +59,7 @@ final class PolishedDesignUITests: XCTestCase {
     @MainActor
     func testExploreGridGenreSwipeOnlyScrollsAndTapsOpenFreshResults() throws {
         let app = launchPreview()
-        app.appTab("Explore").tap(); app.openExploreSearch()
+        app.appTab("Explore").tap(); app.openAnimeCatalogSearch()
         let search = app.textFields["discovery-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         app.chooseLayout("Grid")

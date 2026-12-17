@@ -476,7 +476,8 @@ private struct MangaBakaExploreContent: View {
                 ExploreRows(surface: .reading, refreshID: widgetRefreshID, widgetInset: 20) { row in catalogRow(row) }
                 MangaBakaAttribution().padding(.horizontal, 20)
             }.padding(.top, 14).padding(.bottom, 28).frame(maxWidth: 1180).frame(maxWidth: .infinity)
-        }.background(Theme.background).toolbar(showsNavigationBar ? .visible : .hidden, for: .navigationBar)
+        }.accessibilityIdentifier("manga-explore-scroll")
+            .background(Theme.background).toolbar(showsNavigationBar ? .visible : .hidden, for: .navigationBar)
             .modifier(ExploreWidgetSupport(surface: .reading, refreshID: widgetRefreshID))
             .sheet(isPresented: $customizing) {
                 AppNavigationStack {

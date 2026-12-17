@@ -31,7 +31,7 @@ struct CinematicMangaHero: View {
                 }
             }.padding(.horizontal, 20).padding(.top, -76).padding(.bottom, 20)
                 .readableContent(width: 1060).frame(maxWidth: .infinity, alignment: .leading)
-        }.accessibilityIdentifier("cinematic-manga-hero")
+        }.accessibilityElement(children: .contain).accessibilityIdentifier("cinematic-manga-hero")
     }
     private var poster: some View {
         Button { if let url = series.fullCoverURL ?? series.coverURL { expand(url) } } label: {

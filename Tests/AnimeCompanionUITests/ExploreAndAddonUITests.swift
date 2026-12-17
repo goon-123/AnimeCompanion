@@ -53,7 +53,7 @@ final class ExploreAndAddonUITests: XCTestCase {
     @MainActor
     func testBrowseLoadsNextPageByScrollingAndRetainsItAfterDetails() {
         let app = launch()
-        app.openExploreSearch()
+        app.openAnimeCatalogSearch()
         XCTAssertTrue(app.buttons["discovery-entry-1"].waitForExistence(timeout: 10))
         app.chooseLayout("Grid")
         app.chooseColumns(4)
@@ -72,7 +72,7 @@ final class ExploreAndAddonUITests: XCTestCase {
     }
     @MainActor
     func testLargeTwoColumnPostersAutomaticallyLoadMoreAfterScrollingStops() {
-        let app = launch(); app.openExploreSearch()
+        let app = launch(); app.openAnimeCatalogSearch()
         XCTAssertTrue(app.buttons["discovery-entry-1"].waitForExistence(timeout: 10))
         app.chooseLayout("Grid")
         app.chooseColumns(2)
@@ -87,7 +87,7 @@ final class ExploreAndAddonUITests: XCTestCase {
     }
     @MainActor
     func testListAutomaticallyLoadsMoreAfterScrollingStops() {
-        let app = launch(); app.openExploreSearch()
+        let app = launch(); app.openAnimeCatalogSearch()
         XCTAssertTrue(app.buttons["discovery-entry-1"].waitForExistence(timeout: 10))
         app.chooseLayout("List")
         assertScrollLoadsNextPage(app)

@@ -51,7 +51,7 @@ final class ExploreUpgradeTests: XCTestCase {
         XCTAssertTrue(app.buttons["library-entry-1"].waitForExistence(timeout: 40))
         app.appTab("Explore").tap()
         resetFilters(in: app)
-        app.openExploreSearch()
+        app.openAnimeCatalogSearch()
         XCTAssertTrue(app.textFields["discovery-search"].waitForExistence(timeout: 15))
         app.textFields["discovery-search"].tap(); app.textFields["discovery-search"].typeText("Cowboy\n")
         XCTAssertTrue(app.buttons["discovery-entry-1"].waitForExistence(timeout: 40))
@@ -94,7 +94,7 @@ final class ExploreUpgradeTests: XCTestCase {
         XCTAssertEqual(app.switches["dub-filter-hide-completed"].value as? String, "1")
         app.buttons["Done"].tap()
         resetFilters(in: app)
-        app.openExploreSearch()
+        app.openAnimeCatalogSearch()
         app.textFields["discovery-search"].tap(); app.textFields["discovery-search"].typeText("Cowboy\n")
         XCTAssertTrue(app.buttons["discovery-entry-5"].waitForExistence(timeout: 40))
     }

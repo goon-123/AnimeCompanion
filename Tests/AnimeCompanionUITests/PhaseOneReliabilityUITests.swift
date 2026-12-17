@@ -88,7 +88,7 @@ final class PhaseOneReliabilityUITests: XCTestCase {
         app.openExploreControl("explore-dub-filter-toolbar")
         XCTAssertTrue(app.buttons["dub-filter-reset"].waitForExistence(timeout: 10)); app.buttons["dub-filter-reset"].tap()
         app.buttons["dub-filter-available"].tap(); app.buttons["Done"].tap()
-        app.openExploreSearch()
+        app.openAnimeCatalogSearch()
         let field = app.textFields["discovery-search"]
         XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText(search + "\n")
         return app

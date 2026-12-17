@@ -12,7 +12,7 @@ final class MangaBakaStacksUITests: XCTestCase {
         let app = launch()
         app.openMangaExplore()
         let card = app.buttons["stack-card-901"]
-        scroll(app.scrollViews["explore-scroll"], to: card, app)
+        scroll(app.scrollViews["manga-explore-scroll"], to: card, app)
         XCTAssertTrue(card.label.contains("Quiet harbors"), card.label)
         XCTAssertTrue(app.buttons["stack-card-902"].exists)
         capture("Explore-Shelf", app)
@@ -22,8 +22,10 @@ final class MangaBakaStacksUITests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertEqual(title.label, "Quiet harbors")
         for id in [73, 74, 75] {
-            XCTAssertTrue(app.buttons["stack-series-\(id)"].waitForExistence(timeout: 15), "Series \(id) is in the stack\n" + app.debugDescription)
+            // Below the fold in a list, so bring each into view.
+            scroll(app.scrollViews["stack-page"], to: app.buttons["stack-series-\(id)"], app)
         }
+        scroll(app.scrollViews["stack-page"], to: app.buttons["stack-save"], app)
         let save = app.buttons["stack-save"]
         XCTAssertTrue(save.waitForExistence(timeout: 10)); save.tap()
         waitForLabel(save, containing: "Saved")
@@ -56,7 +58,7 @@ final class MangaBakaStacksUITests: XCTestCase {
         app.launch()
         app.openMangaExplore()
         let seeAll = app.buttons["explore-stacks-see-all"]
-        scroll(app.scrollViews["explore-scroll"], to: seeAll, app); seeAll.tap()
+        scroll(app.scrollViews["manga-explore-scroll"], to: seeAll, app); seeAll.tap()
         let shelves = app.segmentedControls["stacks-shelf-picker"]
         XCTAssertTrue(shelves.waitForExistence(timeout: 15), app.debugDescription)
         shelves.buttons["Saved"].tap()
@@ -72,7 +74,7 @@ final class MangaBakaStacksUITests: XCTestCase {
         let app = launch()
         app.openMangaExplore()
         let seeAll = app.buttons["explore-stacks-see-all"]
-        scroll(app.scrollViews["explore-scroll"], to: seeAll, app); seeAll.tap()
+        scroll(app.scrollViews["manga-explore-scroll"], to: seeAll, app); seeAll.tap()
         let shelves = app.segmentedControls["stacks-shelf-picker"]
         XCTAssertTrue(shelves.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertTrue(app.buttons["stack-card-901"].waitForExistence(timeout: 15), app.debugDescription)
@@ -98,7 +100,7 @@ final class MangaBakaStacksUITests: XCTestCase {
         app.launchArguments.removeAll { $0 == "--ui-reset-content-preferences" }
         app.launch()
         app.openMangaExplore()
-        scroll(app.scrollViews["explore-scroll"], to: seeAll, app); seeAll.tap()
+        scroll(app.scrollViews["manga-explore-scroll"], to: seeAll, app); seeAll.tap()
         XCTAssertTrue(app.segmentedControls["stacks-layout"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.showsLayout("List", in: "stacks-layout"), "The layout is remembered")
     }
@@ -107,8 +109,9 @@ final class MangaBakaStacksUITests: XCTestCase {
     @MainActor func testStacksFailureIsQuietAndRetryable() {
         let app = launch(extra: ["--ui-stacks-failure"])
         app.openMangaExplore()
-        let shelf = app.descendants(matching: .any)["explore-stacks"]
-        scroll(app.scrollViews["explore-scroll"], to: app.buttons["explore-stacks-see-all"], app)
+        // Explore names each row "explore-row-…", which takes the shelf's own name.
+        let shelf = app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", ["explore-stacks", "explore-row-catalog.stacks"])).firstMatch
+        scroll(app.scrollViews["manga-explore-scroll"], to: app.buttons["explore-stacks-see-all"], app)
         XCTAssertTrue(shelf.exists)
         XCTAssertFalse(app.buttons["stack-card-901"].exists)
         XCTAssertTrue(shelf.buttons["Try again"].waitForExistence(timeout: 15), "The shelf offers a retry\n" + app.debugDescription)

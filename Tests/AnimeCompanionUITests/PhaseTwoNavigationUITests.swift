@@ -110,7 +110,7 @@ final class PhaseTwoNavigationUITests: XCTestCase {
     @MainActor
     func testBrowseDetailRotationRetainsQueryResultsAndGenreNavigation() throws {
         let app = launch(["--ui-ipad-split-preview"])
-        app.openExploreSearch()
+        app.openAnimeCatalogSearch()
         let search = app.textFields["discovery-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         search.tap(); search.typeText("Phase\n")

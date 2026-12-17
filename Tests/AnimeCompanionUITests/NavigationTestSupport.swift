@@ -95,10 +95,31 @@ extension XCUIApplication {
         let search = buttons["explore-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 10)); search.tap()
     }
+    /// Anime's full catalog search: the story search's "Browse anime" link
+    /// (Dec 10 on). Its results are "discovery-entry-<id>" under the shared
+    /// "discovery-layout" control.
+    @MainActor func openAnimeCatalogSearch() {
+        openExploreSearch()
+        let field = textFields["discovery-search"]
+        if field.waitForExistence(timeout: 3) { return }
+        let browse = buttons["Browse anime"].firstMatch
+        XCTAssertTrue(browse.waitForExistence(timeout: 10), "Browse anime is missing\n" + debugDescription)
+        // The story search opens with its keyboard up; dragging its page puts it away.
+        for _ in 0..<6 where keyboards.firstMatch.exists || !browse.isHittable {
+            let up = keyboards.firstMatch.exists
+            let start = coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.3 : 0.75))
+            let end = coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.5 : 0.4))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.05)
+        }
+        browse.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 15), "Anime search did not open\n" + debugDescription)
+    }
     /// Explore's header keeps an options menu ("…"); advanced options live
     /// there. Browse pages retain their normal toolbar actions.
     @MainActor func openExploreControl(_ id: String) {
         if buttons[id].exists && buttons[id].isHittable { buttons[id].tap(); return }
+        // A launch without preview flags opens on the last tab used.
+        if !buttons["explore-customize"].waitForExistence(timeout: 5) { appTab("Explore").tap() }
         let options = buttons["explore-customize"]
         XCTAssertTrue(options.waitForExistence(timeout: 15)); XCTAssertTrue(options.isHittable)
         options.tap()
@@ -128,7 +149,10 @@ extension XCUIApplication {
         if title == "Schedule" || title == "Airing Now" || title == "News" {
             let home = appTab("Home")
             if home.waitForExistence(timeout: 10) { home.tap() }
-            let action = buttons[title == "Schedule" ? "home-open-schedule" : (title == "Airing Now" ? "home-open-airing" : "home-open-news")]
+            // Home's shortcut tiles take their card's "home-widget-…" name, so match the label too.
+            let id = title == "Schedule" ? "home-open-schedule" : (title == "Airing Now" ? "home-open-airing" : "home-open-news")
+            let label = title == "Schedule" ? "Calendar," : title + ","
+            let action = buttons.matching(NSPredicate(format: "identifier == %@ OR (identifier BEGINSWITH 'home-widget-' AND label BEGINSWITH %@)", id, label)).firstMatch
             for _ in 0..<8 {
                 if action.exists && action.isHittable { return action }
                 let back = navigationBars.buttons.matching(NSPredicate(format: "label IN %@", ["Home", "Back", "Anime News", "Headlines", "Schedule", "Weekly schedule", "Airing now"])).firstMatch

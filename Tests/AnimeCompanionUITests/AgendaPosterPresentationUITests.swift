@@ -18,7 +18,7 @@ final class AgendaPosterPresentationUITests: XCTestCase {
         library.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.8)).tap()
         XCTAssertTrue(app.buttons["detail-options"].waitForExistence(timeout: 15))
         app.returnToBrowsing()
-        app.appTab("Explore").tap(); app.openExploreSearch()
+        app.appTab("Explore").tap(); app.openAnimeCatalogSearch()
         XCTAssertTrue(app.segmentedControls["discovery-layout"].waitForExistence(timeout: 15))
         app.chooseLayout("List")
         let explore = app.buttons["discovery-entry-1"]

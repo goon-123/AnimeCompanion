@@ -73,9 +73,8 @@ final class AppSmokeTests: XCTestCase {
         XCTAssertTrue(dub.waitForExistence(timeout: 15))
         let known = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "26/26"), object: dub)
         XCTAssertEqual(XCTWaiter.wait(for: [known], timeout: 35), .completed)
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "library-genres-1").firstMatch.exists)
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "library-genres-1").firstMatch.label.contains("Action"))
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "library-genres-1").firstMatch.label.contains("Sci-Fi"))
+        // Genre chips need a full-width card; at three per row a phone card is
+        // too narrow, so they show in the list below instead.
         capture("Library-Grid-Three-Columns")
         app.terminate(); app.launch()
         app.appTab("My Library").tap()
@@ -88,6 +87,9 @@ final class AppSmokeTests: XCTestCase {
             object: app.segmentedControls["library-layout"].buttons["List"])
         XCTAssertEqual(XCTWaiter.wait(for: [selectedList], timeout: 10), .completed)
         XCTAssertFalse(app.buttons["library-columns"].exists)
+        let genres = app.descendants(matching: .any).matching(identifier: "library-genres-1").firstMatch
+        XCTAssertTrue(genres.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(genres.label.contains("Action")); XCTAssertTrue(genres.label.contains("Sci-Fi"))
         capture("Library-List-Dub-Counts")
     }
 
@@ -108,7 +110,7 @@ final class AppSmokeTests: XCTestCase {
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-next-")).firstMatch.exists)
         capture("Explore-Glance-Shelves")
 
-        app.openExploreSearch()
+        app.openAnimeCatalogSearch()
         let search = app.textFields["discovery-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         app.chooseLayout("List")
@@ -126,6 +128,8 @@ final class AppSmokeTests: XCTestCase {
         capture("Explore-Glance-List")
 
         app.chooseLayout("Grid")
+        // Two per row leaves each card room for its genre chips.
+        app.chooseColumns(2)
         XCTAssertTrue(app.staticTexts["explore-dub-1"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["explore-dub-1"].label, "English dub available")
         XCTAssertEqual(app.staticTexts["explore-library-5"].label, "Completed")
