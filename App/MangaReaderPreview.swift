@@ -156,8 +156,11 @@ enum MangaReaderPreview {
     static func image(_ image: SourceMangaImage) throws -> Data {
         // Keep the failure beyond the initial preload window, so a canceled
         // preload cannot consume the one-shot failure before the retry test.
+        // A quiet background prefetch of that page always fails and never uses
+        // it up: the reader then loads the page again when it's shown, and that
+        // load is the one that fails once.
         if ProcessInfo.processInfo.arguments.contains("--ui-webtoon-failed-page"), image.imageURL.hasSuffix(LibraryCustomizationPreview.active ? "/page/1" : "/page/5"),
-           failed.insert(image.imageURL).inserted { throw ArtworkError.invalidData }
+           MangaRuntime.quietSourceLoad || failed.insert(image.imageURL).inserted { throw ArtworkError.invalidData }
         let cover = image.imageURL.contains("/cover/")
         let index = Int(image.imageURL.split(separator: "/").last ?? "0") ?? 0
         let size = CGSize(width: 600, height: cover ? 900 : (LibraryCustomizationPreview.active ? 1200 : (index == 0 ? 2400 : 1300)))
