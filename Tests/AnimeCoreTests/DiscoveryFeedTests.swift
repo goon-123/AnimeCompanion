@@ -115,7 +115,10 @@ final class DiscoveryFeedTests: XCTestCase {
         XCTAssertEqual(restored.visibleSlots(feeds: [id, second]).first, .feed(second))
         XCTAssertEqual(restored.order, HomePreferences().order, "Widgets keep their order")
         // Reordering widgets alone leaves feeds where they are.
-        restored.order.move(fromOffsets: [0], toOffset: 3)
+        var widgets = restored.order
+        widgets.insert(widgets.removeFirst(), at: 2)
+        restored.order = widgets
+        XCTAssertEqual(restored.order[2], HomePreferences().order[0])
         XCTAssertEqual(restored.slots.first, .feed(second))
         XCTAssertEqual(restored.visibleSlots(feeds: [id]).contains(.feed(second)), false, "A deleted feed isn't shown")
         restored.unpinFeed(second)
