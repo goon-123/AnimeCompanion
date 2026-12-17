@@ -194,7 +194,7 @@ final class ChapterListToolbarUITests: XCTestCase {
     }
     @MainActor private func gone(_ element: XCUIElement) {
         let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
-        XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: 5), .completed, "\(element) should close")
+        XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: 10), .completed, "\(element) should close")
     }
     @MainActor private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch

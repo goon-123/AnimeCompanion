@@ -35,8 +35,7 @@ final class DiscoveryFeedsUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 10), .completed)
 
         // Pinned to Manga Explore, with a shortcut at the top.
-        let back = app.navigationBars.buttons.firstMatch
-        if back.exists && back.isHittable { back.tap() }
+        goBack(from: "Most popular", app) // Discovery's title is its sort.
         let shortcut = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Harbor Picks")).firstMatch
         XCTAssertTrue(shortcut.waitForExistence(timeout: 10), "The feed has a shortcut on Manga Explore\n" + app.debugDescription)
         let onExplore = element(app, "discovery-feed-Harbor Picks")
@@ -55,7 +54,7 @@ final class DiscoveryFeedsUITests: XCTestCase {
         XCTAssertTrue(viewAll.waitForExistence(timeout: 5)); viewAll.tap()
         XCTAssertTrue(element(app, "discovery-feed-title").waitForExistence(timeout: 15), app.debugDescription)
         capture("Feed", app)
-        app.navigationBars.buttons.firstMatch.tap()
+        goBack(from: "Harbor Picks", app)
 
         // Customize Home places it with the widgets.
         app.buttons["home-actions"].tap()
@@ -126,6 +125,14 @@ final class DiscoveryFeedsUITests: XCTestCase {
             top.withOffset(CGVector(dx: 0, dy: 260)).press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 40)))
         }
         XCTAssertTrue(item.waitForExistence(timeout: 2) && item.isHittable, "Could not reveal \(item.identifier)\n" + app.debugDescription)
+    }
+    /// Leaves a pushed page by its own bar's back button. On iPad the bars also
+    /// hold Show Sidebar, which can come first.
+    @MainActor private func goBack(from title: String, _ app: XCUIApplication) {
+        let bar = app.navigationBars[title]
+        XCTAssertTrue(bar.waitForExistence(timeout: 10), app.debugDescription)
+        let back = bar.buttons.matching(NSPredicate(format: "identifier != 'ToggleSidebar'")).element(boundBy: 0)
+        XCTAssertTrue(back.exists, app.debugDescription); back.tap()
     }
     /// Drags a known page directly. (`revealInContent` first checks dozens of
     /// screens to find the page, which costs most of a minute a step here.)
