@@ -81,7 +81,8 @@ public struct MangaBakaStackCover: Codable, Hashable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         seriesID = MangaBakaStack.lenientInt(c, .seriesID)
-        let sizes = try? c.decodeIfPresent(Sizes.self, forKey: .cover)
+        // A cover that isn't an object is malformed: lists drop that entry.
+        let sizes = try c.decodeIfPresent(Sizes.self, forKey: .cover)
         raw = sizes?.raw; x150 = sizes?.x150; x250 = sizes?.x250; x350 = sizes?.x350
     }
     public func encode(to encoder: Encoder) throws {
