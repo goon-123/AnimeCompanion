@@ -1,7 +1,11 @@
 ## One design for series cards, layouts, covers and Stacks (0.62.67, build 222)
 
-IPA link: (added once CI on main finishes)
+IPA link: https://github.com/goon-123/AnimeCompanion/actions/runs/50110755132/artifacts/17147668837
 
+- CI on main (run 50110755132): every job passed. Core regressions 883
+  tests, 12 skipped, 0 failures (new `SeriesCollectionLayoutTests` and
+  `MangaBakaStacksTests`). The Release build, the on-device runtime,
+  startup cache, Safari and MangaBaka contract jobs passed too.
 - CI on `claude/design-system` (run 50102493277): Core regressions,
   MangaBaka contracts, the on-device runtime, startup cache and Safari
   jobs passed, and the app compiled for iPhone and iPad. Earlier runs on
@@ -10,7 +14,8 @@ IPA link: (added once CI on main finishes)
   ambiguity in the viewer and a corner radius call), a Linux import in
   the new Stacks tests and one Stacks decoding case.
 - UI tests: run 50104771018 on the throwaway branch
-  `claude/design-system-uitest` (results below once it finishes).
+  `claude/design-system-uitest`, still running when the IPA was ready
+  (results to follow).
 
 What changed, in the order it was built (one commit each):
 
@@ -76,6 +81,28 @@ What changed, in the order it was built (one commit each):
 Not changed on purpose: Home and Explore shelves, feed previews and
 stack cards keep their own looks; global search stays a shelf per
 source.
+
+Phone checks for this build:
+
+1. My Library, each section (All, Anime, Manga & Novels, Saved): switch
+   Grid and List, change the number per row, rotate, relaunch. Each
+   section keeps its own choice; cards in a row are one height whatever
+   the title length or missing details.
+2. Saved section: categories, search, sort, filters, selection and bulk
+   actions, linking, migration, the tracking check and backup import all
+   work as they did in Manga Explore; nothing is missing from your
+   saved series.
+3. Anime Explore browse pages, Manga Discovery, a discovery feed,
+   recommendations, an installed source's catalog and Explore search:
+   the same Grid/List control and per-row button; dub marks, ratings,
+   statuses and progress still show.
+4. Tap a cover on a source's series page and on a MangaBaka page:
+   zoom, pan, double-tap, swipe down to close, and swipe between the
+   MangaBaka and source covers of a linked series. Offline, the cover
+   already on screen stays visible.
+5. Manga Explore: the Stacks row, a stack page, Save, the Saved shelf
+   after a relaunch, and "In stacks" on a series' Similar tab.
+6. Search all sources: cards in each source's shelf are one size.
 
 ## Discovery feeds and the chapter list toolbar (0.62.66, build 221)
 
