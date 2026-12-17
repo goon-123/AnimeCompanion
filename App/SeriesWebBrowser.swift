@@ -24,8 +24,8 @@ struct SeriesWebPage: Identifiable, Equatable {
     @MainActor static func source(_ title: MangaTitleReference, extensions: MangaExtensionStore) -> SeriesWebPage? {
         let source = extensions.liveReference(title.source)
         guard let url = source.webURL(for: title.manga.url).flatMap(secure) else { return nil }
-        let key = extensions.installed(source.extensionID).map {
-            MangaRuntime.sessionKey(apkSHA256: $0.descriptor.sha256, sourceID: source.sourceID)
+        let key = extensions.installed(source.extensionID)?.descriptor.sha256.map {
+            MangaRuntime.sessionKey(apkSHA256: $0, sourceID: source.sourceID)
         }
         return SeriesWebPage(kind: .source, name: source.name, url: url, profileKey: key ?? "browse." + source.id, seedsCookies: key != nil)
     }
