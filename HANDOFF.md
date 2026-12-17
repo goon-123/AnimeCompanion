@@ -65,7 +65,12 @@ Tests:
   accepts adds in memory. Covers the indicators and filter, the check and
   add, and Back order after Open [source] page.
 - `ExplorePresentationUITests`: the dub link is scrolled to before the
-  check.
+  check, and the filter chips are scrolled to Airing status on iPhone
+  (checked by frame: `isHittable` fails the test for an element past the
+  screen edge).
+- UI runs for this build used the throwaway branch
+  `claude/mangabaka-tracking-uitest` (other UI jobs off, the reader scope
+  in `scripts/check-simulator.sh` narrowed). It can be deleted.
 
 Accessibility identifiers:
 

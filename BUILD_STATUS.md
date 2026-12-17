@@ -1,6 +1,23 @@
 ## MangaBaka: linked versus tracked, list check, source navigation (0.62.64, build 219)
 
-IPA link, CI and UI test results: pending.
+[Unsigned IPA for build 219](https://github.com/goon-123/AnimeCompanion/actions/runs/49918742417/artifacts/17056777454)
+
+- CI on main (run 49918742417): Core regressions 844 tests, 12 skipped, 0
+  failures (6 new `MangaBakaTrackingTests`); on-device runtime, Safari,
+  startup cache and MangaBaka contracts passed; IPA built.
+- UI tests on fixtures (throwaway branch `claude/mangabaka-tracking-uitest`,
+  run 49907984569): `MangaBakaTrackingUITests` 3 of 3 passed on iPhone and
+  iPad (cards say linked or tracked, the filter, the check adds only the
+  chosen series after confirming, Open [source] page opens on top and Back
+  returns in order). The Explore list and grid test passed on iPad in the
+  same run and on iPhone in run 49930838611 (the test now scrolls the
+  filter chips: build 218's Dub chip pushed Airing status past the iPhone
+  screen edge).
+- Found by these tests and fixed: an identifier on a panel replaced the
+  identifiers of everything inside it. It hid the anime Information panel's
+  dub schedule link (why build 218's See all step failed: the dub data was
+  right), and every control in a manga page's action block. Status rows
+  with a button now keep the button as its own element for VoiceOver.
 
 - **Linked isn't the same as tracked.** A link only says which MangaBaka
   series a saved series is. The app now keeps your MangaBaka reading list
@@ -87,7 +104,10 @@ bar, the header search opening the all-catalog search, the dub count on
 its own page) and were updated. The See all test passes its list checks
 on both (Watching and Completed, DUB, genres, no false airing marks); its
 last step, the dub count on the English dub page, is waiting for a re-run
-because GitHub had no Intel Mac runner free.
+because GitHub had no Intel Mac runner free. (Update in build 219: the
+re-run couldn't find the dub schedule link because the Information panel's
+identifier hid it. With that fixed, the whole test passes on iPhone and
+iPad.)
 
 - **One set of status colours.** Watching is yellow, Completed green and
   Dropped red, with Paused orange and Planning blue, everywhere a series
