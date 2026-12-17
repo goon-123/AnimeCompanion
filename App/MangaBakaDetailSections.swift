@@ -111,7 +111,7 @@ struct MangaBakaCoverGallery: View {
     private var visible: [MangaBakaCoverImage] { covers.filter { $0.isVisible(contentFilter: preferences.mangaBakaContent) && $0.thumbnailURL != nil } }
     private var gallery: [AnimeImagePreview] {
         visible.compactMap { cover in
-            cover.fullURL.map { AnimeImagePreview(url: $0, title: series.displayTitle + " · " + cover.caption, credit: cover.note, source: "MangaBaka") }
+            cover.fullURL.map { AnimeImagePreview(url: $0, title: series.displayTitle + " · " + cover.caption, credit: cover.note, source: "MangaBaka", thumbnail: cover.thumbnailURL) }
         }
     }
     var body: some View {
@@ -143,7 +143,7 @@ struct MangaBakaCoverGallery: View {
     }
     private func coverButton(_ cover: MangaBakaCoverImage) -> some View {
         Button {
-            if let url = cover.fullURL { preview = AnimeImagePreview(url: url, title: series.displayTitle + " · " + cover.caption, credit: cover.note, source: "MangaBaka") }
+            if let url = cover.fullURL { preview = AnimeImagePreview(url: url, title: series.displayTitle + " · " + cover.caption, credit: cover.note, source: "MangaBaka", thumbnail: cover.thumbnailURL) }
         } label: {
             VStack(alignment: .leading, spacing: 7) {
                 ArtworkImage(url: cover.thumbnailURL, pointSize: 142) { $0.resizable().scaledToFill() } placeholder: { Theme.surface }

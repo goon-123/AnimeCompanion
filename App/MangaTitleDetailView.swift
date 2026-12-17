@@ -108,6 +108,7 @@ private struct MangaTitleDetailContent: View {
     @State private var web: SeriesWebPage?
     @State private var comparingSources = false
     @State private var migrating = false
+    @State private var coverPreview: AnimeImagePreview?
     @StateObject private var sourcesLoader = LinkedSourcesLoader()
     /// Every source of this series; just this one when it isn't linked.
     private var memberIDs: [String] {
@@ -121,6 +122,12 @@ private struct MangaTitleDetailContent: View {
         guard account.connected else { return nil }
         let all = Array(links.state.links.values), accountID = account.profile?.id
         return memberIDs.lazy.compactMap { MangaProgressPolicy.link(for: $0, accountID: accountID, links: all) }.first
+    }
+    /// This source's cover, then the series' other linked sources and its MangaBaka cover.
+    private var coverGallery: [AnimeImagePreview] {
+        let others = reading.linkedSources(of: title.id).map(\.title).filter { $0.id != title.id }
+        let baka = seriesLink.flatMap { account.entries[$0.library.seriesID]?.series }
+        return AnimeImagePreview.seriesCovers(mangaBaka: baka, sources: [current] + others, mangaBakaFirst: false)
     }
     @State private var navigationTitleVisible = true
     init(title: MangaTitleReference, linkingTo: MangaSourceLinkTarget?, resumeOnOpen: Bool,
@@ -200,6 +207,7 @@ private struct MangaTitleDetailContent: View {
                 }
             }
             .seriesWebBrowser($web)
+            .fullScreenCover(item: $coverPreview) { AnimeImageViewer(preview: $0, gallery: coverGallery) }
             .confirmationDialog("Mark \(marking.count) chapters as read?", isPresented: $confirmMark, titleVisibility: .visible) {
                 Button("Mark as read") {
                     let chapters = marking; updatingChapters = true
@@ -314,7 +322,10 @@ private struct MangaTitleDetailContent: View {
     }
     private var header: some View {
         HStack(alignment: .top, spacing: 18) {
-            MangaCover(title: current, width: 126).frame(width: 126, height: 186).clipShape(RoundedRectangle(cornerRadius: 14))
+            Button { coverPreview = AnimeImagePreview.cover(of: current) } label: {
+                MangaCover(title: current, width: 126).frame(width: 126, height: 186).clipShape(RoundedRectangle(cornerRadius: 14))
+            }.buttonStyle(.plain).disabled(current.coverAddress.isEmpty)
+                .accessibilityLabel("Enlarge series cover").accessibilityIdentifier("manga-series-cover")
             VStack(alignment: .leading, spacing: 10) {
                 Text(model.manga.title).font(.title2.bold()).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("manga-detail-title")
                 if !model.manga.author.isEmpty { Text(model.manga.author).font(.subheadline).foregroundStyle(.secondary) }

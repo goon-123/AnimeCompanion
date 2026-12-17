@@ -10,9 +10,11 @@ public enum AppAppearance: String, CaseIterable, Identifiable, Sendable {
 /// Rotation and fractional grid widths share decoded posters instead of
 /// retaining a different bitmap for every one-pixel layout variation.
 public enum ArtworkDecodeSize {
+    /// Every size a picture is decoded at, smallest first.
+    public static let sizes = [128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 2560, 3200]
     public static func pixels(for requested: Int) -> Int {
         let bounded = min(3200, max(128, requested))
-        return [128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 2560, 3200].first { $0 >= bounded } ?? 3200
+        return sizes.first { $0 >= bounded } ?? 3200
     }
 }
 

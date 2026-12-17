@@ -67,6 +67,11 @@ struct MangaBakaDetailView: View {
         linkedSource.map { reading.preferredTitle(for: $0.title.id) ?? $0.title }
     }
     /// Every saved source of the linked series, for categories.
+    /// The MangaBaka cover, then each linked source's cover, to swipe between.
+    private var coverGallery: [AnimeImagePreview] {
+        let sources = linkedSource.map { reading.linkedSources(of: $0.title.id).map(\.title) } ?? []
+        return AnimeImagePreview.seriesCovers(mangaBaka: series, sources: sources)
+    }
     private var linkedIDs: [String] {
         guard let linkedSource else { return [] }
         return reading.linkedSources(of: linkedSource.title.id).map(\.id)
@@ -153,7 +158,7 @@ struct MangaBakaDetailView: View {
             .sheet(isPresented: $signingIn) {
                 AppNavigationStack { MangaBakaAccountView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { signingIn = false } } } }
             }
-            .fullScreenCover(item: $preview) { AnimeImageViewer(preview: $0) }
+            .fullScreenCover(item: $preview) { AnimeImageViewer(preview: $0, gallery: coverGallery) }
             .onChange(of: preferences.mangaBakaContent) { _, _ in preview = nil }
             .onChange(of: tabs) { _, value in if !value.contains(selectedTab) { selectedTab = .info } }
             .onChange(of: linkedSource?.title.id, initial: true) { _, linked in
@@ -164,7 +169,9 @@ struct MangaBakaDetailView: View {
         ScrollView {
             if series.isVisible(contentFilter: preferences.mangaBakaContent) {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    CinematicMangaHero(series: series) { preview = AnimeImagePreview(url: $0, title: series.displayTitle, source: "MangaBaka") }
+                    CinematicMangaHero(series: series) { url in
+                        preview = coverGallery.first ?? AnimeImagePreview(url: url, title: series.displayTitle, source: "MangaBaka", thumbnail: series.coverURL)
+                    }
                     introduction.padding(.horizontal, 20).padding(.bottom, 20).readableContent(width: 1060)
                     tabPicker
                     VStack(alignment: .leading, spacing: 22) {

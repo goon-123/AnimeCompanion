@@ -75,6 +75,14 @@ actor ArtworkPipeline {
     nonisolated func remembered(_ url: URL, pixels: Int) -> CGImage? {
         memory.value(for: Key(url: url, pixels: ArtworkDecodeSize.pixels(for: pixels)))
     }
+    /// The largest copy of this picture already decoded in memory, at any size:
+    /// what a full-screen viewer shows while the full-size picture loads.
+    nonisolated func rememberedLargest(_ url: URL) -> CGImage? {
+        for pixels in ArtworkDecodeSize.sizes.reversed() {
+            if let image = memory.value(for: Key(url: url, pixels: pixels)) { return image }
+        }
+        return nil
+    }
     func image(at url: URL, pixels: Int, refresh: Bool = false) async throws -> ArtworkBitmap {
         try Task.checkCancellation()
         let key = Key(url: url, pixels: ArtworkDecodeSize.pixels(for: pixels))
