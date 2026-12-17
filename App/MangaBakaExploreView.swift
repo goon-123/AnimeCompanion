@@ -14,6 +14,10 @@ private struct MangaBakaNavigation: ViewModifier {
                 if route.query.shelf == .recommended { MangaBakaRecommendationsView() }
                 else { MangaBakaBrowseView(initial: route.query).id(route.query) }
             }.toolbar(.visible, for: .navigationBar)
+        }.navigationDestination(for: DiscoveryFeedRoute.self) { route in
+            DiscoveryFeedView(id: route.id).id(route.id).toolbar(.visible, for: .navigationBar)
+        }.navigationDestination(for: DiscoveryFeedManagerRoute.self) { _ in
+            DiscoveryFeedManagerView().toolbar(.visible, for: .navigationBar)
         }
     }
 }
@@ -140,6 +144,7 @@ struct MediaExploreView: View {
                 if mode == "written" {
                     NavigationLink(value: MangaReadingDestination.sources) { Label("Installed sources", systemImage: "square.stack.3d.up") }
                     NavigationLink(value: MangaReadingDestination.saved) { Label("Saved series", systemImage: "books.vertical") }
+                    NavigationLink(value: DiscoveryFeedManagerRoute()) { Label("Discovery feeds", systemImage: "rectangle.stack") }
                 } else {
                     Button("Dub filters", systemImage: "line.3.horizontal.decrease") { filters = true }
                     Button("Browse seasons", systemImage: "calendar") { seasons = true }
@@ -422,6 +427,13 @@ private struct MangaBakaExploreContent: View {
         self.showsNavigationBar = showsNavigationBar; self.model = model
     }
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
+    @AppStorage("explore.layout.reading.v1") private var layout = ""
+    /// Feeds pinned to this page, for pull to refresh.
+    private var pinnedFeeds: [DiscoveryFeed] {
+        let feeds = DiscoveryFeeds(saved: savedFeeds)
+        return ExplorePreferences(surface: .reading, saved: layout).feeds.compactMap { feeds[$0] }
+    }
     private var allSeries: [MangaBakaSeries] {
         MangaBakaHomeModel.shelves.flatMap { model.items[$0] ?? [] }.filter { $0.isVisible(contentFilter: preferences.mangaBakaContent) }
     }
@@ -458,7 +470,8 @@ private struct MangaBakaExploreContent: View {
                 widgetRefreshID += 1
                 async let catalog: Void = model.load(api: account.api, contentFilter: preferences.mangaBakaContent, refresh: true)
                 async let personal: Void = account.loadRecommendations(contentFilter: preferences.mangaBakaContent, refresh: true)
-                _ = await (catalog, personal)
+                async let feeds: Void = DiscoveryFeedLoader.shared.refresh(pinnedFeeds, api: account.api, contentFilter: preferences.mangaBakaContent)
+                _ = await (catalog, personal, feeds)
             }
     }
     @ViewBuilder private func catalogRow(_ row: ExploreCatalogRow) -> some View {
@@ -492,6 +505,8 @@ private struct MangaBakaExploreContent: View {
                 HStack { Image(systemName: "magnifyingglass"); Text("Search MangaBaka"); Spacer(); Image(systemName: "slider.horizontal.3") }
                     .font(.subheadline).foregroundStyle(.secondary).padding(16).background(Theme.surface, in: RoundedRectangle(cornerRadius: 17))
             }.buttonStyle(.plain).accessibilityIdentifier("mangabaka-search")
+            // Your saved discovery channels, one tap away; also where new ones start.
+            DiscoveryFeedShortcuts(inset: 20).padding(.horizontal, -20)
         }.padding(.horizontal, 20)
     }
     private var genres: some View {

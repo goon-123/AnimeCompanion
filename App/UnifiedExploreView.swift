@@ -59,7 +59,13 @@ struct UnifiedExploreView: View {
     @State private var accounts = false
     @State private var settings = false
     @State private var widgetRefreshID = 0
+    @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
     private var surface: ExploreSurface { design == .posterGrid ? .grid : .discovery }
+    /// Feeds pinned to this layout, for pull to refresh.
+    private var pinnedFeeds: [DiscoveryFeed] {
+        let feeds = DiscoveryFeeds(saved: savedFeeds)
+        return ExplorePreferences(surface: surface, saved: UserDefaults.standard.string(forKey: surface.storageKey) ?? "").feeds.compactMap { feeds[$0] }
+    }
     @State private var seasons = false
     @State private var dubFilters = false
     private var response: ExploreResponse? { catalog.state.response }
@@ -123,7 +129,8 @@ struct UnifiedExploreView: View {
                 async let written: Void = books.load(api: reading.api, contentFilter: anime.mangaBakaContent, refresh: true)
                 async let personal: Void = reading.loadRecommendations(contentFilter: anime.mangaBakaContent, refresh: true)
                 async let dub: Void = dubs.load(using: anime.dubs, refresh: true)
-                _ = await (shows, written, personal, dub)
+                async let feeds: Void = DiscoveryFeedLoader.shared.refresh(pinnedFeeds, api: reading.api, contentFilter: anime.mangaBakaContent)
+                _ = await (shows, written, personal, dub, feeds)
             }
     }
     @ViewBuilder private func catalogRow(_ row: ExploreCatalogRow) -> some View {

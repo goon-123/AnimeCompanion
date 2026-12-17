@@ -11,9 +11,16 @@ struct ExploreCustomizationView: View {
     init(surface: ExploreSurface) {
         self.surface = surface; _saved = AppStorage(wrappedValue: "", surface.storageKey)
     }
+    @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
+    @State private var pickingFeeds = false
     private var preferences: ExplorePreferences { ExplorePreferences(surface: surface, saved: saved) }
     private var widgetOptions: Binding<String> {
         Binding(get: { preferences.widgetOptions.saved }, set: { json in update { $0.widgetOptions = HomePreferences(saved: json) } })
+    }
+    /// Rows to list: every catalog row and widget, and feeds that still exist.
+    private var rows: [ExploreRow] {
+        let feeds = DiscoveryFeeds(saved: savedFeeds)
+        return preferences.order.filter { $0.feedID.map { feeds[$0] != nil } ?? true }
     }
     var body: some View {
         List {
@@ -29,12 +36,33 @@ struct ExploreCustomizationView: View {
                 }.buttonStyle(.plain).accessibilityIdentifier("explore-add-widgets")
                     .accessibilityHint("Open the Home widget picker")
             } footer: { Text("Add any Home widget here. Explore keeps its own order, visibility, layouts and preview sizes.") }
+            if surface.acceptsFeeds {
+                Section {
+                    Button { pickingFeeds = true } label: {
+                        HStack {
+                            Label("Add a discovery feed", systemImage: "rectangle.stack.badge.plus")
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                        }.foregroundStyle(Theme.accent).frame(minHeight: 44).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityIdentifier("explore-add-feeds")
+                } footer: { Text("Pinned feeds sit among your rows. Turning one off here unpins it from Explore.") }
+            }
             Section {
-                ForEach(preferences.order) { row in
+                ForEach(rows) { row in
                     VStack(alignment: .leading, spacing: 6) {
-                        Toggle(isOn: Binding(get: { !preferences.hidden.contains(row) }, set: { shown in update { $0.setVisible(row, shown) } })) {
-                            Text(row.title).font(.subheadline.weight(.semibold))
-                        }.accessibilityIdentifier("explore-visible-" + row.id)
+                        if let id = row.feedID, let feed = DiscoveryFeeds(saved: savedFeeds)[id] {
+                            Toggle(isOn: Binding(get: { true }, set: { if !$0 { DiscoveryFeedPins.setExplore(id, false) } })) {
+                                HStack(spacing: 10) {
+                                    DiscoveryFeedIcon(feed: feed, size: 26)
+                                    Text(feed.name).font(.subheadline.weight(.semibold))
+                                }
+                            }.accessibilityIdentifier("explore-visible-" + row.id)
+                            DiscoveryFeedStylePicker(feed: feed)
+                        } else {
+                            Toggle(isOn: Binding(get: { !preferences.hidden.contains(row) }, set: { shown in update { $0.setVisible(row, shown) } })) {
+                                Text(row.title).font(.subheadline.weight(.semibold))
+                            }.accessibilityIdentifier("explore-visible-" + row.id)
+                        }
                         if case .catalog(let catalog) = row, catalog.supportsCardSize {
                             Picker("Card size", selection: Binding(get: { preferences.cardSize(for: catalog) }, set: { size in update { $0.setCardSize(size, for: catalog) } })) {
                                 ForEach(ExploreCollectionSize.allCases) { size in Text(size.title).tag(size) }
@@ -60,7 +88,13 @@ struct ExploreCustomizationView: View {
                     }.padding(.vertical, 4)
                         .accessibilityAction(named: "Move up") { update { $0.move(row, by: -1) } }
                         .accessibilityAction(named: "Move down") { update { $0.move(row, by: 1) } }
-                }.onMove { offsets, destination in update { $0.move(fromOffsets: offsets, toOffset: destination) } }
+                }.onMove { offsets, destination in
+                    // The list leaves out deleted feeds; map back to the saved order.
+                    let shown = rows, order = preferences.order
+                    let from = IndexSet(offsets.compactMap { order.firstIndex(of: shown[$0]) })
+                    let to = destination < shown.count ? (order.firstIndex(of: shown[destination]) ?? order.count) : order.count
+                    update { $0.move(fromOffsets: from, toOffset: to) }
+                }
             } header: { Text("Rows & widgets") }
             footer: { Text("Drag the handles to rearrange catalog rows and widgets together. Changes save immediately for this Explore layout.") }
             Section {
@@ -72,6 +106,9 @@ struct ExploreCustomizationView: View {
             .navigationTitle("Customize Explore").navigationBarTitleDisplayMode(.inline)
             .navigationDestination(isPresented: $pickingWidgets) {
                 ExploreWidgetPicker(surface: surface).environment(\.editMode, .constant(.inactive))
+            }
+            .navigationDestination(isPresented: $pickingFeeds) {
+                DiscoveryFeedPinPicker(place: .explore).environment(\.editMode, .constant(.inactive))
             }
             .navigationDestination(isPresented: $customizingShortcuts) {
                 HomeShortcutCustomizationView(savedOverride: widgetOptions).environment(\.editMode, .constant(.inactive))
@@ -126,6 +163,8 @@ struct ExploreRows<Content: View>: View {
     let refreshID: Int
     let widgetInset: CGFloat
     let content: (ExploreCatalogRow) -> Content
+    @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
+    @State private var editingFeed: DiscoveryFeed?
     init(surface: ExploreSurface, refreshID: Int, widgetInset: CGFloat = 0, @ViewBuilder content: @escaping (ExploreCatalogRow) -> Content) {
         self.surface = surface; self.refreshID = refreshID; self.widgetInset = widgetInset; self.content = content
         _saved = AppStorage(wrappedValue: "", surface.storageKey)
@@ -135,33 +174,46 @@ struct ExploreRows<Content: View>: View {
         Binding(get: { preferences.widgetOptions.saved }, set: { json in update { $0.widgetOptions = HomePreferences(saved: json) } })
     }
     var body: some View {
+        let feeds = DiscoveryFeeds(saved: savedFeeds)
+        let rows = preferences.visible(feeds: Set(feeds.items.map(\.id)))
         LazyVStack(alignment: .leading, spacing: 26) {
-            ForEach(preferences.visible) { row in
-                rowContent(row).contextMenu {
+            ForEach(rows) { row in
+                rowContent(row, feeds: feeds).contextMenu {
+                    if let id = row.feedID, let feed = feeds[id] {
+                        DiscoveryFeedMenu(feed: feed) { editingFeed = feed }
+                        Divider()
+                    }
                     if case .catalog(let catalog) = row, catalog.supportsCardSize {
                         Picker("Card size", selection: Binding(get: { preferences.cardSize(for: catalog) }, set: { size in update { $0.setCardSize(size, for: catalog) } })) {
                             ForEach(ExploreCollectionSize.allCases) { size in Text(size.title).tag(size) }
                         }
                     }
-                    Button("Move up", systemImage: "arrow.up") { update { $0.move(row, by: -1) } }.disabled(preferences.visible.first == row)
-                    Button("Move down", systemImage: "arrow.down") { update { $0.move(row, by: 1) } }.disabled(preferences.visible.last == row)
-                    Button("Hide row", systemImage: "eye.slash") { update { $0.setVisible(row, false) } }
-                }.accessibilityIdentifier("explore-row-" + row.id)
+                    Button("Move up", systemImage: "arrow.up") { update { $0.move(row, by: -1) } }.disabled(rows.first == row)
+                    Button("Move down", systemImage: "arrow.down") { update { $0.move(row, by: 1) } }.disabled(rows.last == row)
+                    if let id = row.feedID {
+                        // A feed is unpinned from every Explore layout at once.
+                        Button("Unpin feed", systemImage: "pin.slash") { DiscoveryFeedPins.setExplore(id, false) }
+                    } else {
+                        Button("Hide row", systemImage: "eye.slash") { update { $0.setVisible(row, false) } }
+                    }
+                }.accessibilityIdentifier(ifPresent: row.feedID == nil ? "explore-row-" + row.id : nil)
             }
-            if preferences.visible.isEmpty {
+            if rows.isEmpty {
                 ContentUnavailableView("Make Explore yours", systemImage: "rectangle.stack.badge.plus",
                     description: Text("Use Customize Explore above to show catalog rows or add Home widgets."))
                     .accessibilityIdentifier("explore-empty-layout")
             }
-        }
+        }.sheet(item: $editingFeed) { DiscoveryFeedEditor(existing: $0) }
     }
-    @ViewBuilder private func rowContent(_ row: ExploreRow) -> some View {
+    @ViewBuilder private func rowContent(_ row: ExploreRow, feeds: DiscoveryFeeds) -> some View {
         switch row {
         case .catalog(let row): content(row).environment(\.exploreCollectionSize, preferences.cardSize(for: row))
         case .widget(let section):
             HomeWidgetContent(section: section, saved: widgetOptions, refreshID: refreshID, activationID: activationID)
                 .environment(\.homeWidgetLayout, preferences.widgetOptions.layout(for: section))
                 .padding(.horizontal, widgetInset)
+        case .feed(let id):
+            if let feed = feeds[id] { DiscoveryFeedSection(feed: feed, inset: widgetInset, hostMenu: true) }
         }
     }
     private func update(_ change: (inout ExplorePreferences) -> Void) { var value = preferences; change(&value); saved = value.saved }

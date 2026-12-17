@@ -35,12 +35,15 @@ private struct HomeDashboardView: View {
     @State private var customize = false
     @State private var pickingWidgets = false
     @State private var editing = false
-    @State private var dragging: HomeSection?
+    @State private var dragging: HomeSlot?
+    @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
     @State private var settings = false
     @State private var newsRefreshID = 0
     @Environment(\.scenePhase) private var scenePhase
     @State private var homeVisitID = 0
     private var preferences: HomePreferences { HomePreferences(saved: sections) }
+    private var feeds: DiscoveryFeeds { DiscoveryFeeds(saved: savedFeeds) }
+    private var pinnedFeeds: [DiscoveryFeed] { preferences.feeds.compactMap { feeds[$0] } }
     private var recent: [MangaReadingRecord] {
         guard !extensions.loading else { return [] }
         return Array(reading.onePerSeries(reading.state.records.filter { record in
@@ -53,15 +56,27 @@ private struct HomeDashboardView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
                 if editing { editorBar } else { HomeExtensionUpdatesBanner() }
-                ForEach(preferences.visible) { section in
-                    if shouldDisplay(section) {
-                        HomeWidgetFrame(section: section, saved: $sections, editing: $editing, dragging: $dragging) {
-                            HomeWidgetContent(section: section, saved: $sections, editing: editing, refreshID: newsRefreshID, activationID: homeVisitID)
-                        }.id(section)
-                            .transition(AppMotion.replacement(reduceMotion))
+                let feeds = self.feeds
+                let slots = preferences.visibleSlots(feeds: Set(feeds.items.map(\.id)))
+                ForEach(slots) { slot in
+                    switch slot {
+                    case .section(let section):
+                        if shouldDisplay(section) {
+                            HomeWidgetFrame(slot: slot, saved: $sections, editing: $editing, dragging: $dragging) {
+                                HomeWidgetContent(section: section, saved: $sections, editing: editing, refreshID: newsRefreshID, activationID: homeVisitID)
+                            }.id(slot)
+                                .transition(AppMotion.replacement(reduceMotion))
+                        }
+                    case .feed(let id):
+                        if let feed = feeds[id] {
+                            HomeWidgetFrame(slot: slot, saved: $sections, editing: $editing, dragging: $dragging) {
+                                DiscoveryFeedSection(feed: feed, inset: 0, hostMenu: true)
+                            }.id(slot)
+                                .transition(AppMotion.replacement(reduceMotion))
+                        }
                     }
                 }
-                if preferences.visible.isEmpty {
+                if slots.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "rectangle.stack.badge.plus").font(.largeTitle).foregroundStyle(Theme.accent)
                         Text("A fresh start.").font(.headline)
@@ -131,7 +146,8 @@ private struct HomeDashboardView: View {
                 async let shows: Void = refreshAnime()
                 async let titles: Void = refreshBooks()
                 async let week: Void = refreshWeek()
-                _ = await (shows, titles, week)
+                async let pinned: Void = DiscoveryFeedLoader.shared.refresh(pinnedFeeds, api: books.api, contentFilter: contentPreferences.mangaBakaContent)
+                _ = await (shows, titles, week, pinned)
             }
             .appSettingsSheet(isPresented: $settings)
             .sheet(isPresented: $customize) {

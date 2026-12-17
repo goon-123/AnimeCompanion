@@ -47,6 +47,7 @@ struct MangaBakaBrowseView: View {
     @State private var query: MangaBakaQuery
     @StateObject private var model = MangaBakaBrowseModel()
     @State private var showingFilters = false
+    @State private var savingFeed = false
     @AppStorage("mangabaka.browseLayout") private var layout = "grid"
     @Environment(\.dynamicTypeSize) private var textSize
     init(initial: MangaBakaQuery) { self.initial = initial; _query = State(initialValue: initial) }
@@ -60,8 +61,16 @@ struct MangaBakaBrowseView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     filters
-                    if query.hasFacets {
-                        Text(filterSummary).font(.caption).foregroundStyle(.mint).fixedSize(horizontal: false, vertical: true)
+                    if query.hasFacets || query.format != nil || query.status != nil {
+                        HStack(alignment: .top, spacing: 10) {
+                            Text(filterSummary).font(.caption).foregroundStyle(.mint).fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            // Turn this combination into a feed that keeps updating.
+                            Button { savingFeed = true } label: {
+                                Label("Save as feed", systemImage: "rectangle.stack.badge.plus").font(.caption.weight(.semibold))
+                            }.buttonStyle(.borderedProminent).controlSize(.small).tint(.mint)
+                                .accessibilityIdentifier("discovery-save-feed-inline")
+                        }
                     }
                     if let total = model.total {
                         Text("\(total.formatted()) catalog matches").font(.caption).foregroundStyle(.secondary)
@@ -98,8 +107,15 @@ struct MangaBakaBrowseView: View {
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query.text, prompt: "Search titles in every format")
             .sheet(isPresented: $showingFilters) { MangaBakaFilterSheet(query: $query) }
+            .sheet(isPresented: $savingFeed) { DiscoveryFeedEditor(query: query) }
             .onChange(of: preferences.mangaBakaContent) { _, _ in query.contentRatings = [] }
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { showingFilters = true } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Genres, tags and content ratings") } }
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { savingFeed = true } label: { Image(systemName: "rectangle.stack.badge.plus") }
+                        .accessibilityLabel("Save as feed").accessibilityIdentifier("discovery-save-feed")
+                    Button { showingFilters = true } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Genres, tags and content ratings")
+                }
+            }
             .task(id: key) {
                 do { if !query.text.isEmpty { try await Task.sleep(for: .milliseconds(400)) }; try Task.checkCancellation() }
                 catch { return }
@@ -125,7 +141,7 @@ struct MangaBakaBrowseView: View {
         }.font(.subheadline)
     }
     private var filterSummary: String {
-        ((query.publisher.map { [$0.name] } ?? []) + query.genres.map(\.label) + query.tags.map(\.label) + query.excludedTags.map { "Exclude " + $0.label } +
+        ([query.format?.label, query.status?.capitalized].compactMap { $0 } + (query.publisher.map { [$0.name] } ?? []) + query.genres.map(\.label) + query.tags.map(\.label) + query.excludedTags.map { "Exclude " + $0.label } +
          MangaBakaContentRating.allCases.filter { query.contentRatings.contains($0) }.map(\.label)).joined(separator: " · ")
     }
     private var formatPicker: some View {
