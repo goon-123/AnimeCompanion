@@ -18,6 +18,10 @@ private struct MangaBakaNavigation: ViewModifier {
             DiscoveryFeedView(id: route.id).id(route.id).toolbar(.visible, for: .navigationBar)
         }.navigationDestination(for: DiscoveryFeedManagerRoute.self) { _ in
             DiscoveryFeedManagerView().toolbar(.visible, for: .navigationBar)
+        }.navigationDestination(for: MangaBakaStacksRoute.self) { route in
+            MangaBakaStacksView(initial: route.shelf).toolbar(.visible, for: .navigationBar)
+        }.navigationDestination(for: MangaBakaStackRoute.self) { route in
+            MangaBakaStackView(stack: route.stack).id(route.stack.id).toolbar(.visible, for: .navigationBar)
         }
     }
 }
@@ -145,6 +149,7 @@ struct MediaExploreView: View {
                     NavigationLink(value: MangaReadingDestination.sources) { Label("Installed sources", systemImage: "square.stack.3d.up") }
                     NavigationLink(value: MangaSearchRoute(titles: [])) { Label("Search all sources", systemImage: "sparkle.magnifyingglass") }
                     NavigationLink(value: DiscoveryFeedManagerRoute()) { Label("Discovery feeds", systemImage: "rectangle.stack") }
+                    NavigationLink(value: MangaBakaStacksRoute()) { Label("MangaBaka Stacks", systemImage: "square.stack.3d.up") }
                 } else {
                     Button("Dub filters", systemImage: "line.3.horizontal.decrease") { filters = true }
                     Button("Browse seasons", systemImage: "calendar") { seasons = true }
@@ -502,6 +507,7 @@ private struct MangaBakaExploreContent: View {
     @ViewBuilder private func catalogRow(_ row: ExploreCatalogRow) -> some View {
         switch row {
         case .yourReading: MangaReadingTiles().padding(.horizontal, 20)
+        case .stacks: MangaBakaStacksShelf()
         case .spotlight:
             VStack(spacing: 0) {
                 if let featured = (model.items[.trending] ?? []).first(where: { $0.isVisible(contentFilter: preferences.mangaBakaContent) }) {

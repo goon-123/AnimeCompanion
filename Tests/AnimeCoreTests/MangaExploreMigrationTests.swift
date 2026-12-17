@@ -19,7 +19,7 @@ final class MangaExploreMigrationTests: XCTestCase {
     func testReadingTilesUpgradeAfterBannerAndRetainSavedVisibilityAndOrder() {
         let saved = #"{"version":1,"order":["catalog.genres","catalog.spotlight","catalog.formats"],"hidden":["catalog.spotlight"]}"#
         var layout = ExplorePreferences(surface: .reading, saved: saved)
-        XCTAssertEqual(Array(layout.order.prefix(4)), [.catalog(.genres), .catalog(.spotlight), .catalog(.yourReading), .catalog(.formats)])
+        XCTAssertEqual(Array(layout.order.prefix(5)), [.catalog(.genres), .catalog(.spotlight), .catalog(.yourReading), .catalog(.stacks), .catalog(.formats)])
         XCTAssertTrue(layout.hidden.contains(.catalog(.spotlight)))
         XCTAssertTrue(layout.visible.contains(.catalog(.yourReading)))
         layout.setVisible(.catalog(.yourReading), false)
@@ -33,5 +33,18 @@ final class MangaExploreMigrationTests: XCTestCase {
             XCTAssertEqual(layout.visible.filter { $0 == .catalog(.yourReading) }.count, 1)
         }
         XCTAssertFalse(ExplorePreferences(surface: .anime).order.contains(.catalog(.yourReading)))
+    }
+    func testStacksJoinSavedMangaLayoutsUnderYourSourcesAndPinnedFeeds() {
+        let feed = UUID()
+        let saved = #"{"version":1,"order":["catalog.spotlight","catalog.yourReading","feed.\#(feed.uuidString.lowercased())","catalog.genres"],"hidden":["catalog.genres"]}"#
+        let layout = ExplorePreferences(surface: .reading, saved: saved)
+        XCTAssertEqual(Array(layout.order.prefix(4)), [.catalog(.spotlight), .catalog(.yourReading), .feed(feed), .catalog(.stacks)])
+        XCTAssertTrue(layout.visible.contains(.catalog(.stacks)))
+        XCTAssertTrue(layout.hidden.contains(.catalog(.genres)))
+        XCTAssertEqual(ExplorePreferences(surface: .reading, saved: layout.saved), layout)
+        XCTAssertEqual(ExplorePreferences(surface: .reading).visible.filter { $0 == .catalog(.stacks) }.count, 1)
+        for surface in [ExploreSurface.anime, .discovery, .grid] {
+            XCTAssertFalse(ExplorePreferences(surface: surface).order.contains(.catalog(.stacks)))
+        }
     }
 }

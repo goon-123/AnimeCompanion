@@ -24,6 +24,38 @@ enum LibraryCustomizationPreview {
          "cover": ["x350": "https://cdn.mangabaka.dev/owned-preview/poster/\(id).png"],
          "description": "An independently written story fixture for layout tests.", "genres": [], "tags": [], "publishers": []]
     }
+    /// Owned stack fixtures for the Stacks screens: lists, a stack page, a series' stacks.
+    static func stacks(_ url: URL) throws -> (Data, HTTPURLResponse)? {
+        let isSeriesStacks = url.path.hasPrefix("/v2/series/") && url.path.hasSuffix("/stacks")
+        guard url.path.hasPrefix("/v2/stacks") || isSeriesStacks else { return nil }
+        func summary(_ id: Int, _ title: String, members: [Int]) -> [String: Any] {
+            ["id": id, "title": title, "kind": id == 901 ? "official" : "community", "content_rating": "safe",
+             "is_featured": id != 903, "is_spoiler": id == 903,
+             "owner": ["username": "owned-curator", "name": "Owned Curator"], "entry_count": members.count,
+             "vote_count": 40 - id % 10, "save_count": 7, "updated_at": "2026-11-01T00:00:00Z",
+             "description": id == 901 ? "Owned *fixture* stack: calm stories for a quiet evening." as Any : NSNull(),
+             "covers": members.prefix(4).map { ["series_id": $0, "cover": ["x250": "https://cdn.mangabaka.dev/owned-preview/poster/\($0).png"]] }]
+        }
+        let all = [summary(901, "Quiet harbors", members: [73, 74, 75]), summary(902, "Lanterns and letters", members: [74, 75]),
+                   summary(903, "One long voyage", members: [75])]
+        let payload: [String: Any]
+        if let last = Int(url.lastPathComponent), url.path.hasPrefix("/v2/stacks/") {
+            guard let stack = all.first(where: { $0["id"] as? Int == last }) else {
+                return (Data(#"{"status":404}"#.utf8), HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!)
+            }
+            var detail = stack
+            let members = (stack["covers"] as? [[String: Any]] ?? []).compactMap { $0["series_id"] as? Int }
+            detail["entries"] = members.enumerated().map { index, id in
+                ["kind": "series", "rank": index + 1, "note": index == 0 ? "Owned note: start here." as Any : NSNull(), "series": series(id)] as [String: Any]
+            } + [["kind": "deleted", "rank": members.count + 1]]
+            payload = ["data": detail]
+        } else {
+            let failed = ProcessInfo.processInfo.arguments.contains("--ui-stacks-failure")
+            if failed { return (Data("{}".utf8), HTTPURLResponse(url: url, statusCode: 503, httpVersion: nil, headerFields: nil)!) }
+            payload = ["data": isSeriesStacks ? Array(all.prefix(2)) : all, "pagination": ["count": 3, "page": 1, "limit": 24, "next": NSNull()]]
+        }
+        return (try JSONSerialization.data(withJSONObject: payload), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    }
     static func library(state: String? = nil) throws -> [MangaBakaLibraryEntry] {
         if controlsActive {
             let values: [[String: Any]] = (801...807).map { id in
@@ -60,6 +92,7 @@ struct LibraryCustomizationTransport: HTTPTransport {
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         if let url = request.url, url.host == "api.mangabaka.org", let response = try LibraryCustomizationPreview.trackingEntry(request, url: url) { return response }
         guard let url = request.url, url.host == "api.mangabaka.org", request.httpMethod == nil || request.httpMethod == "GET" else { throw ServiceError.invalidResponse }
+        if let stacks = try LibraryCustomizationPreview.stacks(url) { return stacks }
         let payload: [String: Any]
         if MangaBakaAccountsPreview.active && url.path == "/v1/my/profile" {
             let second = request.value(forHTTPHeaderField: "X-API-Key") == "owned-preview-second-account"

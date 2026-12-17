@@ -261,7 +261,9 @@ struct MangaBakaDetailView: View {
         case .info:
             if visibleSections.isEmpty { Text("Sections are hidden. Use Customize sections to show more.").font(.subheadline).foregroundStyle(.secondary) }
             ForEach(visibleSections) { section in detailSection(section).id(section.rawValue) }
-        case .similar: detailSection(.related)
+        case .similar:
+            detailSection(.related)
+            MangaBakaSeriesStacks(series: series)
         }
     }
     private var optionsMenu: some View {

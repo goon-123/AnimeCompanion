@@ -11,7 +11,7 @@ public enum ExploreSurface: String, CaseIterable, Sendable {
         case .anime: return [.spotlight, .trending, .topTen, .studios, .animeGenres, .seasonal, .previousSeason, .topAnime, .upcoming]
         case .discovery: return [.directory, .spotlight, .yourReading, .trending, .topTen, .studios, .animeGenres, .seasonal, .previousSeason, .topAnime, .novels, .manga, .personal, .gems, .upcoming]
         case .grid: return [.directory, .posterWall, .yourReading, .trending, .topTen, .studios, .animeGenres, .seasonal, .previousSeason, .topAnime]
-        case .reading: return [.spotlight, .yourReading, .personal, .formats, .genres, .readingTrending, .rising, .gems, .popular, .topReading, .newReleases, .recentlyAdded]
+        case .reading: return [.spotlight, .yourReading, .stacks, .personal, .formats, .genres, .readingTrending, .rising, .gems, .popular, .topReading, .newReleases, .recentlyAdded]
         }
     }
     public var defaultRows: [ExploreRow] {
@@ -27,11 +27,12 @@ public enum ExploreCatalogRow: String, CaseIterable, Sendable {
     case spotlight, directory, trending, seasonal, previousSeason, topAnime, upcoming
     case novels, manga, personal, gems, posterWall, formats, genres
     case readingTrending, rising, popular, topReading, newReleases, recentlyAdded
-    case studios, animeGenres, topTen, yourReading
+    case studios, animeGenres, topTen, yourReading, stacks
     public var title: String {
         switch self {
         case .spotlight: return "Spotlight"
         case .yourReading: return "Your sources"
+        case .stacks: return "MangaBaka Stacks"
         case .directory: return "Browse by format"
         case .trending: return "Trending anime"
         case .topTen: return "Top 10 trending anime"
@@ -152,6 +153,14 @@ public struct ExplorePreferences: Equatable, Sendable {
             let index = order.firstIndex(of: anchor).map { $0 + 1 } ?? 0
             order.insert(.catalog(.yourReading), at: index)
             seen.insert(.catalog(.yourReading))
+        }
+        // Stacks join layouts saved before them under Your sources and the feeds pinned there.
+        if surface.catalog.contains(.stacks), !seen.contains(.catalog(.stacks)) {
+            let current = order
+            var index = [ExploreRow.catalog(.yourReading), .catalog(.spotlight)].compactMap { current.firstIndex(of: $0) }.first.map { $0 + 1 } ?? 0
+            while index < order.count, order[index].feedID != nil { index += 1 }
+            order.insert(.catalog(.stacks), at: index)
+            seen.insert(.catalog(.stacks))
         }
         order += surface.catalog.map(ExploreRow.catalog).filter { seen.insert($0).inserted }
         hidden = Set((value?.hidden ?? []).compactMap(ExploreRow.init(id:))).intersection(order)

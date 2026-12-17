@@ -44,16 +44,30 @@ struct MangaBakaListRow: View {
     @EnvironmentObject private var account: MangaBakaStore
     let series: MangaBakaSeries
     var posterWidth: CGFloat = 100
+    /// A stack curator's note, shown in place of the synopsis.
+    var note: String? = nil
+    /// The series' place in a stack.
+    var rank: Int? = nil
     var body: some View {
         let full = account.complete(series)
         SeriesListRow(posterWidth: posterWidth) {
             SeriesRowContent(title: full.displayTitle, posterWidth: posterWidth) {
                 MangaBakaCover(series: series, width: posterWidth, cornerRadius: 0, fillsHeight: true)
                     .overlay(alignment: .topLeading) { SeriesFormatBadge(title: full.formatLabel) }
+                    .overlay(alignment: .bottomLeading) {
+                        if let rank {
+                            Text("#\(rank)").font(.caption2.weight(.heavy)).monospacedDigit().foregroundStyle(.white)
+                                .padding(.horizontal, 6).padding(.vertical, 3).background(.black.opacity(0.7), in: Capsule()).padding(6)
+                                .accessibilityLabel("Number \(rank) in this stack")
+                        }
+                    }
             } details: {
                 MangaBakaStatusLine(series: full)
                 MangaBakaFactsLine(series: full)
-                if full.synopsis.isEmpty { Text(" ") } else {
+                if let note {
+                    Label { Text(note).italic() } icon: { Image(systemName: "quote.opening") }
+                        .font(.caption).foregroundStyle(.secondary).accessibilityLabel("Curator's note: " + note)
+                } else if full.synopsis.isEmpty { Text(" ") } else {
                     Text(full.synopsis).font(.caption).foregroundStyle(.secondary)
                 }
             }

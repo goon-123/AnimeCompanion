@@ -307,6 +307,64 @@ public actor MangaBakaClient {
         guard let refresh = credential.refreshToken, let client = credential.clientID else { throw MangaBakaError.unauthorized }
         return try await token(["grant_type": "refresh_token", "refresh_token": refresh, "client_id": client, "redirect_uri": MangaBakaOAuth.callback.absoluteString], clientID: client, fallbackRefresh: refresh)
     }
+    // MARK: Stacks (public routes; no account needed)
+
+    /// A stack list: Featured, a searched order, or the stacks that hold one series.
+    /// Nil for Saved, which lives on the device.
+    public static func stacksURL(_ shelf: MangaBakaStackShelf, page: Int, limit: Int, contentFilter: MangaBakaContentFilter,
+                                 containing seriesID: Int? = nil) -> URL? {
+        var items: [URLQueryItem] = []
+        let path: String
+        if let seriesID {
+            guard seriesID > 0 else { return nil }
+            path = "/v2/series/\(seriesID)/stacks"
+            items.append(.init(name: "sort_by", value: MangaBakaStackSort.votes.rawValue))
+            items.append(.init(name: "spoilers", value: "include"))
+        } else if shelf == .featured {
+            path = "/v2/stacks"
+            items.append(.init(name: "featured", value: "true"))
+        } else if let sort = shelf.sort {
+            path = "/v2/stacks/search"
+            items.append(.init(name: "sort_by", value: sort.rawValue))
+            items.append(.init(name: "spoilers", value: "include"))
+        } else { return nil }
+        items.append(.init(name: "page", value: String(min(500, max(1, page)))))
+        items.append(.init(name: "limit", value: String(min(50, max(1, limit)))))
+        // Preview covers follow the person's content settings.
+        for rating in MangaBakaQuery().allowedRatings(contentFilter: contentFilter) {
+            items.append(.init(name: "content_rating", value: rating.rawValue))
+        }
+        var c = URLComponents(string: "https://api.mangabaka.org" + path)!
+        c.queryItems = items
+        return c.url
+    }
+    public func stacks(_ shelf: MangaBakaStackShelf, page: Int = 1, limit: Int = 24, contentFilter: MangaBakaContentFilter,
+                       containing seriesID: Int? = nil, refresh: Bool = false) async throws -> MangaBakaPage<MangaBakaStack> {
+        guard !contentFilter.ratings.isEmpty else { return .init(selection: []) }
+        guard let url = Self.stacksURL(shelf, page: page, limit: limit, contentFilter: contentFilter, containing: seriesID) else {
+            return .init(selection: [])
+        }
+        let data = try await publicData(url, refresh: refresh)
+        do {
+            var seen = Set<Int>()
+            return try decode(MangaBakaPage<MangaBakaStack>.self, data)
+                .keeping { $0.isVisible(contentFilter: contentFilter) && seen.insert($0.id).inserted }
+        } catch { cache[url] = nil; trimCache(); throw error }
+    }
+    /// A public or unlisted stack with its series in order.
+    public func stack(id: Int, refresh: Bool = false) async throws -> MangaBakaStackDetail {
+        guard id > 0 else { throw MangaBakaError.invalidResponse }
+        let url = api("/v2/stacks/\(id)")
+        let data: Data
+        do { data = try await publicData(url, refresh: refresh) }
+        catch MangaBakaError.http(404) { throw MangaBakaError.message("This stack is private, a draft or no longer on MangaBaka.") }
+        do {
+            let detail = try decode(MBStackDetailResponse.self, data).detail
+            guard detail.stack.id == id else { throw MangaBakaError.invalidResponse }
+            return detail
+        } catch { cache[url] = nil; trimCache(); throw error }
+    }
+
     private func token(_ fields: [String: String], clientID: String, fallbackRefresh: String?) async throws -> MangaBakaCredential {
         let bytes = try await request(MangaBakaOAuth.tokenURL, method: "POST", body: MangaBakaOAuth.form(fields), form: true)
         let value = try decode(MBToken.self, bytes)

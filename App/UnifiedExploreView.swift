@@ -186,6 +186,7 @@ struct UnifiedExploreView: View {
                     NavigationLink(value: MangaReadingDestination.sources) { Label("Installed sources", systemImage: "square.stack.3d.up") }
                     NavigationLink(value: MangaSearchRoute(titles: [])) { Label("Search all sources", systemImage: "sparkle.magnifyingglass") }
                     NavigationLink(value: DiscoveryFeedManagerRoute()) { Label("Discovery feeds", systemImage: "rectangle.stack") }
+                    NavigationLink(value: MangaBakaStacksRoute()) { Label("MangaBaka Stacks", systemImage: "square.stack.3d.up") }
                     Button("Customize Explore", systemImage: "slider.horizontal.3") { customizing = true }
                     Button("Settings", systemImage: "gearshape") { settings = true }
                 } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }

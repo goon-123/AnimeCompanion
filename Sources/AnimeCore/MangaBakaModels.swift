@@ -340,6 +340,10 @@ public struct MangaBakaPage<Item: Decodable & Sendable>: Decodable, Sendable {
             hasNext = !(p.mbString(.next) ?? "").isEmpty
         } else { total = nil; page = 1; hasNext = false; hasPagination = false }
     }
+    /// The same page with only the items kept, its paging unchanged.
+    func keeping(_ isIncluded: (Item) -> Bool) -> Self {
+        Self(items: items.filter(isIncluded), total: total, page: page, hasNext: hasNext, hasPagination: hasPagination)
+    }
     func withLibraryPaging(requestedPage: Int, limit: Int) -> Self {
         Self(items: items, total: total, page: requestedPage, hasNext: hasPagination ? hasNext : items.count >= limit, hasPagination: hasPagination)
     }
