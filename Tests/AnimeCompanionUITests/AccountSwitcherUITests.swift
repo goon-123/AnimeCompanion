@@ -28,7 +28,7 @@ final class AccountSwitcherUITests: XCTestCase {
         capture("Accounts-Both-Connected")
         app.buttons["account-switch-mangabaka"].tap()
         let picker = app.segmentedControls["library-media-picker"]
-        XCTAssertTrue(picker.waitForExistence(timeout: 10)); XCTAssertTrue(picker.buttons["Manga & Novels"].isSelected)
+        XCTAssertTrue(picker.waitForExistence(timeout: 10)); XCTAssertTrue(picker.buttons.element(boundBy: 2).isSelected)
         XCTAssertTrue(app.staticTexts["LanternReader"].waitForExistence(timeout: 10))
         openAccounts(app); assertBothConnected(app, active: "mangabaka")
         app.buttons["account-switch-anilist"].tap()
@@ -49,7 +49,7 @@ final class AccountSwitcherUITests: XCTestCase {
         openAccounts(app); assertBothConnected(app, active: "mangabaka")
         app.navigationBars["Accounts"].buttons["Done"].tap()
         app.appTab("My Library").tap()
-        XCTAssertTrue(app.segmentedControls["library-media-picker"].buttons["Manga & Novels"].isSelected)
+        XCTAssertTrue(app.segmentedControls["library-media-picker"].buttons.element(boundBy: 2).isSelected)
         capture("Accounts-Saved-Library")
     }
     @MainActor func testSecondAccountSignInAndSettingsStayReachable() {

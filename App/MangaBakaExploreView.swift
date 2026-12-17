@@ -188,22 +188,36 @@ struct MediaExploreView: View {
 
 }
 
+/// My Library's sections. Saved holds what is saved on this device from
+/// installed sources; the others follow AniList and MangaBaka.
+enum LibrarySection: String, CaseIterable, Identifiable {
+    case all, anime, written, saved
+    static let storageKey = "library.mediaSection"
+    var id: String { rawValue }
+    var title: String {
+        switch self { case .all: return "All"; case .anime: return "Anime"; case .written: return "Manga & Novels"; case .saved: return "Saved" }
+    }
+    /// For narrow screens and large text.
+    var shortTitle: String { self == .written ? "Manga" : title }
+}
+
 struct MediaLibraryView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var navigation: AppNavigationStore
-    @AppStorage("library.mediaSection") private var mode = "all"
+    @AppStorage(LibrarySection.storageKey) private var mode = LibrarySection.all.rawValue
     var body: some View {
         Group {
-            if mode == "written" { MangaBakaLibraryView() }
-            else if mode == "anime" { LibraryView() }
-            else { CombinedLibraryView() }
+            switch LibrarySection(rawValue: mode) ?? .all {
+            case .written: MangaBakaLibraryView()
+            case .anime: LibraryView()
+            case .saved: MangaHubView(destination: .saved, inLibrary: true)
+            case .all: CombinedLibraryView()
+            }
         }.safeAreaInset(edge: .top, spacing: 0) {
-            Picker("Library media", selection: $mode) {
-                Text("All").tag("all")
-                Text("Anime").tag("anime")
-                Text("Manga & Novels").tag("written")
-            }.pickerStyle(.segmented).padding(.horizontal, 16).padding(.vertical, 8)
-                .accessibilityIdentifier("library-media-picker")
+            ViewThatFits(in: .horizontal) {
+                picker(short: false)
+                picker(short: true)
+            }.padding(.horizontal, 16).padding(.vertical, 8)
         }.background(Theme.background).mangaBakaNavigation()
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar { ToolbarItem(placement: .topBarLeading) { AccountSwitcherButton() } }
@@ -215,6 +229,15 @@ struct MediaLibraryView: View {
                 state.path = NavigationPath(); state.detailPath = NavigationPath()
                 state.animeID = nil; state.column = .sidebar; state.visibility = .all
             }
+    }
+    private func picker(short: Bool) -> some View {
+        Picker("Library section", selection: $mode) {
+            ForEach(LibrarySection.allCases) { section in
+                Text(short ? section.shortTitle : section.title).tag(section.rawValue)
+                    .accessibilityLabel(section == .saved ? "Saved series" : section.title)
+            }
+        }.pickerStyle(.segmented)
+            .accessibilityIdentifier("library-media-picker")
     }
 }
 

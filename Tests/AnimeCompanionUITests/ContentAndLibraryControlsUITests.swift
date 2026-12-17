@@ -13,7 +13,7 @@ final class ContentAndLibraryControlsUITests: XCTestCase {
         return app
     }
     @MainActor private func showReading(_ app: XCUIApplication) {
-        app.segmentedControls["library-media-picker"].buttons["Manga & Novels"].tap()
+        app.segmentedControls["library-media-picker"].buttons.element(boundBy: 2).tap()
         XCTAssertTrue(app.buttons["mangabaka-library-status-reading"].waitForExistence(timeout: 10))
     }
     @MainActor private func tapSwitch(_ value: XCUIElement) {

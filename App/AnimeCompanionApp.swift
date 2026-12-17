@@ -354,6 +354,15 @@ final class AppNavigationStore: ObservableObject {
     let downloads = TabNavigationState()
     var manga: TabNavigationState { explore } // Compatibility for older reading routes.
 
+    /// My Library's Saved section: series saved on this device from installed sources.
+    func openSavedSeries() {
+        UserDefaults.standard.set(LibrarySection.saved.rawValue, forKey: LibrarySection.storageKey)
+        library.path = NavigationPath(); library.detailPath = NavigationPath()
+        library.animeID = nil; library.column = .sidebar; library.visibility = .all
+        if tabPreferences.visible.contains(.library) { supplementary = nil; selectedTab = .library }
+        else if case .library? = supplementary?.kind { return }
+        else { supplementary = .init(kind: .library) }
+    }
     func openAccountLibrary(_ account: TrackingAccount) {
         UserDefaults.standard.set(account.rawValue, forKey: TrackingAccount.storageKey)
         UserDefaults.standard.set(account.librarySection, forKey: "library.mediaSection")

@@ -9,6 +9,8 @@ struct MangaHubView: View {
     @EnvironmentObject private var contentPreferences: AppStore
     private var showMature: Bool { contentPreferences.mangaBakaContent.allowsMatureSources }
     var destination: MangaReadingDestination = .saved
+    /// Shown as My Library's Saved section rather than a page of its own.
+    var inLibrary = false
     @State private var query = ""
     @State private var language = ""
     @State private var manage = false
@@ -33,8 +35,9 @@ struct MangaHubView: View {
             else if destination == .sources { sourceList }
             else if destination == .history { historyList }
             else { SavedSeriesLibraryView(query: query, history: history) }
-        }.background(Theme.background).navigationTitle(destination.title).navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar).tint(MangaStyle.accent)
-            .searchable(text: $query, prompt: destination == .sources ? "Find a source or extension" : "Find a title")
+        }.background(Theme.background).navigationTitle(inLibrary ? "My Library" : destination.title).navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar).tint(MangaStyle.accent)
+            .searchable(text: $query, prompt: destination == .sources ? "Find a source or extension" : inLibrary ? "Find a saved series" : "Find a title")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {

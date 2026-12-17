@@ -11,7 +11,21 @@ extension XCUIApplication {
         XCTAssertTrue(switcher.waitForExistence(timeout: 15))
         if switcher.value as? String != "Manga & Novels" { switcher.tap() }
     }
+    /// My Library's Saved section, at its root.
+    @MainActor func openSavedSeries() {
+        appTab("My Library").tap()
+        let picker = segmentedControls["library-media-picker"]
+        for _ in 0..<8 where !picker.exists {
+            let back = navigationBars.buttons.firstMatch
+            if back.exists && back.isHittable { back.tap() } else { break }
+        }
+        XCTAssertTrue(picker.waitForExistence(timeout: 15))
+        picker.buttons.element(boundBy: 3).tap()
+        XCTAssertTrue(picker.buttons.element(boundBy: 3).isSelected)
+    }
     @MainActor func openMangaCollection(_ collection: String) {
+        // Saved series moved from Explore to My Library.
+        if collection == "saved" { openSavedSeries(); return }
         openMangaExplore()
         let tile = buttons["explore-reading-" + collection]
         revealInContent(tile)
