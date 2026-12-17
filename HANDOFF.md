@@ -82,8 +82,9 @@ Discovery feeds, App:
   "home-drag-feed-<name>" and "home-options-feed-<name>".
   `HomeCustomizationView` lists slots, and `HomeWidgetPicker` has a
   Discovery feeds section. Pull to refresh reloads pinned feeds.
-- Explore: `ExploreCustomizationView` adds "Add a discovery feed" and
-  feed rows. `ExploreRows` renders `.feed` rows, and
+- Explore: the ⋯ menu opens `DiscoveryFeedManagerRoute` in classic Manga
+  Explore and in `UnifiedExploreView` (the other designs).
+  `ExploreCustomizationView` adds "Add a discovery feed" and feed rows. `ExploreRows` renders `.feed` rows, and
   `UnifiedExploreView`'s pull to refresh reloads the surface's pinned
   feeds.
 - Hosted feeds keep their own "discovery-feed-<name>" identifier. Hosts
@@ -159,11 +160,61 @@ Tests and fixtures:
     Then the feed on Explore and Home, View all, Home customization's
     feed controls, and the feed still there after a relaunch.
   - The manager's Try one, Duplicate, and opening a feed.
-- `LibraryDetailImprovementsUITests` taps the search button before
-  typing in episode search.
+- `ChapterListToolbarUITests.testEpisodeToolbarFlipsSearchesAndRemembersOrder`:
+  the episode list's arrow, search, options sheet, and the order kept for
+  that anime after a relaunch.
+- Two things the second UI run found:
+  - `AnimeEpisodesSection` tagged the whole section `anime-episodes`
+    without `.accessibilityElement(children: .contain)`. That tag replaced
+    the search field's own (and the rows'), so `anime-episode-search`
+    couldn't be found. It's a container now, like `discovery-feeds-empty`.
+    Put `.contain` before any tag on a container.
+  - The feed editor starts with the name suggested from the filters, with
+    a Clear name button, so the test clears it before typing. The display
+    styles are a lazy grid that only exists once scrolled near, so the
+    test scrolls in short drags until a style is on screen.
+- And the third:
+  - A Home widget's drag handle (`home-drag-…`) is an image with a label,
+    not a button; query it with `descendants(matching: .any)`.
+  - `revealInContent` asks `contentSurface` first, which checks about 40
+    screen titles. On Home that cost about a minute a step, so the feed
+    test took 12 minutes and the iPad job ran out of time. The feed test
+    now drags `home-dashboard` and `explore-scroll` directly.
+- And the fourth: on iPad a pushed page's navigation bar also holds Show
+  Sidebar (`ToggleSidebar`), and `navigationBars.buttons.firstMatch` can
+  be that instead of Back. The feed test goes back through the page's own
+  bar, skipping `ToggleSidebar`.
+- And the fifth, on iPad (iOS 26 simulator, portrait): going from Manga
+  Explore back to Home with the top tab bar's Home left the sidebar
+  showing "Hide Sidebar" at x = −100, and Home's navigation bar (with
+  `home-actions`) wasn't in the accessibility tree for 15 seconds. That's
+  the app's iPad shell, not the feeds; it's worth a look on a real iPad.
+  The feed test now relaunches to reach Home instead of switching tabs.
+- Containers tagged `home-widget-…` (every Home widget but feeds) give
+  that tag to all their children, as the iPad tree shows. Feeds have no
+  frame tag, so their controls keep `home-hide-feed-…` and the rest.
+- `--ui-classic-explore` (DEBUG, in `AppStore`): with
+  `--ui-reset-content-preferences` and `--ui-unified-preview`, Explore
+  starts in the classic design instead of discover. The feed tests use it
+  with `openMangaExplore()`.
+- Older tests that were already stale before this build. The first one
+  failed at the tabs step on both devices in this build's first UI run;
+  it wasn't changed beyond the line noted below and was left out of the
+  later runs:
+  - `LibraryDetailImprovementsUITests.testInlineTrackingTabsToolbarEditingPlaybackAndSwipeBack`
+    looks for `segmentedControls["anime-detail-tabs"]`. Since early
+    December that's a row of buttons (an Other element), and the tabs are
+    "Episodes", "More Info" and "Similar" unless the style is classic. The
+    line about episode search now taps `chapter-search-button` first.
+  - `UnifiedExploreUITests.chooseDesign` taps `explore-designs` and
+    `media-section-written`. Neither exists any more: the design is
+    chosen in Settings → Appearance & layout → Explore settings → Explore
+    design, and classic Explore switches catalogs with
+    `explore-media-switch` (see `openMangaExplore()`).
 - UI runs use the throwaway branch `claude/discovery-feeds-uitest` (other
-  UI jobs off, the reader scope narrowed to these tests). It can be
-  deleted.
+  UI jobs off, the reader scope narrowed to these tests, the reader job's
+  limit raised to 150 minutes), and `claude/discovery-feeds-uitest2` for
+  the last run. Both can be deleted.
 
 ## Search all sources, series migration and the in-app browser (0.62.65, build 220)
 

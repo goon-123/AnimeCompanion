@@ -1,10 +1,54 @@
 ## Discovery feeds and the chapter list toolbar (0.62.66, build 221)
 
-IPA link: pending (CI on main is building it).
+IPA link: https://github.com/goon-123/AnimeCompanion/actions/runs/50006937343/artifacts/17094469553
 
-- CI on the branch: Core regressions passed (new `DiscoveryFeedTests` and
-  `ChapterListTests`); the app compiled for iPhone and iPad. CI on main
-  and the UI test results are added below when they finish.
+- CI on main (run 50006937343): every job passed. Core regressions 866
+  tests, 12 skipped, 0 failures (new `DiscoveryFeedTests` and
+  `ChapterListTests`). The Release build, the on-device runtime, startup
+  cache, Safari and MangaBaka contract jobs passed too. The run before it
+  (49995329916) also passed; this one adds the episode list's accessibility
+  fix (see below).
+- UI tests on fixtures, iPhone and iPad (throwaway branch
+  `claude/discovery-feeds-uitest`):
+  - Run 49986269653: `ChapterListToolbarUITests` 2 of 2 passed on both
+    devices (one iPhone first try missed a count while typing and passed
+    on the retry; the wait is longer now). `DiscoveryFeedsUITests` failed
+    on both at a step for an Explore design picker that no longer exists;
+    the test now opens Manga Explore the current way.
+  - Run 49995320488: both chapter toolbar tests and the feed manager test
+    passed on both devices. Two failed on both:
+    - Saving a feed: the test typed after the suggested name, and didn't
+      scroll to the display styles, which only load when they're near the
+      screen. Test fixes.
+    - The episode toolbar: its search field couldn't be found, because
+      the episode section's accessibility tag replaced the field's own.
+      Fixed in the app (no visible change).
+  - Run 50006970595, those two: the episode toolbar test passed on
+    iPhone. Saving a feed got through Explore, Home and View all, then
+    looked for the drag handle as a button (it's an image). The iPad job
+    hit its time limit on the slow first test, before any results.
+  - Run 50024009049, those two again (Home and Explore now scrolled
+    directly): on iPad the episode test passed on its retry (the first
+    try waited too briefly for the search to close), and saving a feed
+    went back with Show Sidebar instead of Back. The iPhone simulator
+    stopped responding as its first test launched the app (no output for
+    two hours) and the job was cut off; the same tests passed in the
+    other runs.
+  - Run 50044855913 (second throwaway branch
+    `claude/discovery-feeds-uitest2`): on iPhone both passed (the feed
+    test in 5½ minutes, down from 12). On iPad the episode test passed;
+    saving a feed got through Explore, then switching to the Home tab
+    left the iPad sidebar sliding in over Home's bar (see HANDOFF.md). The
+    test now reaches Home by relaunching, which also checks the saved pin.
+  - Run 50053589378, those two again: both passed on iPhone and on iPad,
+    on the first try.
+
+  So every new UI test has passed on both devices: the chapter arrow,
+  filters, group priority, sticky bar and memory test, the Sort tab and
+  search test, and the feed manager test in run 49995320488; the episode
+  toolbar test and saving, pinning and opening a feed in run 50053589378.
+  The app hasn't changed since the IPA's commit; later commits only touch
+  UI tests and these notes.
 
 - **Discovery feeds.** In Manga Discovery, pick genres, tags, exclusions,
   a format, a status and a sort, then tap Save as feed (the toolbar
@@ -33,7 +77,8 @@ IPA link: pending (CI on main is building it).
   - Customize Explore (Manga, and both mixed Explore designs) works the
     same way, with "Add a discovery feed".
 - **Managing feeds.** Manga Explore has a row of feed shortcuts with
-  Manage feeds at the end. The Discovery feeds page can:
+  Manage feeds at the end, and Explore's ⋯ menu has Discovery feeds in
+  every Explore design. The Discovery feeds page can:
   - favourite feeds (favourites stay at the top) and drag to reorder;
   - edit, rename, duplicate and delete, with a confirmation before
     deleting;
@@ -150,19 +195,22 @@ Phone checks
     come back: still flipped for that anime only. The filter sheet
     offers All, Unwatched and Watched, the order and Make default.
 14. A light novel from a source has the same chapter bar.
-15. Then build 220's checks below (1 to 9).
-16. Build 219: linked versus tracked and the MangaBaka list check (1 to
+15. On an iPad in portrait, go from Manga Explore to Home with the tab
+    bar at the top: Home's ⋯ button should be there. (On the test
+    simulator the sidebar slid in over Home's bar.)
+16. Then build 220's checks below (1 to 9).
+17. Build 219: linked versus tracked and the MangaBaka list check (1 to
     7).
-17. Build 218: Explore badges, status colours and the dub filter (1 to 6).
-18. Build 217: touch and hold, selection, duplicate matching (1 to 6).
-19. Build 216: covers, offline covers, pull to refresh.
-20. Build 215: linked sources and duplicates (1 to 8).
-21. Build 214: All tab look, manga score and status, For you values,
+18. Build 218: Explore badges, status colours and the dub filter (1 to 6).
+19. Build 217: touch and hold, selection, duplicate matching (1 to 6).
+20. Build 216: covers, offline covers, pull to refresh.
+21. Build 215: linked sources and duplicates (1 to 8).
+22. Build 214: All tab look, manga score and status, For you values,
     backup picker.
-22. Build 213: import preview, re-import, Undo, installing a source, titles
+23. Build 213: import preview, re-import, Undo, installing a source, titles
     per row and pinch.
-23. Build 212: Saved series grid, categories and the linked mark.
-24. Build 210: the reader bugs in KNOWN_BUGS.md.
+24. Build 212: Saved series grid, categories and the linked mark.
+25. Build 210: the reader bugs in KNOWN_BUGS.md.
 
 ## Search all sources, series migration and the in-app browser (0.62.65, build 220)
 
