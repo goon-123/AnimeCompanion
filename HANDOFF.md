@@ -70,13 +70,14 @@ Tests:
   `claude/reader-baseline-uitest` (three reader tests on main, for
   comparison) and `claude/reader-fix-uitest`, each with the other UI jobs
   off and the reader scope narrowed. They can be deleted.
-- Two reader test problems found on iPad and fixed:
+- Two reader test problems found on iPad and iPhone and fixed (the 3
+  tests then passed on both, run 49969312267):
   - `manga-library-link-control` (the MangaBaka panel on a series page)
     had an identifier without `.contain`, which hid "Link to MangaBaka"
     (`manga-link-to-library`).
   - The failed-page fixture (`--ui-webtoon-failed-page`) fails one page
-    once. On iPad a quiet bytes-only prefetch reached that page first and
-    used up the failure, so no Retry button appeared. Quiet loads of that
+    once. On both devices a quiet bytes-only prefetch reached that page
+    first and used up the failure, so no Retry button appeared. Quiet loads of that
     page (`MangaRuntime.quietSourceLoad`) now always fail without using it
     up; the first load on screen fails once.
 

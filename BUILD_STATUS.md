@@ -1,13 +1,20 @@
 ## Search all sources, series migration and the in-app browser (0.62.65, build 220)
 
-IPA link: added when CI on main finishes.
+IPA link: https://github.com/goon-123/AnimeCompanion/actions/runs/49969384616/artifacts/17080933094
 
-- CI on the branch: Core regressions 853 tests, 12 skipped, 0 failures (9
-  new `MangaMigrationTests`); the app builds.
+- CI on main (run 49969384616): every job passed. Core regressions 853
+  tests, 12 skipped, 0 failures (9 new `MangaMigrationTests`); the Release
+  build, the on-device runtime, startup cache, Safari and MangaBaka
+  contract jobs passed.
 - UI tests on fixtures (throwaway branch `claude/series-migration-uitest`):
-  `SeriesMigrationUITests` 4 of 4 passed on iPad (migrate from a series
-  page, search all sources with compare, link and undo, the in-app
-  browser, bulk migration with undo). iPhone results to follow.
+  `SeriesMigrationUITests` 4 of 4 passed on iPad and on iPhone (migrate
+  from a series page, search all sources with compare, link and undo, the
+  in-app browser, bulk migration with undo). In the same run
+  `WebtoonReaderUITests` passed 7 of 10 on both devices; the other 3 failed
+  because of two test-side problems (see HANDOFF.md). After the fixes those
+  3 passed on both devices (run 49969312267, branch
+  `claude/reader-fix-uitest`). A comparison run of the 3 on the previous
+  main was cancelled to free a runner for this build.
 
 - **Source menu on series pages.** The source's name under a series'
   title is now a button. It opens everything about sources in one place:
