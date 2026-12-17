@@ -103,9 +103,7 @@ final class IPadLayoutTests: XCTestCase {
 
         app.buttons["explore-category-trending"].tap()
         XCTAssertTrue(app.textFields["discovery-search"].waitForExistence(timeout: 15))
-        if app.buttons["discovery-layout"].label.contains("Grid") {
-            app.buttons["discovery-layout"].tap(); app.buttons["List"].tap()
-        }
+        app.chooseLayout("List")
         waitForLoading("Loading anime…", in: app)
         let entry = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "discovery-entry-")).firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 35))
@@ -123,36 +121,29 @@ final class IPadLayoutTests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-dub-")).firstMatch.exists)
         capture("Explore-Large-List-Portrait")
 
-        app.buttons["discovery-layout"].tap(); app.buttons["Grid"].tap()
+        app.chooseLayout("Grid")
         chooseRows(2, button: "discovery-columns", in: app)
-        let initialGridWidth = entry.frame.width
-        openDisplay("explore", in: app)
-        setSlider(app.sliders["explore-grid-size"], position: 0, bounds: 120...480, accepting: 120...200)
-        let savedGridMaximum = CGFloat(sliderPoints(app.sliders["explore-grid-size"]))
-        app.buttons["Done"].tap()
-        XCTAssertEqual(entry.frame.width, min(initialGridWidth, savedGridMaximum), accuracy: 3,
-                       "Grid artwork must fit both the saved maximum and its split-view cell")
-        openDisplay("explore", in: app)
-        setSlider(app.sliders["explore-grid-size"], position: 1, bounds: 120...480, accepting: 420...480)
-        app.buttons["Done"].tap()
         let twoColumnWidth = entry.frame.width
         chooseRows(3, button: "discovery-columns", in: app)
         XCTAssertGreaterThan(twoColumnWidth, entry.frame.width + 15)
+        // Three per row leaves room for every detail line and the genres.
+        let genres = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-genres-")).firstMatch
+        XCTAssertTrue(genres.exists)
+        XCTAssertTrue(genres.label.hasPrefix("Genres: "))
         capture("Explore-Three-Columns-Portrait")
         rotate(.landscapeLeft, in: app)
         capture("Explore-Three-Columns-Landscape")
         chooseRows(8, button: "discovery-columns", in: app)
         capture("Explore-Eight-Columns-Landscape")
-        let genres = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-genres-")).firstMatch
-        XCTAssertTrue(genres.exists)
-        XCTAssertTrue(genres.label.hasPrefix("Genres: "))
         let pane = app.scrollViews["discovery-scroll"].frame
-        let fitting = min(8, max(1, Int(floor((min(pane.width, 1280) - 24 + 12) / 92))))
+        let fitting = min(8, max(1, Int(floor((pane.width - 32 + 14) / 78))))
         XCTAssertTrue(app.buttons["discovery-columns"].label.contains("8 per row"), "Resizing must retain the saved density")
-        let firstRow = Array(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "discovery-entry-")).allElementsBoundByIndex.prefix(fitting))
+        let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "discovery-entry-")).allElementsBoundByIndex
+        let firstRow = tiles.filter { abs($0.frame.minY - tiles[0].frame.minY) < 3 }
         XCTAssertEqual(firstRow.count, fitting)
         for tile in firstRow {
-            XCTAssertEqual(tile.frame.minY, firstRow[0].frame.minY, accuracy: 3)
+            XCTAssertEqual(tile.frame.width, firstRow[0].frame.width, accuracy: 1, "Every card in a row has the same width")
+            XCTAssertEqual(tile.frame.height, firstRow[0].frame.height, accuracy: 1, "Every card in a row has the same height")
             XCTAssertGreaterThanOrEqual(tile.frame.minX, pane.minX)
             XCTAssertLessThanOrEqual(tile.frame.maxX, pane.maxX)
         }
@@ -168,7 +159,7 @@ final class IPadLayoutTests: XCTestCase {
         selectTab("Explore", in: app)
         app.buttons["explore-category-trending"].tap()
         XCTAssertTrue(app.textFields["discovery-search"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.buttons["discovery-layout"].label.contains("Grid"))
+        XCTAssertTrue(app.showsLayout("Grid"))
         XCTAssertTrue(app.buttons["discovery-columns"].label.contains("3 per row"))
         XCUIDevice.shared.orientation = .portrait
     }

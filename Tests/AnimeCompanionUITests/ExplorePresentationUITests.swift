@@ -95,9 +95,9 @@ final class ExplorePresentationUITests: XCTestCase {
         assertNoEpisodeSchedules(in: app)
         capture("Explore-Simple-Airing-List")
 
-        reveal(app.buttons["discovery-layout"], in: app, upward: false)
-        app.buttons["discovery-layout"].tap(); app.buttons["discovery-layout-option-grid"].tap()
-        app.buttons["discovery-columns"].tap(); app.buttons["discovery-column-option-2"].tap()
+        reveal(app.segmentedControls["discovery-layout"], in: app, upward: false)
+        app.chooseLayout("Grid")
+        app.chooseColumns(2)
         let gridDot = app.descendants(matching: .any)["explore-airing-\(id)"]
         XCTAssertTrue(gridDot.waitForExistence(timeout: 15))
         reveal(gridDot, in: app)
@@ -106,7 +106,7 @@ final class ExplorePresentationUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "explore-genres-\(id)").firstMatch.exists)
         assertNoEpisodeSchedules(in: app)
         capture("Explore-Simple-Airing-Grid")
-        reveal(app.buttons["discovery-layout"], in: app, upward: false)
+        reveal(app.segmentedControls["discovery-layout"], in: app, upward: false)
         selectList(in: app)
     }
 
@@ -158,9 +158,7 @@ final class ExplorePresentationUITests: XCTestCase {
         return app
     }
     @MainActor private func selectList(in app: XCUIApplication) {
-        if app.buttons["discovery-layout"].label.contains("Grid") {
-            app.buttons["discovery-layout"].tap(); app.buttons["discovery-layout-option-list"].tap()
-        }
+        app.chooseLayout("List")
     }
     @MainActor private func assertNoEpisodeSchedules(in app: XCUIApplication) {
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-next-")).firstMatch.exists)

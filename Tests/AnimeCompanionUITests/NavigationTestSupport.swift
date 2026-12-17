@@ -23,6 +23,29 @@ extension XCUIApplication {
         picker.buttons.element(boundBy: 3).tap()
         XCTAssertTrue(picker.buttons.element(boundBy: 3).isSelected)
     }
+    /// The shared layout control: Grid or List, a segmented picker.
+    @MainActor func chooseLayout(_ name: String, in identifier: String = "discovery-layout") {
+        let control = segmentedControls[identifier]
+        XCTAssertTrue(control.waitForExistence(timeout: 10), "\(identifier) is missing")
+        let option = control.buttons[name]
+        if !option.isSelected { option.tap() }
+        XCTAssertTrue(option.isSelected)
+    }
+    @MainActor func showsLayout(_ name: String, in identifier: String = "discovery-layout") -> Bool {
+        segmentedControls[identifier].buttons[name].isSelected
+    }
+    /// The titles-per-row button beside it, shown only for the grid.
+    @MainActor func chooseColumns(_ count: Int, in identifier: String = "discovery-columns") {
+        let menu = buttons[identifier]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "\(identifier) is missing")
+        menu.tap()
+        let scope = identifier.hasSuffix("-columns") ? String(identifier.dropLast("-columns".count)) : identifier
+        let option = buttons["\(scope)-column-option-\(count)"]
+        XCTAssertTrue(option.waitForExistence(timeout: 10)); option.tap()
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: option)
+        _ = XCTWaiter.wait(for: [closed], timeout: 10)
+        XCTAssertTrue(menu.label.contains("\(count) per row"), menu.label)
+    }
     @MainActor func openMangaCollection(_ collection: String) {
         // Saved series moved from Explore to My Library.
         if collection == "saved" { openSavedSeries(); return }

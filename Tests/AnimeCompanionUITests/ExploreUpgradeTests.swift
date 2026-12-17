@@ -80,7 +80,7 @@ final class ExploreUpgradeTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 15), .completed)
         XCTAssertEqual(app.buttons["explore-dub-filters"].value as? String, "Dub available · 8.0+ ★ · Hide completed")
         capture("Dub-Available-Hide-Completed-Results")
-        app.buttons["discovery-layout"].tap(); app.buttons["discovery-layout-option-grid"].tap()
+        app.chooseLayout("Grid")
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "explore-genres-1").firstMatch.exists)
         app.buttons["discovery-entry-1"].tap()
         XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 35))

@@ -21,7 +21,7 @@ final class DiscoveryNavigationTests: XCTestCase {
         waitForTitles(in: app)
 
         for layout in ["List", "Grid"] {
-            reveal(app.buttons["discovery-layout"], scrolling: scroll, upward: false)
+            reveal(app.segmentedControls["discovery-layout"], scrolling: scroll, upward: false)
             choose(layout, in: app)
             if layout == "Grid" { chooseColumns(2, in: app) }
             for round in 0..<3 {
@@ -32,8 +32,8 @@ final class DiscoveryNavigationTests: XCTestCase {
         }
 
         // A return must retain appended pages, not replace them with page one.
-        reveal(app.buttons["discovery-layout"], scrolling: scroll, upward: false)
-        chooseColumns(8, in: app)
+        reveal(app.segmentedControls["discovery-layout"], scrolling: scroll, upward: false)
+        chooseColumns(4, in: app)
         let marker = app.descendants(matching: .any)["discovery-pagination"].firstMatch
         if marker.exists {
             let previous = app.staticTexts["discovery-count"].label
@@ -56,8 +56,8 @@ final class DiscoveryNavigationTests: XCTestCase {
         reveal(app.buttons["discovery-genre"], scrolling: scroll, upward: false)
         XCTAssertEqual(app.buttons["discovery-genre"].label, "Action")
         XCTAssertTrue(app.buttons["discovery-sort"].label.contains("AniList rating"))
-        XCTAssertTrue(app.buttons["discovery-layout"].label.contains("Grid"))
-        XCTAssertTrue(app.buttons["discovery-columns"].label.contains("8 per row"))
+        XCTAssertTrue(app.showsLayout("Grid"))
+        XCTAssertTrue(app.buttons["discovery-columns"].label.contains("4 per row"))
         let genre = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-genres-")).firstMatch
         XCTAssertTrue(genre.exists); XCTAssertTrue(genre.label.contains("Action"))
         capture("Popular-Season-Grid-Genres-And-Saved-Filters")
@@ -96,21 +96,11 @@ final class DiscoveryNavigationTests: XCTestCase {
 
     @MainActor
     private func choose(_ layout: String, in app: XCUIApplication) {
-        if !app.buttons["discovery-layout"].label.contains(layout) {
-            app.buttons["discovery-layout"].tap()
-            let option = app.buttons["discovery-layout-option-\(layout.lowercased())"]
-            XCTAssertTrue(option.waitForExistence(timeout: 10)); option.tap()
-            waitForMenuToClose(option)
-            XCTAssertTrue(app.buttons["discovery-layout"].label.contains(layout))
-        }
+        app.chooseLayout(layout)
     }
     @MainActor
     private func chooseColumns(_ columns: Int, in app: XCUIApplication) {
-        app.buttons["discovery-columns"].tap()
-        let option = app.buttons["discovery-column-option-\(columns)"]
-        XCTAssertTrue(option.waitForExistence(timeout: 10)); option.tap()
-        waitForMenuToClose(option)
-        XCTAssertTrue(app.buttons["discovery-columns"].label.contains("\(columns) per row"))
+        app.chooseColumns(columns)
     }
     @MainActor
     private func waitForMenuToClose(_ option: XCUIElement) {

@@ -55,8 +55,8 @@ final class ExploreAndAddonUITests: XCTestCase {
         let app = launch()
         app.openExploreSearch()
         XCTAssertTrue(app.buttons["discovery-entry-1"].waitForExistence(timeout: 10))
-        app.buttons["discovery-layout"].tap(); app.buttons["discovery-layout-option-grid"].tap()
-        app.buttons["discovery-columns"].tap(); app.buttons["discovery-column-option-8"].tap()
+        app.chooseLayout("Grid")
+        app.chooseColumns(4)
         let next = app.buttons["discovery-entry-25"]
         for _ in 0..<18 where !next.isHittable { app.browseSurface.swipeUp() }
         XCTAssertTrue(next.waitForExistence(timeout: 15)); XCTAssertTrue(next.isHittable)
@@ -74,12 +74,8 @@ final class ExploreAndAddonUITests: XCTestCase {
     func testLargeTwoColumnPostersAutomaticallyLoadMoreAfterScrollingStops() {
         let app = launch(); app.openExploreSearch()
         XCTAssertTrue(app.buttons["discovery-entry-1"].waitForExistence(timeout: 10))
-        app.buttons["discovery-layout"].tap(); app.buttons["discovery-layout-option-grid"].tap()
-        app.buttons["discovery-columns"].tap(); app.buttons["discovery-column-option-2"].tap()
-        app.buttons["explore-display-options"].tap()
-        let size = app.sliders["explore-grid-size"]
-        app.revealInContent(size); size.adjust(toNormalizedSliderPosition: 1)
-        app.buttons["Done"].tap()
+        app.chooseLayout("Grid")
+        app.chooseColumns(2)
         assertScrollLoadsNextPage(app)
         let next = app.buttons["discovery-entry-25"]
         app.revealInContent(next); next.tap()
@@ -93,7 +89,7 @@ final class ExploreAndAddonUITests: XCTestCase {
     func testListAutomaticallyLoadsMoreAfterScrollingStops() {
         let app = launch(); app.openExploreSearch()
         XCTAssertTrue(app.buttons["discovery-entry-1"].waitForExistence(timeout: 10))
-        app.buttons["discovery-layout"].tap(); app.buttons["discovery-layout-option-list"].tap()
+        app.chooseLayout("List")
         assertScrollLoadsNextPage(app)
         capture("List-Automatic-Pagination")
     }

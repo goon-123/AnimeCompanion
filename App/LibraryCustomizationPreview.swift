@@ -52,7 +52,9 @@ enum LibraryCustomizationPreview {
         } else {
             let failed = ProcessInfo.processInfo.arguments.contains("--ui-stacks-failure")
             if failed { return (Data("{}".utf8), HTTPURLResponse(url: url, statusCode: 503, httpVersion: nil, headerFields: nil)!) }
-            payload = ["data": isSeriesStacks ? Array(all.prefix(2)) : all, "pagination": ["count": 3, "page": 1, "limit": 24, "next": NSNull()]]
+            let featured = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == "featured" && $0.value == "true" } == true
+            let listed = isSeriesStacks ? Array(all.prefix(2)) : featured ? all.filter { $0["is_featured"] as? Bool == true } : all
+            payload = ["data": listed, "pagination": ["count": listed.count, "page": 1, "limit": 24, "next": NSNull()]]
         }
         return (try JSONSerialization.data(withJSONObject: payload), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
     }

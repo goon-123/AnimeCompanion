@@ -20,14 +20,10 @@ final class AppSmokeTests: XCTestCase {
         app.buttons["explore-category-trending"].tap()
         XCTAssertTrue(app.textFields["discovery-search"].waitForExistence(timeout: 15))
         waitForLoadingToFinish("Loading anime…", in: app)
-        if !app.buttons["discovery-layout"].label.contains("Grid") {
-            app.buttons["discovery-layout"].tap(); app.buttons["Grid"].tap()
-        }
-        app.buttons["discovery-columns"].tap()
-        app.buttons["3 per row"].tap()
-        XCTAssertTrue(app.buttons["discovery-columns"].label.contains("3 per row"))
+        app.chooseLayout("Grid")
+        app.chooseColumns(3)
         capture("Phone-Custom-Explore-Grid")
-        app.buttons["discovery-layout"].tap(); app.buttons["List"].tap()
+        app.chooseLayout("List")
     }
 
     @MainActor
@@ -115,10 +111,7 @@ final class AppSmokeTests: XCTestCase {
         app.openExploreSearch()
         let search = app.textFields["discovery-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 15))
-        if app.buttons["discovery-layout"].label.contains("Grid") {
-            app.buttons["discovery-layout"].tap()
-            app.buttons["List"].tap()
-        }
+        app.chooseLayout("List")
         search.tap(); search.typeText("Cowboy\n")
         XCTAssertTrue(app.buttons["discovery-entry-1"].waitForExistence(timeout: 35))
         let dub = app.staticTexts["explore-dub-1"]
@@ -132,8 +125,7 @@ final class AppSmokeTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["explore-next-sub-1"].exists)
         capture("Explore-Glance-List")
 
-        app.buttons["discovery-layout"].tap()
-        app.buttons["Grid"].tap()
+        app.chooseLayout("Grid")
         XCTAssertTrue(app.staticTexts["explore-dub-1"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["explore-dub-1"].label, "English dub available")
         XCTAssertEqual(app.staticTexts["explore-library-5"].label, "Completed")
@@ -143,8 +135,7 @@ final class AppSmokeTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "explore-genres-1").firstMatch.label.contains("Action"))
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "explore-genres-1").firstMatch.label.contains("Sci-Fi"))
         capture("Explore-Glance-Grid")
-        app.buttons["discovery-layout"].tap()
-        app.buttons["List"].tap()
+        app.chooseLayout("List")
     }
 
     @MainActor

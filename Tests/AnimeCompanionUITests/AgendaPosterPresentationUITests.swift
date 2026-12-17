@@ -19,9 +19,8 @@ final class AgendaPosterPresentationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["detail-options"].waitForExistence(timeout: 15))
         app.returnToBrowsing()
         app.appTab("Explore").tap(); app.openExploreSearch()
-        let layout = app.buttons["discovery-layout"]
-        XCTAssertTrue(layout.waitForExistence(timeout: 15))
-        if layout.label.contains("Grid") { layout.tap(); app.buttons["discovery-layout-option-list"].tap() }
+        XCTAssertTrue(app.segmentedControls["discovery-layout"].waitForExistence(timeout: 15))
+        app.chooseLayout("List")
         let explore = app.buttons["discovery-entry-1"]
         app.revealInContent(explore)
         assertArtwork("discovery-poster-art-1", fills: explore, app: app)

@@ -36,9 +36,7 @@ final class PolishedDesignUITests: XCTestCase {
         app.appTab("Explore").tap(); app.openExploreSearch()
         let search = app.textFields["discovery-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 15))
-        if app.buttons["discovery-layout"].label.contains("Grid") {
-            app.buttons["discovery-layout"].tap(); app.buttons["discovery-layout-option-list"].tap()
-        }
+        app.chooseLayout("List")
         search.tap(); search.typeText("Cowboy\n")
         XCTAssertTrue(app.buttons["discovery-entry-1"].waitForExistence(timeout: 45))
         let tags = app.descendants(matching: .any).matching(identifier: "explore-genres-1").firstMatch
@@ -64,8 +62,8 @@ final class PolishedDesignUITests: XCTestCase {
         app.appTab("Explore").tap(); app.openExploreSearch()
         let search = app.textFields["discovery-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 15))
-        app.buttons["discovery-layout"].tap(); app.buttons["discovery-layout-option-grid"].tap()
-        app.buttons["discovery-columns"].tap(); app.buttons["discovery-column-option-2"].tap()
+        app.chooseLayout("Grid")
+        app.chooseColumns(2)
         search.tap(); search.typeText("Cowboy\n")
         XCTAssertTrue(app.buttons["discovery-entry-1"].waitForExistence(timeout: 45))
         let tags = app.descendants(matching: .any).matching(identifier: "explore-genres-1").firstMatch
@@ -82,7 +80,7 @@ final class PolishedDesignUITests: XCTestCase {
         let action = tags.buttons["genre-1-Action"]
         for _ in 0..<4 where !action.isHittable { tags.swipeRight() }
         action.tap(); assertGenre("Action", in: app)
-        XCTAssertTrue(app.buttons["discovery-layout"].label.contains("Grid"))
+        XCTAssertTrue(app.showsLayout("Grid"))
         capture("Explore-Grid-Genre-Tap-And-Swipe")
     }
 
