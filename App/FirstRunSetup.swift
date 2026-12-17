@@ -19,7 +19,8 @@ final class FirstRunSetupState: ObservableObject {
         // Feed and chapter list tests start from nothing saved; relaunching
         // without this flag checks that what they saved is still there.
         if arguments.contains("--ui-fresh-feeds-and-chapters") {
-            for key in [DiscoveryFeeds.storageKey, ChapterListPreferences.storageKey, EpisodeOrderPreferences.storageKey, HomePreferences.storageKey] {
+            for key in [DiscoveryFeeds.storageKey, ChapterListPreferences.storageKey, ChapterListPreferences.legacyNewestFirstKey,
+                        EpisodeOrderPreferences.storageKey, HomePreferences.storageKey] {
                 defaults.removeObject(forKey: key)
             }
         }

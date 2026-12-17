@@ -133,7 +133,7 @@ struct DiscoveryFeedManagerView: View {
                     }.buttonStyle(.borderedProminent)
                     Button { creating = true } label: { Label("Build one here", systemImage: "slider.horizontal.3") }.buttonStyle(.bordered)
                 }
-            }.padding(.vertical, 8).accessibilityIdentifier("discovery-feeds-empty")
+            }.padding(.vertical, 8).accessibilityElement(children: .contain).accessibilityIdentifier("discovery-feeds-empty")
         }
         let examples = DiscoveryFeed.examples(genres: account.catalogGenres, tags: account.catalogTags)
         Section {

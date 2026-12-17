@@ -43,9 +43,11 @@ final class DiscoveryFeedsUITests: XCTestCase {
         capture("Explore", app)
 
         // On Home too, where View All opens the whole feed.
+        // Home is a lazy list and the feed sits below Continue reading, so it
+        // only exists once it's scrolled near.
         app.appTab("Home").tap()
+        XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 15), app.debugDescription)
         let onHome = element(app, "discovery-feed-Harbor Picks")
-        XCTAssertTrue(onHome.waitForExistence(timeout: 15), app.debugDescription)
         app.revealInContent(onHome)
         capture("Home", app)
         let viewAll = onHome.buttons["discovery-feed-view-all"]
@@ -67,8 +69,10 @@ final class DiscoveryFeedsUITests: XCTestCase {
         app.terminate()
         app.launchArguments.removeAll { $0 == "--ui-fresh-feeds-and-chapters" || $0 == "--ui-reset-content-preferences" }
         app.launch()
+        XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 20), app.debugDescription)
         let again = element(app, "discovery-feed-Harbor Picks")
-        XCTAssertTrue(again.waitForExistence(timeout: 20), "Feeds and their Home pin survive a relaunch\n" + app.debugDescription)
+        app.revealInContent(again)
+        XCTAssertTrue(again.exists, "Feeds and their Home pin survive a relaunch\n" + app.debugDescription)
     }
 
     @MainActor

@@ -363,13 +363,18 @@ struct ChapterListOptionsSheet: View {
 
     private var defaultsSection: some View {
         Section {
+            // Borderless: these rows stay tappable while the list is in edit mode
+            // for ranking groups.
             Button("Use as default for new series", systemImage: "star") { saveAsDefault(); saved += 1 }
+                .buttonStyle(.borderless)
                 .disabled(options.general == defaults)
                 .accessibilityIdentifier("chapter-options-save-default")
             Button("Apply to all series", systemImage: "square.stack.3d.up") { confirmEverywhere = true }
+                .buttonStyle(.borderless)
                 .accessibilityIdentifier("chapter-options-apply-all")
             if options != defaults || hasOwnSettings {
                 Button("Reset this series", systemImage: "arrow.counterclockwise", role: .destructive) { withAnimation { reset() } }
+                    .buttonStyle(.borderless)
             }
         } header: { Text("Defaults") } footer: {
             Text(hasOwnSettings ? "This series has its own settings. They're remembered on this device and in backups."

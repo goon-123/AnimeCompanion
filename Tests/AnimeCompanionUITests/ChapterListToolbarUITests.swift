@@ -25,8 +25,8 @@ final class ChapterListToolbarUITests: XCTestCase {
         // Priority mode shows one version of each chapter and keeps the others.
         openSheet(app)
         let mode = app.segmentedControls["chapter-group-mode"]
-        reveal(mode, app)
         capture("Filter-Sheet", app)
+        reveal(mode, app)
         mode.buttons["Priority"].tap()
         XCTAssertTrue(element(app, "chapter-priority-Harbor Scans").waitForExistence(timeout: 5), "Groups can be ranked")
         capture("Group-Priority", app)
@@ -83,7 +83,7 @@ final class ChapterListToolbarUITests: XCTestCase {
         openSheet(app)
         app.segmentedControls["chapter-options-tab"].buttons["Sort"].tap()
         let byName = app.buttons["chapter-sort-name"]
-        XCTAssertTrue(byName.waitForExistence(timeout: 5)); byName.tap()
+        reveal(byName, app); byName.tap()
         capture("Sort-Tab", app)
         closeSheet(app)
         XCTAssertEqual(app.buttons["chapter-sort-direction"].value as? String, "A to Z")
@@ -93,6 +93,7 @@ final class ChapterListToolbarUITests: XCTestCase {
         app.buttons["chapter-search-button"].tap()
         let field = app.textFields["manga-chapter-search"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
         field.typeText("Chapter 45")
         wait(counts, labelContains: "2 shown", app)
         capture("Search", app)
@@ -131,11 +132,16 @@ final class ChapterListToolbarUITests: XCTestCase {
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.navigationBars["Chapters"])
         XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 5), .completed)
     }
-    /// Sheet contents: swipe up, which grows the sheet first and then scrolls it.
+    /// Sheet contents: drag up inside the sheet, just below its title bar, which
+    /// grows a half-height sheet first and then scrolls it. Rows further down
+    /// may not exist until they're scrolled near.
     @MainActor private func reveal(_ element: XCUIElement, _ app: XCUIApplication) {
-        XCTAssertTrue(element.waitForExistence(timeout: 5), app.debugDescription)
-        for _ in 0..<6 where !element.isHittable { app.swipeUp() }
-        XCTAssertTrue(element.isHittable, "Could not reveal \(element.identifier)")
+        let bar = app.navigationBars["Chapters"]
+        for _ in 0..<8 where !(element.exists && element.isHittable) {
+            let top = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+            top.withOffset(CGVector(dx: 0, dy: 240)).press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 40)))
+        }
+        XCTAssertTrue(element.waitForExistence(timeout: 2) && element.isHittable, "Could not reveal \(element.identifier)\n" + app.debugDescription)
     }
     @MainActor private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch
