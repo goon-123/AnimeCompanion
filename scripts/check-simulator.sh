@@ -225,9 +225,9 @@ if [[ "$test_scope" == layout ]]; then
 fi
 if [[ "$test_scope" == reader ]]; then
   test_arguments=(
-    -only-testing:AnimeCompanionUITests/WebtoonReaderUITests
-    -only-testing:AnimeCompanionUITests/MangaBrowsingUITests
-    -only-testing:MangaRuntimeTests
+    -only-testing:AnimeCompanionUITests/DiscoveryNavigationTests/testPopularSeasonKeepsVisibleResultsPaginationAndFiltersAfterDetails
+    -only-testing:AnimeCompanionUITests/PolishedDesignUITests
+    -only-testing:AnimeCompanionUITests/PhaseTwoNavigationUITests/testBrowseDetailRotationRetainsQueryResultsAndGenreNavigation
   )
 fi
 if [[ "$test_scope" == runtime ]]; then
