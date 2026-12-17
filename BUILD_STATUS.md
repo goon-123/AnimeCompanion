@@ -1,3 +1,82 @@
+## One design for series cards, layouts, covers and Stacks (0.62.67, build 222)
+
+IPA link: (added once CI on main finishes)
+
+- CI on `claude/design-system` (run 50102493277): Core regressions,
+  MangaBaka contracts, the on-device runtime, startup cache and Safari
+  jobs passed, and the app compiled for iPhone and iPad. Earlier runs on
+  the branch found and fixed five compile errors (a duplicate helper,
+  two views whose initializer had become file-private, a CGFloat/Double
+  ambiguity in the viewer and a corner radius call), a Linux import in
+  the new Stacks tests and one Stacks decoding case.
+- UI tests: run 50104771018 on the throwaway branch
+  `claude/design-system-uitest` (results below once it finishes).
+
+What changed, in the order it was built (one commit each):
+
+- **Shared cards and controls.** Every page that lists series uses one
+  grid, one list and one card shape:
+  - Covers are 1 : 1.45. Under the cover each card reserves two title
+    lines, its detail lines and a row of tags, whether or not a series
+    has them, so cards in a grid line up. Long titles truncate.
+  - What a card shows follows its width: cover and title when narrow
+    (under 96 pt), one detail line up to 140 pt, then two lines and the
+    genre or tag row. Larger text sizes raise those widths.
+  - List rows share one height, thumbnail width, padding and footer row.
+  - Dub marks, ratings, tracking statuses, progress, linked-source marks
+    and upcoming episodes stay where they were on each card.
+- **One layout control.** My Library's control is now everywhere: a
+  segmented Grid / List control, and beside it, for the grid only, a
+  button with the grid icon and the number per row. It's on My Library
+  (All, Anime, Manga & Novels, Saved), Anime Explore's browse pages,
+  Manga Discovery, discovery feeds, MangaBaka recommendations, installed
+  source catalogs (new list view), Explore search results and Stacks.
+- **Titles per row.** Choices run from 2 up to what fits the window
+  (at most 10; covers never get narrower than 64 pt, or 150 pt at the
+  largest text sizes), so landscape and iPad offer more. Pinch a grid to
+  change it. Each page remembers its own layout and count, separately for
+  phone-width and iPad-width windows; switching doesn't reload content.
+  Older settings are copied over once. Display options list every
+  page's count; the old "entries per row" and "maximum grid poster
+  width" settings give way to the shared cover size used by Automatic.
+- **Full-screen covers.** Tap the cover on a source's series page, a
+  MangaBaka series page (saved, linked or found in Explore) or an
+  AniList page. The viewer shows the copy already on screen at once,
+  loads the largest version, and keeps the smaller one with a Retry if
+  the large one fails. Pinch, double-tap and drag to zoom; swipe down or
+  Close to leave; tap to hide the controls. A linked series swipes
+  between its MangaBaka cover and each source's cover.
+- **Saved series in My Library.** A Saved section joins All, Anime and
+  Manga & Novels, with everything Saved series had: categories, search,
+  sort, filters, grid or list, selection and bulk actions, linking,
+  migration, tracking checks and backup import. Saved stays separate
+  from what AniList and MangaBaka track; nothing was moved or copied, so
+  no data changes.
+- **Manga Explore is for discovering.** Its "Your sources" row offers
+  Installed sources and Search all sources, plus a link to saved series
+  in My Library. The ⋯ menus offer Search all sources and MangaBaka
+  Stacks.
+- **MangaBaka Stacks.** Lists of series curated by MangaBaka's readers
+  and staff:
+  - A Stacks row under Your sources (featured stacks, or trending ones)
+    with fanned cover collages.
+  - A browser with Featured, Trending, Top, New and Saved, in grid or
+    list.
+  - A stack page: curator, counts, description, how many of its series
+    are in your MangaBaka list, a filter for those in or not in it, the
+    series in the stack's order with the curator's notes, and Save, Open
+    on MangaBaka and Share.
+  - "In stacks" on a MangaBaka series page's Similar tab.
+  - Saving keeps a stack on this device (and in backups and device
+    sync): MangaBaka's sign-in doesn't allow saving stacks to the
+    account. Voting and following are on the website.
+- **Final audit.** Search all sources keeps its shelf per source; its
+  cards now keep one size whether or not a chapter count has loaded.
+
+Not changed on purpose: Home and Explore shelves, feed previews and
+stack cards keep their own looks; global search stays a shelf per
+source.
+
 ## Discovery feeds and the chapter list toolbar (0.62.66, build 221)
 
 IPA link: https://github.com/goon-123/AnimeCompanion/actions/runs/50006937343/artifacts/17094469553

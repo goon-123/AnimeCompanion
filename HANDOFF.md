@@ -1,3 +1,83 @@
+## One design for series cards, layouts, covers and Stacks (0.62.67, build 222)
+
+IPA link, CI and UI test results: see BUILD_STATUS.md.
+
+Layouts and cards:
+
+- Core, `Sources/AnimeCore/SeriesCollectionLayout.swift` (tests in
+  `SeriesCollectionLayoutTests`):
+  - `SeriesCollection`: one case per page (`libraryAll`, `libraryAnime`,
+    `libraryReading`, `saved`, `animeBrowse`, `mangaDiscovery`, `feeds`,
+    `sources`, `search`, `stacks`) with its `layoutKey` and
+    `columnsKey(regular:)`. `migrate` copies the older keys once.
+    `syncedKeys` (layouts) are in `DeviceSyncPreferences.keys`.
+  - `SeriesGridLayout`: `choices(width:)` (2 up to what fits, 64 pt
+    covers, 150 pt at accessibility sizes, at most 10), `columns`,
+    `automatic`, `cardWidth`, `pinched`.
+  - `SeriesCardDetail.forWidth` (compact under 96 pt, standard under
+    140, full) and `SeriesCardMetrics`.
+- App, `App/LibraryGrid.swift`: `SeriesLayoutChoice`,
+  `SeriesGridDensity`, `SeriesGrid` (sets `libraryCardWidth`, pinch),
+  `SeriesList`, `SeriesLayoutPicker`, `SeriesGridSizeMenu`,
+  `SeriesLayoutControl`, `SeriesControlsRow`, `SeriesCardCover`,
+  `SeriesCardInfo`, `SeriesCardChips`, `SeriesTagRow`/`SeriesTagChip`,
+  `.seriesCardChrome()`, `SeriesListRow`, `SeriesRowContent`,
+  `SeriesListPosterWidth`. `App/SeriesCards.swift` holds the shared
+  MangaBaka and source cards and rows (`MangaBakaListRow` takes a
+  stack's `note` and `rank`).
+- Identifiers: `<page>-layout` is the segmented Grid/List control
+  (`segmentedControls[...]`, buttons "Grid" and "List"),
+  `<page>-columns` the per-row button, `<page>-column-option-N` its
+  choices (0 is Automatic). UI tests use `chooseLayout`, `showsLayout`
+  and `chooseColumns` in `NavigationTestSupport.swift`.
+- Swift gotcha met here: a plain `private var x = SomeDynamicProperty()`
+  (not a property wrapper) makes the memberwise initializer
+  file-private. Views built from another file need an explicit `init`.
+
+Cover viewer (`App/AnimeImageViewer.swift`):
+
+- `AnimeImagePreview` holds a web `url` with an optional `thumbnail`, or
+  a `sourceCover` (`AnimeImagePreview.cover(of:)`), loaded through
+  `MangaImagePipeline.covers` and `SourceCoverStore`.
+  `seriesCovers(mangaBaka:sources:)` builds a linked series' gallery.
+- `AnimeImageViewer(preview:gallery:)` draws a remembered copy first
+  (`ArtworkPipeline.rememberedLargest`), then the full size;
+  `.placeholderOnly` shows "Full size unavailable · Retry".
+- Wired into `MangaTitleDetailView` (`manga-series-cover`),
+  `MangaBakaDetailView` (`mangabaka-series-cover`) and the AniList pages
+  that already used the viewer.
+
+Saved series and Explore:
+
+- `LibrarySection` (`all`, `anime`, `written`, `saved`;
+  `library.mediaSection`) in `App/MangaBakaExploreView.swift`. Saved is
+  `MangaHubView(destination: .saved, inLibrary: true)`.
+  `AppNavigationStore.openSavedSeries()` opens it from anywhere.
+- `MangaReadingTiles`: "Your sources" (`explore-reading-sources`,
+  `explore-reading-search`) and `explore-open-saved-library`.
+
+Stacks:
+
+- Core, `Sources/AnimeCore/MangaBakaStacks.swift` (tests in
+  `MangaBakaStacksTests`): `MangaBakaStackShelf`, `MangaBakaStack`
+  (lenient decoding; a malformed cover drops that cover),
+  `MangaBakaStackDetail` (merged and deleted entries are counted as
+  unavailable; ranked, de-duplicated), `MangaBakaSavedStacks`
+  (`mangabaka.stacks.saved.v1`, up to 300, synced).
+- `MangaBakaClient.stacksURL`, `stacks(...)` and `stack(id:)` use the
+  public routes: `/v2/stacks?featured=true`, `/v2/stacks/search` with
+  `sort_by`, `/v2/stacks/{id}` and `/v2/series/{id}/stacks`. A 404 means
+  private, draft or deleted.
+- `ExploreCatalogRow.stacks` sits after Your sources in the reading
+  catalog (classic Manga Explore). The unified designs link to Stacks
+  from their ⋯ menu.
+- App, `App/MangaBakaStacksViews.swift`: routes, `StackCollage`,
+  `MangaBakaStackCard`, `MangaBakaStackRow`, `MangaBakaStacksShelf`,
+  `MangaBakaStacksView`, `MangaBakaStackView`, `MangaBakaSeriesStacks`.
+- Fixtures: `LibraryCustomizationPreview.stacks` (stacks 901 to 903;
+  `--ui-stacks-failure` answers 503). UI tests in
+  `MangaBakaStacksUITests`.
+
 ## Discovery feeds and the chapter list toolbar (0.62.66, build 221)
 
 IPA link, CI and UI test results: see BUILD_STATUS.md.
