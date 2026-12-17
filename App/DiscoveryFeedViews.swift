@@ -315,6 +315,7 @@ struct DiscoveryFeedView: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.dismiss) private var dismiss
     let id: UUID
+    init(id: UUID) { self.id = id }
     @State private var editing = false
     @State private var more: [MangaBakaSeries] = []
     @State private var page = 1

@@ -16,6 +16,7 @@ struct SavedSeriesLibraryView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let query: String
     let history: [MangaReadingRecord]
+    init(query: String, history: [MangaReadingRecord]) { self.query = query; self.history = history }
 
     enum Filter: String, CaseIterable {
         case all = "All series", several = "Several sources", linked = "Linked"

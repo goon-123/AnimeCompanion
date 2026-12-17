@@ -573,10 +573,6 @@ struct SeriesTagChip: View {
 }
 
 extension View {
-    /// Sets an identifier only when there is one, leaving the view's own otherwise.
-    @ViewBuilder func accessibilityIdentifier(ifPresent identifier: String?) -> some View {
-        if let identifier { accessibilityIdentifier(identifier) } else { self }
-    }
     /// The shared card surface: background, border and corners.
     func seriesCardChrome(highlighted: Bool = false) -> some View { modifier(SeriesCardChrome(highlighted: highlighted)) }
 }
