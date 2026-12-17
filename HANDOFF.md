@@ -1,3 +1,85 @@
+## Search all sources, series migration and the in-app browser (0.62.65, build 220)
+
+IPA link, CI and UI test results: see BUILD_STATUS.md.
+
+Core (`Sources/AnimeCore/MangaMigration.swift`, tests in
+`MangaMigrationTests`):
+
+- `MangaMigration.transfer(from:to:)` says what carries over to a new
+  chapter list: read chapters and bookmarks matched by chapter number,
+  where the person was, and whether the numbering is compatible
+  (`MangaChapterNumbering.compatible` on the old list's whole numbers, or
+  most known positions when the old list was never loaded, as after an
+  import). `needsReview` when chapters are missing or none are listed.
+- `MangaMigration.rank(_:for:)` ranks candidates with `SeriesMatcher`
+  (covers off; the views add cover hashes once both covers are cached).
+- `MangaReadingState.migrate(from:to:chapters:mode:preferNew:now:)` is
+  all-or-nothing (works on a copy). It never deletes the old record:
+  replace swaps the old ID for the new one in its linked group and leaves
+  the old record unsaved with its positions; link adds the new source to
+  the group (16-member limit checked first). Positions are only added.
+
+App:
+
+- `MangaReadingStore.migrate` returns the result and a
+  `MangaMigrationSnapshot` (records and groups before); `restore(_:)`
+  puts them back.
+- `SeriesMigrator` (`App/SeriesMigration.swift`) applies a move: reading
+  state, then categories (`SavedCategoryStore.merge`, remembering what
+  was added) and, for replace, MangaBaka links (`setSource`, copying the
+  automatic-progress consent to the new key, since
+  `MangaProgressPolicy.consentKey` includes the title ID). `undo` reverses
+  one or a batch (newest first).
+- `MigrationBookCache` shares quiet chapter loads (10 minutes, keyed by
+  title and search revision) between search results, Compare and the
+  migration page. Quiet loads never open a website check.
+- `SeriesSourceHealth` is only what's on the phone (not installed, turned
+  off, removed, no chapters, quiet for 6+ months while "ongoing") or what
+  the person's check found (failed, needs verification). It's shown,
+  never acted on.
+- `SeriesMigrationView` + `SeriesMigrationModel`
+  (`App/SeriesMigrationView.swift`): choose, review, applying, done.
+  Searches run one series at a time through `InstalledMangaSearchModel`
+  (same search as everywhere else), excluding the series' own sources.
+  `finished` tells a series page where its series went.
+- `MigrationCompareView` (`App/SeriesMigrationCompare.swift`) is
+  `MangaMigrationRoute(from:to:)`, registered in `MangaReadingNavigation`.
+  `MangaSearchRoute` gained `origin`; with it, `InstalledMangaSearchView`
+  puts each source's closest title first with a tag and chapter count,
+  and its posters open the comparison.
+- `SeriesWebBrowser` / `SeriesWebPage` (`App/SeriesWebBrowser.swift`): a
+  sheet (`.seriesWebBrowser($page)`) with its own stack, so the series
+  stack is untouched. Source pages use the source's website profile
+  (`MangaWebsiteProfiles`) and saved cookies, and the same HTTPS-only
+  policy as `MangaWebsiteBrowser` (now internal, not private). MangaBaka
+  pages use their own profile.
+- `MangaTitleDetailView`: `sourceMenu` (header chip) and `sourceActions`
+  (also under ⋯ → Source). `MangaBakaDetailView`: ⋯ → Web and Reading
+  source. `SavedSeriesLibraryView`: grid menu, context menu and selection
+  bar ⋯ open the migration page.
+
+Tests:
+
+- `SeriesMigrationUITests` with `--ui-migration-preview`, which gives the
+  owned preview package a second source, Harbor Mirror
+  (`preview-mirror`, home `https://example.org`), returning the same
+  titles. Covers migrating from a series page (the page follows), search
+  all sources → compare → link → undo, the in-app browser's controls and
+  Done, and bulk migration from Saved series with Undo migration.
+- UI runs used the throwaway branches `claude/series-migration-uitest`,
+  `claude/reader-baseline-uitest` (three reader tests on main, for
+  comparison) and `claude/reader-fix-uitest`, each with the other UI jobs
+  off and the reader scope narrowed. They can be deleted.
+- Two reader test problems found on iPad and fixed:
+  - `manga-library-link-control` (the MangaBaka panel on a series page)
+    had an identifier without `.contain`, which hid "Link to MangaBaka"
+    (`manga-link-to-library`).
+  - The failed-page fixture (`--ui-webtoon-failed-page`) fails one page
+    once. On iPad a quiet bytes-only prefetch reached that page first and
+    used up the failure, so no Retry button appeared. Quiet loads of that
+    page (`MangaRuntime.quietSourceLoad`) now always fail without using it
+    up; the first load on screen fails once.
+
 ## MangaBaka: linked versus tracked, list check, source navigation (0.62.64, build 219)
 
 IPA link, CI and UI test results: see BUILD_STATUS.md.

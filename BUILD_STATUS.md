@@ -1,3 +1,121 @@
+## Search all sources, series migration and the in-app browser (0.62.65, build 220)
+
+IPA link: added when CI on main finishes.
+
+- CI on the branch: Core regressions 853 tests, 12 skipped, 0 failures (9
+  new `MangaMigrationTests`); the app builds.
+- UI tests on fixtures (throwaway branch `claude/series-migration-uitest`):
+  `SeriesMigrationUITests` 4 of 4 passed on iPad (migrate from a series
+  page, search all sources with compare, link and undo, the in-app
+  browser, bulk migration with undo). iPhone results to follow.
+
+- **Source menu on series pages.** The source's name under a series'
+  title is now a button. It opens everything about sources in one place:
+  Search all sources, Linked sources (when there are several), Link with a
+  saved series, Migrate to another source, and a Web section with Open in
+  WebView, Another source's website, Open MangaBaka page (when linked) and
+  Share series. The ⋯ menu has the same items under Source; "Open source
+  website" there is now called "Website check and sign-in", because
+  that's what it is for.
+- **Search all sources from any series page**, saved or not. It searches
+  every installed source that's turned on, starting with the series'
+  title; its alternative and translated titles are chips under the search
+  field. Each source's closest title comes first, marked Best match or
+  Possible match, with its chapter count; your own source's entry says
+  This series. Tapping a result opens Compare sources instead of the
+  series page.
+- **Compare sources.** The series and the other source's title side by
+  side: covers, titles, source and language, author, status, chapter
+  count, latest chapter and how many you've read; why they look like the
+  same series (same title, same author, same cover...); and what would
+  come along. For a saved series: Replace [source] or Link as another
+  source, each after a confirmation, and Undo right after. Open series and
+  Website are always there.
+- **Migrate series.** Saved series → grid menu → Migrate series…, a
+  series' touch-and-hold menu, the selection bar's ⋯, or a series page's
+  Source menu. Choose series one by one, Select all by source, or check
+  which sources still work first (Check which sources still work loads
+  each one quietly and only reports: series whose source failed, wants a
+  website check, isn't installed or is turned off are listed under Needs
+  attention; nothing moves by itself). Find replacements searches your
+  other sources one series at a time with the title, then up to two other
+  titles. A likely match whose chapters all line up is ready to move; the
+  rest wait under Check these or No replacement yet. Open one to see it
+  side by side, pick another match, search with another title, include
+  it, and choose Replace or Link for that series. Migrate asks first,
+  shows progress, then Moved, To review and Failed counts, with Undo
+  migration for the whole batch.
+- **What moves.** Read chapters (matched by chapter number), bookmarks,
+  where you were reading, saved state, categories, the MangaBaka link and
+  its automatic progress setting. Replace keeps the old source's progress
+  on the phone, unsaved; Link keeps it linked and opens the new source
+  first. Chapters the new source doesn't list keep their marks on the old
+  source and the series is marked to review. When chapter numbers don't
+  line up (one source numbers per volume), read chapters stay where they
+  are. After a move from a series page, the page switches to the new
+  source.
+- **In-app browser.** Open in WebView opens the series' page on its
+  source's website inside AniNext, signed in with the session you
+  verified for that source. Open MangaBaka page opens the MangaBaka page
+  the same way. A bar at the top says which it is ("[Source] website" or
+  "MangaBaka page") and its address. Back, Forward, Reload, Share and Open
+  in Safari are at the bottom; Done closes it and leaves the page you
+  came from as it was. Only secure public pages open inside it; any other
+  link offers Open in Safari.
+- **MangaBaka series pages.** ⋯ → Web: Open MangaBaka page, Open [source]
+  website and Another source's website; ⋯ → Reading source: Search all
+  sources and Migrate to another source.
+- A reading position with no page count (an imported or moved one) no
+  longer reads "Page 1 of 0".
+
+Phone checks
+
+1. Open a saved series from a source. The source's name under the title
+   has a ▾: tap it and check the menu (Search all sources, Link, Migrate,
+   Open in WebView, Share series). ⋯ → Source shows the same.
+2. Open a series you haven't saved, then Source → Search all sources. The
+   title is filled in, other titles are chips, each source's closest
+   match comes first with Best match and a chapter count, and your source
+   says This series. Tap another source's match: Compare sources opens
+   side by side and says to save the series to link or move it.
+3. On a saved series: Source → Search all sources → a match → Link as
+   another source → confirm. The page says Linked [source]; Undo puts it
+   back. Then Replace [source] → confirm: "Now reading on [source]".
+4. Source → Migrate to another source… on a saved series you've read a
+   few chapters of. It searches by itself; Migrate 1 series → confirm →
+   Done. The page now shows the new source, still saved, with the same
+   read chapters, bookmarks and categories, and Continue picks up where
+   you were.
+5. Saved series → grid menu → Migrate series… → Check which sources still
+   work. Turn on airplane mode first once: sources that can't load are
+   listed under Needs attention with "may come back on its own", and
+   nothing moves.
+6. Select several series from one source (Select all) → Find replacements
+   → open one, try another match and Search with another title →
+   Migrate → confirm. Check the Moved / To review / Failed counts, then
+   Undo migration: everything is back on the old source.
+7. A series with automatic MangaBaka progress: migrate it (Replace), read
+   a chapter on the new source, and check MangaBaka updated.
+8. Source → Open in WebView: the bar says "[Source] website". Back,
+   Forward, Reload, Share and Open in Safari work; Done returns to the
+   same page, and Back on the series page still goes where it did. For a
+   linked series try Another source's website and Open MangaBaka page
+   (the bar says MangaBaka page). Try a site you verified: it's signed
+   in.
+9. On iPad, the browser and the migration page open as large sheets and
+   Compare sources fits side by side.
+10. Then the build 219 checks below (1 to 7).
+11. Build 218: Explore badges, status colours and the dub filter (1 to 6).
+12. Build 217: touch and hold, selection, duplicate matching (1 to 6).
+13. Build 216: covers, offline covers, pull to refresh.
+14. Build 215: linked sources and duplicates (1 to 8).
+15. Build 214: All tab look, manga score and status, For you values,
+    backup picker.
+16. Build 213: import preview, re-import, Undo, installing a source, titles
+    per row and pinch.
+17. Build 212: Saved series grid, categories and the linked mark.
+18. Build 210: the reader bugs in KNOWN_BUGS.md.
+
 ## MangaBaka: linked versus tracked, list check, source navigation (0.62.64, build 219)
 
 [Unsigned IPA for build 219](https://github.com/goon-123/AnimeCompanion/actions/runs/49918742417/artifacts/17056777454)
