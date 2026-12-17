@@ -88,9 +88,9 @@ struct SeriesGridDensity: DynamicProperty {
     }
     var label: String { preferred == 0 ? "Automatic" : "\(preferred) per row" }
 
-    /// Back to Automatic everywhere, for Display options' reset.
-    static func resetAll() {
-        for collection in SeriesCollection.allCases {
+    /// Back to Automatic, for Display options' reset.
+    static func resetAll(_ collections: [SeriesCollection] = SeriesCollection.allCases) {
+        for collection in collections {
             for regular in [false, true] { UserDefaults.standard.removeObject(forKey: collection.columnsKey(regular: regular)) }
         }
     }
@@ -381,8 +381,9 @@ extension SeriesControlsRow where Trailing == EmptyView {
 /// Titles per row for every collection, in Display options.
 struct LibraryGridSettings: View {
     let regular: Bool
+    var collections = SeriesCollection.allCases
     var body: some View {
-        ForEach(SeriesCollection.allCases, id: \.self) { collection in
+        ForEach(collections, id: \.self) { collection in
             LibraryGridSettingRow(density: SeriesGridDensity(collection, regular: regular))
         }
     }
@@ -418,16 +419,20 @@ struct SeriesCardCover<Content: View>: View {
 struct SeriesCardInfo<Details: View>: View {
     let title: String
     var titleIdentifier: String? = nil
+    /// Off keeps every card in the grid to its cover and title.
+    var showsDetails = true
     @ViewBuilder let details: (SeriesCardDetail) -> Details
     private var reader = SeriesCardDetailReader()
     private var lines = SeriesCardLineMetrics()
-    init(title: String, titleIdentifier: String? = nil, @ViewBuilder details: @escaping (SeriesCardDetail) -> Details) {
+    init(title: String, titleIdentifier: String? = nil, showsDetails: Bool = true,
+         @ViewBuilder details: @escaping (SeriesCardDetail) -> Details) {
         self.title = title
         self.titleIdentifier = titleIdentifier
+        self.showsDetails = showsDetails
         self.details = details
     }
     var body: some View {
-        let detail = reader.detail
+        let detail = showsDetails ? reader.detail : .compact
         let compact = detail == .compact
         let titleLines = SeriesCardMetrics.titleLines(accessible: reader.accessible)
         let titleHeight = CGFloat(titleLines) * (compact ? lines.compactTitleLine : lines.titleLine)

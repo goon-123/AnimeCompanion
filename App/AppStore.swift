@@ -108,6 +108,7 @@ final class AppStore: ObservableObject {
         if ProcessInfo.processInfo.arguments.contains("--ui-reset-content-preferences") {
             if ProcessInfo.processInfo.arguments.contains("--ui-library-design-preview") {
                 UserDefaults.standard.set("list", forKey: "library.layout")
+                UserDefaults.standard.set("list", forKey: SeriesCollection.libraryAnime.layoutKey)
                 UserDefaults.standard.set(2, forKey: "library.columns")
                 UserDefaults.standard.set("Last updated", forKey: "library.sort")
                 // Exercise upgrading the old thumbnail defaults in native layout tests.
@@ -145,7 +146,8 @@ final class AppStore: ObservableObject {
             UserDefaults.standard.set(TorBoxWebDAVSort.newest.rawValue, forKey: "torbox.files.sort")
         }
         if phaseTwoPreview && !ProcessInfo.processInfo.arguments.contains("--ui-phase2-keep-display") && !ProcessInfo.processInfo.arguments.contains("--ui-library-design-preview") {
-            for key in ["library.layout", "library.sort", "discovery.layout", "explore.poster.fillScreen", "explore.poster.balanced"] {
+            for key in ["library.layout", "library.sort", "discovery.layout", "explore.poster.fillScreen", "explore.poster.balanced",
+                        SeriesCollection.libraryAnime.layoutKey, SeriesCollection.animeBrowse.layoutKey] {
                 UserDefaults.standard.removeObject(forKey: key)
             }
         }
@@ -187,6 +189,7 @@ final class AppStore: ObservableObject {
         if ProcessInfo.processInfo.arguments.contains("--ui-library-preview") {
             if ProcessInfo.processInfo.arguments.contains("--ui-airing-preview") {
                 UserDefaults.standard.set("list", forKey: "library.layout")
+                UserDefaults.standard.set("list", forKey: SeriesCollection.libraryAnime.layoutKey)
                 UserDefaults.standard.set("Airing schedule", forKey: "library.sort")
             }
             await loadPreviewLibrary()

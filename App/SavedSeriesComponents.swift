@@ -69,119 +69,130 @@ struct LinkedPill: View {
     }
 }
 
-// MARK: Grid size
-
-/// Column counts for Saved series. Zero means automatic, which fits covers of
-/// about 150 points (170 on iPad). People pick a count per size class, so an
-/// iPad and a phone in the same account each keep a comfortable grid.
-enum SavedGridSize {
-    static let compactRange = 2...5
-    static let regularRange = 3...10
-    static let spacing: CGFloat = 14
-
-    static func range(regular: Bool) -> ClosedRange<Int> { regular ? regularRange : compactRange }
-
-    static func automatic(width: CGFloat, regular: Bool) -> Int {
-        let target: CGFloat = regular ? 170 : 150
-        let fitted = Int(((width + spacing) / (target + spacing)).rounded(.down))
-        let range = range(regular: regular)
-        return min(max(fitted, range.lowerBound), range.upperBound)
-    }
-
-    static func columns(width: CGFloat, preferred: Int, regular: Bool) -> Int {
-        let range = range(regular: regular)
-        guard preferred > 0 else { return automatic(width: width, regular: regular) }
-        return min(max(preferred, range.lowerBound), range.upperBound)
-    }
-
-    static func cardWidth(width: CGFloat, columns: Int) -> CGFloat {
-        max(1, (width - spacing * CGFloat(columns - 1)) / CGFloat(max(columns, 1)))
-    }
-}
-
 // MARK: Card
 
-/// A saved series in the grid. Narrow columns keep the cover and title only.
+/// A saved series in the grid: the shared card, with the title under the
+/// cover. Narrow columns keep the cover and title only.
 /// `record` is the source the series opens with; `sources` counts every linked source.
 struct SavedSeriesCard: View {
     let record: MangaReadingRecord
     var tracking: SeriesTracking = .local
     var sources = 1
-    let width: CGFloat
     var showsDetails = true
     var selecting = false
     var selected = false
-    private var compact: Bool { width < 110 }
-    private var progress: Double? {
-        guard let url = record.lastChapterURL, let point = record.position(for: url) else { return nil }
-        return point.completed ? 1 : Double(point.pageIndex + 1) / Double(max(point.pageCount, 1))
+    private var reader = SeriesCardDetailReader()
+    init(record: MangaReadingRecord, tracking: SeriesTracking = .local, sources: Int = 1, showsDetails: Bool = true,
+         selecting: Bool = false, selected: Bool = false) {
+        self.record = record; self.tracking = tracking; self.sources = sources
+        self.showsDetails = showsDetails; self.selecting = selecting; self.selected = selected
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 4 : 6) {
-            cover
-            if showsDetails && !compact {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(record.title.source.name + (sources > 1 ? " +\(sources - 1)" : ""))
-                        .font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
-                    if let unread = record.unreadCount, unread > 0 {
-                        Text("\(unread) unread").font(.caption2.weight(.semibold)).foregroundStyle(Theme.accent).monospacedDigit()
+        let compact = reader.detail == .compact
+        VStack(alignment: .leading, spacing: 0) {
+            SeriesCardCover { GeometryReader { MangaCover(title: record.title, width: $0.size.width) } }
+                .overlay { SeriesCoverProgress(value: SavedSeriesText.progress(record)) }
+                .overlay(alignment: .topTrailing) {
+                    if !selecting {
+                        SeriesBadge(sources: sources, tracking: tracking.state, syncFailed: tracking.syncFailed, compact: compact)
+                            .padding(compact ? 5 : 8)
+                            .transition(.scale.combined(with: .opacity))
                     }
-                    SeriesTrackingLine(tracking: tracking)
-                }.padding(.horizontal, 2)
+                }
+                .overlay(alignment: .topLeading) {
+                    if selecting { SelectionMark(selected: selected, compact: compact).transition(.scale.combined(with: .opacity)) }
+                }
+            SeriesCardInfo(title: record.title.manga.title, showsDetails: showsDetails) { detail in
+                SavedSourceLine(record: record, sources: sources)
+                if detail.detailLines > 1 { SeriesTrackingLine(tracking: tracking, font: .caption) }
             }
         }
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityText)
-        .accessibilityAddTraits(selecting && selected ? .isSelected : [])
-    }
-
-    private var cover: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .bottomLeading) {
-                MangaCover(title: record.title, width: geometry.size.width)
-                LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
-                Text(record.title.manga.title)
-                    .font(compact ? .caption2.weight(.semibold) : .subheadline.weight(.semibold))
-                    .lineLimit(2).foregroundStyle(.white)
-                    .padding(compact ? 7 : 11)
-                if let progress, progress < 1 {
-                    GeometryReader { bar in
-                        Capsule().fill(Theme.accent).frame(width: bar.size.width * progress, height: 3)
-                    }.frame(height: 3).frame(maxHeight: .infinity, alignment: .bottom)
-                }
-            }
-            .overlay(alignment: .topTrailing) {
-                if !selecting {
-                    SeriesBadge(sources: sources, tracking: tracking.state, syncFailed: tracking.syncFailed, compact: compact)
-                        .padding(compact ? 5 : 8)
-                        .transition(.scale.combined(with: .opacity))
-                }
-            }
-            .overlay(alignment: .topLeading) {
-                if selecting {
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: compact ? 18 : 24, weight: .semibold))
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(selected ? Color.black : Color.white, selected ? Theme.accent : Color.black.opacity(0.35))
-                        .shadow(color: .black.opacity(0.3), radius: 3)
-                        .padding(compact ? 5 : 8)
-                        .transition(.scale.combined(with: .opacity))
-                }
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: compact ? 10 : 14)
-                    .strokeBorder(selected && selecting ? Theme.accent : .clear, lineWidth: 3)
-            }
-        }
-        .aspectRatio(2.0 / 3, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: compact ? 10 : 14))
-        .scaleEffect(selecting && selected ? 0.95 : 1)
+        .seriesCardChrome(highlighted: selecting && selected)
+        .scaleEffect(selecting && selected ? 0.96 : 1)
         .animation(.snappy(duration: 0.22), value: selected)
         .animation(.snappy(duration: 0.22), value: selecting)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(SavedSeriesText.accessibility(record, sources: sources, tracking: tracking))
+        .accessibilityAddTraits(selecting && selected ? .isSelected : [])
     }
+}
 
-    private var accessibilityText: String {
+/// A saved series in the list: the same row shape as the rest of My Library.
+struct SavedSeriesRow: View {
+    let record: MangaReadingRecord
+    var tracking: SeriesTracking = .local
+    var sources = 1
+    var posterWidth: CGFloat = 100
+    var selecting = false
+    var selected = false
+    var body: some View {
+        SeriesListRow(posterWidth: posterWidth) {
+            SeriesRowContent(title: record.title.manga.title, posterWidth: posterWidth, reservesFooter: false) {
+                MangaCover(title: record.title, width: posterWidth)
+                    .overlay { SeriesCoverProgress(value: SavedSeriesText.progress(record)) }
+                    .overlay(alignment: .topLeading) { if selecting { SelectionMark(selected: selected, compact: true) } }
+            } details: {
+                SavedSourceLine(record: record, sources: sources)
+                if let url = record.lastChapterURL, let point = record.position(for: url) {
+                    Text("Read to " + point.chapterName).font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text(LinkedSourceText.summary(record)).font(.caption).foregroundStyle(.secondary)
+                }
+                SeriesTrackingLine(tracking: tracking, font: .caption)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if !selecting { SeriesBadge(sources: sources, tracking: tracking.state, syncFailed: tracking.syncFailed, compact: true).padding(8) }
+        }
+        .overlay {
+            if selecting && selected {
+                RoundedRectangle(cornerRadius: SeriesCardStyle.rowCornerRadius, style: .continuous).strokeBorder(Theme.accent, lineWidth: 3)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(SavedSeriesText.accessibility(record, sources: sources, tracking: tracking))
+        .accessibilityAddTraits(selecting && selected ? .isSelected : [])
+    }
+}
+
+/// The source a saved series opens with, how many more it has, and unread chapters.
+struct SavedSourceLine: View {
+    let record: MangaReadingRecord
+    let sources: Int
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(record.title.source.name + (sources > 1 ? " +\(sources - 1)" : ""))
+                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            if let unread = record.unreadCount, unread > 0 {
+                Text("\(unread) unread").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent).monospacedDigit()
+                    .layoutPriority(1)
+            }
+        }
+    }
+}
+
+/// The checkmark on a card while selecting.
+struct SelectionMark: View {
+    let selected: Bool
+    var compact = false
+    var body: some View {
+        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+            .font(.system(size: compact ? 18 : 24, weight: .semibold))
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(selected ? Color.black : Color.white, selected ? Theme.accent : Color.black.opacity(0.35))
+            .shadow(color: .black.opacity(0.3), radius: 3)
+            .padding(compact ? 5 : 8)
+            .accessibilityHidden(true)
+    }
+}
+
+enum SavedSeriesText {
+    static func progress(_ record: MangaReadingRecord) -> Double? {
+        guard let url = record.lastChapterURL, let point = record.position(for: url) else { return nil }
+        let value = point.completed ? 1 : Double(point.pageIndex + 1) / Double(max(point.pageCount, 1))
+        return value < 1 ? value : nil
+    }
+    static func accessibility(_ record: MangaReadingRecord, sources: Int, tracking: SeriesTracking) -> String {
         var parts = [record.title.manga.title, record.title.source.name]
         if sources > 1 { parts.append("\(sources) linked sources") }
         if let text = SeriesTrackingText.accessibility(tracking.state) { parts.append(text) }

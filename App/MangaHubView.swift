@@ -122,19 +122,3 @@ struct MangaExtensionSheet: View {
     }
 }
 
-struct MangaTitleCard: View {
-    let title: MangaTitleReference
-    let saved: Bool
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .bottomLeading) {
-                MangaCover(title: title, width: geometry.size.width)
-                LinearGradient(colors: [.clear, .black.opacity(0.90)], startPoint: .center, endPoint: .bottom)
-                Text(title.manga.title).font(.subheadline.weight(.semibold)).lineLimit(2).foregroundStyle(.white).padding(12)
-            }.overlay(alignment: .topLeading) {
-                if saved { Image(systemName: "bookmark.fill").font(.caption).padding(8).background(MangaStyle.accent, in: Capsule()).foregroundStyle(.black).padding(8) }
-            }
-        }.aspectRatio(2.0 / 3, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 14))
-            .accessibilityElement(children: .ignore).accessibilityLabel(title.manga.title + (saved ? ", in library" : ""))
-    }
-}

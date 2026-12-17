@@ -309,7 +309,9 @@ struct DiscoveryFeedView: View {
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
     @AppStorage(HomePreferences.storageKey) private var home = ""
     @AppStorage("explore.layout.reading.v1") private var explore = ""
-    @AppStorage("mangabaka.browseLayout") private var layout = "grid"
+    private var layoutChoice = SeriesLayoutChoice(.feeds)
+    private var layout: String { layoutChoice.mode.rawValue }
+    private var posters = PosterPreferences(.library)
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.dismiss) private var dismiss
     let id: UUID
@@ -350,6 +352,11 @@ struct DiscoveryFeedView: View {
                             Text(feed.excludeLibrary ? "Everything that matches is already in your library. Turn off “Leave out my library” to see it." : "Nothing matches these filters right now. New series appear here as they're added.")
                         } actions: { Button("Edit feed") { editing = true }.buttonStyle(.borderedProminent).tint(feed.accent.color) }
                     }
+                    if !items.isEmpty {
+                        SeriesControlsRow(.feeds, identifier: "discovery-feed-layout", columnsIdentifier: "discovery-feed-columns") {
+                            Text("\(items.count.formatted()) series").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     results(items, feed: feed, state: state, width: geometry.size.width)
                     if loadingMore || (items.isEmpty && (state == nil || state?.loading == true)) {
                         ProgressView("Loading stories…").frame(maxWidth: .infinity).padding()
@@ -378,10 +385,6 @@ struct DiscoveryFeedView: View {
                     }
                     Toggle(isOn: Binding(get: { feed.favorite }, set: { on in DiscoveryFeedActions.update { $0.setFavorite(feed.id, on) } })) {
                         Label("Favorite", systemImage: "star")
-                    }
-                    Picker("Results layout", selection: $layout) {
-                        Label("Poster grid", systemImage: "square.grid.2x2").tag("grid")
-                        Label("Detailed list", systemImage: "list.bullet.rectangle").tag("list")
                     }
                     Divider()
                     Button("Delete feed", systemImage: "trash", role: .destructive) { confirmDelete = true }
@@ -427,28 +430,25 @@ struct DiscoveryFeedView: View {
 
     @ViewBuilder private func results(_ items: [MangaBakaSeries], feed: DiscoveryFeed, state: DiscoveryFeedLoader.State?, width: CGFloat) -> some View {
         if layout == "list" {
-            LazyVStack(spacing: 14) {
-                ForEach(items) { series in
-                    NavigationLink(value: MangaBakaSeriesRoute(series: series)) { MangaBakaBrowseRow(series: series) }.buttonStyle(.plain)
-                }
+            let cover = posters.seriesRowWidth(in: min(1180, width) - 40, accessible: textSize.isAccessibilitySize)
+            SeriesList(items: items, identifier: "discovery-feed-list") { series in
+                NavigationLink(value: MangaBakaSeriesRoute(series: series)) {
+                    MangaBakaListRow(series: series, posterWidth: cover).overlay(alignment: .topTrailing) { newMark(series, feed: feed, state: state) }
+                }.buttonStyle(.plain)
             }
         } else {
-            let minimum: CGFloat = textSize.isAccessibilitySize ? 180 : 140
-            let available = max(140, min(1180, width) - 40)
-            let count = max(1, Int((available + 14) / (minimum + 14)))
-            let cardWidth = max(1, (available - CGFloat(count - 1) * 14) / CGFloat(count))
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: count), alignment: .leading, spacing: 24) {
-                ForEach(items) { series in
-                    NavigationLink(value: MangaBakaSeriesRoute(series: series)) {
-                        MangaBakaCard(series: series, width: cardWidth).overlay(alignment: .topTrailing) {
-                            if state?.fresh.contains(series.id) == true {
-                                Text("NEW").font(.system(size: 9, weight: .heavy)).foregroundStyle(.white)
-                                    .padding(.horizontal, 6).padding(.vertical, 3).background(feed.accent.color, in: Capsule()).padding(6)
-                            }
-                        }
-                    }.buttonStyle(.plain)
-                }
+            SeriesGrid(items, collection: .feeds, identifier: "discovery-feed-grid") { series in
+                NavigationLink(value: MangaBakaSeriesRoute(series: series)) {
+                    MangaBakaGridCard(series: series).overlay(alignment: .topTrailing) { newMark(series, feed: feed, state: state) }
+                }.buttonStyle(.plain)
             }
+        }
+    }
+    @ViewBuilder private func newMark(_ series: MangaBakaSeries, feed: DiscoveryFeed, state: DiscoveryFeedLoader.State?) -> some View {
+        if state?.fresh.contains(series.id) == true {
+            Text("NEW").font(.system(size: 9, weight: .heavy)).foregroundStyle(.white)
+                .padding(.horizontal, 6).padding(.vertical, 3).background(feed.accent.color, in: Capsule()).padding(6)
+                .accessibilityLabel("New in this feed")
         }
     }
 

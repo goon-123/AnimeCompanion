@@ -55,7 +55,8 @@ struct PosterPreferences: DynamicProperty {
         listWidth = PosterLayout.defaultListWidth(isTablet: pad)
         gridWidth = pad ? 360 : 280; shelfWidth = pad ? 230 : 150
         columns = pad ? 4 : 2
-        if scope == .library { libraryGridMinimum = 140; SeriesGridDensity.resetAll() }
+        libraryGridMinimum = 140
+        SeriesGridDensity.resetAll(SeriesCollection.allCases.filter { $0.isLibrary == (scope == .library) })
         featuredHeight = pad ? 700 : 620
         if scope == .explore { fillFeaturedScreen = true; balancedFeatured = false }
     }
@@ -78,28 +79,18 @@ struct DisplayOptionsView: View {
                     Text("Larger covers leave less room for text. Narrow windows keep enough space to read episode and dub information.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                if preferences.scope == .library {
-                    Section {
-                        LibraryGridSettings(regular: UIDevice.current.userInterfaceIdiom == .pad)
-                    } header: {
-                        Text("Titles per row")
-                    } footer: {
-                        Text("Each page remembers its own choice, separately for phone-width and iPad-width windows. You can also pinch a grid, or use the grid button beside Grid and List. Narrow windows never shrink covers below a readable size.")
-                    }
+                Section {
+                    LibraryGridSettings(regular: UIDevice.current.userInterfaceIdiom == .pad,
+                                        collections: SeriesCollection.allCases.filter { $0.isLibrary == (preferences.scope == .library) })
+                } header: {
+                    Text("Titles per row")
+                } footer: {
+                    Text("Each page remembers its own choice, separately for phone-width and iPad-width windows. You can also pinch a grid, or use the grid button beside Grid and List. Narrow windows never shrink covers below a readable size.")
                 }
                 Section("Grid view") {
-                    if preferences.scope == .library {
-                        sizeControl("Grid cover size", value: preferences.$libraryGridMinimum, range: 100...260, key: "grid-size")
-                        Text("Used by pages set to Automatic. Larger sizes fit fewer titles per row.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                    Picker("Entries per row", selection: preferences.$columns) {
-                        ForEach(1...8, id: \.self) { Text("\($0) per row").tag($0) }
-                    }.accessibilityIdentifier("\(preferences.scope.rawValue)-display-columns")
-                    sizeControl("Maximum grid poster width", value: preferences.$gridWidth, range: 120...480, key: "grid-size")
-                    Text("Choose fewer entries per row for bigger images. Covers grow up to your maximum width. Narrow windows may temporarily fit fewer entries; your chosen density is remembered.")
+                    sizeControl("Grid cover size", value: preferences.$libraryGridMinimum, range: 100...260, key: "grid-size")
+                    Text("Used by pages set to Automatic, here and in My Library. Larger sizes fit fewer titles per row.")
                         .font(.caption).foregroundStyle(.secondary)
-                    }
                 }
                 if preferences.scope == .explore {
                     Section("Featured poster") {

@@ -96,7 +96,9 @@ struct UnifiedExploreSearchView: View {
                         description: Text(scope == .sources ? "Enter a title to search all enabled sources, or turn on Only pinned sources." : "One search for anime, manga, manhwa, light novels and more. No account needed."))
                 } else {
                     if scope != .sources {
-                        Text("Catalog matches").font(.headline)
+                        SeriesControlsRow(.search, identifier: "unified-search-layout", columnsIdentifier: "unified-search-columns") {
+                            Text("Catalog matches").font(.headline)
+                        }
                         Text((scope == .all || scope == .catalogs) ? "\(model.anime.filter { anime.isVisible($0) }.count) anime · \(model.reading.filter { $0.isVisible(contentFilter: anime.mangaBakaContent) }.count) manga & novels loaded" : "\(results.count) \(scope.label.lowercased()) loaded")
                         .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("unified-search-counts") }
                     ForEach(activeProviders, id: \.self) { provider in

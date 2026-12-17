@@ -1,0 +1,231 @@
+import SwiftUI
+import AnimeCore
+
+// Manga, manhwa and novel cards for discovery pages: Manga Discovery, feeds,
+// recommendations and Stacks. The same shell as My Library's cards.
+
+/// A MangaBaka series in a discovery grid.
+struct MangaBakaGridCard: View {
+    @EnvironmentObject private var account: MangaBakaStore
+    let series: MangaBakaSeries
+    var body: some View {
+        let full = account.complete(series)
+        VStack(alignment: .leading, spacing: 0) {
+            SeriesCardCover {
+                GeometryReader { geometry in
+                    MangaBakaCover(series: series, width: geometry.size.width, cornerRadius: 0, fillsHeight: true)
+                }
+            }
+            .overlay(alignment: .topLeading) { SeriesFormatBadge(title: full.formatLabel) }
+            .overlay { if let rating = full.rating, rating > 0 { SeriesScoreBadge(score: rating, identifier: "mangabaka-rating-\(series.id)") } }
+            .overlay { SeriesCoverProgress(value: progress, tint: .mint) }
+            SeriesCardInfo(title: full.displayTitle) { detail in
+                MangaBakaStatusLine(series: full)
+                if detail.detailLines > 1 { MangaBakaFactsLine(series: full) }
+            }
+            SeriesCardChips {
+                SeriesTagRow {
+                    MangaSourceLinkBadge(series: series)
+                    ForEach(full.genres.prefix(4), id: \.self) { SeriesTagChip(title: $0.label) }
+                }
+            }
+        }
+        .seriesCardChrome()
+        .onAppear { account.needDetails(series) }
+    }
+    private var progress: Double? {
+        guard let entry = account.entries[series.id], let total = account.complete(series).totalChapters, total > 0 else { return nil }
+        return min(1, max(0, (entry.chapter ?? 0) / total))
+    }
+}
+
+/// A MangaBaka series in a discovery list: the same row shape as My Library's.
+struct MangaBakaListRow: View {
+    @EnvironmentObject private var account: MangaBakaStore
+    let series: MangaBakaSeries
+    var posterWidth: CGFloat = 100
+    var body: some View {
+        let full = account.complete(series)
+        SeriesListRow(posterWidth: posterWidth) {
+            SeriesRowContent(title: full.displayTitle, posterWidth: posterWidth) {
+                MangaBakaCover(series: series, width: posterWidth, cornerRadius: 0, fillsHeight: true)
+                    .overlay(alignment: .topLeading) { SeriesFormatBadge(title: full.formatLabel) }
+            } details: {
+                MangaBakaStatusLine(series: full)
+                MangaBakaFactsLine(series: full)
+                if full.synopsis.isEmpty { Text(" ") } else {
+                    Text(full.synopsis).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        } footer: {
+            SeriesTagRow {
+                MangaSourceLinkBadge(series: series)
+                ForEach(full.genres.prefix(5), id: \.self) { SeriesTagChip(title: $0.label) }
+            }
+        }
+        .contentShape(Rectangle())
+        .onAppear { account.needDetails(series) }
+    }
+}
+
+/// Your MangaBaka status when the series is in your library; otherwise its
+/// score and publication status.
+struct MangaBakaStatusLine: View {
+    @EnvironmentObject private var account: MangaBakaStore
+    let series: MangaBakaSeries
+    var body: some View {
+        if let entry = account.entries[series.id] {
+            HStack(spacing: 4) {
+                ReadingStatusLabel(state: entry.state)
+                if let chapter = entry.chapter, chapter > 0 {
+                    Text("· Ch. " + chapter.formatted()).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }.accessibilityIdentifier("mangabaka-library-status-\(series.id)")
+        } else {
+            MangaBakaSeriesFacts(series: series)
+        }
+    }
+}
+
+/// Year, chapters and content rating on one line, leaving out what isn't known.
+struct MangaBakaFactsLine: View {
+    let series: MangaBakaSeries
+    var body: some View {
+        let parts = [series.year.map(String.init), series.totalChapters.map { $0.formatted() + " ch." },
+                     series.contentRating.flatMap { $0.isEmpty ? nil : $0.capitalized }].compactMap { $0 }
+        Text(parts.isEmpty ? " " : parts.joined(separator: " · "))
+            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+    }
+}
+
+/// The list-row cover width for a page, from My Library's display options.
+extension PosterPreferences {
+    func seriesRowWidth(in available: CGFloat, accessible: Bool) -> CGFloat {
+        CGFloat(LibraryArtworkSizing.listWidth(preferred: listWidth, availableWidth: Double(max(0, available)), accessible: accessible))
+    }
+}
+
+// MARK: Anime inside a link
+
+/// An anime card whose whole surface is one link (search, mixed Explore grids).
+/// Genres are labels here; Explore's own anime grid keeps them as buttons.
+struct AnimeGridCard: View {
+    let anime: Anime
+    var badgeStyle: AnimePosterBadgeStyle = .tile
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SeriesCardCover { AnimePoster(anime: anime, cornerRadius: 0, badgeStyle: badgeStyle) }
+            SeriesCardInfo(title: anime.displayTitle) { detail in
+                DiscoveryLibraryBadge(anime: anime)
+                if detail.detailLines > 1 { AnimeFactsLine(anime: anime) }
+            }
+            SeriesCardChips {
+                SeriesTagRow { ForEach((anime.genres ?? []).prefix(4), id: \.self) { SeriesTagChip(title: $0) } }
+            }
+        }
+        .seriesCardChrome()
+    }
+}
+
+/// An anime list row whose whole surface is one link.
+struct AnimeListRowContent: View {
+    let anime: Anime
+    var posterWidth: CGFloat = 100
+    var body: some View {
+        SeriesListRow(posterWidth: posterWidth) {
+            SeriesRowContent(title: anime.displayTitle, posterWidth: posterWidth) {
+                AnimePoster(anime: anime, cornerRadius: 0)
+            } details: {
+                DiscoveryLibraryBadge(anime: anime)
+                AnimeFactsLine(anime: anime)
+            }
+        } footer: {
+            SeriesTagRow { ForEach((anime.genres ?? []).prefix(5), id: \.self) { SeriesTagChip(title: $0) } }
+        }
+    }
+}
+
+// MARK: Installed sources
+
+extension SourceManga {
+    /// The publication status an extension reported, or nil when it gave none.
+    var statusLabel: String? {
+        switch status {
+        case 1: return "Ongoing"
+        case 2: return "Completed"
+        case 3: return "Licensed"
+        case 4: return "Finished"
+        case 5: return "Cancelled"
+        case 6: return "On hiatus"
+        default: return nil
+        }
+    }
+    /// The extension's genres, split from its comma-separated list.
+    var genreNames: [String] {
+        genre.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+    var creditLine: String? {
+        let names = [author, artist].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let unique = names.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        return unique.isEmpty ? nil : unique.joined(separator: ", ")
+    }
+}
+
+/// A title from an installed source in a grid, with the title under the cover
+/// like every other card.
+struct MangaTitleCard: View {
+    let title: MangaTitleReference
+    let saved: Bool
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SeriesCardCover { GeometryReader { MangaCover(title: title, width: $0.size.width) } }
+                .overlay(alignment: .topLeading) { if saved { SavedMark().padding(7) } }
+            SeriesCardInfo(title: title.manga.title) { detail in
+                Text(title.manga.creditLine ?? title.source.name).font(.caption).foregroundStyle(.secondary)
+                if detail.detailLines > 1 {
+                    Text(title.manga.statusLabel ?? title.source.name).font(.caption)
+                        .foregroundStyle(title.manga.statusLabel == nil ? Color.secondary : MangaBakaSeriesFacts.tint(title.manga.statusLabel ?? ""))
+                }
+            }
+        }
+        .seriesCardChrome()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title.manga.title + (saved ? ", saved" : ""))
+    }
+}
+
+/// A title from an installed source in a list.
+struct MangaTitleRow: View {
+    let title: MangaTitleReference
+    let saved: Bool
+    var posterWidth: CGFloat = 100
+    var body: some View {
+        SeriesListRow(posterWidth: posterWidth) {
+            SeriesRowContent(title: title.manga.title, posterWidth: posterWidth, reservesFooter: false) {
+                MangaCover(title: title, width: posterWidth)
+                    .overlay(alignment: .topLeading) { if saved { SavedMark().padding(6) } }
+            } details: {
+                Text(title.manga.creditLine ?? title.source.name).font(.caption).foregroundStyle(.secondary)
+                Text(title.manga.statusLabel ?? " ").font(.caption)
+                    .foregroundStyle(MangaBakaSeriesFacts.tint(title.manga.statusLabel ?? ""))
+                Text(title.manga.genreNames.prefix(4).joined(separator: " · ").ifEmpty(" "))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title.manga.title + (saved ? ", saved" : ""))
+    }
+}
+
+/// Marks a title saved on this device.
+struct SavedMark: View {
+    var body: some View {
+        Image(systemName: "bookmark.fill").font(.caption2.weight(.bold))
+            .padding(6).background(MangaStyle.accent, in: Circle()).foregroundStyle(.black)
+            .accessibilityHidden(true)
+    }
+}
+
+extension String {
+    func ifEmpty(_ fallback: String) -> String { isEmpty ? fallback : self }
+}

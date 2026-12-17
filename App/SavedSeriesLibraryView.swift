@@ -40,12 +40,12 @@ struct SavedSeriesLibraryView: View {
     @AppStorage("savedSeries.filter") private var filter = Filter.all
     @AppStorage("savedSeries.order") private var order = Order.recent
     @AppStorage("savedSeries.category") private var categoryID = ""
-    @AppStorage("savedSeries.columns.compact") private var compactColumns = 0
-    @AppStorage("savedSeries.columns.regular") private var regularColumns = 0
+    private var layout = SeriesLayoutChoice(.saved)
+    private var posters = PosterPreferences(.library)
+    @Environment(\.dynamicTypeSize) private var textSize
     @AppStorage("savedSeries.details") private var showsDetails = true
     @Namespace private var chipSelection
     @State private var gridWidth: CGFloat = 360
-    @State private var pinch: CGFloat = 1
     @State private var selecting = false
     @State private var selection = Set<String>()
     @State private var removal: [MangaLibraryEntry] = []
@@ -78,14 +78,6 @@ struct SavedSeriesLibraryView: View {
 
     private var showMature: Bool { contentPreferences.mangaBakaContent.allowsMatureSources }
     private var regular: Bool { sizeClass == .regular }
-    private var preferredColumns: Int {
-        get { regular ? regularColumns : compactColumns }
-    }
-    private func setPreferredColumns(_ value: Int) {
-        if regular { regularColumns = value } else { compactColumns = value }
-    }
-    private var columnCount: Int { SavedGridSize.columns(width: gridWidth, preferred: preferredColumns, regular: regular) }
-    private var cardWidth: CGFloat { SavedGridSize.cardWidth(width: gridWidth, columns: columnCount) }
     private var selectedCategory: SavedCategory? { categories.categories.first { $0.id.uuidString == categoryID } }
 
     private var entries: [MangaLibraryEntry] { reading.libraryEntries(showMature: showMature) }
@@ -124,6 +116,7 @@ struct SavedSeriesLibraryView: View {
                     if missing > 0, missing != dismissedMissing, filter != .duplicates, !selecting { trackingNotice(missing) }
                     if !categories.categories.isEmpty || !entries.isEmpty { categoryStrip(entries) }
                     if filter != .all { activeFilter }
+                    if filter != .duplicates && !shown.isEmpty { layoutRow }
                     content(entries: entries, shown: shown, links: linkMap, tracking: tracking)
                 }
                 discoverCard.disabled(selecting).opacity(selecting ? 0.35 : 1)
@@ -151,8 +144,7 @@ struct SavedSeriesLibraryView: View {
         }
         .animation(AppMotion.content(reduceMotion), value: selecting)
         .sensoryFeedback(.selection, trigger: selection)
-        .animation(AppMotion.content(reduceMotion), value: columnCount)
-        .sensoryFeedback(.selection, trigger: columnCount)
+        .animation(AppMotion.content(reduceMotion), value: layout.mode)
         .onChange(of: categories.categories) { _, value in
             if !categoryID.isEmpty, !value.contains(where: { $0.id.uuidString == categoryID }) { categoryID = "" }
         }
@@ -263,6 +255,15 @@ struct SavedSeriesLibraryView: View {
         }
     }
 
+    /// Grid or list and titles per row, as on every other page.
+    private var layoutRow: some View {
+        SeriesControlsRow(.saved, identifier: "saved-series-layout", columnsIdentifier: "saved-series-columns") {
+            Picker("Sort by", selection: $order) {
+                ForEach(Order.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }.pickerStyle(.menu).fixedSize().accessibilityIdentifier("saved-series-sort")
+        }
+    }
+
     private var filterMenu: some View {
         Menu {
             Picker("Show", selection: $filter) {
@@ -281,12 +282,6 @@ struct SavedSeriesLibraryView: View {
 
     private var displayMenu: some View {
         Menu {
-            Picker("Columns", selection: Binding(get: { preferredColumns }, set: { value in
-                withAnimation(AppMotion.content(reduceMotion)) { setPreferredColumns(value) }
-            })) {
-                Text("Automatic").tag(0)
-                ForEach(Array(SavedGridSize.range(regular: regular)), id: \.self) { Text("\($0) columns").tag($0) }
-            }
             Toggle("Show source and unread", isOn: $showsDetails.animation(AppMotion.content(reduceMotion)))
             Divider()
             Button("Edit categories", systemImage: "folder.badge.gearshape") { editingCategories = true }
@@ -296,9 +291,9 @@ struct SavedSeriesLibraryView: View {
                 .accessibilityIdentifier("saved-series-migrate")
             Button("Import from Tachimanga…", systemImage: "tray.and.arrow.down") { importing = true }
         } label: {
-            controlIcon("square.grid.2x2", active: preferredColumns != 0)
+            controlIcon("ellipsis", active: false)
         }
-        .accessibilityLabel("Grid size and categories").accessibilityIdentifier("saved-series-display")
+        .accessibilityLabel("Saved series options").accessibilityIdentifier("saved-series-display")
     }
 
     private func controlIcon(_ name: String, active: Bool) -> some View {
@@ -407,36 +402,44 @@ struct SavedSeriesLibraryView: View {
         }
     }
 
+    private struct IndexedEntry: Identifiable {
+        let index: Int
+        let entry: MangaLibraryEntry
+        var id: String { entry.id }
+    }
+
+    @ViewBuilder
     private func grid(_ entries: [MangaLibraryEntry], links: [String: MangaSourceLink], tracking: [String: SeriesTracking]) -> some View {
-        let width = cardWidth
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: SavedGridSize.spacing, alignment: .top), count: columnCount),
-                         spacing: showsDetails && width >= 110 ? 18 : SavedGridSize.spacing) {
-            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                cell(entry, link: link(entry, in: links), tracking: tracking[entry.id] ?? .local, width: width)
-                    .accessibilityIdentifier("manga-saved-title-\(index)")
+        let items = entries.enumerated().map { IndexedEntry(index: $0.offset, entry: $0.element) }
+        Group {
+            if layout.isGrid {
+                SeriesGrid(items, collection: .saved, identifier: "saved-series-grid") { item in
+                    cell(item.entry, link: link(item.entry, in: links), tracking: tracking[item.entry.id] ?? .local, asRow: false)
+                        .accessibilityIdentifier("manga-saved-title-\(item.index)")
+                }
+            } else {
+                SeriesList(items: items, identifier: "saved-series-list") { item in
+                    cell(item.entry, link: link(item.entry, in: links), tracking: tracking[item.entry.id] ?? .local, asRow: true)
+                        .accessibilityIdentifier("manga-saved-title-\(item.index)")
+                }
             }
         }
         .environment(\.keepsArtwork, true)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = max(1, $0) }
-        .scaleEffect(pinch, anchor: .top)
-        .simultaneousGesture(
-            MagnifyGesture(minimumScaleDelta: 0.04)
-                .onChanged { value in pinch = min(max(value.magnification, 0.9), 1.1) }
-                .onEnded { value in
-                    let current = columnCount, range = SavedGridSize.range(regular: regular)
-                    let next = value.magnification > 1.15 ? current - 1 : value.magnification < 0.87 ? current + 1 : current
-                    withAnimation(.snappy(duration: reduceMotion ? 0.12 : 0.3)) {
-                        pinch = 1
-                        if next != current, range.contains(next) { setPreferredColumns(next) }
-                    }
-                }
-        )
     }
 
     @ViewBuilder
-    private func cell(_ entry: MangaLibraryEntry, link: MangaSourceLink?, tracking: SeriesTracking, width: CGFloat) -> some View {
-        let card = SavedSeriesCard(record: entry.primary, tracking: tracking, sources: entry.sources.count, width: width,
-                                   showsDetails: showsDetails, selecting: selecting, selected: selection.contains(entry.id))
+    private func cell(_ entry: MangaLibraryEntry, link: MangaSourceLink?, tracking: SeriesTracking, asRow: Bool) -> some View {
+        let card = Group {
+            if asRow {
+                SavedSeriesRow(record: entry.primary, tracking: tracking, sources: entry.sources.count,
+                               posterWidth: posters.seriesRowWidth(in: gridWidth, accessible: textSize.isAccessibilitySize),
+                               selecting: selecting, selected: selection.contains(entry.id))
+            } else {
+                SavedSeriesCard(record: entry.primary, tracking: tracking, sources: entry.sources.count,
+                                showsDetails: showsDetails, selecting: selecting, selected: selection.contains(entry.id))
+            }
+        }
         if selecting {
             Button { toggle(entry.id) } label: { card }.buttonStyle(.plain)
         } else {

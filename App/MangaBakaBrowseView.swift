@@ -48,7 +48,9 @@ struct MangaBakaBrowseView: View {
     @StateObject private var model = MangaBakaBrowseModel()
     @State private var showingFilters = false
     @State private var savingFeed = false
-    @AppStorage("mangabaka.browseLayout") private var layout = "grid"
+    private var layoutChoice = SeriesLayoutChoice(.mangaDiscovery)
+    private var layout: String { layoutChoice.mode.rawValue }
+    private var posters = PosterPreferences(.library)
     @Environment(\.dynamicTypeSize) private var textSize
     init(initial: MangaBakaQuery) { self.initial = initial; _query = State(initialValue: initial) }
     private var key: MBBrowseKey { .init(query: query, contentFilter: preferences.mangaBakaContent) }
@@ -79,21 +81,16 @@ struct MangaBakaBrowseView: View {
                     if visible.isEmpty && !model.loading && model.error == nil {
                         ContentUnavailableView.search(text: query.text)
                     }
-                    let minimum: CGFloat = textSize.isAccessibilitySize ? 180 : 140
-                    let available = max(140, min(1180, geometry.size.width) - 40)
-                    let count = max(1, Int((available + 14) / (minimum + 14)))
-                    let width = max(1, (available - CGFloat(count - 1) * 14) / CGFloat(count))
+                    let rowCover = posters.seriesRowWidth(in: min(1180, geometry.size.width) - 40, accessible: textSize.isAccessibilitySize)
                     if layout == "list" {
-                        LazyVStack(spacing: 14) {
-                            ForEach(visible) { series in
-                                NavigationLink(value: MangaBakaSeriesRoute(series: series)) { MangaBakaBrowseRow(series: series) }.buttonStyle(.plain)
-                            }
+                        SeriesList(items: visible, identifier: "mangabaka-browse-list") { series in
+                            NavigationLink(value: MangaBakaSeriesRoute(series: series)) { MangaBakaListRow(series: series, posterWidth: rowCover) }
+                                .buttonStyle(.plain).accessibilityIdentifier("mangabaka-browse-\(series.id)")
                         }
                     } else {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: count), alignment: .leading, spacing: 24) {
-                            ForEach(visible) { series in
-                                NavigationLink(value: MangaBakaSeriesRoute(series: series)) { MangaBakaCard(series: series, width: width) }.buttonStyle(.plain)
-                            }
+                        SeriesGrid(visible, collection: .mangaDiscovery, identifier: "mangabaka-browse-grid") { series in
+                            NavigationLink(value: MangaBakaSeriesRoute(series: series)) { MangaBakaGridCard(series: series) }
+                                .buttonStyle(.plain).accessibilityIdentifier("mangabaka-browse-\(series.id)")
                         }
                     }
                     if model.loading { ProgressView("Loading stories…").frame(maxWidth: .infinity).padding() }
@@ -129,10 +126,7 @@ struct MangaBakaBrowseView: View {
                     Label(query.filterCount > 0 ? "Filters (\(query.filterCount))" : "Genres, tags & ratings", systemImage: "slider.horizontal.3")
                 }.buttonStyle(.bordered)
                 Spacer(minLength: 6)
-                Picker("Results layout", selection: $layout) {
-                    Image(systemName: "square.grid.2x2").accessibilityLabel("Poster grid").tag("grid")
-                    Image(systemName: "list.bullet.rectangle").accessibilityLabel("Detailed list").tag("list")
-                }.pickerStyle(.segmented).frame(width: 100)
+                SeriesLayoutControl(.mangaDiscovery, identifier: "mangabaka-browse-layout", columnsIdentifier: "mangabaka-browse-columns")
             }
             ViewThatFits(in: .horizontal) {
                 HStack { formatPicker; sortPicker; statusPicker }

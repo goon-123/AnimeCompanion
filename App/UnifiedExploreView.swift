@@ -166,7 +166,7 @@ struct UnifiedExploreView: View {
                     Text("\(wall.count) discoveries").font(.caption).foregroundStyle(.secondary)
                 }
                 if wall.isEmpty && isLoading { loadingPosters }
-                ExploreStoryGrid(items: wall)
+                ExploreStoryGrid(items: wall, allowsList: false)
                 Text("A discovery selection from both catalogs. Browse a format above for its full catalog and filters.").font(.caption).foregroundStyle(.secondary)
             }
         default: EmptyView()
@@ -283,6 +283,7 @@ struct UnifiedExploreView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 14) {
                         ForEach(items) { item in ExploreStoryLink(item: item) { ExploreStoryCard(item: item, badgeStyle: .compact).frame(width: 150) } }
+                            .environment(\.libraryCardWidth, 150)
                     }
                 }
             } else if !isLoading { Text("No titles match your current settings.").font(.caption).foregroundStyle(.secondary) }
@@ -358,36 +359,61 @@ struct ExploreStoryCover: View {
     }
 }
 
+/// A story in Explore or search, anime or reading: the shared card. It sits
+/// inside a link, so its tags are labels rather than buttons.
 struct ExploreStoryCard: View {
     let item: ExploreStory
-    /// Grids size badges like My Library's grid; shelves pass .compact, as list rows do.
+    /// Grids size badges like My Library's grid; shelves pass .compact.
     var badgeStyle: AnimePosterBadgeStyle = .tile
-    @EnvironmentObject private var reading: MangaBakaStore
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            GeometryReader { geometry in ExploreStoryCover(item: item, width: geometry.size.width, badgeStyle: badgeStyle) }
-                .aspectRatio(1 / 1.45, contentMode: .fit)
-                .overlay(alignment: .bottomLeading) { LibraryFormatBadge(title: item.format).padding(7) }
-            Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true)
-            switch item {
-            case .anime(let value): DiscoveryLibraryBadge(anime: value)
-            case .reading(let value):
-                HStack(spacing: 6) {
-                    if let score = value.rating { Label(score.formatted(.number.precision(.fractionLength(0))) + "%", systemImage: "star.fill").foregroundStyle(Theme.highlight) }
-                    if let entry = reading.entries[value.id] { Text(MangaBakaReadingStatus(rawValue: entry.state)?.label ?? entry.state.capitalized).foregroundStyle(TrackingStatusTone(reading: entry.state).color) }
-                    else { Text(value.status.capitalized).foregroundStyle(.secondary) }
-                }.font(.caption2).lineLimit(1)
-            }
-        }.frame(maxWidth: .infinity, alignment: .topLeading).foregroundStyle(.primary).contentShape(Rectangle())
+        switch item {
+        case .anime(let value): AnimeGridCard(anime: value, badgeStyle: badgeStyle)
+        case .reading(let value): MangaBakaGridCard(series: value)
+        }
     }
 }
 
+/// A story in a search or Explore list.
+struct ExploreStoryRow: View {
+    let item: ExploreStory
+    let posterWidth: CGFloat
+    var body: some View {
+        switch item {
+        case .anime(let value): AnimeListRowContent(anime: value, posterWidth: posterWidth)
+        case .reading(let value): MangaBakaListRow(series: value, posterWidth: posterWidth)
+        }
+    }
+}
+
+/// Mixed anime and reading results: the collection's grid or list.
 struct ExploreStoryGrid: View {
     let items: [ExploreStory]
+    var collection: SeriesCollection = .search
+    /// Explore's poster wall is always a grid.
+    var allowsList = true
+    private var posters = PosterPreferences(.library)
     @Environment(\.dynamicTypeSize) private var textSize
+    @State private var width: CGFloat = 390
+    private var layout: SeriesLayoutChoice
+    init(items: [ExploreStory], collection: SeriesCollection = .search, allowsList: Bool = true) {
+        self.items = items
+        self.collection = collection
+        self.allowsList = allowsList
+        layout = SeriesLayoutChoice(collection)
+    }
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 220 : 140), spacing: 14, alignment: .topLeading)], alignment: .leading, spacing: 24) {
-            ForEach(items) { item in ExploreStoryLink(item: item) { ExploreStoryCard(item: item) } }
-        }.accessibilityIdentifier("explore-story-grid")
+        Group {
+            if layout.isGrid || !allowsList {
+                SeriesGrid(items, collection: collection, identifier: "explore-story-grid") { item in
+                    ExploreStoryLink(item: item) { ExploreStoryCard(item: item) }
+                }
+            } else {
+                SeriesList(items: items, identifier: "explore-story-list") { item in
+                    ExploreStoryLink(item: item) {
+                        ExploreStoryRow(item: item, posterWidth: posters.seriesRowWidth(in: width, accessible: textSize.isAccessibilitySize))
+                    }
+                }
+            }
+        }.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }

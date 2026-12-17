@@ -8,7 +8,9 @@ struct MangaBakaRecommendationsView: View {
     @EnvironmentObject private var preferences: AppStore
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("mangabaka.browseLayout") private var layout = "grid"
+    private var layoutChoice = SeriesLayoutChoice(.mangaDiscovery)
+    private var layout: String { layoutChoice.mode.rawValue }
+    private var posters = PosterPreferences(.library)
     @State private var search = ""
     private var visible: [MangaBakaSeries] {
         let text = search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -63,10 +65,7 @@ struct MangaBakaRecommendationsView: View {
             HStack {
                 Text("\(visible.count) recommendations").font(.subheadline.weight(.semibold))
                 Spacer()
-                Picker("Results layout", selection: $layout) {
-                    Image(systemName: "square.grid.2x2").accessibilityLabel("Poster grid").tag("grid")
-                    Image(systemName: "list.bullet.rectangle").accessibilityLabel("Detailed list").tag("list")
-                }.pickerStyle(.segmented).frame(width: 100)
+                SeriesLayoutControl(.mangaDiscovery, identifier: "mangabaka-recommendations-layout", columnsIdentifier: "mangabaka-recommendations-columns")
             }
             Text("Selected by MangaBaka from your library. Refreshes weekly, or whenever you tap Refresh.")
                 .font(.subheadline).foregroundStyle(.secondary)
@@ -82,20 +81,13 @@ struct MangaBakaRecommendationsView: View {
     }
     @ViewBuilder private func results(width: CGFloat) -> some View {
         if layout == "list" {
-            LazyVStack(spacing: 14) {
-                ForEach(visible) { series in
-                    NavigationLink(value: MangaBakaSeriesRoute(series: series)) { MangaBakaBrowseRow(series: series) }.buttonStyle(.plain)
-                }
+            let cover = posters.seriesRowWidth(in: min(1180, width) - 40, accessible: textSize.isAccessibilitySize)
+            SeriesList(items: visible, identifier: "mangabaka-recommendations-list") { series in
+                NavigationLink(value: MangaBakaSeriesRoute(series: series)) { MangaBakaListRow(series: series, posterWidth: cover) }.buttonStyle(.plain)
             }
         } else {
-            let minimum: CGFloat = textSize.isAccessibilitySize ? 180 : 140
-            let available = max(140, min(1180, width) - 40)
-            let count = max(1, Int((available + 14) / (minimum + 14)))
-            let cardWidth = max(1, (available - CGFloat(count - 1) * 14) / CGFloat(count))
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: count), alignment: .leading, spacing: 24) {
-                ForEach(visible) { series in
-                    NavigationLink(value: MangaBakaSeriesRoute(series: series)) { MangaBakaCard(series: series, width: cardWidth) }.buttonStyle(.plain)
-                }
+            SeriesGrid(visible, collection: .mangaDiscovery, identifier: "mangabaka-recommendations-grid") { series in
+                NavigationLink(value: MangaBakaSeriesRoute(series: series)) { MangaBakaGridCard(series: series) }.buttonStyle(.plain)
             }
         }
     }

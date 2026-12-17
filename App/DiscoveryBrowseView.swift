@@ -7,7 +7,8 @@ struct DiscoveryBrowseView: View {
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var dubs: ExploreDubStore
     @EnvironmentObject private var dubFilters: DiscoveryFilterStore
-    @AppStorage("discovery.layout") private var layout = "list"
+    private var layoutChoice = SeriesLayoutChoice(.animeBrowse)
+    private var layout: String { layoutChoice.mode.rawValue }
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.animeSplitPresentation) private var usesSplit
     private var posters = PosterPreferences(.explore)
@@ -66,23 +67,7 @@ struct DiscoveryBrowseView: View {
                 searchBar.id("discovery-top")
                 DubFilterButton { showDubFilters = true }
                 filterBar.zIndex(1)
-                HStack {
-                    Menu {
-                        MenuChoice(title: "List", selected: layout == "list") { layout = "list" }
-                            .accessibilityIdentifier("discovery-layout-option-list")
-                        MenuChoice(title: "Grid", selected: layout == "grid") { layout = "grid" }
-                            .accessibilityIdentifier("discovery-layout-option-grid")
-                    } label: { Label(layout == "grid" ? "Grid" : "List", systemImage: layout == "grid" ? "square.grid.2x2" : "list.bullet").font(.subheadline).padding(10).background(Theme.surface, in: Capsule()) }.accessibilityIdentifier("discovery-layout")
-                    if layout == "grid" {
-                        Menu {
-                            ForEach(1...8, id: \.self) { count in
-                                MenuChoice(title: "\(count) per row", selected: posters.preferredColumns == count) { posters.columns = count }
-                                    .accessibilityIdentifier("discovery-column-option-\(count)")
-                            }
-                        } label: { Text("\(posters.preferredColumns) per row").font(.subheadline).padding(10).background(Theme.surface, in: Capsule()) }
-                            .accessibilityIdentifier("discovery-columns")
-                    }
-                    Spacer()
+                SeriesControlsRow(.animeBrowse, identifier: "discovery-layout", columnsIdentifier: "discovery-columns") {
                     Text(dubFilters.selection.isActive ? "\(visibleResults.count) matches · \(results.count) loaded" : "\(results.count) titles").font(.caption).foregroundStyle(.secondary)
                         .accessibilityIdentifier("discovery-count")
                 }.zIndex(1)
@@ -112,20 +97,14 @@ struct DiscoveryBrowseView: View {
                     Text("\(visibleResults.count) matches in \(results.count) checked titles · More titles remain")
                         .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("discovery-partial-results")
                 }
-                if layout == "grid", posters.fittingColumns(in: contentWidth, accessible: textSize.isAccessibilitySize, split: usesSplit) < posters.preferredColumns {
-                    Text("This window fits \(posters.fittingColumns(in: contentWidth, accessible: textSize.isAccessibilitySize, split: usesSplit)) per row. Your saved choice is \(posters.preferredColumns).")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
                 if layout == "list", posters.listPosterWidth(in: contentWidth - 18) < posters.listWidth - 1 {
                     Text("Covers fit this pane at \(Int(posters.listPosterWidth(in: contentWidth - 18))) pt. Your saved width is \(Int(posters.listWidth)) pt.")
                         .font(.caption2).foregroundStyle(.secondary).accessibilityIdentifier("explore-list-size-constrained")
                 }
                 if layout == "grid" {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: posters.fittingColumns(in: contentWidth, accessible: textSize.isAccessibilitySize, split: usesSplit)), alignment: .leading, spacing: 18) {
-                        ForEach(visibleResults) { DiscoveryAnimeTile(anime: $0, posterWidth: posters.gridPosterWidth) }
-                    }
+                    SeriesGrid(visibleResults, collection: .animeBrowse, identifier: "discovery-grid") { DiscoveryAnimeTile(anime: $0) }
                 } else {
-                    LazyVStack(spacing: 12) { ForEach(visibleResults) { DiscoveryAnimeRow(anime: $0, posterWidth: posters.listPosterWidth(in: contentWidth - 18)) } }
+                    SeriesList(items: visibleResults, identifier: "discovery-list") { DiscoveryAnimeRow(anime: $0, posterWidth: posters.listPosterWidth(in: contentWidth - 18)) }
                 }
                 if let paginationError { NoticeView(message: paginationError) { Task { await continueBrowsing() } } }
                 if hasMore {
@@ -298,49 +277,58 @@ struct DiscoveryBrowseView: View {
     }
 }
 
+/// An anime in Explore's list: the same row shape as My Library's.
 struct DiscoveryAnimeRow: View {
     @Environment(\.dynamicTypeSize) private var textSize
-    @ScaledMetric(relativeTo: .caption) private var genreHeight: CGFloat = 44
     let anime: Anime
     var posterWidth: CGFloat = 128
     private var coverWidth: CGFloat { textSize.isAccessibilitySize ? min(posterWidth, 100) : posterWidth }
     var body: some View {
-      ZStack(alignment: .bottomTrailing) {
-        AnimeLink(id: anime.id, preview: anime) {
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(anime.displayTitle).font(.headline).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
+        SeriesListRow(posterWidth: coverWidth) {
+            AnimeLink(id: anime.id, preview: anime) {
+                SeriesRowContent(title: anime.displayTitle, posterWidth: coverWidth) {
+                    AnimePoster(anime: anime, cornerRadius: 0, artworkIdentifierPrefix: "discovery")
+                } details: {
                     DiscoveryLibraryBadge(anime: anime)
-                    if !(anime.genres ?? []).isEmpty { Color.clear.frame(height: genreHeight) }
-                }.foregroundStyle(.primary).padding(14)
-                    .frame(maxWidth: .infinity, minHeight: coverWidth * 1.45, alignment: .topLeading)
-                    .padding(.leading, coverWidth)
-                    .overlay(alignment: .leading) {
-                        AnimePoster(anime: anime, cornerRadius: 0, artworkIdentifierPrefix: "discovery").frame(width: coverWidth)
-                    }.contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityIdentifier("discovery-entry-\(anime.id)")
-        AnimeGenres(anime: anime).accessibilityIdentifier("explore-genres-\(anime.id)")
-            .padding(.leading, coverWidth + 14).padding(.trailing, 14).padding(.bottom, 14)
-      }.background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay { RoundedRectangle(cornerRadius: 18).stroke(Theme.border, lineWidth: 1).allowsHitTesting(false) }
+                    AnimeFactsLine(anime: anime)
+                }
+            }.buttonStyle(.plain).accessibilityIdentifier("discovery-entry-\(anime.id)")
+        } footer: {
+            AnimeGenres(anime: anime).accessibilityIdentifier("explore-genres-\(anime.id)")
+        }
     }
 }
 
+/// An anime in Explore's grid: the shared card, so every card lines up.
 struct DiscoveryAnimeTile: View {
     let anime: Anime
-    var posterWidth: CGFloat = 360
+    var posterWidth: CGFloat = .infinity
     var body: some View {
-      VStack(alignment: .leading, spacing: 4) {
-        AnimeLink(id: anime.id, preview: anime) {
-            VStack(alignment: .leading, spacing: 7) {
-                AnimePoster(anime: anime, cornerRadius: 8, badgeStyle: .tile).aspectRatio(1 / 1.45, contentMode: .fit)
-                Text(anime.displayTitle).font(.subheadline.bold()).lineLimit(2, reservesSpace: true)
-                DiscoveryLibraryBadge(anime: anime)
-            }.foregroundStyle(.primary).frame(maxWidth: posterWidth, maxHeight: .infinity, alignment: .topLeading)
-                .contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityIdentifier("discovery-entry-\(anime.id)")
-        AnimeGenres(anime: anime).accessibilityIdentifier("explore-genres-\(anime.id)")
-      }.frame(maxWidth: posterWidth, alignment: .leading)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        VStack(alignment: .leading, spacing: 0) {
+            AnimeLink(id: anime.id, preview: anime) {
+                VStack(alignment: .leading, spacing: 0) {
+                    SeriesCardCover { AnimePoster(anime: anime, cornerRadius: 0, badgeStyle: .tile) }
+                    SeriesCardInfo(title: anime.displayTitle) { detail in
+                        DiscoveryLibraryBadge(anime: anime)
+                        if detail.detailLines > 1 { AnimeFactsLine(anime: anime) }
+                    }
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityIdentifier("discovery-entry-\(anime.id)")
+            SeriesCardChips { AnimeGenres(anime: anime).accessibilityIdentifier("explore-genres-\(anime.id)") }
+        }
+        .seriesCardChrome()
+        .frame(maxWidth: posterWidth)
+        .frame(maxWidth: .infinity, alignment: .top)
+    }
+}
+
+/// Format, year and episode count on one line, leaving out what isn't known.
+struct AnimeFactsLine: View {
+    let anime: Anime
+    var body: some View {
+        let parts = [anime.format?.replacingOccurrences(of: "_", with: " "), anime.seasonYear.map(String.init),
+                     anime.episodes.map { "\($0) ep" }].compactMap { $0 }
+        Text(parts.isEmpty ? " " : parts.joined(separator: " · "))
+            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
     }
 }

@@ -58,6 +58,10 @@ struct MangaSourceBrowseView: View {
     let source: MangaSourceReference
     let linkingTo: MangaSourceLinkTarget?
     @StateObject private var model = MangaBrowseModel()
+    private var layout = SeriesLayoutChoice(.sources)
+    private var posters = PosterPreferences(.library)
+    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var catalogWidth: CGFloat = 390
     @State private var mode = "popular"
     @State private var query = ""
     @State private var submitted = ""
@@ -161,19 +165,39 @@ struct MangaSourceBrowseView: View {
                         }.font(.subheadline).accessibilityIdentifier("manga-source-clear-filters")
                     }
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 12)], spacing: 12) {
-                    ForEach(Array(model.mangas.enumerated()), id: \.element.id) { index, manga in
-                        let title = MangaTitleReference(source: source, manga: manga)
-                        NavigationLink(value: MangaTitleRoute(title: title, linkingTo: linkingTo)) {
-                            MangaTitleCard(title: title, saved: reading.record(title.id)?.saved == true)
-                        }.buttonStyle(.plain).accessibilityIdentifier("manga-title-\(index)")
+                SeriesControlsRow(.sources, identifier: "manga-source-layout", columnsIdentifier: "manga-source-columns") {
+                    if !model.mangas.isEmpty {
+                        Text("\(model.mangas.count) titles loaded").font(.caption).foregroundStyle(.secondary)
                     }
+                }
+                let items = model.mangas.enumerated().map { IndexedManga(index: $0.offset, manga: $0.element) }
+                if layout.isGrid {
+                    SeriesGrid(items, collection: .sources, identifier: "manga-source-grid") { item in titleLink(item) { title, saved in
+                        MangaTitleCard(title: title, saved: saved)
+                    } }
+                } else {
+                    SeriesList(items: items, identifier: "manga-source-list") { item in titleLink(item) { title, saved in
+                        MangaTitleRow(title: title, saved: saved, posterWidth: rowCover)
+                    } }
                 }
                 paginationFooter
             }.padding(16)
         }.accessibilityIdentifier("manga-source-catalog")
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { catalogWidth = $0 }
             .refreshable { await model.load(source, extensions: extensions, mode: mode, query: submitted, filters: filters, reset: true) }
     }
+    private struct IndexedManga: Identifiable {
+        let index: Int
+        let manga: SourceManga
+        var id: String { manga.id }
+    }
+    private func titleLink<Card: View>(_ item: IndexedManga, @ViewBuilder card: (MangaTitleReference, Bool) -> Card) -> some View {
+        let title = MangaTitleReference(source: source, manga: item.manga)
+        let content = card(title, reading.record(title.id)?.saved == true)
+        return NavigationLink(value: MangaTitleRoute(title: title, linkingTo: linkingTo)) { content }
+            .buttonStyle(.plain).accessibilityIdentifier("manga-title-\(item.index)")
+    }
+    private var rowCover: CGFloat { posters.seriesRowWidth(in: catalogWidth - 32, accessible: textSize.isAccessibilitySize) }
     /// The task belongs to a stable footer, not to the button that disappears
     /// when loading becomes true (which used to cancel every next-page request).
     private var paginationFooter: some View {
