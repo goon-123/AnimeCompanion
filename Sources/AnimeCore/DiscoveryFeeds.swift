@@ -30,7 +30,7 @@ public struct DiscoveryFeedQuery: Codable, Hashable, Sendable {
 
     /// The live query. Unknown values from a newer app are dropped, not guessed.
     public var query: MangaBakaQuery {
-        let shelf = MangaBakaShelf(rawValue: shelf).flatMap { $0 == .recommended ? nil : $0 } ?? .popular
+        let shelf = MangaBakaShelf(rawValue: self.shelf).flatMap { $0 == .recommended ? nil : $0 } ?? .popular
         return MangaBakaQuery(shelf: shelf, format: format.flatMap(MangaBakaFormat.init(rawValue:)), text: text, status: status,
             genres: genres.map { MangaBakaGenre(value: $0.value, label: $0.label) },
             tags: tags.map { MangaBakaTag(id: $0.id, name: $0.name, path: $0.path) },

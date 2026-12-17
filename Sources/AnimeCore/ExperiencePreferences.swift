@@ -261,15 +261,13 @@ public struct HomePreferences: Equatable, Sendable {
             // Widgets keep the normalized order; feeds go back between them.
             var seenFeeds = Set<UUID>()
             let placed = stored.compactMap(HomeSlot.init(id:)).filter { $0.feedID.map { seenFeeds.insert($0).inserted } ?? true }
-            let sections = order
-            var iterator = sections.makeIterator()
+            var iterator = self.order.makeIterator()
             var rebuilt = placed.compactMap { slot -> HomeSlot? in
                 guard slot.section != nil else { return slot }
                 return iterator.next().map(HomeSlot.section)
             }
             while let section = iterator.next() { rebuilt.append(.section(section)) }
             slots = rebuilt
-            self.order = sections
         }
     }
     public var visible: [HomeSection] { order.filter { !hidden.contains($0) } }

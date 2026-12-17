@@ -202,7 +202,8 @@ public struct ExplorePreferences: Equatable, Sendable {
         hidden.remove(row)
         guard !order.contains(row) else { return }
         let anchors: [ExploreRow] = [.catalog(.yourReading), .catalog(.spotlight), .catalog(.posterWall), .catalog(.directory)]
-        let index = anchors.lazy.compactMap { self.order.firstIndex(of: $0) }.first.map { $0 + 1 } ?? 0
+        let current = order
+        let index = anchors.compactMap { current.firstIndex(of: $0) }.first.map { $0 + 1 } ?? 0
         // After any feeds already pinned there, so a new feed doesn't jump ahead of older ones.
         var position = index
         while position < order.count, order[position].feedID != nil { position += 1 }
