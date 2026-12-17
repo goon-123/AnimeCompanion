@@ -233,18 +233,19 @@ public struct ChapterListPreferences: Equatable, Sendable {
 
     public init(defaults: ChapterListOptions = .init()) { self.defaults = defaults.general; series = [:] }
     public init(saved: String?, legacyNewestFirst: Bool = false) {
-        guard let data = saved?.data(using: .utf8), data.count <= 2_000_000,
-              let value = try? JSONDecoder().decode(Stored.self, from: data) else {
-            self.init(defaults: ChapterListOptions(descending: legacyNewestFirst)); return
+        if let data = saved?.data(using: .utf8), data.count <= 2_000_000,
+           let value = try? JSONDecoder().decode(Stored.self, from: data) {
+            defaults = value.defaults.general
+            series = value.series.filter { !$0.key.isEmpty }
+            trim()
+        } else {
+            defaults = ChapterListOptions(descending: legacyNewestFirst).general
+            series = [:]
         }
-        defaults = value.defaults.general
-        series = value.series.filter { !$0.key.isEmpty }
-        trim()
     }
     public var saved: String {
         let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
-        let decoderSafe = Stored(defaults: defaults, series: series)
-        return String(decoding: (try? encoder.encode(decoderSafe)) ?? Data(), as: UTF8.self)
+        return String(decoding: (try? encoder.encode(Stored(defaults: defaults, series: series))) ?? Data(), as: UTF8.self)
     }
     public func options(for key: String) -> ChapterListOptions { series[key]?.options ?? defaults }
     public func hasOwnSettings(_ key: String) -> Bool { series[key] != nil }
