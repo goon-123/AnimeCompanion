@@ -161,7 +161,9 @@ struct MangaSourceSessionView: View {
     }
 }
 
-private struct MangaWebsiteBrowser: UIViewRepresentable {
+/// The website view for source sessions. Its address rules and user agent are
+/// shared with the series browser (`SeriesWebBrowser`).
+struct MangaWebsiteBrowser: UIViewRepresentable {
     let key: String
     let home: URL
     @Binding var agent: String?

@@ -83,6 +83,7 @@ struct InstalledMangaSearchView: View {
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var preferences: AppStore
     @EnvironmentObject private var reading: MangaReadingStore
+    @EnvironmentObject private var catalog: SavedCatalog
     @AppStorage(MangaBulkSearch.pinnedOnlyKey) private var pinnedOnly = false
     @StateObject private var model = InstalledMangaSearchModel()
     @State private var managing = false
@@ -92,7 +93,24 @@ struct InstalledMangaSearchView: View {
     let compact: Bool
     let refresh: Int
     var linkingTo: MangaSourceLinkTarget? = nil
+    /// The series this search is for: each source's closest title comes first
+    /// with its chapter count, and results open a comparison with it.
+    var origin: MangaTitleReference? = nil
     let showAll: () -> Void
+    /// Chapter counts of each source's closest title, by title ID.
+    @State private var counts: [String: Int] = [:]
+    private var originPrint: SeriesFingerprint? {
+        origin.map { SeriesFingerprint(title: reading.record($0.id)?.title ?? $0, identity: catalog.identities[$0.id]) }
+    }
+    /// A source's title that looks most like the origin series.
+    private func best(in source: MangaSourceReference) -> (title: MangaTitleReference, match: SeriesMatch)? {
+        guard let print = originPrint, let page = model.results[source.id] else { return nil }
+        return MangaMigration.rank(page.mangas.prefix(8).map { MangaTitleReference(source: source, manga: $0) }, for: print).first
+    }
+    private var bestTitles: [MangaTitleReference] {
+        guard origin != nil else { return [] }
+        return sources.compactMap { best(in: $0)?.title }.filter { $0.id != origin?.id }
+    }
     private var search: String { String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300)) }
     private var sources: [MangaSourceReference] {
         guard !extensions.loading, !reading.loading else { return [] }
@@ -162,6 +180,7 @@ struct InstalledMangaSearchView: View {
                 _ = await (installed, saved)
             }
             .task(id: key) { await model.search(search, sources: sources, extensions: extensions, refresh: "\(refresh):\(localRefresh)") }
+            .task(id: bestTitles.map(\.id)) { await countChapters(bestTitles) }
             .onDisappear { model.stop() }
             .sheet(isPresented: $managing) { MangaExtensionSheet() }
             .sheet(item: $verifying) { source in
@@ -202,7 +221,11 @@ struct InstalledMangaSearchView: View {
                 NavigationLink("Open source to retry", value: MangaSourceBrowseRoute(source: source, initialQuery: search, linkingTo: linkingTo)).font(.caption)
             } else if let page = model.results[source.id] {
                 if page.mangas.isEmpty { Text("No results found").font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 12) }
-                else { posters(Array(page.mangas.prefix(8)).map { .init(source: source, manga: $0) }) }
+                else {
+                    let titles = Array(page.mangas.prefix(8)).map { MangaTitleReference(source: source, manga: $0) }
+                    let closest = best(in: source)
+                    posters(closest.map { top in [top.title] + titles.filter { $0.id != top.title.id } } ?? titles, best: closest)
+                }
             }
         }.accessibilityIdentifier("manga-search-group-" + source.id)
     }
@@ -220,19 +243,51 @@ struct InstalledMangaSearchView: View {
             }.font(.caption)
         }
     }
-    private func posters(_ titles: [MangaTitleReference]) -> some View {
+    private func posters(_ titles: [MangaTitleReference], best: (title: MangaTitleReference, match: SeriesMatch)? = nil) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: 12) {
                 ForEach(titles) { title in
-                    NavigationLink(value: MangaTitleRoute(title: title, linkingTo: linkingTo)) {
+                    posterLink(title) {
                         VStack(alignment: .leading, spacing: 5) {
                             MangaCover(title: title, width: 120).frame(width: 120, height: 174).clipShape(RoundedRectangle(cornerRadius: 12))
+                                .overlay(alignment: .topLeading) {
+                                    if title.id == origin?.id { posterTag("This series", tint: Theme.accent) }
+                                    else if let best, best.title.id == title.id {
+                                        posterTag(best.match.confidence == .possible ? "Possible match" : "Best match",
+                                                  tint: best.match.confidence == .possible ? .orange : .green)
+                                    }
+                                }
                             Text(title.manga.title).font(.caption.weight(.semibold)).lineLimit(2).foregroundStyle(.primary)
                             Text(title.source.name).font(.caption2).lineLimit(1).foregroundStyle(MangaStyle.accent)
+                            if let count = counts[title.id] {
+                                Text(count == 1 ? "1 chapter" : "\(count) chapters").font(.caption2.weight(.medium))
+                                    .monospacedDigit().foregroundStyle(.secondary)
+                            }
                         }.frame(width: 120, alignment: .leading)
                     }.buttonStyle(.plain).accessibilityIdentifier("unified-source-title-" + title.source.sourceID + "-" + title.manga.url)
                 }
             }
+        }
+    }
+    /// With an origin series, a result opens the comparison, where it can be linked,
+    /// replace the origin's source or be opened; otherwise it opens its page.
+    @ViewBuilder private func posterLink<Label: View>(_ title: MangaTitleReference, @ViewBuilder label: () -> Label) -> some View {
+        if let origin, title.id != origin.id {
+            NavigationLink(value: MangaMigrationRoute(from: origin, to: title), label: label)
+        } else {
+            NavigationLink(value: MangaTitleRoute(title: title, linkingTo: linkingTo), label: label)
+        }
+    }
+    private func posterTag(_ text: String, tint: Color) -> some View {
+        Text(text).font(.caption2.weight(.bold)).foregroundStyle(.black)
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(tint, in: Capsule()).padding(6)
+    }
+    /// Loads the closest titles' chapter lists, one at a time, quietly.
+    private func countChapters(_ titles: [MangaTitleReference]) async {
+        for title in titles where counts[title.id] == nil {
+            guard !Task.isCancelled else { return }
+            if let book = try? await MigrationBookCache.shared.load(title, extensions: extensions) { counts[title.id] = book.chapters.count }
         }
     }
 }

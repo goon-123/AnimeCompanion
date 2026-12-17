@@ -49,9 +49,12 @@ struct MangaBakaDetailView: View {
     @EnvironmentObject private var navigation: AppNavigationStore
     @EnvironmentObject private var sourceLinks: MangaSourceLinkStore
     @EnvironmentObject private var reading: MangaReadingStore
+    @EnvironmentObject private var extensions: MangaExtensionStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var tabIndicator
     @State private var choosingCategories = false
+    @State private var web: SeriesWebPage?
+    @State private var migrating = false
     @AppStorage("series.layout.manga.v1") private var sectionOrder = ""
     @State var series: MangaBakaSeries
     private var linkedSource: MangaSourceLink? {
@@ -137,6 +140,10 @@ struct MangaBakaDetailView: View {
             .refreshable { refreshToken += 1; await reload(refresh: true) }
             .sheet(isPresented: $editing) { AppNavigationStack { MangaBakaTrackingView(series: series) } }
             .sheet(isPresented: $arranging) { AppNavigationStack { SeriesLayoutEditor(page: .manga) } }
+            .seriesWebBrowser($web)
+            .sheet(isPresented: $migrating) {
+                SeriesMigrationView(preselected: linkedIDs, startsSearching: true, from: readingTitle?.id)
+            }
             .sheet(isPresented: $choosingCategories) {
                 if !linkedIDs.isEmpty {
                     AppNavigationStack { SavedCategoryPicker(seriesIDs: linkedIDs) }.presentationDetents([.medium, .large])
@@ -254,8 +261,37 @@ struct MangaBakaDetailView: View {
             Button("Customize sections", systemImage: "slider.horizontal.3") { arranging = true }
             Button("Edit reading status", systemImage: "square.and.pencil", action: editEntry)
                 .disabled(account.connecting || !account.saving.isEmpty)
-            Link(destination: series.websiteURL) { Label("View on MangaBaka", systemImage: "arrow.up.right.square") }
             Button("MangaBaka account", systemImage: "person.crop.circle") { signingIn = true }
+            Section("Web") {
+                Button { web = .mangaBaka(series) } label: {
+                    Label("Open MangaBaka page", systemImage: "books.vertical")
+                    Text("Opens in AniNext")
+                }.accessibilityIdentifier("mangabaka-open-webview")
+                if let readingTitle, let page = SeriesWebPage.source(readingTitle, extensions: extensions) {
+                    Button { web = page } label: {
+                        Label("Open \(readingTitle.source.name) website", systemImage: "globe")
+                        Text("Reading source, opens in AniNext")
+                    }.accessibilityIdentifier("mangabaka-open-source-webview")
+                }
+                let others = linkedIDs.filter { $0 != readingTitle?.id }
+                    .compactMap { reading.record($0).flatMap { SeriesWebPage.source($0.title, extensions: extensions) } }
+                if !others.isEmpty {
+                    Menu {
+                        ForEach(others) { page in Button(page.name) { web = page } }
+                    } label: { Label("Another source's website", systemImage: "globe") }
+                }
+            }
+            if let linkedSource, let readingTitle {
+                Menu("Reading source", systemImage: "square.stack.3d.up") {
+                    NavigationLink(value: MangaSearchRoute(titles: series.searchTitles, linkingTo: linkedSource.library, origin: readingTitle)) {
+                        Label("Search all sources", systemImage: "magnifyingglass")
+                    }
+                    if linkedIDs.contains(where: { reading.record($0)?.saved == true }) {
+                        Button("Migrate to another source…", systemImage: "arrow.triangle.swap") { migrating = true }
+                            .accessibilityIdentifier("mangabaka-migrate-source")
+                    }
+                }.accessibilityIdentifier("mangabaka-reading-source-menu")
+            }
             if linkedIDs.contains(where: { reading.record($0)?.saved == true }) {
                 Divider()
                 SavedCategoryMenu(seriesIDs: linkedIDs) { choosingCategories = true }

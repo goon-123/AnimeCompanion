@@ -101,6 +101,10 @@ private struct MangaTitleDetailContent: View {
     @State private var choosingCategories = false
     @State private var duplicate: DuplicateSaveRequest?
     @State private var linkingSeries = false
+    @State private var web: SeriesWebPage?
+    @State private var comparingSources = false
+    @State private var migrating = false
+    @StateObject private var sourcesLoader = LinkedSourcesLoader()
     /// Every source of this series; just this one when it isn't linked.
     private var memberIDs: [String] {
         let ids = reading.linkedSources(of: title.id).map(\.id)
@@ -162,6 +166,13 @@ private struct MangaTitleDetailContent: View {
             }
             .sheet(item: $duplicate) { DuplicateSaveSheet(request: $0) }
             .sheet(isPresented: $linkingSeries) { LinkSeriesPicker(titleID: title.id) }
+            .sheet(isPresented: $comparingSources) {
+                LinkedSourcesSheet(titleID: title.id, loader: sourcesLoader) { switchSource($0) }
+            }
+            .sheet(isPresented: $migrating) {
+                SeriesMigrationView(preselected: memberIDs, startsSearching: true, from: title.id)
+            }
+            .seriesWebBrowser($web)
             .confirmationDialog("Mark \(marking.count) chapters as read?", isPresented: $confirmMark, titleVisibility: .visible) {
                 Button("Mark as read") {
                     let chapters = marking; updatingChapters = true
@@ -280,7 +291,7 @@ private struct MangaTitleDetailContent: View {
                 Text(model.manga.title).font(.title2.bold()).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("manga-detail-title")
                 if !model.manga.author.isEmpty { Text(model.manga.author).font(.subheadline).foregroundStyle(.secondary) }
                 Text(status).font(.caption.weight(.medium)).foregroundStyle(MangaStyle.accent)
-                Text(source.name).font(.caption).foregroundStyle(.secondary)
+                sourceMenu
                 if let link = seriesLink { linkedPill(link) }
                 Button(action: toggleSave) {
                     Label(seriesSaved ? "Saved series" : "Save series", systemImage: seriesSaved ? "bookmark.fill" : "bookmark")
@@ -344,20 +355,89 @@ private struct MangaTitleDetailContent: View {
     private var seriesOptions: some View {
         Menu {
             Button("Refresh chapters", systemImage: "arrow.clockwise") { Task { await loadChapters(force: true) } }.disabled(model.loading || !sourceReady)
-            Button("Open source website", systemImage: "globe") { showWebsite = true }
+            Menu("Source", systemImage: "square.stack.3d.up") { sourceActions }
             Button("Source settings", systemImage: "slider.horizontal.3") { sourceSettings = true }.disabled(!sourceReady)
-            if let url = source.webURL(for: model.manga.url) { ShareLink(item: url) { Label("Share series", systemImage: "square.and.arrow.up") } }
+            Button("Website check and sign-in", systemImage: "checkmark.shield") { showWebsite = true }
             if seriesSaved {
                 Divider()
                 SavedCategoryMenu(seriesIDs: memberIDs) { choosingCategories = true }
-                Button(memberIDs.count > 1 ? "Link another source…" : "Link with another saved series…", systemImage: "link.badge.plus") {
-                    linkingSeries = true
-                }.disabled(memberIDs.count >= MangaSeriesGroup.maximumMembers).accessibilityIdentifier("manga-link-series")
             }
             Divider()
             Button("Arrange sections", systemImage: "rectangle.3.group") { arranging = true }.accessibilityIdentifier("series-arrange-reader")
         } label: { Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44) }
             .accessibilityLabel("Series options").accessibilityIdentifier("manga-series-options")
+    }
+    /// The source's name under the title, opening everything about sources:
+    /// searching others, linked sources, linking, moving and the web pages.
+    private var sourceMenu: some View {
+        Menu { sourceActions } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "square.stack.3d.up").font(.caption2.weight(.semibold))
+                Text(source.name).lineLimit(1)
+                if memberIDs.count > 1 { Text("+\(memberIDs.count - 1)").foregroundStyle(.secondary) }
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+            }
+            .font(.caption.weight(.semibold)).foregroundStyle(.primary)
+            .padding(.horizontal, 10).frame(minHeight: 30)
+            .background(.white.opacity(0.08), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .accessibilityLabel("Source, \(source.name). Source options")
+        .accessibilityIdentifier("manga-source-menu")
+    }
+    /// Titles to search other sources with: this one, its alternatives and its linked sources'.
+    private var searchTitles: [String] {
+        var names = [model.manga.title] + SeriesMatcher.alternativeTitles(in: model.manga.description)
+        names += catalog.identities[title.id]?.titles ?? []
+        names += reading.linkedSources(of: title.id).map(\.title.manga.title)
+        return LibraryImportModel.unique(names)
+    }
+    @ViewBuilder private var sourceActions: some View {
+        Section {
+            NavigationLink(value: MangaSearchRoute(titles: searchTitles, linkingTo: linkingTo, origin: current)) {
+                Label("Search all sources", systemImage: "magnifyingglass")
+            }.accessibilityIdentifier("manga-source-global-search")
+            if memberIDs.count > 1 {
+                Button { comparingSources = true } label: {
+                    Label("Linked sources", systemImage: "square.stack")
+                    Text("Compare or switch \(memberIDs.count) sources")
+                }.accessibilityIdentifier("manga-source-linked")
+            }
+            if seriesSaved {
+                Button { linkingSeries = true } label: {
+                    Label(memberIDs.count > 1 ? "Link another saved series…" : "Link with a saved series…", systemImage: "link.badge.plus")
+                }.disabled(memberIDs.count >= MangaSeriesGroup.maximumMembers).accessibilityIdentifier("manga-link-series")
+                Button { migrating = true } label: {
+                    Label("Migrate to another source…", systemImage: "arrow.triangle.swap")
+                    Text("Moves progress, bookmarks and categories")
+                }.accessibilityIdentifier("manga-source-migrate")
+            }
+        }
+        Section("Web") {
+            if let page = SeriesWebPage.source(current, extensions: extensions) {
+                Button { web = page } label: {
+                    Label("Open in WebView", systemImage: "safari")
+                    Text(source.name + " website")
+                }.accessibilityIdentifier("manga-source-webview")
+            }
+            let others = reading.linkedSources(of: title.id).filter { $0.id != title.id }
+                .compactMap { SeriesWebPage.source($0.title, extensions: extensions) }
+            if !others.isEmpty {
+                Menu {
+                    ForEach(others) { page in Button(page.name) { web = page } }
+                } label: { Label("Another source's website", systemImage: "globe") }
+                    .accessibilityIdentifier("manga-source-webview-other")
+            }
+            if let link = seriesLink {
+                Button { web = .mangaBaka(id: link.library.seriesID) } label: {
+                    Label("Open MangaBaka page", systemImage: "books.vertical")
+                    Text("Catalog entry and your list")
+                }.accessibilityIdentifier("manga-source-mangabaka-web")
+            }
+            if let url = source.webURL(for: model.manga.url) {
+                ShareLink(item: url) { Label("Share series", systemImage: "square.and.arrow.up") }
+            }
+        }
     }
     private var embeddedChapters: some View {
         LazyVStack(alignment: .leading, spacing: 12) {

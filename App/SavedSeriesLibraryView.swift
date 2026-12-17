@@ -57,11 +57,18 @@ struct SavedSeriesLibraryView: View {
     @State private var comparing: SeriesRef?
     @State private var linking: SeriesRef?
     @State private var checkingList = false
+    @State private var migrating: MigrationRequest?
     /// The "not in your list" count the person dismissed; the notice returns when it changes.
     @AppStorage("savedSeries.trackingNotice.dismissed") private var dismissedMissing = -1
     @StateObject private var sourcesLoader = LinkedSourcesLoader()
 
     private struct SeriesRef: Identifiable { let id: String }
+    /// Opens the migration page, with series picked already and, from a series' menu, searching.
+    private struct MigrationRequest: Identifiable {
+        let id = UUID()
+        let ids: [String]
+        var searching = false
+    }
 
     /// Pull to refresh: the saved list is local, so only its sources are checked.
     private func refreshSources(_ shown: [MangaLibraryEntry]) async {
@@ -154,6 +161,9 @@ struct SavedSeriesLibraryView: View {
         .task(id: account.connectionID) { await account.checkReadingListIfStale() }
         .sheet(isPresented: $importing) { LibraryImportSheet() }
         .sheet(isPresented: $checkingList) { MangaBakaTrackingCheckView() }
+        .sheet(item: $migrating) { request in
+            SeriesMigrationView(preselected: request.ids, startsSearching: request.searching)
+        }
         .sheet(isPresented: $editingCategories) {
             AppNavigationStack { SavedCategoryEditor(savedIDs: Set(entries.map(\.primary.id))) }.presentationDetents([.medium, .large])
         }
@@ -282,6 +292,8 @@ struct SavedSeriesLibraryView: View {
             Button("Edit categories", systemImage: "folder.badge.gearshape") { editingCategories = true }
             Button("Check MangaBaka list…", systemImage: "checklist") { checkingList = true }
                 .accessibilityIdentifier("saved-series-check-list")
+            Button("Migrate series…", systemImage: "arrow.triangle.swap") { migrating = MigrationRequest(ids: []) }
+                .accessibilityIdentifier("saved-series-migrate")
             Button("Import from Tachimanga…", systemImage: "tray.and.arrow.down") { importing = true }
         } label: {
             controlIcon("square.grid.2x2", active: preferredColumns != 0)
@@ -446,6 +458,9 @@ struct SavedSeriesLibraryView: View {
                         linking = SeriesRef(id: entry.primary.id)
                     }.disabled(entry.sources.count >= MangaSeriesGroup.maximumMembers)
                     SavedCategoryMenu(seriesIDs: entry.memberIDs) { choosingCategories = entry.memberIDs }
+                    Button("Migrate to another source…", systemImage: "arrow.triangle.swap") {
+                        migrating = MigrationRequest(ids: [entry.id], searching: true)
+                    }
                     Button("Select series", systemImage: "checkmark.circle") {
                         withAnimation { selecting = true; selection = [entry.id] }
                     }
@@ -589,6 +604,20 @@ struct SavedSeriesLibraryView: View {
                 .buttonStyle(SelectionActionStyle(prominent: false, destructive: true))
                 .disabled(chosen.isEmpty)
                 .accessibilityIdentifier("saved-selection-remove")
+                Menu {
+                    Button("Migrate to another source…", systemImage: "arrow.triangle.swap") {
+                        let ids = chosen.map(\.id)
+                        withAnimation(AppMotion.content(reduceMotion)) { endSelection() }
+                        migrating = MigrationRequest(ids: ids, searching: true)
+                    }
+                    .accessibilityIdentifier("saved-selection-migrate")
+                } label: {
+                    Image(systemName: "ellipsis").font(.subheadline.weight(.bold)).foregroundStyle(.primary)
+                        .frame(width: 44, height: 44).background(Color.white.opacity(0.1), in: Circle())
+                        .contentShape(Circle())
+                }
+                .disabled(chosen.isEmpty).opacity(chosen.isEmpty ? 0.4 : 1)
+                .accessibilityLabel("More actions").accessibilityIdentifier("saved-selection-more")
             }
             .labelStyle(SelectionLabelStyle(compact: !regular))
         }

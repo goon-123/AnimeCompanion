@@ -233,7 +233,14 @@ struct MangaSearchRoute: Hashable {
     let id = UUID()
     let titles: [String]
     let linkingTo: MangaSourceLinkTarget?
-    init(titles: [String], linkingTo: MangaSourceLinkTarget? = nil) { self.titles = titles; self.linkingTo = linkingTo }
+    /// The series this search is for, when it came from a series page: results
+    /// can then be compared with it, linked to it or replace its source.
+    let origin: MangaTitleReference?
+    init(titles: [String], linkingTo: MangaSourceLinkTarget? = nil, origin: MangaTitleReference? = nil) {
+        self.titles = titles; self.linkingTo = linkingTo; self.origin = origin
+    }
+    static func == (left: Self, right: Self) -> Bool { left.id == right.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 struct LinkedMangaRoute: Hashable {
     let id = UUID()

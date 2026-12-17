@@ -173,6 +173,36 @@ final class MangaReadingStore: ObservableObject {
             if relinks { state.groups = groups }
         }
     }
+    /// Moves a series from source `old` to `title`. Returns what carried over and
+    /// the records and links as they were, to undo it; nil when nothing changed.
+    func migrate(from old: String, to title: MangaTitleReference, chapters: [SourceMangaChapter],
+                 mode: MangaMigrationMode, preferNew: Bool) async -> (result: MangaMigrationResult, before: MangaMigrationSnapshot)? {
+        guard !loading, !unreadable else { return nil }
+        let outcome = MangaMigrationOutcome()
+        let saved = await change { state in
+            let previous: [String: MangaReadingRecord?] = [old: state.record(old), title.id: state.record(title.id)]
+            let groups = state.groups
+            guard let result = state.migrate(from: old, to: title, chapters: chapters, mode: mode, preferNew: preferNew) else { return }
+            outcome.set(result, MangaMigrationSnapshot(records: previous, groups: groups))
+        }
+        guard saved, let value = outcome.value else { return nil }
+        return value
+    }
+    /// Puts the records and linked sources a migration changed back as they were.
+    func restore(_ snapshot: MangaMigrationSnapshot) async -> Bool {
+        await change { state in
+            for (id, old) in snapshot.records {
+                if let old {
+                    if let index = state.records.firstIndex(where: { $0.id == id }) { state.records[index] = old }
+                    else { state.records.append(old) }
+                } else {
+                    state.records.removeAll { $0.id == id }
+                }
+            }
+            state.groups = snapshot.groups
+            state.normalizeGroups()
+        }
+    }
     func visit(_ source: MangaSourceReference) async { await change { $0.visitSource(source.id) } }
     func pin(_ source: MangaSourceReference) async {
         await change { value in
@@ -238,6 +268,21 @@ private final class LibraryImportOutcome: @unchecked Sendable {
         lock.lock(); stored = (result, previous, groups); lock.unlock()
     }
     var value: (LibraryImportResult, [String: MangaReadingRecord?], [MangaSeriesGroup]?) { lock.lock(); defer { lock.unlock() }; return stored }
+}
+
+/// The reading records and linked sources as they were before a migration.
+struct MangaMigrationSnapshot: Sendable {
+    /// Each record the migration touched; nil for one it created.
+    let records: [String: MangaReadingRecord?]
+    let groups: [MangaSeriesGroup]?
+}
+
+/// Carries a migration's result out of the storage actor's update.
+private final class MangaMigrationOutcome: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: (result: MangaMigrationResult, before: MangaMigrationSnapshot)?
+    func set(_ result: MangaMigrationResult, _ before: MangaMigrationSnapshot) { lock.lock(); stored = (result, before); lock.unlock() }
+    var value: (result: MangaMigrationResult, before: MangaMigrationSnapshot)? { lock.lock(); defer { lock.unlock() }; return stored }
 }
 
 enum MangaStyle {
