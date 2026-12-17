@@ -147,6 +147,12 @@ public actor MangaBakaClient {
             return .init(selection: result.items.filter { query.includes($0, contentFilter: contentFilter) && seen.insert($0.id).inserted })
         } catch { cache[url] = nil; cache[responseURL] = nil; trimCache(); throw error }
     }
+    /// A saved feed's first page, with MangaBaka's response so the feed can keep
+    /// its own longer-lived copy. The response is nil if it was not kept.
+    public func feedPage(_ query: MangaBakaQuery, limit: Int, contentFilter: MangaBakaContentFilter, refresh: Bool = false) async throws -> (items: [MangaBakaSeries], data: Data?) {
+        let page = try await browse(query, page: 1, limit: limit, contentFilter: contentFilter, refresh: refresh)
+        return (page.items, cache[Self.browseURL(query, page: 1, limit: limit, contentFilter: contentFilter)]?.data)
+    }
     public func genres(refresh: Bool = false) async throws -> [MangaBakaGenre] {
         let bytes = try await publicData(api("/v1/genres"), refresh: refresh)
         return try decode(MBEnvelope<[MangaBakaGenre]>.self, bytes).data.filter { !$0.value.isEmpty }

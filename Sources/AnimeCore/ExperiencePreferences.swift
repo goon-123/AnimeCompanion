@@ -178,10 +178,36 @@ public enum HomeWidgetLayout: String, CaseIterable, Codable, Identifiable, Senda
     }
 }
 
+/// One place on Home: a built-in widget or a pinned discovery feed.
+public enum HomeSlot: Hashable, Identifiable, Sendable {
+    case section(HomeSection), feed(UUID)
+    public var id: String {
+        switch self { case .section(let section): return section.rawValue; case .feed(let id): return "feed." + id.uuidString.lowercased() }
+    }
+    public init?(id: String) {
+        if id.hasPrefix("feed.") { guard let value = UUID(uuidString: String(id.dropFirst(5))) else { return nil }; self = .feed(value) }
+        else if let section = HomeSection(rawValue: id) { self = .section(section) }
+        else { return nil }
+    }
+    public var section: HomeSection? { if case .section(let section) = self { return section }; return nil }
+    public var feedID: UUID? { if case .feed(let id) = self { return id }; return nil }
+}
+
 /// All content is optional. Toolbar controls remain available even on an empty Home.
 public struct HomePreferences: Equatable, Sendable {
     public static let storageKey = "home.sections.v1"
-    public var order: [HomeSection]
+    /// Widgets and pinned feeds in the order Home shows them. Every widget is
+    /// listed once, hidden or not; a feed is listed only while it is pinned here.
+    public private(set) var slots: [HomeSlot]
+    /// The widgets alone. Setting a new order keeps each pinned feed in its place.
+    public var order: [HomeSection] {
+        get { slots.compactMap(\.section) }
+        set {
+            var seen = Set<HomeSection>()
+            var iterator = (newValue + HomeSection.allCases).filter { seen.insert($0).inserted }.makeIterator()
+            slots = slots.map { $0.section == nil ? $0 : .section(iterator.next()!) }
+        }
+    }
     public private(set) var hidden: Set<HomeSection>
     private var sizes: [HomeSection: HomeWidgetSize]
     private var layouts: [HomeSection: HomeWidgetLayout]
@@ -193,11 +219,13 @@ public struct HomePreferences: Equatable, Sendable {
         var sizes: [String: String]?
         var layouts: [String: String]?
         var shortcuts: [String]?
+        /// Version 6: the order with pinned feeds in place. Older apps read `order`.
+        var slots: [String]?
     }
     public init(order: [HomeSection] = HomeSection.allCases, hidden: Set<HomeSection> = HomeSection.optionalWidgets,
                 sizes: [HomeSection: HomeWidgetSize] = [:], layouts: [HomeSection: HomeWidgetLayout] = [:], shortcuts: [HomeShortcut?] = [.calendar, .catchUp, .news]) {
         var seen = Set<HomeSection>()
-        self.order = (order + HomeSection.allCases).filter { seen.insert($0).inserted }
+        self.slots = (order + HomeSection.allCases).filter { seen.insert($0).inserted }.map(HomeSlot.section)
         self.hidden = hidden.union(HomeSection.optionalWidgets.subtracting(order))
         self.sizes = sizes.filter { $0.key.supportsItemLimit }
         self.layouts = layouts.filter { $0.key.supportsLayout }
@@ -229,12 +257,63 @@ public struct HomePreferences: Equatable, Sendable {
         var shortcuts = value.shortcuts.map { $0.map(HomeShortcut.init(rawValue:)) } ?? [.calendar, .catchUp, .news]
         if (value.version ?? 0) < 5, shortcuts == [.calendar, .airing, .news] { shortcuts = [.calendar, .catchUp, .news] }
         self.init(order: order, hidden: Set(value.hidden.compactMap(HomeSection.init(rawValue:))), sizes: sizes, layouts: layouts, shortcuts: shortcuts)
+        if let stored = value.slots {
+            // Widgets keep the normalized order; feeds go back between them.
+            var seenFeeds = Set<UUID>()
+            let placed = stored.compactMap(HomeSlot.init(id:)).filter { $0.feedID.map { seenFeeds.insert($0).inserted } ?? true }
+            let sections = order
+            var iterator = sections.makeIterator()
+            var rebuilt = placed.compactMap { slot -> HomeSlot? in
+                guard slot.section != nil else { return slot }
+                return iterator.next().map(HomeSlot.section)
+            }
+            while let section = iterator.next() { rebuilt.append(.section(section)) }
+            slots = rebuilt
+            self.order = sections
+        }
     }
     public var visible: [HomeSection] { order.filter { !hidden.contains($0) } }
+    /// What Home shows, feeds included, given which feeds still exist.
+    public func visibleSlots(feeds existing: Set<UUID>) -> [HomeSlot] {
+        slots.filter { slot in
+            switch slot { case .section(let section): return !hidden.contains(section); case .feed(let id): return existing.contains(id) }
+        }
+    }
+    public var feeds: [UUID] { slots.compactMap(\.feedID) }
     public mutating func setVisible(_ section: HomeSection, _ shown: Bool) {
         if shown { hidden.remove(section) } else { hidden.insert(section) }
     }
-    public mutating func setAllVisible(_ shown: Bool) { hidden = shown ? [] : Set(HomeSection.allCases) }
+    /// Hiding everything also unpins feeds; showing everything brings back only widgets.
+    public mutating func setAllVisible(_ shown: Bool) {
+        hidden = shown ? [] : Set(HomeSection.allCases)
+        if !shown { slots.removeAll { $0.feedID != nil } }
+    }
+    /// Pin a feed under Continue reading, after feeds already there.
+    public mutating func pinFeed(_ id: UUID) {
+        guard !slots.contains(.feed(id)) else { return }
+        var position = slots.firstIndex(of: .section(.reading)).map { $0 + 1 } ?? slots.count
+        while position < slots.count, slots[position].feedID != nil { position += 1 }
+        slots.insert(.feed(id), at: position)
+    }
+    public mutating func unpinFeed(_ id: UUID) { slots.removeAll { $0 == .feed(id) } }
+    public mutating func move(_ slot: HomeSlot, before target: HomeSlot) {
+        guard slot != target, slots.contains(slot), slots.contains(target) else { return }
+        slots.removeAll { $0 == slot }
+        slots.insert(slot, at: slots.firstIndex(of: target)!)
+    }
+    public mutating func move(_ slot: HomeSlot, after target: HomeSlot) {
+        guard slot != target, slots.contains(slot), slots.contains(target) else { return }
+        slots.removeAll { $0 == slot }
+        slots.insert(slot, at: slots.firstIndex(of: target)! + 1)
+    }
+    /// Reorder as the full list of widgets and feeds is shown in Customize Home.
+    public mutating func moveSlots(fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        guard !offsets.isEmpty, offsets.allSatisfy(slots.indices.contains), (0...slots.count).contains(destination) else { return }
+        let moving = offsets.map { slots[$0] }
+        var remaining = slots.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
+        remaining.insert(contentsOf: moving, at: destination - offsets.filter { $0 < destination }.count)
+        slots = remaining
+    }
     /// Selecting an existing shortcut swaps its slot, preserving both destinations.
     public mutating func setShortcut(_ shortcut: HomeShortcut?, at index: Int) {
         guard shortcuts.indices.contains(index) else { return }
@@ -251,22 +330,17 @@ public struct HomePreferences: Equatable, Sendable {
         guard section.supportsLayout else { return }; layouts[section] = layout
     }
     /// Move relative to visible neighbors without disturbing hidden widget order.
-    public mutating func move(_ section: HomeSection, before target: HomeSection) {
-        guard section != target, order.contains(section), order.contains(target) else { return }
-        order.removeAll { $0 == section }
-        order.insert(section, at: order.firstIndex(of: target)!)
-    }
-    public mutating func move(_ section: HomeSection, after target: HomeSection) {
-        guard section != target, order.contains(section), order.contains(target) else { return }
-        order.removeAll { $0 == section }
-        order.insert(section, at: order.firstIndex(of: target)! + 1)
-    }
+    public mutating func move(_ section: HomeSection, before target: HomeSection) { move(HomeSlot.section(section), before: .section(target)) }
+    public mutating func move(_ section: HomeSection, after target: HomeSection) { move(HomeSlot.section(section), after: .section(target)) }
     public var saved: String {
-        let value = Self(order: order, hidden: hidden, sizes: sizes, layouts: layouts, shortcuts: shortcuts)
+        var value = Self(order: order, hidden: hidden, sizes: sizes, layouts: layouts, shortcuts: shortcuts)
+        value.slots = slots
         let storedSizes = Dictionary(uniqueKeysWithValues: value.sizes.map { ($0.key.rawValue, $0.value.rawValue) })
         let storedLayouts = Dictionary(uniqueKeysWithValues: value.layouts.map { ($0.key.rawValue, $0.value.rawValue) })
         let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
-        return String(data: try! encoder.encode(Stored(version: 5, order: value.order.map(\.rawValue), hidden: value.order.filter(value.hidden.contains).map(\.rawValue), sizes: storedSizes, layouts: storedLayouts, shortcuts: value.shortcuts.map { $0?.rawValue ?? "" })), encoding: .utf8)!
+        // `slots` is written only once a feed is pinned, so files stay as they were otherwise.
+        let placed = slots.contains { $0.feedID != nil } ? slots.map(\.id) : nil
+        return String(data: try! encoder.encode(Stored(version: placed == nil ? 5 : 6, order: value.order.map(\.rawValue), hidden: value.order.filter(value.hidden.contains).map(\.rawValue), sizes: storedSizes, layouts: storedLayouts, shortcuts: value.shortcuts.map { $0?.rawValue ?? "" }, slots: placed)), encoding: .utf8)!
     }
 }
 

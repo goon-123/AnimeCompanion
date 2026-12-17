@@ -3,6 +3,9 @@ import Foundation
 public enum ExploreSurface: String, CaseIterable, Sendable {
     case anime, discovery, grid, reading
     public var storageKey: String { "explore.layout.\(rawValue).v1" }
+    /// Manga Explore and the layouts that show manga next to anime.
+    public var acceptsFeeds: Bool { self != .anime }
+    public static let feedSurfaces: [ExploreSurface] = allCases.filter(\.acceptsFeeds)
     public var catalog: [ExploreCatalogRow] {
         switch self {
         case .anime: return [.spotlight, .trending, .topTen, .studios, .animeGenres, .seasonal, .previousSeason, .topAnime, .upcoming]
@@ -85,18 +88,25 @@ public enum ExploreCollectionSize: String, CaseIterable, Codable, Identifiable, 
 }
 
 public enum ExploreRow: Hashable, Identifiable, Sendable {
-    case catalog(ExploreCatalogRow), widget(HomeSection)
+    /// A saved discovery feed pinned to Explore. Its title comes from the feed.
+    case catalog(ExploreCatalogRow), widget(HomeSection), feed(UUID)
     public var id: String {
-        switch self { case .catalog(let row): return "catalog." + row.rawValue; case .widget(let section): return "widget." + section.rawValue }
+        switch self {
+        case .catalog(let row): return "catalog." + row.rawValue
+        case .widget(let section): return "widget." + section.rawValue
+        case .feed(let id): return "feed." + id.uuidString.lowercased()
+        }
     }
     public var title: String {
-        switch self { case .catalog(let row): return row.title; case .widget(let section): return section.title }
+        switch self { case .catalog(let row): return row.title; case .widget(let section): return section.title; case .feed: return "Discovery feed" }
     }
+    public var feedID: UUID? { if case .feed(let id) = self { return id }; return nil }
     public init?(id: String) {
         let parts = id.split(separator: ".", maxSplits: 1).map(String.init)
         guard parts.count == 2 else { return nil }
         if parts[0] == "catalog", let row = ExploreCatalogRow(rawValue: parts[1]) { self = .catalog(row) }
         else if parts[0] == "widget", let section = HomeSection(rawValue: parts[1]) { self = .widget(section) }
+        else if parts[0] == "feed", let id = UUID(uuidString: parts[1]) { self = .feed(id) }
         else { return nil }
     }
 }
@@ -127,6 +137,7 @@ public struct ExplorePreferences: Equatable, Sendable {
         var seen = Set<ExploreRow>()
         order = (usesDefaults ? surface.defaultRows : (value?.order ?? []).compactMap(ExploreRow.init(id:))).filter { row in
             if case .catalog(let catalog) = row, !surface.catalog.contains(catalog) { return false }
+            if case .feed = row, !surface.acceptsFeeds { return false }
             return seen.insert(row).inserted
         }
         let addsRanking = !order.contains(.catalog(.topTen)) && surface.catalog.contains(.topTen)
@@ -162,6 +173,8 @@ public struct ExplorePreferences: Equatable, Sendable {
         cardSizes[row] = size
     }
     public mutating func setVisible(_ row: ExploreRow, _ shown: Bool) {
+        // A feed row is there because it is pinned; hiding it unpins it.
+        if case .feed(let id) = row { if shown { pinFeed(id) } else { unpinFeed(id) }; return }
         if !order.contains(row) {
             guard shown, case .widget = row else { return }
             order.append(row)
@@ -179,7 +192,27 @@ public struct ExplorePreferences: Equatable, Sendable {
         }
         setVisible(row, true)
     }
-    public mutating func setAllVisible(_ shown: Bool) { hidden = shown ? [] : Set(order) }
+    public mutating func setAllVisible(_ shown: Bool) { hidden = shown ? [] : Set(order.filter { $0.feedID == nil }) }
+    /// Pinned feeds on this page, in their place among the rows.
+    public var feeds: [UUID] { order.compactMap(\.feedID) }
+    /// Pin a feed: it goes under the spotlight and Your reading, where it is seen.
+    public mutating func pinFeed(_ id: UUID) {
+        guard surface.acceptsFeeds else { return }
+        let row = ExploreRow.feed(id)
+        hidden.remove(row)
+        guard !order.contains(row) else { return }
+        let anchors: [ExploreRow] = [.catalog(.yourReading), .catalog(.spotlight), .catalog(.posterWall), .catalog(.directory)]
+        let index = anchors.lazy.compactMap { self.order.firstIndex(of: $0) }.first.map { $0 + 1 } ?? 0
+        // After any feeds already pinned there, so a new feed doesn't jump ahead of older ones.
+        var position = index
+        while position < order.count, order[position].feedID != nil { position += 1 }
+        order.insert(row, at: position)
+    }
+    public mutating func unpinFeed(_ id: UUID) { order.removeAll { $0 == .feed(id) }; hidden.remove(.feed(id)) }
+    /// Rows to show, given which feeds still exist.
+    public func visible(feeds existing: Set<UUID>) -> [ExploreRow] {
+        visible.filter { $0.feedID.map(existing.contains) ?? true }
+    }
     public mutating func move(fromOffsets offsets: IndexSet, toOffset destination: Int) {
         guard !offsets.isEmpty, offsets.allSatisfy({ order.indices.contains($0) }), (0...order.count).contains(destination) else { return }
         let moving = offsets.map { order[$0] }
