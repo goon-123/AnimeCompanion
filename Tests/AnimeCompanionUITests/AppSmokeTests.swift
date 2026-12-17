@@ -71,7 +71,8 @@ final class AppSmokeTests: XCTestCase {
         app.buttons["AniList rating"].tap()
         let dub = app.staticTexts["library-dub-1"]
         XCTAssertTrue(dub.waitForExistence(timeout: 15))
-        let known = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "26/26"), object: dub)
+        // The dub badge has read "English dub available" since build 218.
+        let known = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "English dub available"), object: dub)
         XCTAssertEqual(XCTWaiter.wait(for: [known], timeout: 35), .completed)
         // Genre chips need a full-width card; at three per row a phone card is
         // too narrow, so they show in the list below instead.

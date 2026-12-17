@@ -71,7 +71,9 @@ final class PolishedDesignUITests: XCTestCase {
         let sciFi = tags.buttons["genre-1-Sci-Fi"]
         for _ in 0..<4 where !sciFi.isHittable { tags.swipeLeft() }
         XCTAssertTrue(sciFi.isHittable)
-        XCTAssertTrue(app.navigationBars["Search"].exists, "A horizontal swipe must not open a genre or anime")
+        // The catalog search is titled "Anime search" when reached from the story search.
+        XCTAssertTrue(app.navigationBars.matching(NSPredicate(format: "identifier IN %@", ["Search", "Anime search"])).firstMatch.exists,
+                      "A horizontal swipe must not open a genre or anime")
         XCTAssertFalse(app.buttons["expand-anime-cover"].exists)
         sciFi.tap(); assertGenre("Sci-Fi", in: app)
         reveal(search, in: app, upward: false); search.tap(); search.typeText("Cowboy\n")

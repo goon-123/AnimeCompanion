@@ -41,6 +41,12 @@ struct AnimeImageViewer: View {
     let gallery: [AnimeImagePreview]
     @State private var selection: String
     @State private var pull: CGFloat = 0
+    /// How far the pages follow a sideways drag, before it settles on one.
+    @State private var paging: CGFloat = 0
+    /// What a drag is doing, decided by its first movement.
+    @State private var dragAxis: ViewerDrag?
+    /// The picture on screen is zoomed in, so drags pan it instead.
+    @State private var zoomed = false
     @State private var chromeHidden = false
     @State private var closing = false
     init(preview: AnimeImagePreview, gallery: [AnimeImagePreview] = []) {
@@ -61,24 +67,79 @@ struct AnimeImageViewer: View {
     var body: some View {
         ZStack {
             Color.black.opacity(backdropOpacity).ignoresSafeArea()
-            TabView(selection: $selection) {
-                ForEach(Array(gallery.enumerated()), id: \.element.id) { offset, item in
-                    Group {
-                        if abs(offset - index) <= 1 {
-                            ZoomableAnimeArtwork(preview: item, active: offset == index, pull: offset == index ? $pull : .constant(0),
-                                                 onTap: toggleChrome, onClose: close)
-                        } else { Color.clear }
-                    }.tag(item.id)
-                }
-            }.tabViewStyle(.page(indexDisplayMode: .never))
+            pages
             chrome.opacity(showsChrome ? 1 : 0).allowsHitTesting(showsChrome)
                 .animation(AppMotion.content(reduceMotion), value: showsChrome)
         }.foregroundStyle(.white).accessibilityElement(children: .contain).accessibilityIdentifier("expanded-anime-image")
             .statusBarHidden(chromeHidden)
             .presentationBackground(.clear)
             .backSwipe { close() }
-            .onChange(of: selection) { _, _ in pull = 0 }
+            .onChange(of: selection) { _, _ in pull = 0; zoomed = false }
             .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: closing) { _, now in now }
+    }
+    /// The pictures side by side. One drag gesture moves between them or, pulled
+    /// down, closes the viewer; a zoomed-in picture keeps drags for panning.
+    /// (A page-style TabView can't share sideways drags with a pull to close.)
+    private var pages: some View {
+        GeometryReader { geometry in
+            let width = max(1, geometry.size.width)
+            HStack(spacing: 0) {
+                ForEach(Array(gallery.enumerated()), id: \.element.id) { offset, item in
+                    Group {
+                        if abs(offset - index) <= 1 {
+                            ZoomableAnimeArtwork(preview: item, active: offset == index,
+                                                 pull: offset == index ? $pull : .constant(0),
+                                                 zoomed: offset == index ? $zoomed : .constant(false), onTap: toggleChrome)
+                        } else { Color.clear }
+                    }.frame(width: width, height: geometry.size.height)
+                }
+            }
+            .offset(x: -CGFloat(index) * width + paging)
+            .frame(width: width, height: geometry.size.height, alignment: .leading)
+            .clipped().contentShape(Rectangle())
+            .gesture(pageGesture(width: width))
+            .onChange(of: geometry.size) { _, _ in paging = 0 }
+        }
+        .accessibilityScrollAction { edge in
+            if edge == .trailing { move(by: 1) } else if edge == .leading { move(by: -1) }
+        }
+    }
+    private func pageGesture(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 14).onChanged { value in
+            guard !zoomed else { return }
+            let moved = value.translation
+            if dragAxis == nil {
+                dragAxis = abs(moved.width) > abs(moved.height) ? .sideways : (moved.height > 0 ? .pullDown : .other)
+            }
+            switch dragAxis {
+            case .sideways?:
+                // Past the first or last picture the pages resist.
+                let atEdge = (moved.width > 0 && index == 0) || (moved.width < 0 && index >= gallery.count - 1)
+                paging = atEdge ? moved.width * 0.3 : moved.width
+            case .pullDown?: pull = moved.height
+            default: break
+            }
+        }.onEnded { value in
+            defer { dragAxis = nil }
+            switch dragAxis {
+            case .sideways?:
+                let moved = value.translation.width, predicted = value.predictedEndTranslation.width
+                var target = index
+                if (moved < -width * 0.22 || predicted < -width * 0.45), index < gallery.count - 1 { target += 1 }
+                else if (moved > width * 0.22 || predicted > width * 0.45), index > 0 { target -= 1 }
+                withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.34, dampingFraction: 0.88)) {
+                    selection = gallery[target].id; paging = 0
+                }
+            case .pullDown?:
+                if value.translation.height > ImageViewerMetrics.dismissDistance
+                    || value.predictedEndTranslation.height > ImageViewerMetrics.dismissDistance * 2.2 {
+                    close()
+                } else {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) { pull = 0 }
+                }
+            default: break
+            }
+        }
     }
     private var chrome: some View {
         VStack(spacing: 0) {
@@ -126,6 +187,8 @@ struct AnimeImageViewer: View {
     }
 }
 
+private enum ViewerDrag { case sideways, pullDown, other }
+
 enum ImageViewerMetrics {
     /// How far a swipe down travels before letting go closes the viewer.
     static let dismissDistance: CGFloat = 140
@@ -140,15 +203,14 @@ private struct ZoomableAnimeArtwork: View {
     let preview: AnimeImagePreview
     let active: Bool
     @Binding var pull: CGFloat
+    /// Tells the viewer when this picture is zoomed in, so drags pan it.
+    @Binding var zoomed: Bool
     let onTap: () -> Void
-    let onClose: () -> Void
     @State private var scale: CGFloat = 1
     @State private var startScale: CGFloat = 1
     @State private var offset: CGSize = .zero
     @State private var startOffset: CGSize = .zero
     @State private var retryToken = 0
-    /// Set on a drag's first movement: true when it is a swipe down to close.
-    @State private var pulling: Bool?
 
     var body: some View {
         GeometryReader { geometry in
@@ -187,9 +249,9 @@ private struct ZoomableAnimeArtwork: View {
             }
             .offset(y: active ? max(0, pull) : 0)
             .scaleEffect(active ? 1 - min(0.25, max(0, pull) / 1400) : 1)
-            .simultaneousGesture(pullGesture, including: scale > 1 ? .subviews : .all)
             .onChange(of: geometry.size) { _, _ in reset() }
         }.clipped().onChange(of: active) { _, _ in reset() }
+            .onChange(of: scale > 1) { _, isZoomed in if active { zoomed = isZoomed } }
     }
     private func picture(_ image: Image, in size: CGSize) -> some View {
         image.resizable().scaledToFit().frame(width: size.width, height: size.height)
@@ -208,24 +270,6 @@ private struct ZoomableAnimeArtwork: View {
             .accessibilityLabel(preview.title)
             .accessibilityValue(scale > 1 ? "Zoomed in" : "Fit to screen")
             .accessibilityAddTraits(.isImage)
-    }
-    /// A swipe down at normal size pulls the picture away and closes the viewer.
-    /// Sideways swipes stay with the pages.
-    private var pullGesture: some Gesture {
-        DragGesture(minimumDistance: 14).onChanged { value in
-            guard active, scale <= 1 else { return }
-            let moved = value.translation
-            if pulling == nil { pulling = moved.height > 0 && abs(moved.height) > abs(moved.width) * 1.4 }
-            if pulling == true { pull = moved.height }
-        }.onEnded { value in
-            defer { pulling = nil }
-            guard pulling == true else { return }
-            if value.translation.height > ImageViewerMetrics.dismissDistance || value.predictedEndTranslation.height > ImageViewerMetrics.dismissDistance * 2.2 {
-                onClose()
-            } else {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) { pull = 0 }
-            }
-        }
     }
     private func reset() {
         // Refit after rotation, resizing or a page change instead of keeping an offscreen pan.

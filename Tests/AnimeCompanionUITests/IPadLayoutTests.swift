@@ -212,8 +212,11 @@ final class IPadLayoutTests: XCTestCase {
     private func openDisplay(_ scope: String, in app: XCUIApplication) {
         if scope == "explore" { app.openExploreControl("explore-display-options") }
         else {
+            // My Library keeps Display options in its "…" menu.
+            let menu = app.buttons["Library options"].firstMatch
+            if scope == "library", !app.buttons["library-display-options"].exists, menu.waitForExistence(timeout: 15) { menu.tap() }
             let button = app.buttons["\(scope)-display-options"].firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: 15)); button.tap()
+            XCTAssertTrue(button.waitForExistence(timeout: 15), app.debugDescription); button.tap()
         }
         XCTAssertTrue(app.navigationBars["Display options"].waitForExistence(timeout: 10))
     }

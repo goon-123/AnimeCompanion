@@ -103,6 +103,13 @@ extension XCUIApplication {
         let field = textFields["discovery-search"]
         if field.waitForExistence(timeout: 3) { return }
         let browse = buttons["Browse anime"].firstMatch
+        if !browse.waitForExistence(timeout: 10) {
+            // Recorded by name so a run shows whether the first tap was lost.
+            XCTContext.runActivity(named: "Explore search needed a second tap") { _ in
+                let unified = buttons["unified-explore-search"]
+                if unified.exists && unified.isHittable { unified.tap() }
+            }
+        }
         XCTAssertTrue(browse.waitForExistence(timeout: 10), "Browse anime is missing\n" + debugDescription)
         // The story search opens with its keyboard up; dragging its page puts it away.
         for _ in 0..<6 where keyboards.firstMatch.exists || !browse.isHittable {
@@ -122,6 +129,15 @@ extension XCUIApplication {
         if !buttons["explore-customize"].waitForExistence(timeout: 5) { appTab("Explore").tap() }
         let options = buttons["explore-customize"]
         XCTAssertTrue(options.waitForExistence(timeout: 15)); XCTAssertTrue(options.isHittable)
+        // Display, dub and season options belong to the anime catalog.
+        let animeOnly = ["explore-display-options", "explore-dub-filter-toolbar", "explore-season"]
+        let media = buttons["explore-media-switch"]
+        if animeOnly.contains(id), media.exists, media.value as? String == "Manga & Novels" {
+            media.tap()
+            let anime = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Anime"), object: media)
+            XCTAssertEqual(XCTWaiter.wait(for: [anime], timeout: 10), .completed)
+            if buttons[id].exists && buttons[id].isHittable { buttons[id].tap(); return }
+        }
         options.tap()
         let labels = ["explore-display-options": "Display options", "explore-dub-filter-toolbar": "Dub filters", "explore-settings": "Settings", "explore-season": "Browse seasons"]
         let action = buttons[id].exists ? buttons[id].firstMatch : buttons[labels[id] ?? id].firstMatch

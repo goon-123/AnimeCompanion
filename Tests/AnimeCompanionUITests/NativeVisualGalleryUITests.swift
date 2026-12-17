@@ -44,8 +44,14 @@ final class NativeVisualGalleryUITests: XCTestCase {
             waitForLabel("3 of 8", on: app.staticTexts["expanded-image-position"])
         }
         capture("Native-Viewer", app)
-        app.buttons["Close enlarged image"].tap()
         XCUIDevice.shared.orientation = .portrait
+        // Pulling the picture down closes the viewer.
+        let close = app.buttons["Close enlarged image"]
+        XCTAssertTrue(close.waitForExistence(timeout: 10))
+        viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 0.05,
+            thenDragTo: viewer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)))
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: close)
+        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 10), .completed, "A pull down closes the viewer\n" + app.debugDescription)
         let details = app.buttons["visuals-anime-details"]
         app.revealInContent(details, upward: false); details.tap()
         XCTAssertTrue(app.scrollViews["anime-detail-scroll"].waitForExistence(timeout: 10))
