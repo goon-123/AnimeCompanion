@@ -218,7 +218,7 @@ struct MangaBakaStacksShelf: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 14) {
                         ForEach(0..<4, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: SeriesCardStyle.cornerRadius).fill(Theme.surface).frame(width: 212, height: 250)
+                            RoundedRectangle(cornerRadius: SeriesCardStyle.cornerRadius(.full), style: .continuous).fill(Theme.surface).frame(width: 212, height: 250)
                         }
                     }.padding(.horizontal, 20)
                 }.disabled(true).accessibilityLabel("Loading stacks")

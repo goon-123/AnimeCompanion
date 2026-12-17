@@ -54,11 +54,13 @@ struct AnimeImageViewer: View {
     private var current: AnimeImagePreview { gallery.indices.contains(index) ? gallery[index] : preview }
     /// 0 at rest, 1 once a swipe down has gone far enough to close.
     private var pullProgress: CGFloat { min(1, max(0, pull) / ImageViewerMetrics.dismissDistance) }
+    /// The backdrop fades as the picture is pulled down.
+    private var backdropOpacity: Double { 1 - Double(pullProgress) * 0.75 }
     private var showsChrome: Bool { voiceOver || (!chromeHidden && pull == 0) }
 
     var body: some View {
         ZStack {
-            Color.black.opacity(1 - pullProgress * 0.75).ignoresSafeArea()
+            Color.black.opacity(backdropOpacity).ignoresSafeArea()
             TabView(selection: $selection) {
                 ForEach(Array(gallery.enumerated()), id: \.element.id) { offset, item in
                     Group {
