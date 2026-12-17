@@ -7,11 +7,7 @@ final class DiscoveryFeedsUITests: XCTestCase {
     @MainActor
     func testSaveAFeedPinItToHomeAndExploreAndOpenIt() {
         let app = launch()
-        app.appTab("Explore").tap()
-        XCTAssertTrue(app.waitForExplore(timeout: 20))
-        chooseDesign("classic", app)
-        let written = app.buttons["media-section-written"]
-        XCTAssertTrue(written.waitForExistence(timeout: 10)); written.tap()
+        app.openMangaExplore()
         tap(app.buttons["mangabaka-search"], app)
 
         // Save as feed, with a live preview, a name, a style and a Home pin.
@@ -78,11 +74,7 @@ final class DiscoveryFeedsUITests: XCTestCase {
     @MainActor
     func testManagerOffersExamplesAndKeepsFeedsInOrder() {
         let app = launch()
-        app.appTab("Explore").tap()
-        XCTAssertTrue(app.waitForExplore(timeout: 20))
-        chooseDesign("classic", app)
-        let written = app.buttons["media-section-written"]
-        XCTAssertTrue(written.waitForExistence(timeout: 10)); written.tap()
+        app.openMangaExplore()
         let manage = app.buttons["discovery-feeds-manage"]
         XCTAssertTrue(manage.waitForExistence(timeout: 15)); manage.tap()
         XCTAssertTrue(element(app, "discovery-feeds-empty").waitForExistence(timeout: 10), app.debugDescription)
@@ -107,17 +99,12 @@ final class DiscoveryFeedsUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launchArguments = ["--ui-reset-content-preferences", "--ui-phase2-preview", "--ui-customization-preview",
-                               "--ui-unified-preview", "--ui-redesign-preview", "--ui-fresh-feeds-and-chapters"]
+                               "--ui-unified-preview", "--ui-redesign-preview", "--ui-fresh-feeds-and-chapters",
+                               // Classic Explore, where Manga Explore has the Discovery search and feed shortcuts.
+                               "--ui-classic-explore"]
         app.launch()
         XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 20), app.debugDescription)
         return app
-    }
-    @MainActor private func chooseDesign(_ value: String, _ app: XCUIApplication) {
-        if app.buttons["media-section-anime"].exists { tap(app.buttons["explore-customize"], app) }
-        tap(app.buttons["explore-designs"], app)
-        XCTAssertTrue(app.buttons["explore-design-" + value].waitForExistence(timeout: 10))
-        app.buttons["explore-design-" + value].tap()
-        app.navigationBars["Explore design"].buttons["Done"].tap()
     }
     @MainActor private func tap(_ item: XCUIElement, _ app: XCUIApplication) {
         XCTAssertTrue(item.waitForExistence(timeout: 15), app.debugDescription)

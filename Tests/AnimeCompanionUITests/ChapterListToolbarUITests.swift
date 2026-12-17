@@ -99,6 +99,47 @@ final class ChapterListToolbarUITests: XCTestCase {
         capture("Search", app)
     }
 
+    /// Anime episodes share the bar: the arrow, search and the options sheet, with
+    /// the order remembered for each anime.
+    @MainActor
+    func testEpisodeToolbarFlipsSearchesAndRemembersOrder() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-phase2-preview", "--ui-library-design-preview", "--ui-library-detail-preview",
+                               "--ui-playback-preview", "--ui-reset-content-preferences", "--ui-fresh-feeds-and-chapters"]
+        app.launch()
+        openEpisodes(app)
+        let arrow = app.buttons["chapter-sort-direction"]
+        app.revealInContent(arrow)
+        XCTAssertEqual(arrow.value as? String, "Oldest first")
+        XCTAssertTrue(element(app, "chapter-toolbar-counts").label.contains("episodes"), element(app, "chapter-toolbar-counts").label)
+        arrow.tap()
+        wait(arrow, valueIs: "Newest first", app)
+
+        app.buttons["chapter-search-button"].tap()
+        XCTAssertTrue(app.textFields["anime-episode-search"].waitForExistence(timeout: 10))
+        app.buttons["chapter-search-button"].tap()
+        gone(app.textFields["anime-episode-search"])
+
+        app.buttons["chapter-filter-button"].tap()
+        let sheet = app.navigationBars["Episodes"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.segmentedControls["episode-filter-picker"].waitForExistence(timeout: 5))
+        capture("Episode-Options", app)
+        sheet.buttons["Done"].tap()
+        gone(sheet)
+
+        // Remembered for this anime after a relaunch.
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "--ui-fresh-feeds-and-chapters" }
+        app.launch()
+        openEpisodes(app)
+        let again = app.buttons["chapter-sort-direction"]
+        app.revealInContent(again)
+        XCTAssertEqual(again.value as? String, "Newest first")
+    }
+
     // MARK: Helpers
 
     @MainActor private func launch(fresh: Bool) -> XCUIApplication {
@@ -119,6 +160,14 @@ final class ChapterListToolbarUITests: XCTestCase {
         let title = app.buttons["manga-title-0"]
         XCTAssertTrue(title.waitForExistence(timeout: 20), app.debugDescription); title.tap()
         XCTAssertTrue(app.buttons["manga-read"].waitForExistence(timeout: 20), app.debugDescription)
+    }
+    @MainActor private func openEpisodes(_ app: XCUIApplication) {
+        XCTAssertTrue(app.appTab("My Library").waitForExistence(timeout: 25)); app.appTab("My Library").tap()
+        let entry = app.buttons["library-entry-1"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 15), app.debugDescription)
+        app.revealInContent(entry); entry.tap()
+        let episodes = app.descendants(matching: .any)["anime-detail-tabs"].buttons["Episodes"]
+        XCTAssertTrue(episodes.waitForExistence(timeout: 15), app.debugDescription); episodes.tap()
     }
     @MainActor private func openSheet(_ app: XCUIApplication) {
         let filter = app.buttons["chapter-filter-button"]
@@ -143,12 +192,17 @@ final class ChapterListToolbarUITests: XCTestCase {
         }
         XCTAssertTrue(element.waitForExistence(timeout: 2) && element.isHittable, "Could not reveal \(element.identifier)\n" + app.debugDescription)
     }
+    @MainActor private func gone(_ element: XCUIElement) {
+        let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: 5), .completed, "\(element) should close")
+    }
     @MainActor private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch
     }
     @MainActor private func wait(_ element: XCUIElement, labelContains text: String, _ app: XCUIApplication) {
+        // Generous: typing re-filters a long list on every key on a slow simulator.
         let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", text), object: element)
-        XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: 15), .completed, "Expected “\(text)” in “\(element.label)”")
+        XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: 30), .completed, "Expected “\(text)” in “\(element.label)”")
     }
     @MainActor private func wait(_ element: XCUIElement, valueIs text: String, _ app: XCUIApplication) {
         let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: element)

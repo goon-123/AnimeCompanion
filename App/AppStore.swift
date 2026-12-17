@@ -117,7 +117,9 @@ final class AppStore: ObservableObject {
                     UserDefaults.standard.removeObject(forKey: "\(scope).poster.list.fullHeight.v1")
                 }
             }
-            UserDefaults.standard.set((UnifiedExplorePreview.active && !ProcessInfo.processInfo.arguments.contains("--ui-tab-performance") ? ExploreDesign.discover : .classic).rawValue, forKey: ExploreDesign.storageKey)
+            // `--ui-classic-explore` keeps the classic design with the unified fixtures.
+            let classic = ProcessInfo.processInfo.arguments.contains("--ui-tab-performance") || ProcessInfo.processInfo.arguments.contains("--ui-classic-explore")
+            UserDefaults.standard.set((UnifiedExplorePreview.active && !classic ? ExploreDesign.discover : .classic).rawValue, forKey: ExploreDesign.storageKey)
             UserDefaults.standard.set("list", forKey: "schedule.airing.layout")
             includeAdult = false; automaticallyComplete = true
             mangaBakaContent = .init()
