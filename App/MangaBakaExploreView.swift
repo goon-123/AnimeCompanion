@@ -143,7 +143,7 @@ struct MediaExploreView: View {
             Menu {
                 if mode == "written" {
                     NavigationLink(value: MangaReadingDestination.sources) { Label("Installed sources", systemImage: "square.stack.3d.up") }
-                    NavigationLink(value: MangaReadingDestination.saved) { Label("Saved series", systemImage: "books.vertical") }
+                    NavigationLink(value: MangaSearchRoute(titles: [])) { Label("Search all sources", systemImage: "sparkle.magnifyingglass") }
                     NavigationLink(value: DiscoveryFeedManagerRoute()) { Label("Discovery feeds", systemImage: "rectangle.stack") }
                 } else {
                     Button("Dub filters", systemImage: "line.3.horizontal.decrease") { filters = true }

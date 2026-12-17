@@ -31,7 +31,7 @@ public enum ExploreCatalogRow: String, CaseIterable, Sendable {
     public var title: String {
         switch self {
         case .spotlight: return "Spotlight"
-        case .yourReading: return "Your reading"
+        case .yourReading: return "Your sources"
         case .directory: return "Browse by format"
         case .trending: return "Trending anime"
         case .topTen: return "Top 10 trending anime"
@@ -195,7 +195,7 @@ public struct ExplorePreferences: Equatable, Sendable {
     public mutating func setAllVisible(_ shown: Bool) { hidden = shown ? [] : Set(order.filter { $0.feedID == nil }) }
     /// Pinned feeds on this page, in their place among the rows.
     public var feeds: [UUID] { order.compactMap(\.feedID) }
-    /// Pin a feed: it goes under the spotlight and Your reading, where it is seen.
+    /// Pin a feed: it goes under the spotlight and Your sources, where it is seen.
     public mutating func pinFeed(_ id: UUID) {
         guard surface.acceptsFeeds else { return }
         let row = ExploreRow.feed(id)

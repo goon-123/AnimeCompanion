@@ -184,7 +184,7 @@ struct UnifiedExploreView: View {
                 DubFilterHeaderButton(glass: false) { dubFilters = true }
                 Menu {
                     NavigationLink(value: MangaReadingDestination.sources) { Label("Installed sources", systemImage: "square.stack.3d.up") }
-                    NavigationLink(value: MangaReadingDestination.saved) { Label("Saved series", systemImage: "books.vertical") }
+                    NavigationLink(value: MangaSearchRoute(titles: [])) { Label("Search all sources", systemImage: "sparkle.magnifyingglass") }
                     NavigationLink(value: DiscoveryFeedManagerRoute()) { Label("Discovery feeds", systemImage: "rectangle.stack") }
                     Button("Customize Explore", systemImage: "slider.horizontal.3") { customizing = true }
                     Button("Settings", systemImage: "gearshape") { settings = true }

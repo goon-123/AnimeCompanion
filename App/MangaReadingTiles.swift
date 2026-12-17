@@ -83,48 +83,61 @@ struct LinkedSeriesRoute: Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(link.id); hasher.combine(link.title.id) }
 }
 
-/// A small, local-only entry point beside discovery. No source search or
-/// extension catalog refresh is performed merely to show these counts.
+/// A small, local-only entry point beside discovery: the installed sources
+/// and a search across them. Saved series live in My Library. No source search
+/// or extension catalog refresh is performed merely to show these counts.
 struct MangaReadingTiles: View {
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var preferences: AppStore
+    @EnvironmentObject private var navigation: AppNavigationStore
     @Environment(\.dynamicTypeSize) private var textSize
     private var mature: Bool { preferences.mangaBakaContent.allowsMatureSources }
     private var sourceCount: Int {
         extensions.state.installations.filter { $0.enabled && (mature || !$0.descriptor.adult) }.reduce(0) { $0 + $1.activeSources.count }
     }
-    private var records: [MangaReadingRecord] { reading.state.records.filter { mature || !$0.title.source.adult } }
     private var savedCount: Int { reading.libraryEntries(showMature: mature).count }
-    private var recentCount: Int { records.filter { $0.lastReadAt != nil }.count }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Your reading").font(.headline)
+            Text("Your sources").font(.headline)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: textSize.isAccessibilitySize ? 1 : 2), spacing: 12) {
-                tile(.sources, symbol: "square.stack.3d.up", detail: extensions.loading ? "Loading…" : extensions.unreadableState ? "Could not load sources" : "\(sourceCount) available")
-                tile(.saved, symbol: "books.vertical", detail: reading.loading ? "Loading…" : reading.unreadable ? "Could not load saved series" : "\(savedCount) saved · \(recentCount) recent")
+                tile(MangaReadingDestination.sources, title: "Installed sources", symbol: "square.stack.3d.up", identifier: "sources",
+                     detail: extensions.loading ? "Loading…" : extensions.unreadableState ? "Could not load sources" : "\(sourceCount) available")
+                tile(MangaSearchRoute(titles: []), title: "Search all sources", symbol: "sparkle.magnifyingglass", identifier: "search",
+                     detail: "Find a title in every source")
             }
-        }.accessibilityIdentifier("explore-your-reading")
+            if !reading.loading && !reading.unreadable && savedCount > 0 {
+                Button { navigation.openSavedSeries() } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "books.vertical").foregroundStyle(Theme.accent)
+                        Text("\(savedCount) saved series in My Library").foregroundStyle(.primary)
+                        Spacer(minLength: 0)
+                        Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    }.font(.subheadline).frame(minHeight: 44).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("explore-open-saved-library")
+                    .accessibilityHint("Opens the Saved section of My Library")
+            }
+        }.accessibilityElement(children: .contain).accessibilityIdentifier("explore-your-reading")
             .task {
                 async let sources: Void = extensions.load(refreshCatalog: false)
                 async let saved: Void = reading.load()
                 _ = await (sources, saved)
             }
     }
-    private func tile(_ destination: MangaReadingDestination, symbol: String, detail: String) -> some View {
-        NavigationLink(value: destination) {
+    private func tile<Value: Hashable>(_ value: Value, title: String, symbol: String, identifier: String, detail: String) -> some View {
+        NavigationLink(value: value) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Image(systemName: symbol).font(.title3).foregroundStyle(Theme.accent)
                     Spacer()
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 }
-                Text(destination.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, minHeight: 92, alignment: .leading).padding(14)
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
                 .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.border, lineWidth: 0.75))
                 .contentShape(RoundedRectangle(cornerRadius: 18))
-        }.buttonStyle(.plain).accessibilityIdentifier("explore-reading-" + destination.rawValue)
+        }.buttonStyle(.plain).accessibilityIdentifier("explore-reading-" + identifier)
     }
 }
