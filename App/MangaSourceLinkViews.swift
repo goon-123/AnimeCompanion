@@ -152,6 +152,7 @@ struct MangaSourceLinkControl: View {
             if let error = links.error { Text(error).font(.caption).foregroundStyle(.orange) }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
             .background(MangaStyle.surface, in: RoundedRectangle(cornerRadius: 16))
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("manga-library-link-control")
             .confirmationDialog("Remove this library link?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
                 if let removing {
