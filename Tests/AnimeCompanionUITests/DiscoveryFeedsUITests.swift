@@ -40,7 +40,7 @@ final class DiscoveryFeedsUITests: XCTestCase {
         let shortcut = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Harbor Picks")).firstMatch
         XCTAssertTrue(shortcut.waitForExistence(timeout: 10), "The feed has a shortcut on Manga Explore\n" + app.debugDescription)
         let onExplore = element(app, "discovery-feed-Harbor Picks")
-        app.revealInContent(onExplore)
+        scroll(app.scrollViews["explore-scroll"], to: onExplore, app)
         capture("Explore", app)
 
         // On Home too, where View All opens the whole feed.
@@ -49,7 +49,7 @@ final class DiscoveryFeedsUITests: XCTestCase {
         app.appTab("Home").tap()
         XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 15), app.debugDescription)
         let onHome = element(app, "discovery-feed-Harbor Picks")
-        app.revealInContent(onHome)
+        scroll(app.scrollViews["home-dashboard"], to: onHome, app)
         capture("Home", app)
         let viewAll = onHome.buttons["discovery-feed-view-all"]
         XCTAssertTrue(viewAll.waitForExistence(timeout: 5)); viewAll.tap()
@@ -61,8 +61,9 @@ final class DiscoveryFeedsUITests: XCTestCase {
         app.buttons["home-actions"].tap()
         app.buttons["home-customize"].tap()
         let hide = app.buttons["home-hide-feed-Harbor Picks"]
-        app.revealInContent(hide)
-        XCTAssertTrue(app.buttons["home-drag-feed-Harbor Picks"].exists, "A pinned feed can be dragged like a widget")
+        scroll(app.scrollViews["home-dashboard"], to: hide, app)
+        // The drag handle is an image with a label, not a button.
+        XCTAssertTrue(element(app, "home-drag-feed-Harbor Picks").exists, "A pinned feed can be dragged like a widget\n" + app.debugDescription)
         capture("Home-Editing", app)
         app.buttons["home-finish-editing"].tap()
 
@@ -72,7 +73,7 @@ final class DiscoveryFeedsUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 20), app.debugDescription)
         let again = element(app, "discovery-feed-Harbor Picks")
-        app.revealInContent(again)
+        scroll(app.scrollViews["home-dashboard"], to: again, app)
         XCTAssertTrue(again.exists, "Feeds and their Home pin survive a relaunch\n" + app.debugDescription)
     }
 
@@ -125,6 +126,20 @@ final class DiscoveryFeedsUITests: XCTestCase {
             top.withOffset(CGVector(dx: 0, dy: 260)).press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 40)))
         }
         XCTAssertTrue(item.waitForExistence(timeout: 2) && item.isHittable, "Could not reveal \(item.identifier)\n" + app.debugDescription)
+    }
+    /// Drags a known page directly. (`revealInContent` first checks dozens of
+    /// screens to find the page, which costs most of a minute a step here.)
+    @MainActor private func scroll(_ page: XCUIElement, to item: XCUIElement, _ app: XCUIApplication) {
+        XCTAssertTrue(page.waitForExistence(timeout: 15), app.debugDescription)
+        for _ in 0..<16 {
+            let bounds = page.frame
+            if item.exists && item.isHittable && item.frame.midY > bounds.minY + 12 && item.frame.midY < bounds.maxY - 35 { return }
+            let back = item.exists && item.frame.height > 0 && item.frame.midY < bounds.midY
+            let start = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: back ? 0.35 : 0.75))
+            let end = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: back ? 0.70 : 0.40))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.05)
+        }
+        XCTAssertTrue(item.isHittable, "Could not reveal \(item.identifier)\n" + app.debugDescription)
     }
     @MainActor private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch
