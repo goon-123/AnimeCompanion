@@ -59,10 +59,13 @@ struct AnimeEpisodesSection: View {
                 episodeContent(now: context.date)
                     .task(id: "\(anime.id)-\(refreshID)") { await load(reset: true, refresh: refreshID != appliedRefreshID) }
             }
-        }.accessibilityIdentifier("anime-episodes")
-            .onChange(of: activeFilter) { _, _ in resetLimits() }
-            .onChange(of: query) { _, _ in resetLimits() }
-            .onChange(of: upcomingExpanded) { _, expanded in if !expanded { upcomingLimit = 6 } }
+        }
+        // A container: without `.contain` the tag would replace the search
+        // field's and the rows' own tags.
+        .accessibilityElement(children: .contain).accessibilityIdentifier("anime-episodes")
+        .onChange(of: activeFilter) { _, _ in resetLimits() }
+        .onChange(of: query) { _, _ in resetLimits() }
+        .onChange(of: upcomingExpanded) { _, expanded in if !expanded { upcomingLimit = 6 } }
     }
     private var premiereCard: some View {
         VStack(alignment: .leading, spacing: 12) {

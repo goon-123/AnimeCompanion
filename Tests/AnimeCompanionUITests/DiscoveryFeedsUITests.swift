@@ -15,7 +15,12 @@ final class DiscoveryFeedsUITests: XCTestCase {
         XCTAssertTrue(save.waitForExistence(timeout: 15), app.debugDescription); save.tap()
         let name = app.textFields["discovery-feed-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 10), app.debugDescription)
-        name.tap(); name.typeText("Harbor Picks\n")
+        // The name starts as a suggestion from the filters; clear it first.
+        name.tap()
+        let clear = app.buttons["Clear name"]
+        if clear.waitForExistence(timeout: 3) { clear.tap(); name.tap() }
+        name.typeText("Harbor Picks\n")
+        XCTAssertEqual(name.value as? String, "Harbor Picks")
         let grid = app.buttons["discovery-feed-style-grid"]
         reveal(grid, app); grid.tap()
         let home = app.switches["discovery-feed-pin-home"]
@@ -110,11 +115,16 @@ final class DiscoveryFeedsUITests: XCTestCase {
         XCTAssertTrue(item.waitForExistence(timeout: 15), app.debugDescription)
         app.revealInContent(item); item.tap()
     }
-    /// Sheet contents: swipe up, which grows the sheet first and then scrolls it.
+    /// Editor contents: short drags just below the editor's navigation bar, so
+    /// lazy sections (the display styles) appear without a fling overshooting them.
     @MainActor private func reveal(_ item: XCUIElement, _ app: XCUIApplication) {
-        XCTAssertTrue(item.waitForExistence(timeout: 10), app.debugDescription)
-        for _ in 0..<8 where !item.isHittable { app.swipeUp() }
-        XCTAssertTrue(item.isHittable, "Could not reveal \(item.identifier)")
+        let bar = app.navigationBars.containing(.button, identifier: "discovery-feed-save").firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<10 where !(item.exists && item.isHittable) {
+            let top = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+            top.withOffset(CGVector(dx: 0, dy: 260)).press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 40)))
+        }
+        XCTAssertTrue(item.waitForExistence(timeout: 2) && item.isHittable, "Could not reveal \(item.identifier)\n" + app.debugDescription)
     }
     @MainActor private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch

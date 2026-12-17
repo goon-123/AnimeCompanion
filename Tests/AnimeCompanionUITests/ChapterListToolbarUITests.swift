@@ -118,7 +118,7 @@ final class ChapterListToolbarUITests: XCTestCase {
         wait(arrow, valueIs: "Newest first", app)
 
         app.buttons["chapter-search-button"].tap()
-        XCTAssertTrue(app.textFields["anime-episode-search"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.textFields["anime-episode-search"].waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["chapter-search-button"].tap()
         gone(app.textFields["anime-episode-search"])
 
