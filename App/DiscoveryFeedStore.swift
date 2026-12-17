@@ -96,8 +96,9 @@ final class DiscoveryFeedLoader: ObservableObject {
         if !refresh, let state = states[feed.id], state.error == nil, let updated = state.updated,
            Date().timeIntervalSince(updated) < DiscoveryFeedResults.staleAfter { return }
         tasks[feed.id]?.task.cancel()
-        let task = Task { [weak self] in
-            await self?.fetch(feed, api: api, contentFilter: contentFilter, refresh: refresh, signature: signature)
+        let task = Task<Void, Never> { [weak self] in
+            guard let self else { return }
+            await self.fetch(feed, api: api, contentFilter: contentFilter, refresh: refresh, signature: signature)
         }
         tasks[feed.id] = (signature, task)
         await task.value

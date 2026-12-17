@@ -141,8 +141,13 @@ struct MangaBakaBrowseView: View {
         }.font(.subheadline)
     }
     private var filterSummary: String {
-        ([query.format?.label, query.status?.capitalized].compactMap { $0 } + (query.publisher.map { [$0.name] } ?? []) + query.genres.map(\.label) + query.tags.map(\.label) + query.excludedTags.map { "Exclude " + $0.label } +
-         MangaBakaContentRating.allCases.filter { query.contentRatings.contains($0) }.map(\.label)).joined(separator: " · ")
+        var parts: [String] = [query.format?.label, query.status?.capitalized].compactMap { $0 }
+        if let publisher = query.publisher { parts.append(publisher.name) }
+        parts += query.genres.map(\.label)
+        parts += query.tags.map(\.label)
+        parts += query.excludedTags.map { "Exclude " + $0.label }
+        parts += MangaBakaContentRating.allCases.filter { query.contentRatings.contains($0) }.map(\.label)
+        return parts.joined(separator: " · ")
     }
     private var formatPicker: some View {
         Menu {
