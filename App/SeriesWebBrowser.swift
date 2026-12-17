@@ -88,6 +88,7 @@ struct SeriesWebBrowser: View {
             }
         }
         .tint(Theme.accent)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("series-web-browser")
     }
 

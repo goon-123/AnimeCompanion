@@ -34,12 +34,14 @@ struct MigrationSideBySide: View {
         HStack(alignment: .top, spacing: 8) {
             column(from, role: "Now", count: fromRecord?.chapterDigest?.count,
                    latest: fromRecord?.chapterDigest?.latestName, read: fromRecord?.readListedCount, badge: health)
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("migration-compare-from")
             Image(systemName: "arrow.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
                 .frame(width: 22).padding(.top, 70).accessibilityHidden(true)
             if let to {
                 let digest = chapters.map { MangaChapterDigest(chapters: $0, checkedAt: Date()) }
                 column(to, role: "Replacement", count: digest?.count, latest: digest?.latestName, read: nil, badge: nil, loading: loading)
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("migration-compare-to")
             } else {
                 VStack(spacing: 8) {
@@ -225,6 +227,7 @@ struct MigrationCompareView: View {
         .background(Theme.background)
         .navigationTitle("Compare sources").navigationBarTitleDisplayMode(.inline)
         .tint(MangaStyle.accent)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("migration-compare")
         .task { await load() }
         .seriesWebBrowser($web)
@@ -315,6 +318,7 @@ struct MigrationCompareView: View {
                 }
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("migration-result")
     }
 

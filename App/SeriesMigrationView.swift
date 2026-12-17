@@ -281,6 +281,9 @@ struct SeriesMigrationView: View {
     var startsSearching = false
     /// The source to move from, when a series page chose it.
     var from: String? = nil
+    /// Called once the page closes with moves that weren't undone, so a series
+    /// page can follow its series to the new source.
+    var finished: ([SeriesMigrationOutcome]) -> Void = { _ in }
     @State private var query = ""
     @State private var confirming = false
     @State private var started = false
@@ -307,6 +310,7 @@ struct SeriesMigrationView: View {
         }
         .tint(MangaStyle.accent)
         .interactiveDismissDisabled(model.step == .applying || (model.step == .review && model.readyCount > 0))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("series-migration")
         .task {
             guard !started else { return }
@@ -320,7 +324,10 @@ struct SeriesMigrationView: View {
                 model.findReplacements(for: picked, extensions: extensions, reading: reading, catalog: catalog, allowMature: allowMature)
             }
         }
-        .onDisappear { model.stop() }
+        .onDisappear {
+            model.stop()
+            if model.step == .done, !model.undone, !model.moved.isEmpty { finished(model.moved) }
+        }
         .confirmationDialog(model.readyCount == 1 ? "Migrate 1 series?" : "Migrate \(model.readyCount) series?",
                             isPresented: $confirming, titleVisibility: .visible) {
             Button(model.readyCount == 1 ? "Migrate series" : "Migrate \(model.readyCount) series") {
@@ -387,6 +394,7 @@ struct SeriesMigrationView: View {
             }
         }
         .searchable(text: $query, prompt: "Find a series")
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("migration-choose")
     }
 
@@ -469,7 +477,7 @@ struct SeriesMigrationView: View {
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.small)
                         Text("Searching your sources · \(model.searched) of \(model.items.count)").font(.caption).monospacedDigit()
-                    }.accessibilityIdentifier("migration-searching")
+                    }.accessibilityElement(children: .combine).accessibilityIdentifier("migration-searching")
                 }
             }
             if !ready.isEmpty {
@@ -490,6 +498,7 @@ struct SeriesMigrationView: View {
                 }
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("migration-review")
     }
 
@@ -567,7 +576,7 @@ struct SeriesMigrationView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Moving \(min(model.applied + 1, model.applyTotal)) of \(model.applyTotal)…").font(.headline).monospacedDigit()
                         ProgressView(value: Double(model.applied), total: Double(max(1, model.applyTotal))).tint(Theme.accent)
-                    }.padding(.vertical, 4).accessibilityIdentifier("migration-progress")
+                    }.padding(.vertical, 4).accessibilityElement(children: .combine).accessibilityIdentifier("migration-progress")
                 } else {
                     summary(moved: model.moved.count, review: check.count + left.count, failed: model.failures.count)
                 }
@@ -605,6 +614,7 @@ struct SeriesMigrationView: View {
                 }
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("migration-results")
     }
 
@@ -741,6 +751,7 @@ struct MigrationItemReview: View {
                 Task { await model.choose(chosen, for: id, extensions: extensions, reading: reading, force: true) }
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("migration-item-review")
     }
 

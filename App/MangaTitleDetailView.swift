@@ -170,7 +170,10 @@ private struct MangaTitleDetailContent: View {
                 LinkedSourcesSheet(titleID: title.id, loader: sourcesLoader) { switchSource($0) }
             }
             .sheet(isPresented: $migrating) {
-                SeriesMigrationView(preselected: memberIDs, startsSearching: true, from: title.id)
+                SeriesMigrationView(preselected: memberIDs, startsSearching: true, from: title.id) { moved in
+                    // The page follows its series to the source it moved to.
+                    if let outcome = moved.first(where: { $0.from.id == title.id }) { switchSource(outcome.to) }
+                }
             }
             .seriesWebBrowser($web)
             .confirmationDialog("Mark \(marking.count) chapters as read?", isPresented: $confirmMark, titleVisibility: .visible) {
@@ -338,7 +341,7 @@ private struct MangaTitleDetailContent: View {
                     .accessibilityLabel("Chapters read")
             }
             if let url = record?.lastChapterURL, let point = record?.position(for: url) {
-                Text(point.chapterName + (point.completed ? " · Finished" : " · Page \(point.pageIndex + 1) of \(point.pageCount)"))
+                Text(point.chapterName + (point.completed ? " · Finished" : point.pageCount > 0 ? " · Page \(point.pageIndex + 1) of \(point.pageCount)" : ""))
                     .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("manga-reading-progress")
             }
             if model.loading { ProgressView("Loading chapters…").font(.subheadline) }

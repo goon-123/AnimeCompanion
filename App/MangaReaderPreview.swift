@@ -49,17 +49,25 @@ enum MangaReaderPreview {
     }
     static let runtimeSource = MangaRuntimeSource(index: 0, id: "preview-en", name: "Glass House", language: "en",
         homeURL: "https://webtoon-preview.invalid", supportsLatest: true)
+    /// `--ui-migration-preview` adds a second source with the same owned titles,
+    /// so migration and search-all-sources tests have a replacement to find.
+    /// Its address is a public documentation domain, so its website opens in
+    /// the in-app browser.
+    static var migrationActive: Bool { ProcessInfo.processInfo.arguments.contains("--ui-migration-preview") }
+    static let mirrorSource = MangaRuntimeSource(index: 1, id: "preview-mirror", name: "Harbor Mirror", language: "en",
+        homeURL: "https://example.org", supportsLatest: true)
+    static var runtimeSources: [MangaRuntimeSource] { migrationActive ? [runtimeSource, mirrorSource] : [runtimeSource] }
     static let descriptor: MangaExtensionDescriptor = {
         let value: [String: Any] = [
             "name": "Glass House", "packageName": package, "apiVersion": "1.6", "versionCode": 1, "versionName": "1.6.0",
             "apkURL": "https://webtoon-preview.invalid/source.apk", "contentWarning": 0, "sha256": String(repeating: "a", count: 64),
             "iconURL": "https://webtoon-preview.invalid/icon.png",
-            "sources": [["id": "preview-en", "name": "Glass House", "language": "en", "homeURL": "https://webtoon-preview.invalid"]]
+            "sources": runtimeSources.map { ["id": $0.id, "name": $0.name, "language": $0.language, "homeURL": $0.homeURL] }
         ]
         return try! JSONDecoder().decode(MangaExtensionDescriptor.self, from: JSONSerialization.data(withJSONObject: value))
     }()
     static var extensionState: MangaExtensionState {
-        let inspection = MangaExtensionInspectionPreview.make(package: package, source: runtimeSource)
+        let inspection = MangaExtensionInspectionPreview.make(package: package, sources: runtimeSources)
         var value = MangaExtensionState()
         value.repositoryAdded = true
         value.installations = [try! InstalledMangaExtension(descriptor: descriptor, inspection: inspection)]
@@ -192,11 +200,10 @@ private struct MangaPreviewIconTransport: HTTPTransport {
 }
 
 private enum MangaExtensionInspectionPreview {
-    static func make(package: String, source: MangaRuntimeSource) -> MangaExtensionInspection {
-        let data = try! JSONEncoder().encode(source)
-        let item = try! JSONSerialization.jsonObject(with: data)
+    static func make(package: String, sources: [MangaRuntimeSource]) -> MangaExtensionInspection {
+        let items = sources.map { try! JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) }
         return try! JSONDecoder().decode(MangaExtensionInspection.self, from:
-            JSONSerialization.data(withJSONObject: ["packageName": package, "versionName": "1.6.0", "sources": [item]]))
+            JSONSerialization.data(withJSONObject: ["packageName": package, "versionName": "1.6.0", "sources": items]))
     }
 }
 #endif
