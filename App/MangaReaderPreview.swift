@@ -137,8 +137,28 @@ enum MangaReaderPreview {
         }
         return SourceMangaPage(mangas: page == 1 ? titles.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) } : [], hasNext: false)
     }
+    /// `--ui-chapter-groups-preview`: a long list from three scanlation groups.
+    /// Harbor Scans has 1–60, Tide Team 1–40 and 50–60, Lantern TL 30–45, so
+    /// priority mode has overlaps to fold and gaps to fill.
+    static var chapterGroupsActive: Bool { ProcessInfo.processInfo.arguments.contains("--ui-chapter-groups-preview") }
+    static func groupedChapters(_ manga: SourceManga) -> [SourceMangaChapter] {
+        let groups: [(name: String, slug: String, has: (Int) -> Bool)] = [
+            ("Harbor Scans", "harbor", { _ in true }),
+            ("Tide Team", "tide", { $0 <= 40 || $0 >= 50 }),
+            ("Lantern TL", "lantern", { (30...45).contains($0) })
+        ]
+        // Newest first, as sources list them.
+        return (1...60).reversed().flatMap { number in
+            groups.enumerated().filter { $0.element.has(number) }.map { offset, group in
+                SourceMangaChapter(url: manga.url + "/\(group.slug)/\(number)", name: "Chapter \(number)",
+                                   uploadedAt: 1_700_000_000_000 + Int64(number) * 86_400_000 + Int64(offset) * 3_600_000,
+                                   scanlator: group.name, chapterNumber: Double(number))
+            }
+        }
+    }
     static func book(_ manga: SourceManga) -> MangaBook {
-        MangaBook(manga: manga, chapters: (1...4).reversed().map {
+        if chapterGroupsActive { return MangaBook(manga: manga, chapters: groupedChapters(manga)) }
+        return MangaBook(manga: manga, chapters: (1...4).reversed().map {
             SourceMangaChapter(url: manga.url + "/chapter/\($0)", name: "Chapter \($0)", uploadedAt: 1_790_000_000_000,
                               scanlator: "Owned preview", chapterNumber: Double($0))
         })

@@ -16,6 +16,13 @@ final class FirstRunSetupState: ObservableObject {
 
     static func prepare(defaults: UserDefaults = .standard, arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
         #if DEBUG
+        // Feed and chapter list tests start from nothing saved; relaunching
+        // without this flag checks that what they saved is still there.
+        if arguments.contains("--ui-fresh-feeds-and-chapters") {
+            for key in [DiscoveryFeeds.storageKey, ChapterListPreferences.storageKey, EpisodeOrderPreferences.storageKey, HomePreferences.storageKey] {
+                defaults.removeObject(forKey: key)
+            }
+        }
         if arguments.contains("--ui-onboarding-preview") {
             defaults.set("inProgress", forKey: lifecycleKey)
             defaults.set(0, forKey: stepKey)
