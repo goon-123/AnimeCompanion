@@ -64,6 +64,7 @@ struct AnimeDetailView: View {
     var body: some View {
         seriesScroll.seriesPosterSizing()
             .ignoresSafeArea(.container, edges: style == .cinematic ? .top : [])
+            .stickyListSpace()
             .background(Theme.background).navigationTitle(knownNavigationTitle).navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .companionDockHidden()

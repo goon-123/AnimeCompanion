@@ -36,6 +36,9 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
         XCTAssertTrue(tabs.buttons["Info"].isSelected)
         XCTAssertFalse(tabs.buttons["Read"].exists)
         tabs.buttons["Episodes"].tap()
+        let searchEpisodes = app.buttons["chapter-search-button"]
+        XCTAssertTrue(searchEpisodes.waitForExistence(timeout: 10))
+        searchEpisodes.tap()
         XCTAssertTrue(app.textFields["anime-episode-search"].waitForExistence(timeout: 10))
         tabs.buttons["Info"].tap()
         let strip = app.descendants(matching: .any).matching(identifier: "detail-watchlist-strip").firstMatch

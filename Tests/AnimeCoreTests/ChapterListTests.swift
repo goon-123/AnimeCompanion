@@ -96,6 +96,22 @@ final class ChapterListTests: XCTestCase {
         XCTAssertTrue(DeviceSyncPreferences.keys.contains(ChapterListPreferences.storageKey))
     }
 
+    func testEpisodeOrderIsRememberedPerAnime() {
+        var order = EpisodeOrderPreferences()
+        order.set(true, for: 21); order.set(true, for: 5); order.set(true, for: 21)
+        XCTAssertEqual(order.ids, [5, 21], "Changing a show again moves it to the newest end")
+        var restored = EpisodeOrderPreferences(saved: order.saved)
+        XCTAssertTrue(restored.newestFirst(21))
+        XCTAssertFalse(restored.newestFirst(99))
+        restored.set(false, for: 21)
+        XCTAssertEqual(EpisodeOrderPreferences(saved: restored.saved).ids, [5])
+        for id in 0..<(EpisodeOrderPreferences.limit + 10) { restored.set(true, for: 1000 + id) }
+        XCTAssertEqual(restored.ids.count, EpisodeOrderPreferences.limit)
+        XCTAssertFalse(restored.newestFirst(5), "The oldest choice goes first")
+        XCTAssertEqual(EpisodeOrderPreferences(saved: "not json").ids, [])
+        XCTAssertTrue(DeviceSyncPreferences.keys.contains(EpisodeOrderPreferences.storageKey))
+    }
+
     func testALongListStaysQuick() {
         let groups = ["Alpha", "Beta", "Gamma"]
         let list = (0..<6000).map { chapter(Double($0 / 3), group: groups[$0 % 3], uploaded: Int64($0), url: "/c/\($0)") }

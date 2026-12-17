@@ -20,7 +20,17 @@ struct AnimeEpisodesSection: View {
     @AppStorage(AnimeEpisodeFilter.storageKey) private var defaultFilter = AnimeEpisodeFilter.unwatched.rawValue
     @State private var filter: AnimeEpisodeFilter?
     @State private var query = ""
-    @State private var newest = false
+    @AppStorage(EpisodeOrderPreferences.storageKey) private var episodeOrder = ""
+    @State private var searching = false
+    @State private var optionsShown = false
+    @FocusState private var searchFocused: Bool
+    /// Newest first is remembered for each anime.
+    private var newest: Bool { EpisodeOrderPreferences(saved: episodeOrder).newestFirst(anime.id) }
+    private func setNewest(_ value: Bool) {
+        var order = EpisodeOrderPreferences(saved: episodeOrder)
+        order.set(value, for: anime.id)
+        withAnimation(.snappy(duration: 0.25)) { episodeOrder = order.saved }
+    }
     @State private var trackingError: String?
     @State private var upcomingExpanded = false
     @State private var upcomingLimit = 6
@@ -75,18 +85,41 @@ struct AnimeEpisodesSection: View {
     private func episodeContent(now: Date) -> some View {
         let groups = AnimeEpisodeReleaseGroups(anime: anime, episodes: available, now: now)
         let aired = filtered(groups.aired)
+        let narrowed = activeFilter != .all || !query.trimmingCharacters(in: .whitespaces).isEmpty
         return VStack(alignment: .leading, spacing: 14) {
             episodeHeader(now: now)
             if groups.hasUpcoming && activeFilter != .watched { upcomingDisclosure(groups) }
-            TextField("Search loaded episodes or titles", text: $query).textFieldStyle(.roundedBorder).autocorrectionDisabled()
-                .accessibilityIdentifier("anime-episode-search")
-            feedback
-            if aired.isEmpty && !loading { emptyEpisodes(groups) }
-            LazyVStack(spacing: 12) {
-                ForEach(Array(aired.prefix(displayLimit))) { episode in episodeCard(episode, released: true) }
+            StickyListHeader { stuck in
+                ChapterListToolbar(noun: ("episode", "episodes"), total: groups.aired.count, matching: narrowed ? aired.count : nil,
+                                   descending: newest, filterCount: activeFilter == .all ? 0 : 1, searching: searching, stuck: stuck,
+                                   accent: Theme.accent,
+                                   toggleSearch: {
+                                       withAnimation(.snappy(duration: 0.25)) { searching.toggle() }
+                                       if searching { searchFocused = true } else { query = "" }
+                                   },
+                                   flip: { setNewest(!newest) },
+                                   openFilters: { optionsShown = true })
+            } content: {
+                VStack(alignment: .leading, spacing: 14) {
+                    if searching {
+                        TextField("Search loaded episodes or titles", text: $query).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                            .focused($searchFocused).submitLabel(.search)
+                            .accessibilityIdentifier("anime-episode-search")
+                    }
+                    feedback
+                    if aired.isEmpty && !loading { emptyEpisodes(groups) }
+                    LazyVStack(spacing: 12) {
+                        ForEach(Array(aired.prefix(displayLimit))) { episode in episodeCard(episode, released: true) }
+                    }
+                    pagination(visibleCount: aired.count)
+                }.padding(.top, 6)
             }
-            pagination(visibleCount: aired.count)
             attribution
+        }
+        .sheet(isPresented: $optionsShown) {
+            EpisodeListOptionsSheet(filter: currentFilterBinding, newest: Binding(get: { newest }, set: { setNewest($0) }),
+                                    defaultFilter: AnimeEpisodeFilter.defaultValue(saved: defaultFilter),
+                                    makeDefault: { defaultFilter = activeFilter.rawValue })
         }
     }
     private func episodeHeader(now: Date) -> some View {
@@ -97,17 +130,6 @@ struct AnimeEpisodesSection: View {
                     .padding(.horizontal, 10).padding(.vertical, 5).background(Theme.accent.opacity(0.12), in: Capsule())
             }
             Spacer()
-            Menu {
-                Picker("Show episodes", selection: currentFilterBinding) {
-                    ForEach(AnimeEpisodeFilter.allCases) { Text($0.title).tag($0) }
-                }
-                Button { defaultFilter = activeFilter.rawValue } label: {
-                    Label(isDefaultFilter ? "Default: \(activeFilter.title)" : "Make \(activeFilter.title) the default",
-                          systemImage: isDefaultFilter ? "checkmark.circle" : "pin")
-                }.disabled(isDefaultFilter).accessibilityIdentifier("episode-save-default-filter")
-                Toggle("Newest first", isOn: $newest)
-            } label: { Image(systemName: "line.3.horizontal.decrease.circle").font(.title2).frame(minWidth: 44, minHeight: 44) }
-                .accessibilityLabel("Episode filters and default").accessibilityIdentifier("episode-filter-options")
         }
     }
     private var feedback: some View {
@@ -244,6 +266,51 @@ struct AnimeEpisodesSection: View {
         } catch is CancellationError {} catch {
             if requestID == attempt { nextPageFailed = !reset; self.error = error.localizedDescription }
         }
+    }
+}
+
+/// Which episodes show and in what order, applied as they change.
+private struct EpisodeListOptionsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var filter: AnimeEpisodeFilter
+    @Binding var newest: Bool
+    let defaultFilter: AnimeEpisodeFilter
+    let makeDefault: () -> Void
+    @State private var saved = 0
+    var body: some View {
+        AppNavigationStack {
+            List {
+                Section("Show") {
+                    Picker("Show", selection: $filter) {
+                        ForEach(AnimeEpisodeFilter.allCases) { Text($0.title).tag($0) }
+                    }.pickerStyle(.segmented).accessibilityIdentifier("episode-filter-picker")
+                }
+                Section {
+                    Picker("Order", selection: $newest) {
+                        Label("Oldest first", systemImage: "arrow.up").tag(false)
+                        Label("Newest first", systemImage: "arrow.down").tag(true)
+                    }.pickerStyle(.inline).labelsHidden().accessibilityIdentifier("episode-order-picker")
+                } header: { Text("Order") } footer: { Text("Remembered for this anime. The arrow above the list flips it too.") }
+                Section {
+                    Button { makeDefault(); saved += 1 } label: {
+                        Label(filter == defaultFilter ? "Default: \(filter.title)" : "Make \(filter.title) the default for every anime",
+                              systemImage: filter == defaultFilter ? "checkmark.circle" : "pin")
+                    }.disabled(filter == defaultFilter).accessibilityIdentifier("episode-save-default-filter")
+                    if filter != defaultFilter || newest {
+                        Button("Reset", systemImage: "arrow.counterclockwise") { filter = defaultFilter; newest = false }
+                            .accessibilityIdentifier("episode-options-reset")
+                    }
+                }
+            }
+            .navigationTitle("Episodes").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) } }
+            .sensoryFeedback(.selection, trigger: filter)
+            .sensoryFeedback(.selection, trigger: newest)
+            .sensoryFeedback(.success, trigger: saved)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .tint(Theme.accent)
     }
 }
 

@@ -113,6 +113,7 @@ struct MangaBakaDetailView: View {
     }
     var body: some View {
         detailScroll.seriesPosterSizing().ignoresSafeArea(.container, edges: .top)
+            .stickyListSpace()
             .background(Theme.background).navigationTitle(series.displayTitle).navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar).companionDockHidden()
             .toolbar {

@@ -82,7 +82,11 @@ private struct MangaTitleDetailContent: View {
     @State private var expanded = false
     @State private var searchChapters = false
     @State private var chapterQuery = ""
-    @State private var chapterFilter = MangaChapterFilter.all
+    @AppStorage(ChapterListPreferences.storageKey) private var chapterSettings = ""
+    @State private var chapterOptionsShown = false
+    /// Filters set aside to show the current chapter, until the list is changed again.
+    @State private var filtersPaused = false
+    @FocusState private var chapterSearchFocused: Bool
     @State private var arranging = false
     @State private var sourceSettings = false
     @State private var marking: [SourceMangaChapter] = []
@@ -143,8 +147,28 @@ private struct MangaTitleDetailContent: View {
             return true
         }
     }
-    private var shownChapters: [SourceMangaChapter] {
-        MangaChapterBrowsing.chapters(model.chapters, record: record, query: chapterQuery, filter: chapterFilter, newestFirst: newestFirst)
+    /// Sorting, filters and group choices for every series; the older Newest first
+    /// switch becomes the default direction until something is saved.
+    private var chapterPreferences: ChapterListPreferences {
+        ChapterListPreferences(saved: chapterSettings.isEmpty ? nil : chapterSettings, legacyNewestFirst: newestFirst)
+    }
+    private func setChapterOptions(_ options: ChapterListOptions) {
+        var preferences = chapterPreferences
+        preferences.set(options, for: title.id)
+        filtersPaused = false
+        withAnimation(AppMotion.content(reduceMotion)) { chapterSettings = preferences.saved }
+    }
+    private func arrange(_ options: ChapterListOptions) -> ChapterListResult {
+        ChapterList.arrange(model.chapters, options: filtersPaused ? options.withoutFilters : options, record: record, query: chapterQuery)
+    }
+    /// What the reader steps through: the series in reading order, without hidden
+    /// groups and with one version of each chapter in priority mode.
+    private func readingSequence(for chapter: SourceMangaChapter) -> [SourceMangaChapter] {
+        let options = chapterPreferences.options(for: title.id)
+        guard options.groupMode == .priority || !options.hiddenGroups.isEmpty else { return model.chapters }
+        let groupsOnly = ChapterListOptions(sort: .source, groupMode: options.groupMode, hiddenGroups: options.hiddenGroups, groupPriority: options.groupPriority)
+        let sequence = ChapterList.arrange(model.chapters, options: groupsOnly, record: nil).chapters
+        return sequence.contains(chapter) ? sequence : model.chapters
     }
     private var readCount: Int {
         let read = Set((record?.positions ?? []).filter(\.completed).map(\.chapterURL))
@@ -250,6 +274,7 @@ private struct MangaTitleDetailContent: View {
                         navigationTitleVisible = visible
                     }.id(title.id))
             }.accessibilityIdentifier("manga-title-detail")
+                .stickyListSpace()
                 .refreshable { await loadChapters(force: true) }
                 .task(id: jumpToken) {
                     guard let jumpURL else { return }
@@ -463,38 +488,84 @@ private struct MangaTitleDetailContent: View {
         }.accessibilityIdentifier("mangabaka-linked-chapters")
     }
     private var chapterSection: some View {
-        LazyVStack(alignment: .leading, spacing: 12) {
-            HStack {
+        let preferences = chapterPreferences
+        let options = preferences.options(for: title.id)
+        let result = arrange(options)
+        let groups = ChapterList.groups(model.chapters)
+        let narrowed = (!filtersPaused && options.isFiltering) || !chapterQuery.trimmingCharacters(in: .whitespaces).isEmpty
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Chapters").font(.title3.bold())
-                    Text("\(model.chapters.count) total · \(model.chapters.count - readCount) unread").font(.caption).foregroundStyle(.secondary)
+                    Text("\(model.chapters.count - readCount) unread").font(.caption).foregroundStyle(.secondary)
+                        .contentTransition(.numericText())
                 }
                 Spacer()
-                Button { searchChapters.toggle(); if !searchChapters { chapterQuery = "" } } label: { Image(systemName: "magnifyingglass").frame(width: 40, height: 44) }
-                    .accessibilityLabel("Search chapters")
                 Menu {
-                    Toggle("Newest first", isOn: $newestFirst)
                     if !chaptersOnly, let nextChapter { Button("Show current chapter", systemImage: "bookmark") { jump(to: nextChapter) } }
                     Button("Mark all as read", systemImage: "checkmark.circle") { confirmRead(model.chapters) }
                         .disabled(model.chapters.isEmpty || updatingChapters || reading.loading || reading.unreadable)
-                } label: { Image(systemName: "line.3.horizontal.decrease").frame(width: 40, height: 44) }.accessibilityLabel("Chapter order and actions")
+                    Button("Sort & filter", systemImage: "line.3.horizontal.decrease") { chapterOptionsShown = true }
+                } label: { Image(systemName: "ellipsis.circle").font(.title3).frame(width: 44, height: 44) }
+                    .accessibilityLabel("Chapter actions").accessibilityIdentifier("manga-chapter-actions")
             }
-            Picker("Chapter status", selection: $chapterFilter) {
-                ForEach(MangaChapterFilter.allCases) { Text($0.title).tag($0) }
-            }.pickerStyle(.segmented).accessibilityIdentifier("manga-chapter-filter")
-            if searchChapters {
-                TextField("Chapter name or number", text: $chapterQuery).textFieldStyle(.roundedBorder).autocorrectionDisabled()
-                    .accessibilityIdentifier("manga-chapter-search")
-            }
-            if !model.loading && shownChapters.isEmpty && model.error == nil {
-                ContentUnavailableView("No chapters", systemImage: "text.book.closed", description: Text(model.chapters.isEmpty ? "This source returned no chapters." : "Try another search or read-status filter."))
-            }
-            ForEach(shownChapters) { chapter in
-                chapterRow(chapter).id("chapter:" + chapter.url)
+            StickyListHeader { stuck in
+                ChapterListToolbar(total: model.chapters.count, groups: groups.count, matching: narrowed ? result.chapters.count : nil,
+                                   sort: options.sort, descending: options.descending,
+                                   filterCount: filtersPaused ? 0 : options.activeFilterCount, searching: searchChapters, stuck: stuck,
+                                   toggleSearch: {
+                                       withAnimation(AppMotion.content(reduceMotion)) { searchChapters.toggle() }
+                                       if searchChapters { chapterSearchFocused = true } else { chapterQuery = "" }
+                                   },
+                                   flip: { var value = options; value.descending.toggle(); setChapterOptions(value) },
+                                   openFilters: { chapterOptionsShown = true })
+            } content: {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if searchChapters {
+                        TextField("Chapter name or number", text: $chapterQuery).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                            .focused($chapterSearchFocused).submitLabel(.search)
+                            .accessibilityIdentifier("manga-chapter-search")
+                    }
+                    if filtersPaused {
+                        Button { filtersPaused = false } label: {
+                            Label("Filters are off to show your current chapter. Turn them back on", systemImage: "line.3.horizontal.decrease.circle")
+                                .font(.caption).multilineTextAlignment(.leading)
+                        }.buttonStyle(.plain).foregroundStyle(MangaStyle.accent)
+                    }
+                    if !model.loading && result.chapters.isEmpty && model.error == nil {
+                        ContentUnavailableView {
+                            Label(model.chapters.isEmpty ? "No chapters" : "No matching chapters", systemImage: "text.book.closed")
+                        } description: {
+                            Text(model.chapters.isEmpty ? "This source returned no chapters." : "Nothing matches your search and filters.")
+                        } actions: {
+                            if !model.chapters.isEmpty && options.isFiltering {
+                                Button("Clear filters") { setChapterOptions(options.withoutFilters) }.accessibilityIdentifier("manga-chapter-clear-filters")
+                            }
+                        }
+                    }
+                    ForEach(result.chapters) { chapter in
+                        chapterRow(chapter, alternates: result.alternates[chapter.url] ?? []).id("chapter:" + chapter.url)
+                    }
+                }.padding(.top, 6)
             }
         }
+        .sheet(isPresented: $chapterOptionsShown) {
+            ChapterListOptionsSheet(
+                options: Binding(get: { chapterPreferences.options(for: title.id) }, set: { setChapterOptions($0) }),
+                groups: groups, defaults: preferences.defaults, hasOwnSettings: preferences.hasOwnSettings(title.id),
+                reset: {
+                    var value = chapterPreferences; value.reset(title.id)
+                    filtersPaused = false; chapterSettings = value.saved
+                },
+                saveAsDefault: {
+                    var value = chapterPreferences; value.setDefaults(value.options(for: title.id)); chapterSettings = value.saved
+                },
+                applyEverywhere: {
+                    var value = chapterPreferences; value.applyEverywhere(value.options(for: title.id)); chapterSettings = value.saved
+                })
+        }
     }
-    private func chapterRow(_ chapter: SourceMangaChapter) -> some View {
+    private func chapterRow(_ chapter: SourceMangaChapter, alternates: [SourceMangaChapter] = []) -> some View {
         let isRead = record?.position(for: chapter.url)?.completed == true
         let isCurrent = record?.lastChapterURL == chapter.url
         let isBookmarked = record?.bookmarks?.contains(chapter.url) == true
@@ -521,9 +592,26 @@ private struct MangaTitleDetailContent: View {
                         }.font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 4)
-                    Image(systemName: "play.fill").font(.caption).foregroundStyle(MangaStyle.accent)
-                }.padding(.vertical, 14).padding(.trailing, 12).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    if alternates.isEmpty { Image(systemName: "play.fill").font(.caption).foregroundStyle(MangaStyle.accent) }
+                }.padding(.vertical, 14).padding(.trailing, alternates.isEmpty ? 12 : 0).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityIdentifier("manga-chapter-\(model.chapters.firstIndex(of: chapter) ?? 0)")
+            if !alternates.isEmpty {
+                // Other groups' versions of this chapter, folded away by group priority.
+                Menu {
+                    Section("Other versions") {
+                        ForEach(alternates) { other in
+                            Button(ChapterList.group(of: other), systemImage: "play") { open(other) }
+                        }
+                    }
+                } label: {
+                    Text("+\(alternates.count)").font(.caption.weight(.semibold)).monospacedDigit()
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(MangaStyle.accent.opacity(0.14), in: Capsule()).foregroundStyle(MangaStyle.accent)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }.padding(.trailing, 6)
+                    .accessibilityLabel("\(alternates.count) other \(alternates.count == 1 ? "version" : "versions")")
+                    .accessibilityIdentifier("manga-chapter-versions")
+            }
         }.background(isCurrent ? MangaStyle.accent.opacity(0.09) : Theme.surface, in: RoundedRectangle(cornerRadius: 16))
             .contextMenu {
                 Button("Read from beginning", systemImage: "backward.end") { open(chapter, fromBeginning: true) }
@@ -537,11 +625,19 @@ private struct MangaTitleDetailContent: View {
                     Button("Mark read through this chapter", systemImage: "checkmark.circle.fill") { confirmRead(Array(model.chapters.prefix(index + 1))) }
                         .disabled(updatingChapters || reading.loading || reading.unreadable)
                 }
+                if !alternates.isEmpty {
+                    Menu("Other versions", systemImage: "square.stack") {
+                        ForEach(alternates) { other in Button(ChapterList.group(of: other)) { open(other) } }
+                    }
+                }
                 if let url = source.webURL(for: chapter.url) { ShareLink(item: url) { Label("Share chapter", systemImage: "square.and.arrow.up") } }
             }
     }
     private func jump(to chapter: SourceMangaChapter) {
-        chapterFilter = .all; chapterQuery = ""; jumpURL = chapter.url; jumpToken = UUID()
+        chapterQuery = ""; searchChapters = false
+        // Set filters aside, without changing them, when they hide the chapter.
+        if !arrange(chapterPreferences.options(for: title.id)).chapters.contains(chapter) { filtersPaused = true }
+        jumpURL = chapter.url; jumpToken = UUID()
     }
     private func confirmRead(_ chapters: [SourceMangaChapter]) { marking = chapters; confirmMark = true }
     /// Unsaving removes the whole series. Saving asks first when it looks like a saved series.
@@ -569,7 +665,9 @@ private struct MangaTitleDetailContent: View {
         default: return "Manga & manhwa"
         }
     }
-    private func open(_ chapter: SourceMangaChapter, fromBeginning: Bool = false) { reader = MangaReaderRoute(title: current, chapters: model.chapters, chapter: chapter, startAtBeginning: fromBeginning) }
+    private func open(_ chapter: SourceMangaChapter, fromBeginning: Bool = false) {
+        reader = MangaReaderRoute(title: current, chapters: readingSequence(for: chapter), chapter: chapter, startAtBeginning: fromBeginning)
+    }
     private func loadChapters(force: Bool = false) async {
         guard !Task.isCancelled, sourceReady, showMature || !matureSource else { return }
         await model.load(current, extensions: extensions, reading: reading, force: force || model.error != nil)

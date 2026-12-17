@@ -14,3 +14,24 @@ public enum AnimeEpisodeFilter: String, CaseIterable, Identifiable, Hashable, Co
         }
     }
 }
+
+/// Anime whose episode list runs newest first. Every other anime lists oldest first.
+public struct EpisodeOrderPreferences: Equatable, Sendable {
+    public static let storageKey = "episodes.newestFirst.v1"
+    public static let limit = 500
+    /// Most recently changed last, so the oldest choices are dropped first.
+    public private(set) var ids: [Int]
+    public init(saved: String? = nil) {
+        let decoded = saved.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode([Int].self, from: $0) } ?? []
+        var seen = Set<Int>()
+        ids = Array(decoded.reversed().filter { seen.insert($0).inserted }.reversed().suffix(Self.limit))
+    }
+    public func newestFirst(_ id: Int) -> Bool { ids.contains(id) }
+    public mutating func set(_ newestFirst: Bool, for id: Int) {
+        ids.removeAll { $0 == id }
+        guard newestFirst else { return }
+        ids.append(id)
+        if ids.count > Self.limit { ids.removeFirst(ids.count - Self.limit) }
+    }
+    public var saved: String { String(decoding: (try? JSONEncoder().encode(ids)) ?? Data("[]".utf8), as: UTF8.self) }
+}
