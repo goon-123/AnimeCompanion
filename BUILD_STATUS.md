@@ -1,6 +1,8 @@
 ## One design for series cards, layouts, covers and Stacks (0.62.67, build 222)
 
-IPA link: https://github.com/goon-123/AnimeCompanion/actions/runs/50110755132/artifacts/17147668837
+IPA link (with the fixes below, still build 222): to follow.
+
+First IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/50110755132/artifacts/17147668837
 
 - CI on main (run 50110755132): every job passed. Core regressions 883
   tests, 12 skipped, 0 failures (new `SeriesCollectionLayoutTests` and
@@ -13,9 +15,51 @@ IPA link: https://github.com/goon-123/AnimeCompanion/actions/runs/50110755132/ar
   two views whose initializer had become file-private, a CGFloat/Double
   ambiguity in the viewer and a corner radius call), a Linux import in
   the new Stacks tests and one Stacks decoding case.
-- UI tests: run 50104771018 on the throwaway branch
-  `claude/design-system-uitest`, still running when the IPA was ready
-  (results to follow).
+- UI tests on the throwaway branch `claude/design-system-uitest`
+  (runs 50104771018, 50136638438, 50157377143, 50183372492, 50198342434
+  and 50208034248), iPhone 16 and 11-inch iPad Pro, iOS 18.5:
+  - Passed on both: NativeVisualGallery (including swiping between
+    pictures and pulling down to close), AppSmoke library layouts,
+    DiscoveryFeeds, ExploreAndAddon, ExplorePresentation,
+    LibraryCustomization, all four MangaBakaStacks tests,
+    MangaBakaTracking, DiscoveryNavigation's Popular season test,
+    PhaseTwoNavigation's rotate-then-genre test and PolishedDesign's
+    three genre-tag tests (Library, Explore search, Explore grid).
+  - AppSmoke's Explore at a glance passed on iPhone. IPadLayout passed
+    on iPad in run 3 and failed in run 4 at My Library's "Library
+    options" menu: the older iPad issue below, which shows when the Home
+    tab is visible. AppSmoke's Explore at a glance fails on iPad for the
+    same reason.
+  - Three PolishedDesign tests fail on both devices in code build 222
+    didn't change. None of the 60 dispatches back to December 15 had
+    run them, so they had drifted; they need test fixes, not app fixes:
+    - Featured and shelf genres: its scroll helper expects a navigation
+      bar on Explore's main page, which has hidden it since November.
+    - Airing details: two views are named `detail-countdown`.
+    - Cinematic details: the page shows the series logo, not the text
+      title the test looks for.
+  - Test-only fixes along the way: tests follow build 222's screens and
+    the iPad Back button; the Popular season test launches with a test
+    flag so a fresh simulator doesn't open first-run setup; on iPad the
+    genre page itself (only in Explore's stack) shows Explore is open.
+
+Fixes after the first IPA (found by the UI tests):
+
+- **Full-screen viewer, swiping between pictures.** Swiping sideways
+  didn't change picture: the viewer's pull-down gesture blocked the
+  page view's own swipe. The viewer now pages itself: swipe past about
+  a fifth of the width, or flick; pull down to close; a zoomed picture
+  pans instead.
+- **Genre tags in Explore search results.** Tapping one left the search
+  page on top with the genre page underneath. The genre page now opens
+  on top, and Back returns to Explore.
+
+Older iPad issue found (not from build 222, not fixed in it): in the
+iPad sidebar layout with the Home tab shown, Explore's floating search
+button does nothing, and My Library has no navigation bar, so its ⋯
+menu (Display options, TorBox files, Account & settings) is missing.
+With Home hidden both work. The sidebar layout hasn't changed since at
+least December 3.
 
 What changed, in the order it was built (one commit each):
 
@@ -103,6 +147,12 @@ Phone checks for this build:
 5. Manga Explore: the Stacks row, a stack page, Save, the Saved shelf
    after a relaunch, and "In stacks" on a series' Similar tab.
 6. Search all sources: cards in each source's shelf are one size.
+7. Full-screen viewer (an anime's artwork gallery and a linked series'
+   covers): swipe sideways between pictures; pull down to close; when
+   zoomed in, dragging pans the picture instead of changing it.
+8. Explore search: search a title, tap a genre tag on a result. The
+   genre page opens on top with that genre selected, and Back returns
+   to Explore.
 
 ## Discovery feeds and the chapter list toolbar (0.62.66, build 221)
 

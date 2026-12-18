@@ -43,9 +43,30 @@ Cover viewer (`App/AnimeImageViewer.swift`):
 - `AnimeImageViewer(preview:gallery:)` draws a remembered copy first
   (`ArtworkPipeline.rememberedLargest`), then the full size;
   `.placeholderOnly` shows "Full size unavailable · Retry".
+- Paging is the viewer's own pager (an offset `HStack` and one
+  `DragGesture` that decides sideways, pull-down or neither from the
+  first movement), not `TabView(.page)`: on iOS 18 a drag gesture inside
+  a page TabView blocks its paging. `ZoomableAnimeArtwork` reports
+  `zoomed`; while zoomed, drags pan the picture.
 - Wired into `MangaTitleDetailView` (`manga-series-cover`),
   `MangaBakaDetailView` (`mangabaka-series-cover`) and the AniList pages
   that already used the viewer.
+
+Genre shortcuts: `AppNavigationStore.openGenre` clears Explore's path
+without animation, then appends the genre route 80 ms later. Replacing
+the path in one step left the old top page (Explore search) on screen
+over the genre page on iOS 18.
+
+UI tests (results in BUILD_STATUS.md):
+
+- A plain launch on a fresh simulator opens first-run setup; any `--ui-`
+  flag skips it (`DiscoveryNavigationTests` passes `--ui-live-catalog`,
+  a flag nothing else reads).
+- iPad: the sidebar folds away once a page opens, and the top tab
+  buttons report no selection, so tests can't read the selected tab
+  there. `IPadLayoutTests` skip on iPhone (portrait-only app).
+- Still to fix (tests, not app): PolishedDesign's featured-genres,
+  airing-details and cinematic-details tests; see BUILD_STATUS.md.
 
 Saved series and Explore:
 
