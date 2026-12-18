@@ -197,9 +197,11 @@ final class PolishedDesignUITests: XCTestCase {
     }
     @MainActor private func assertGenre(_ name: String, in app: XCUIApplication) {
         XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 15), "The \(name) page did not open\n" + app.debugDescription)
-        // On iPad the sidebar row, not the top tab button, reports the selection.
-        let exploreSelected = app.descendants(matching: .any).matching(NSPredicate(format: "(identifier == 'sidebar-tab-explore' OR label == 'Explore') AND selected == true")).firstMatch
-        XCTAssertTrue(exploreSelected.exists || app.appTab("Explore").isSelected)
+        // The phone tab bar reports the selected tab. On iPad the sidebar folds
+        // away once a page opens and the top tab buttons carry no selected trait;
+        // there the genre page itself shows Explore is open, as it lives only in
+        // Explore's navigation stack.
+        if UIDevice.current.userInterfaceIdiom != .pad { XCTAssertTrue(app.appTab("Explore").isSelected) }
         let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", name), object: app.buttons["discovery-genre"])
         XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 10), .completed, "The opened page must apply the tapped genre, not retain old filters")
         XCTAssertEqual(app.buttons["discovery-year"].label, "Year")

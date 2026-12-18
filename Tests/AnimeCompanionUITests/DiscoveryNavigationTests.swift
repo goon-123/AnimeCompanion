@@ -7,7 +7,11 @@ final class DiscoveryNavigationTests: XCTestCase {
     func testPopularSeasonKeepsVisibleResultsPaginationAndFiltersAfterDetails() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
-        let app = XCUIApplication(); app.launch()
+        let app = XCUIApplication()
+        // A fresh simulator opens first-run setup on a plain launch. Any --ui-
+        // flag skips it and opens Explore; no preview flag, so the catalog stays live.
+        app.launchArguments = ["--ui-live-catalog"]
+        app.launch()
         app.openExploreControl("explore-display-options")
         let options = app.navigationBars["Display options"]
         XCTAssertTrue(options.waitForExistence(timeout: 10))
