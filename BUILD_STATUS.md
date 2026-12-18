@@ -1,6 +1,9 @@
 ## One design for series cards, layouts, covers and Stacks (0.62.67, build 222)
 
-IPA link (with the fixes below, still build 222): to follow.
+IPA link (with the fixes below, still build 222): https://github.com/goon-123/AnimeCompanion/actions/runs/50232147143/artifacts/17200030062
+
+- CI on main for the fixes (run 50232147143, commit f38905a): every job
+  passed. Core regressions 883 tests, 12 skipped, 0 failures.
 
 First IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/50110755132/artifacts/17147668837
 
