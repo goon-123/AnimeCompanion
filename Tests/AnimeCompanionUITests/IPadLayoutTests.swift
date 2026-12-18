@@ -2,6 +2,10 @@ import XCTest
 import UIKit
 
 final class IPadLayoutTests: XCTestCase {
+    override func setUpWithError() throws {
+        // The app is portrait-only on iPhone; CI runs this class on iPad.
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "iPad layouts")
+    }
     @MainActor
     func testLibraryPosterGrowthGridDensityAndPersistenceWithoutRemovedShelves() throws {
         continueAfterFailure = false

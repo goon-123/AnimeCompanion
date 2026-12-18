@@ -402,15 +402,27 @@ final class AppNavigationStore: ObservableObject {
             supplementary = .init(kind: .genre(genre)); return
         }
         UserDefaults.standard.set("anime", forKey: "app.mediaSection")
-        var path = NavigationPath()
-        path.append(DiscoveryRoute(category: .trending, titleOverride: genre, genre: genre, shortcutID: UUID()))
-        explore.path = path
+        let route = DiscoveryRoute(category: .trending, titleOverride: genre, genre: genre, shortcutID: UUID())
         explore.animeID = nil
         explore.detailPath = NavigationPath()
         explore.column = .sidebar
         explore.visibility = .all
         selectedTab = .explore
+        guard !explore.path.isEmpty else { explore.path.append(route); return }
+        // Swapping a deeper stack (search, then its results) for the genre page in
+        // one step can leave the old top page on screen, with the genre page under
+        // it. Go back to Explore first, then open the genre page.
+        let state = explore
+        var transaction = Transaction(animation: nil); transaction.disablesAnimations = true
+        withTransaction(transaction) { state.path = NavigationPath() }
+        genreOpening?.cancel()
+        genreOpening = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled else { return }
+            state.path.append(route)
+        }
     }
+    private var genreOpening: Task<Void, Never>?
 
     func openMangaSearch(for anime: Anime) {
         openMangaSearch(titles: MangaSearchTitles.suggestions(for: anime))

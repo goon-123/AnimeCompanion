@@ -10,7 +10,9 @@ final class PolishedDesignUITests: XCTestCase {
         reveal(tags, in: app)
         XCTAssertTrue(tags.buttons["genre-1-Action"].exists)
         let sciFi = tags.buttons["genre-1-Sci-Fi"]
-        for _ in 0..<4 where !sciFi.isHittable { tags.swipeLeft() }
+        // Bring the whole tag into the row: a tap on a tag cut off at the row's
+        // edge lands on the row, which opens the series.
+        for _ in 0..<4 where !sciFi.isHittable || sciFi.frame.maxX > tags.frame.maxX { tags.swipeLeft() }
         XCTAssertTrue(sciFi.isHittable)
         XCTAssertLessThan(tags.frame.height, 65, "Genres must stay in one compact row")
         capture("Library-Scrollable-Genres")
@@ -69,7 +71,9 @@ final class PolishedDesignUITests: XCTestCase {
         let tags = app.descendants(matching: .any).matching(identifier: "explore-genres-1").firstMatch
         reveal(tags, in: app)
         let sciFi = tags.buttons["genre-1-Sci-Fi"]
-        for _ in 0..<4 where !sciFi.isHittable { tags.swipeLeft() }
+        // Bring the whole tag into the row: a tap on a tag cut off at the row's
+        // edge lands on the row, which opens the series.
+        for _ in 0..<4 where !sciFi.isHittable || sciFi.frame.maxX > tags.frame.maxX { tags.swipeLeft() }
         XCTAssertTrue(sciFi.isHittable)
         // The catalog search is titled "Anime search" when reached from the story search.
         XCTAssertTrue(app.navigationBars.matching(NSPredicate(format: "identifier IN %@", ["Search", "Anime search"])).firstMatch.exists,
@@ -193,7 +197,9 @@ final class PolishedDesignUITests: XCTestCase {
     }
     @MainActor private func assertGenre(_ name: String, in app: XCUIApplication) {
         XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 15), "The \(name) page did not open\n" + app.debugDescription)
-        XCTAssertTrue(app.appTab("Explore").isSelected)
+        // On iPad the sidebar row, not the top tab button, reports the selection.
+        let exploreSelected = app.descendants(matching: .any).matching(NSPredicate(format: "(identifier == 'sidebar-tab-explore' OR label == 'Explore') AND selected == true")).firstMatch
+        XCTAssertTrue(exploreSelected.exists || app.appTab("Explore").isSelected)
         let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", name), object: app.buttons["discovery-genre"])
         XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 10), .completed, "The opened page must apply the tapped genre, not retain old filters")
         XCTAssertEqual(app.buttons["discovery-year"].label, "Year")

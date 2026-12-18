@@ -59,8 +59,12 @@ final class DiscoveryNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["discovery-sort"].label.contains("AniList rating"))
         XCTAssertTrue(app.showsLayout("Grid"))
         XCTAssertTrue(app.buttons["discovery-columns"].label.contains("4 per row"))
+        // Cards narrower than 140 pt (four per row in a phone or tablet pane) leave
+        // the genres to the list; the genre filter above still reads Action.
         let genre = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-genres-")).firstMatch
-        XCTAssertTrue(genre.exists); XCTAssertTrue(genre.label.contains("Action"))
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "discovery-entry-")).firstMatch
+        if card.frame.width >= 140 { XCTAssertTrue(genre.exists); XCTAssertTrue(genre.label.contains("Action")) }
+        else { XCTAssertFalse(genre.exists) }
         capture("Popular-Season-Grid-Genres-And-Saved-Filters")
     }
 
