@@ -123,12 +123,14 @@ final class StabilityAndPerformanceUITests: XCTestCase {
         let picker = app.navigationBars["Choose genres & tags"]
         XCTAssertTrue(picker.waitForExistence(timeout: 3), "Tapping Tags keeps the editor open\n" + app.debugDescription)
 
-        let survival = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Survival'")).firstMatch
-        XCTAssertTrue(survival.waitForExistence(timeout: 10), app.debugDescription); survival.tap()
+        // 480 tags load lazily: find each through the search field, as a person would.
         let field = app.searchFields.firstMatch
         if !field.exists { app.swipeDown() }
         XCTAssertTrue(field.waitForExistence(timeout: 5), app.debugDescription)
-        field.tap(); field.typeText("Time")
+        field.tap(); field.typeText("Surviv")
+        let survival = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Survival'")).firstMatch
+        XCTAssertTrue(survival.waitForExistence(timeout: 10), "Tag search finds Survival\n" + app.debugDescription); survival.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + "Time")
         let loop = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Time Loop'")).firstMatch
         XCTAssertTrue(loop.waitForExistence(timeout: 10), "Tag search finds Time Loop\n" + app.debugDescription); loop.tap()
         capture("\(entry)-Tag-Search", app)
