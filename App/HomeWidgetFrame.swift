@@ -24,7 +24,7 @@ struct HomeWidgetFrame<Content: View>: View {
     @Binding var editing: Bool
     @Binding var dragging: HomeSlot?
     @State private var customizingShortcuts = false
-    @State private var editingFeed: DiscoveryFeed?
+    @State private var editor: DiscoveryFeedEditorRequest?
     let content: Content
     init(slot: HomeSlot, saved: Binding<String>, editing: Binding<Bool>, dragging: Binding<HomeSlot?>,
          @ViewBuilder content: () -> Content) {
@@ -51,7 +51,7 @@ struct HomeWidgetFrame<Content: View>: View {
             }
             .contentShape(Rectangle())
             .contextMenu {
-                if let feed { DiscoveryFeedMenu(feed: feed) { editingFeed = feed }; Divider() }
+                if let feed { DiscoveryFeedMenu(feed: feed) { editor = .edit(feed) }; Divider() }
                 Button("Edit Home", systemImage: "slider.horizontal.3") { editing = true }
                 shortcutActions
                 moveActions
@@ -64,7 +64,7 @@ struct HomeWidgetFrame<Content: View>: View {
                     HomeShortcutCustomizationView(savedOverride: $saved).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { customizingShortcuts = false } } }
                 }
             }
-            .sheet(item: $editingFeed) { DiscoveryFeedEditor(existing: $0) }
+            .discoveryFeedEditor($editor)
             .onDrop(of: [HomeWidgetDrag.type], delegate: HomeWidgetDropDelegate(target: slot, saved: $saved, dragging: $dragging, enabled: editing))
             // A feed keeps its own "discovery-feed-…" identifier.
             .accessibilityIdentifier(ifPresent: slot.feedID == nil ? "home-widget-" + name : nil)
@@ -86,7 +86,7 @@ struct HomeWidgetFrame<Content: View>: View {
             }
             Menu {
                 if let feed {
-                    Button("Edit feed", systemImage: "slider.horizontal.3") { editingFeed = feed }
+                    Button("Edit feed", systemImage: "slider.horizontal.3") { editor = .edit(feed) }
                     DiscoveryFeedStylePicker(feed: feed)
                 }
                 shortcutActions; moveActions; layoutActions; sizeActions

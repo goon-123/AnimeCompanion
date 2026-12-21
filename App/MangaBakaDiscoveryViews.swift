@@ -44,7 +44,8 @@ struct MangaBakaTaxonomyView: View {
             if mode == "genres" {
                 Section("Genres") { ForEach(genres) { genre in genreRow(genre) } }
             } else {
-                Section("\(tags.count.formatted()) tags") { ForEach(tags, id: \.id) { tag in tagRow(tag) } }
+                let shown = tags
+                Section("\(shown.count.formatted()) tags") { ForEach(shown, id: \.id) { tag in tagRow(tag) } }
             }
         }.navigationTitle(selecting ? "Choose genres & tags" : "Explore genres & tags")
             .navigationBarTitleDisplayMode(.inline)
@@ -74,8 +75,10 @@ struct MangaBakaTaxonomyView: View {
     }
     @ViewBuilder private func tagRow(_ tag: MangaBakaTag) -> some View {
         if selecting {
+            // Each control keeps its own tap area: a tap on the name never also
+            // opens the menu, and the reverse.
             HStack {
-                Button { include(tag) } label: { tagLabel(tag) }.foregroundStyle(.primary)
+                Button { include(tag) } label: { tagLabel(tag) }.foregroundStyle(.primary).buttonStyle(.borderless)
                 Spacer(minLength: 8)
                 if selection.tags.contains(where: { $0.id == tag.id }) { Image(systemName: "checkmark.circle.fill").foregroundStyle(.mint) }
                 if selection.excludedTags.contains(where: { $0.id == tag.id }) { Image(systemName: "minus.circle.fill").foregroundStyle(.orange) }
@@ -89,7 +92,8 @@ struct MangaBakaTaxonomyView: View {
                     Button("Clear tag") {
                         selection.tags.removeAll { $0.id == tag.id }; selection.excludedTags.removeAll { $0.id == tag.id }
                     }
-                } label: { Image(systemName: "ellipsis.circle").frame(minWidth: 32, minHeight: 36) }
+                } label: { Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44) }
+                    .buttonStyle(.borderless).accessibilityLabel("More for " + tag.label)
             }
         } else {
             NavigationLink(value: MangaBakaBrowseRoute(query: .init(tags: [tag]))) { tagLabel(tag) }
@@ -109,62 +113,76 @@ struct MangaBakaTaxonomyView: View {
     private func regularQuery() { if selection.shelf.isCurated { selection.shelf = .popular } }
 }
 
+/// Discovery's filters. As a sheet (Discovery) it keeps its own draft until
+/// Show results. Embedded (pushed inside the feed editor) every change goes
+/// straight to the editor's draft, so Back never loses a choice, and Done
+/// returns to the editor.
 struct MangaBakaFilterSheet: View {
     @EnvironmentObject private var preferences: AppStore
     @Environment(\.dismiss) private var dismiss
     @Binding private var query: MangaBakaQuery
     @State private var draft: MangaBakaQuery
-    init(query: Binding<MangaBakaQuery>) {
+    private let embedded: Bool
+    init(query: Binding<MangaBakaQuery>, embedded: Bool = false) {
         _query = query
+        self.embedded = embedded
         var value = query.wrappedValue
         value.contentRatings = []
         _draft = State(initialValue: value)
     }
     var body: some View {
-        AppNavigationStack {
-            Form {
-                Section {
-                    NavigationLink { MangaBakaContentSettingsView() } label: {
-                        LabeledContent("Content preferences", value: preferences.mangaBakaContent.summary)
-                    }
-                } header: { Text("Content ratings") }
-                footer: { Text("Results use your saved content preferences. No second rating selection is needed.") }
-                Section("Genres & tags") {
-                    NavigationLink { MangaBakaTaxonomyView(selection: $draft) } label: {
-                        Label("Browse all genres & tags", systemImage: "tag")
-                    }
-                    ForEach(draft.genres) { genre in
-                        selectedRow(genre.label, excluded: false) { draft.genres.removeAll { $0.value == genre.value } }
-                    }
-                    ForEach(draft.tags, id: \.self) { tag in selectedRow(tag.label, excluded: false) { draft.tags.removeAll { $0.id == tag.id } } }
-                    ForEach(draft.excludedTags, id: \.self) { tag in selectedRow(tag.label, excluded: true) { draft.excludedTags.removeAll { $0.id == tag.id } } }
-                }
-                if let publisher = draft.publisher {
-                    Section("Publisher") {
-                        selectedRow(publisher.name, excluded: false) { draft.publisher = nil }
-                    }
-                }
-                Section("Format & publication") {
-                    Picker("Format", selection: $draft.format) {
-                        Text("All formats").tag(MangaBakaFormat?.none)
-                        ForEach(MangaBakaFormat.allCases, id: \.self) { Text($0.label).tag(Optional($0)) }
-                    }
-                    Picker("Status", selection: $draft.status) {
-                        Text("Any status").tag(String?.none)
-                        ForEach(["releasing", "completed", "hiatus", "cancelled", "upcoming"], id: \.self) { Text($0.capitalized).tag(Optional($0)) }
-                    }
-                }
-                Button("Reset filters", role: .destructive) { draft = .init(shelf: query.shelf.isCurated ? .popular : query.shelf, text: query.text) }
-            }.navigationTitle("Discovery filters").navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Show results") {
-                            regularQuery(); query = draft; dismiss()
-                        }.fontWeight(.semibold)
-                    }
-                }
+        if embedded {
+            form.onChange(of: draft) { _, _ in apply() }
+        } else {
+            AppNavigationStack { form }
         }
+    }
+    private func apply() { regularQuery(); if query != draft { query = draft } }
+    private var form: some View {
+        Form {
+            Section {
+                NavigationLink { MangaBakaContentSettingsView() } label: {
+                    LabeledContent("Content preferences", value: preferences.mangaBakaContent.summary)
+                }
+            } header: { Text("Content ratings") }
+            footer: { Text("Results use your saved content preferences. No second rating selection is needed.") }
+            Section("Genres & tags") {
+                NavigationLink { MangaBakaTaxonomyView(selection: $draft) } label: {
+                    Label("Browse all genres & tags", systemImage: "tag")
+                }
+                ForEach(draft.genres) { genre in
+                    selectedRow(genre.label, excluded: false) { draft.genres.removeAll { $0.value == genre.value } }
+                }
+                ForEach(draft.tags, id: \.self) { tag in selectedRow(tag.label, excluded: false) { draft.tags.removeAll { $0.id == tag.id } } }
+                ForEach(draft.excludedTags, id: \.self) { tag in selectedRow(tag.label, excluded: true) { draft.excludedTags.removeAll { $0.id == tag.id } } }
+            }
+            if let publisher = draft.publisher {
+                Section("Publisher") {
+                    selectedRow(publisher.name, excluded: false) { draft.publisher = nil }
+                }
+            }
+            Section("Format & publication") {
+                Picker("Format", selection: $draft.format) {
+                    Text("All formats").tag(MangaBakaFormat?.none)
+                    ForEach(MangaBakaFormat.allCases, id: \.self) { Text($0.label).tag(Optional($0)) }
+                }
+                Picker("Status", selection: $draft.status) {
+                    Text("Any status").tag(String?.none)
+                    ForEach(["releasing", "completed", "hiatus", "cancelled", "upcoming"], id: \.self) { Text($0.capitalized).tag(Optional($0)) }
+                }
+            }
+            Button("Reset filters", role: .destructive) { draft = .init(shelf: query.shelf.isCurated ? .popular : query.shelf, text: query.text) }
+        }.navigationTitle("Discovery filters").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if !embedded {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(embedded ? "Done" : "Show results") {
+                        apply(); dismiss()
+                    }.fontWeight(.semibold).accessibilityIdentifier("discovery-filters-apply")
+                }
+            }
     }
     private func regularQuery() {
         if draft.shelf.isCurated && (draft.format != nil || draft.status != nil || draft.hasFacets) { draft.shelf = .popular }

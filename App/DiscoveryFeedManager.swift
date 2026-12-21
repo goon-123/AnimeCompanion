@@ -8,8 +8,7 @@ struct DiscoveryFeedManagerView: View {
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
     @AppStorage(HomePreferences.storageKey) private var home = ""
     @AppStorage("explore.layout.reading.v1") private var explore = ""
-    @State private var editing: DiscoveryFeed?
-    @State private var creating = false
+    @State private var editor: DiscoveryFeedEditorRequest?
     @State private var renaming: DiscoveryFeed?
     @State private var newName = ""
     @State private var deleting: DiscoveryFeed?
@@ -33,7 +32,7 @@ struct DiscoveryFeedManagerView: View {
             }
             if !feeds.items.isEmpty {
                 Section {
-                    Button { creating = true } label: { Label("New feed", systemImage: "plus.circle.fill") }
+                    Button { editor = .new() } label: { Label("New feed", systemImage: "plus.circle.fill") }
                         .disabled(feeds.isFull).accessibilityIdentifier("discovery-feeds-new")
                 } footer: {
                     Text(feeds.isFull ? "You have \(DiscoveryFeeds.limit) feeds, the most AniNext keeps. Delete one to add another."
@@ -51,8 +50,7 @@ struct DiscoveryFeedManagerView: View {
                 }
             }
         }
-        .sheet(item: $editing) { DiscoveryFeedEditor(existing: $0) }
-        .sheet(isPresented: $creating) { DiscoveryFeedEditor(query: MangaBakaQuery()) }
+        .discoveryFeedEditor($editor)
         .alert("Rename feed", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) { renaming = nil }
@@ -103,7 +101,7 @@ struct DiscoveryFeedManagerView: View {
             }.tint(.yellow)
         }
         .contextMenu {
-            Button("Edit", systemImage: "slider.horizontal.3") { editing = feed }
+            Button("Edit", systemImage: "slider.horizontal.3") { editor = .edit(feed) }
             Button("Rename", systemImage: "pencil") { newName = feed.name; renaming = feed }
             Button("Duplicate", systemImage: "plus.square.on.square") { DiscoveryFeedActions.duplicate(feed.id) }.disabled(feeds.isFull)
             Button(feed.favorite ? "Remove from favorites" : "Add to favorites", systemImage: feed.favorite ? "star.slash" : "star") {
@@ -127,13 +125,14 @@ struct DiscoveryFeedManagerView: View {
                 Text("Your own discovery channels").font(.title3.bold())
                 Text("Pick genres, tags and a sort in Manga Discovery, then tap Save as feed. The feed keeps finding new series for you.")
                     .font(.subheadline).foregroundStyle(.secondary)
-                HStack(spacing: 10) {
-                    NavigationLink(value: MangaBakaBrowseRoute(query: .init())) {
-                        Label("Open Discovery", systemImage: "magnifyingglass")
-                    }.buttonStyle(.borderedProminent)
-                    Button { creating = true } label: { Label("Build one here", systemImage: "slider.horizontal.3") }.buttonStyle(.bordered)
-                }
             }.padding(.vertical, 8).accessibilityElement(children: .contain).accessibilityIdentifier("discovery-feeds-empty")
+            // One action per row: a List row with a link and a button fires
+            // both on a tap, which opened Discovery under the new editor.
+            Button { editor = .new() } label: { Label("Build one here", systemImage: "slider.horizontal.3") }
+                .accessibilityIdentifier("discovery-feeds-build")
+            NavigationLink(value: MangaBakaBrowseRoute(query: .init())) {
+                Label("Open Discovery", systemImage: "magnifyingglass")
+            }
         }
         let examples = DiscoveryFeed.examples(genres: account.catalogGenres, tags: account.catalogTags)
         Section {
@@ -195,7 +194,7 @@ struct DiscoveryFeedPinPicker: View {
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
     @AppStorage(HomePreferences.storageKey) private var home = ""
     @AppStorage("explore.layout.reading.v1") private var explore = ""
-    @State private var creating = false
+    @State private var editor: DiscoveryFeedEditorRequest?
     private func pinned(_ id: UUID) -> Bool {
         place == .home ? DiscoveryFeedPins.home(id, saved: home) : DiscoveryFeedPins.explore(id, saved: explore)
     }
@@ -232,12 +231,13 @@ struct DiscoveryFeedPinPicker: View {
                 }
             }
             Section {
-                Button { creating = true } label: { Label("New feed", systemImage: "plus.circle.fill") }
-                    .disabled(feeds.isFull).accessibilityIdentifier("feed-pin-new")
+                Button { editor = .new(home: place == .home, explore: place == .explore) } label: {
+                    Label("New feed", systemImage: "plus.circle.fill")
+                }.disabled(feeds.isFull).accessibilityIdentifier("feed-pin-new")
             }
         }
         .navigationTitle("Discovery feeds").navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $creating) { DiscoveryFeedEditor(query: MangaBakaQuery(), pinHome: place == .home, pinExplore: place == .explore) }
+        .discoveryFeedEditor($editor)
     }
 }
 

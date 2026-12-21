@@ -164,7 +164,7 @@ struct ExploreRows<Content: View>: View {
     let widgetInset: CGFloat
     let content: (ExploreCatalogRow) -> Content
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
-    @State private var editingFeed: DiscoveryFeed?
+    @State private var editor: DiscoveryFeedEditorRequest?
     init(surface: ExploreSurface, refreshID: Int, widgetInset: CGFloat = 0, @ViewBuilder content: @escaping (ExploreCatalogRow) -> Content) {
         self.surface = surface; self.refreshID = refreshID; self.widgetInset = widgetInset; self.content = content
         _saved = AppStorage(wrappedValue: "", surface.storageKey)
@@ -180,7 +180,7 @@ struct ExploreRows<Content: View>: View {
             ForEach(rows) { row in
                 rowContent(row, feeds: feeds).contextMenu {
                     if let id = row.feedID, let feed = feeds[id] {
-                        DiscoveryFeedMenu(feed: feed) { editingFeed = feed }
+                        DiscoveryFeedMenu(feed: feed) { editor = .edit(feed) }
                         Divider()
                     }
                     if case .catalog(let catalog) = row, catalog.supportsCardSize {
@@ -203,7 +203,7 @@ struct ExploreRows<Content: View>: View {
                     description: Text("Use Customize Explore above to show catalog rows or add Home widgets."))
                     .accessibilityIdentifier("explore-empty-layout")
             }
-        }.sheet(item: $editingFeed) { DiscoveryFeedEditor(existing: $0) }
+        }.discoveryFeedEditor($editor)
     }
     @ViewBuilder private func rowContent(_ row: ExploreRow, feeds: DiscoveryFeeds) -> some View {
         switch row {

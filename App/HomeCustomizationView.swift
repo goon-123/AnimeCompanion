@@ -110,7 +110,7 @@ struct HomeWidgetPicker: View {
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
-    @State private var creatingFeed = false
+    @State private var editor: DiscoveryFeedEditorRequest?
     private var feedMatches: [DiscoveryFeed] {
         DiscoveryFeeds(saved: savedFeeds).arranged.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
     }
@@ -165,14 +165,14 @@ struct HomeWidgetPicker: View {
                     }.padding(.vertical, 6)
                 }
                 if query.isEmpty {
-                    Button { creatingFeed = true } label: { Label("New discovery feed", systemImage: "rectangle.stack.badge.plus") }
+                    Button { editor = .new(home: true, explore: false) } label: { Label("New discovery feed", systemImage: "rectangle.stack.badge.plus") }
                         .frame(minHeight: 44).disabled(DiscoveryFeeds(saved: savedFeeds).isFull).accessibilityIdentifier("home-new-feed")
                 }
             } header: { Text("Discovery feeds") } footer: {
                 if query.isEmpty { Text("Your saved Manga Discovery searches, kept up to date. Pinned feeds sit among your widgets.") }
             }
         }.searchable(text: $query, prompt: "Find a widget")
-            .sheet(isPresented: $creatingFeed) { DiscoveryFeedEditor(query: MangaBakaQuery(), pinHome: true, pinExplore: false) }
+            .discoveryFeedEditor($editor)
             .navigationTitle("Add widgets").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
     }

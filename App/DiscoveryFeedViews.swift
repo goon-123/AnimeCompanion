@@ -81,7 +81,7 @@ struct DiscoveryFeedSection: View {
     var preview: [MangaBakaSeries]? = nil
     /// Home and Explore give the feed a menu of their own that includes `DiscoveryFeedMenu`.
     var hostMenu = false
-    @State private var editing = false
+    @State private var editor: DiscoveryFeedEditorRequest?
     private var state: DiscoveryFeedLoader.State? { preview == nil ? loader.state(feed.id) : nil }
     private var items: [MangaBakaSeries] {
         let library = feed.excludeLibrary ? DiscoveryFeedLibrary.make(account: account, reading: reading, links: links) : DiscoveryLibrary()
@@ -102,8 +102,8 @@ struct DiscoveryFeedSection: View {
             guard preview == nil else { return }
             await loader.load(feed, api: account.api, contentFilter: preferences.mangaBakaContent)
         }
-        .contextMenu { if preview == nil && !hostMenu { DiscoveryFeedMenu(feed: feed) { editing = true } } }
-        .sheet(isPresented: $editing) { DiscoveryFeedEditor(existing: feed) }
+        .contextMenu { if preview == nil && !hostMenu { DiscoveryFeedMenu(feed: feed) { editor = .edit(feed) } } }
+        .discoveryFeedEditor($editor)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("discovery-feed-" + feed.name)
     }
@@ -316,7 +316,7 @@ struct DiscoveryFeedView: View {
     @Environment(\.dismiss) private var dismiss
     let id: UUID
     init(id: UUID) { self.id = id }
-    @State private var editing = false
+    @State private var editor: DiscoveryFeedEditorRequest?
     @State private var more: [MangaBakaSeries] = []
     @State private var page = 1
     @State private var hasMore = true
@@ -351,7 +351,7 @@ struct DiscoveryFeedView: View {
                             Label("No series yet", systemImage: "sparkle.magnifyingglass")
                         } description: {
                             Text(feed.excludeLibrary ? "Everything that matches is already in your library. Turn off “Leave out my library” to see it." : "Nothing matches these filters right now. New series appear here as they're added.")
-                        } actions: { Button("Edit feed") { editing = true }.buttonStyle(.borderedProminent).tint(feed.accent.color) }
+                        } actions: { Button("Edit feed") { editor = .edit(feed) }.buttonStyle(.borderedProminent).tint(feed.accent.color) }
                     }
                     if !items.isEmpty {
                         SeriesControlsRow(.feeds, identifier: "discovery-feed-layout", columnsIdentifier: "discovery-feed-columns") {
@@ -374,7 +374,7 @@ struct DiscoveryFeedView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Edit feed", systemImage: "slider.horizontal.3") { editing = true }
+                    Button("Edit feed", systemImage: "slider.horizontal.3") { editor = .edit(feed) }
                     NavigationLink(value: MangaBakaBrowseRoute(query: feed.query.query)) {
                         Label("Open in Discovery", systemImage: "magnifyingglass")
                     }
@@ -393,7 +393,7 @@ struct DiscoveryFeedView: View {
                     .accessibilityLabel("Feed options").accessibilityIdentifier("discovery-feed-options")
             }
         }
-        .sheet(isPresented: $editing) { DiscoveryFeedEditor(existing: feed) }
+        .discoveryFeedEditor($editor)
         .confirmationDialog("Delete “\(feed.name)”?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete feed", role: .destructive) { DiscoveryFeedActions.delete(feed.id); dismiss() }
         } message: { Text("The feed is removed from Home and Explore. Your library isn't changed.") }

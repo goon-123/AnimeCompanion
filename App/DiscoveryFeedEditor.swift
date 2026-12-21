@@ -17,8 +17,12 @@ struct DiscoveryFeedEditor: View {
     @State private var preview: [MangaBakaSeries] = []
     @State private var previewLoading = false
     @State private var previewError: String?
-    @State private var filtering = false
     @State private var confirmDelete = false
+    @State private var confirmDiscard = false
+    /// What the editor opened with, to tell whether anything would be lost.
+    @State private var original: DiscoveryFeed
+    @State private var originalHome: Bool
+    @State private var originalExplore: Bool
     @State private var saved = 0
     @FocusState private var naming: Bool
 
@@ -29,17 +33,21 @@ struct DiscoveryFeedEditor: View {
         // A fresh accent and icon each time, so new feeds don't all look alike.
         let accent = DiscoveryFeedAccent.allCases[feeds.count % DiscoveryFeedAccent.allCases.count]
         let symbol = DiscoveryFeed.symbols[(feeds.count * 5) % DiscoveryFeed.symbols.count]
-        _draft = State(initialValue: DiscoveryFeed(name: "", symbol: symbol, accent: accent, query: DiscoveryFeedQuery(query)))
-        _home = State(initialValue: pinHome)
-        _explore = State(initialValue: pinExplore)
+        let feed = DiscoveryFeed(name: "", symbol: symbol, accent: accent, query: DiscoveryFeedQuery(query))
+        _draft = State(initialValue: feed); _original = State(initialValue: feed)
+        _home = State(initialValue: pinHome); _originalHome = State(initialValue: pinHome)
+        _explore = State(initialValue: pinExplore); _originalExplore = State(initialValue: pinExplore)
     }
     init(existing: DiscoveryFeed) {
         isNew = false
-        _draft = State(initialValue: existing)
-        _home = State(initialValue: DiscoveryFeedPins.home(existing.id))
-        _explore = State(initialValue: DiscoveryFeedPins.explore(existing.id))
+        let home = DiscoveryFeedPins.home(existing.id), explore = DiscoveryFeedPins.explore(existing.id)
+        _draft = State(initialValue: existing); _original = State(initialValue: existing)
+        _home = State(initialValue: home); _originalHome = State(initialValue: home)
+        _explore = State(initialValue: explore); _originalExplore = State(initialValue: explore)
     }
     private var full: Bool { isNew && DiscoveryFeeds(saved: savedFeeds).isFull }
+    /// Unsaved changes: Cancel asks first, and a swipe down doesn't close.
+    private var hasChanges: Bool { draft != original || home != originalHome || explore != originalExplore }
     private var queryBinding: Binding<MangaBakaQuery> {
         Binding(get: { draft.query.query }, set: { draft.query = DiscoveryFeedQuery($0) })
     }
@@ -48,6 +56,7 @@ struct DiscoveryFeedEditor: View {
         AppNavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
+                    if full { fullNotice }
                     previewSection
                     nameSection
                     lookSection
@@ -59,13 +68,20 @@ struct DiscoveryFeedEditor: View {
             }.background(Theme.background)
                 .navigationTitle(isNew ? "New feed" : "Edit feed").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { if hasChanges { confirmDiscard = true } else { dismiss() } }
+                            .accessibilityIdentifier("discovery-feed-cancel")
+                            .confirmationDialog(isNew ? "Discard this feed?" : "Discard your changes?", isPresented: $confirmDiscard,
+                                                titleVisibility: .visible) {
+                                Button(isNew ? "Discard feed" : "Discard changes", role: .destructive) { dismiss() }
+                                Button("Keep editing", role: .cancel) {}
+                            }
+                    }
                     ToolbarItem(placement: .confirmationAction) {
                         Button(isNew ? "Save" : "Done") { save() }.fontWeight(.semibold).disabled(full)
                             .accessibilityIdentifier("discovery-feed-save")
                     }
                 }
-                .sheet(isPresented: $filtering) { MangaBakaFilterSheet(query: queryBinding) }
                 .confirmationDialog("Delete “\(draft.name)”?", isPresented: $confirmDelete, titleVisibility: .visible) {
                     Button("Delete feed", role: .destructive) { DiscoveryFeedActions.delete(draft.id); dismiss() }
                 } message: { Text("The feed is removed from Home and Explore. Your library isn't changed.") }
@@ -74,6 +90,16 @@ struct DiscoveryFeedEditor: View {
                 .sensoryFeedback(.selection, trigger: draft.accent)
                 .sensoryFeedback(.success, trigger: saved)
         }.presentationDetents([.large])
+            .interactiveDismissDisabled(hasChanges)
+    }
+
+    private var fullNotice: some View {
+        Label("You have \(DiscoveryFeeds.limit) feeds, the most AniNext keeps. Delete one to save this one.",
+              systemImage: "exclamationmark.circle")
+            .font(.subheadline).foregroundStyle(.orange)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+            .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .accessibilityIdentifier("discovery-feed-full")
     }
 
     private var previewSection: some View {
@@ -222,15 +248,23 @@ struct DiscoveryFeedEditor: View {
             }
         } label: { Label(draft.query.query.format?.label ?? "All formats", systemImage: "books.vertical") }
     }
+    /// Filters, then genres and tags, push inside the editor's own stack: no
+    /// second sheet on top of this one, so nothing there can close the editor,
+    /// and Back always returns to the draft.
     private var filterButton: some View {
-        Button { filtering = true } label: { Label("Genres, tags & status", systemImage: "slider.horizontal.3") }
-            .accessibilityIdentifier("discovery-feed-filters")
+        NavigationLink { MangaBakaFilterSheet(query: queryBinding, embedded: true) } label: {
+            Label("Genres, tags & status", systemImage: "slider.horizontal.3")
+        }.accessibilityIdentifier("discovery-feed-filters")
     }
 
     private var manageSection: some View {
         VStack(spacing: 10) {
             Button {
-                if let copy = DiscoveryFeedActions.duplicate(draft.id) { draft = copy; home = false; explore = false }
+                if let copy = DiscoveryFeedActions.duplicate(draft.id) {
+                    // The copy is saved already: editing it starts clean.
+                    draft = copy; home = false; explore = false
+                    original = copy; originalHome = false; originalExplore = false
+                }
             } label: { Label("Duplicate feed", systemImage: "plus.square.on.square").frame(maxWidth: .infinity) }
                 .buttonStyle(.bordered).disabled(DiscoveryFeeds(saved: savedFeeds).isFull)
             Button(role: .destructive) { confirmDelete = true } label: { Label("Delete feed", systemImage: "trash").frame(maxWidth: .infinity) }

@@ -47,7 +47,7 @@ struct MangaBakaBrowseView: View {
     @State private var query: MangaBakaQuery
     @StateObject private var model = MangaBakaBrowseModel()
     @State private var showingFilters = false
-    @State private var savingFeed = false
+    @State private var editor: DiscoveryFeedEditorRequest?
     private var layoutChoice = SeriesLayoutChoice(.mangaDiscovery)
     private var layout: String { layoutChoice.mode.rawValue }
     private var posters = PosterPreferences(.library)
@@ -68,7 +68,7 @@ struct MangaBakaBrowseView: View {
                             Text(filterSummary).font(.caption).foregroundStyle(.mint).fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             // Turn this combination into a feed that keeps updating.
-                            Button { savingFeed = true } label: {
+                            Button { editor = .new(query) } label: {
                                 Label("Save as feed", systemImage: "rectangle.stack.badge.plus").font(.caption.weight(.semibold))
                             }.buttonStyle(.borderedProminent).controlSize(.small).tint(.mint)
                                 .accessibilityIdentifier("discovery-save-feed-inline")
@@ -104,11 +104,11 @@ struct MangaBakaBrowseView: View {
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query.text, prompt: "Search titles in every format")
             .sheet(isPresented: $showingFilters) { MangaBakaFilterSheet(query: $query) }
-            .sheet(isPresented: $savingFeed) { DiscoveryFeedEditor(query: query) }
+            .discoveryFeedEditor($editor)
             .onChange(of: preferences.mangaBakaContent) { _, _ in query.contentRatings = [] }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { savingFeed = true } label: { Image(systemName: "rectangle.stack.badge.plus") }
+                    Button { editor = .new(query) } label: { Image(systemName: "rectangle.stack.badge.plus") }
                         .accessibilityLabel("Save as feed").accessibilityIdentifier("discovery-save-feed")
                     Button { showingFilters = true } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Genres, tags and content ratings")
                 }

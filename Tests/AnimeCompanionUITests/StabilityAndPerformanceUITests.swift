@@ -119,7 +119,9 @@ final class StabilityAndPerformanceUITests: XCTestCase {
         XCTAssertTrue(waitFor(NSPredicate(format: "label CONTAINS '480'"), tagsSegment, timeout: 15), "The taxonomy loads\n" + app.debugDescription)
         tagsSegment.tap()
         capture("\(entry)-Tags", app)
-        XCTAssertTrue(name.exists, "Tapping Tags keeps the editor open\n" + app.debugDescription)
+        // The tag picker lives inside the editor: while it shows, the editor is open.
+        let picker = app.navigationBars["Choose genres & tags"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 3), "Tapping Tags keeps the editor open\n" + app.debugDescription)
 
         let survival = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Survival'")).firstMatch
         XCTAssertTrue(survival.waitForExistence(timeout: 10), app.debugDescription); survival.tap()
@@ -130,7 +132,7 @@ final class StabilityAndPerformanceUITests: XCTestCase {
         let loop = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Time Loop'")).firstMatch
         XCTAssertTrue(loop.waitForExistence(timeout: 10), "Tag search finds Time Loop\n" + app.debugDescription); loop.tap()
         capture("\(entry)-Tag-Search", app)
-        XCTAssertTrue(name.exists, "Searching tags keeps the editor open\n" + app.debugDescription)
+        XCTAssertTrue(picker.exists, "Searching tags keeps the editor open\n" + app.debugDescription)
         // The search bar's own Cancel, not a sheet's: the one level with the field.
         let cancels = app.buttons.matching(NSPredicate(format: "label == 'Cancel'")).allElementsBoundByIndex
         if let cancelSearch = cancels.first(where: { $0.isHittable && abs($0.frame.midY - field.frame.midY) < 40 }) { cancelSearch.tap() }
