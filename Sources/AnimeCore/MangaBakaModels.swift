@@ -325,15 +325,19 @@ public struct MangaBakaPage<Item: Decodable & Sendable>: Decodable, Sendable {
     public let page: Int
     public let hasNext: Bool
     public let hasPagination: Bool
+    /// How many items the server sent, before content settings or duplicate
+    /// checks left any out. A page of nothing but hidden items is not the end.
+    public let received: Int
     /// Public discovery rails are finite selections, even if a provider
     /// accidentally attaches ordinary search pagination to their response.
     init(selection: [Item]) {
-        items = selection; total = nil; page = 1; hasNext = false; hasPagination = false
+        items = selection; total = nil; page = 1; hasNext = false; hasPagination = false; received = selection.count
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: MBKey.self)
         if c.contains(.data) { items = try c.decode([Item].self, forKey: .data) }
         else { items = try c.decode([Item].self, forKey: .results) }
+        received = items.count
         if let p = try? c.nestedContainer(keyedBy: MBKey.self, forKey: .pagination) {
             hasPagination = true
             total = p.mbInt(.count); page = max(1, p.mbInt(.page) ?? 1)
@@ -342,13 +346,19 @@ public struct MangaBakaPage<Item: Decodable & Sendable>: Decodable, Sendable {
     }
     /// The same page with only the items kept, its paging unchanged.
     func keeping(_ isIncluded: (Item) -> Bool) -> Self {
-        Self(items: items.filter(isIncluded), total: total, page: page, hasNext: hasNext, hasPagination: hasPagination)
+        Self(items: items.filter(isIncluded), total: total, page: page, hasNext: hasNext, hasPagination: hasPagination, received: received)
     }
     func withLibraryPaging(requestedPage: Int, limit: Int) -> Self {
-        Self(items: items, total: total, page: requestedPage, hasNext: hasPagination ? hasNext : items.count >= limit, hasPagination: hasPagination)
+        Self(items: items, total: total, page: requestedPage, hasNext: hasPagination ? hasNext : items.count >= limit,
+             hasPagination: hasPagination, received: received)
     }
-    private init(items: [Item], total: Int?, page: Int, hasNext: Bool, hasPagination: Bool) {
-        self.items = items; self.total = total; self.page = page; self.hasNext = hasNext; self.hasPagination = hasPagination
+    /// A page built in code, as previews and tests describe one.
+    public init(items: [Item], page: Int, hasNext: Bool, received: Int? = nil) {
+        self.init(items: items, total: nil, page: page, hasNext: hasNext, hasPagination: true, received: received ?? items.count)
+    }
+    private init(items: [Item], total: Int?, page: Int, hasNext: Bool, hasPagination: Bool, received: Int) {
+        self.items = items; self.total = total; self.page = page; self.hasNext = hasNext
+        self.hasPagination = hasPagination; self.received = received
     }
 }
 

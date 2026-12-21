@@ -184,7 +184,9 @@ struct MangaBakaStacksShelf: View {
     @EnvironmentObject private var preferences: AppStore
     private var saved = SavedMangaBakaStacks()
     @State private var stacks: [MangaBakaStack] = []
-    @State private var loading = false
+    /// Starts true: before the first load the row shows card-sized
+    /// placeholders, never "No stacks match your content settings."
+    @State private var loading = true
     @State private var error: String?
     @State private var retry = 0
     var body: some View {
@@ -232,6 +234,14 @@ struct MangaBakaStacksShelf: View {
         .task(id: "\(preferences.mangaBakaContent)-\(retry)") { await load(refresh: retry > 0) }
     }
     private func load(refresh: Bool) async {
+        // The saved copy first, so the row has its cards on the first frame
+        // after a launch; the request then only replaces what changed.
+        if stacks.isEmpty, !refresh {
+            let filter = preferences.mangaBakaContent
+            var cached = await account.api.cachedStacks(.featured, limit: 12, contentFilter: filter)?.items ?? []
+            if cached.isEmpty { cached = await account.api.cachedStacks(.trending, limit: 12, contentFilter: filter)?.items ?? [] }
+            if !cached.isEmpty, stacks.isEmpty { stacks = cached }
+        }
         loading = true; defer { loading = false }
         do {
             var found = try await account.api.stacks(.featured, limit: 12, contentFilter: preferences.mangaBakaContent, refresh: refresh).items
@@ -239,10 +249,11 @@ struct MangaBakaStacksShelf: View {
                 found = try await account.api.stacks(.trending, limit: 12, contentFilter: preferences.mangaBakaContent, refresh: refresh).items
             }
             guard !Task.isCancelled else { return }
-            stacks = found; error = nil
+            if found != stacks { stacks = found }
+            error = nil
             saved.refresh(from: found)
-        } catch is CancellationError {} catch {
-            guard !Task.isCancelled else { return }
+        } catch {
+            guard !Task.isCancelled, !error.isCancellation else { return }
             // Stacks already shown stay; only an empty row shows the failure.
             if stacks.isEmpty { self.error = error.localizedDescription }
         }
@@ -256,10 +267,11 @@ struct MangaBakaStacksView: View {
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var preferences: AppStore
     @State private var shelf: MangaBakaStackShelf
-    @State private var stacks: [MangaBakaStack] = []
-    @State private var page = 1
-    @State private var hasNext = false
-    @State private var loading = false
+    /// Every page of the list shown, each stack once, one request at a time.
+    @State private var paging = MangaBakaStackPaging()
+    /// The list and content settings `paging` holds, so coming back to this
+    /// page shows what was there without asking again.
+    @State private var loadedKey: String?
     @State private var error: String?
     @State private var width: CGFloat = 0
     private var layout = SeriesLayoutChoice(.stacks)
@@ -268,12 +280,16 @@ struct MangaBakaStacksView: View {
     init(initial: MangaBakaStackShelf = .featured) { _shelf = State(initialValue: initial) }
 
     private var shown: [MangaBakaStack] {
-        shelf == .saved ? saved.value.stacks.filter { $0.isVisible(contentFilter: preferences.mangaBakaContent) } : stacks
+        shelf == .saved ? saved.value.stacks.filter { $0.isVisible(contentFilter: preferences.mangaBakaContent) } : paging.items
     }
+    private var loading: Bool { shelf != .saved && paging.pending != nil }
+    private var key: String { "\(shelf.rawValue)-\(preferences.mangaBakaContent)" }
     var body: some View {
         let shown = shown, savedIDs = saved.ids
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            // Not lazy: the grid and list inside are, and a lazy stack around
+            // them would add and remove the page footer as cells scroll by.
+            VStack(alignment: .leading, spacing: 16) {
                 Text("Lists of series put together by MangaBaka's readers and staff: themes, moods, rankings and reading orders.")
                     .font(.subheadline).foregroundStyle(.secondary)
                 Picker("Stacks", selection: $shelf) {
@@ -290,7 +306,7 @@ struct MangaBakaStacksView: View {
                 #endif
                 if let error, shown.isEmpty {
                     NoticeView(message: error) { Task { await reload(refresh: true) } }
-                } else if shown.isEmpty && !loading {
+                } else if shown.isEmpty && (shelf == .saved || (paging.loaded && !loading)) {
                     ContentUnavailableView(shelf == .saved ? "No saved stacks" : "No stacks", systemImage: "square.stack.3d.up",
                         description: Text(shelf == .saved ? "Save a stack from its page or by touching and holding it." : "No stacks match your content settings."))
                 }
@@ -303,8 +319,8 @@ struct MangaBakaStacksView: View {
                         link(stack) { MangaBakaStackRow(stack: stack, saved: savedIDs.contains(stack.id), posterWidth: posters.width(in: width)) }
                     }
                 }
-                if shelf != .saved && hasNext && error == nil {
-                    AutomaticPageFooter(cursor: page, ready: !loading) { await loadMore() }
+                if shelf != .saved && paging.hasMore && error == nil {
+                    AutomaticPageFooter(cursor: paging.loadedPage, ready: paging.canLoadMore) { await loadMore() }
                 }
                 if loading { ProgressView().frame(maxWidth: .infinity).padding() }
                 else if let error, !shown.isEmpty { NoticeView(message: error) { Task { await loadMore() } } }
@@ -315,7 +331,11 @@ struct MangaBakaStacksView: View {
         .background(Theme.background)
         .navigationTitle("MangaBaka Stacks").navigationBarTitleDisplayMode(.inline)
         .refreshable { await reload(refresh: true) }
-        .task(id: "\(shelf.rawValue)-\(preferences.mangaBakaContent)") { await reload(refresh: false) }
+        .task(id: key) {
+            // Back from a stack: the list, its pages and the scroll position stay.
+            guard loadedKey != key || !paging.loaded else { return }
+            await reload(refresh: false)
+        }
         .accessibilityIdentifier("stacks-browser")
     }
     private func link<Label: View>(_ stack: MangaBakaStack, @ViewBuilder label: () -> Label) -> some View {
@@ -328,32 +348,37 @@ struct MangaBakaStacksView: View {
         if shelf == .saved { return count == 1 ? "1 saved stack" : "\(count) saved stacks" }
         return count == 1 ? "1 stack" : "\(count) stacks"
     }
+    /// The first page again: a different list or content settings start
+    /// empty, with the saved copy shown at once; a pull to refresh keeps the
+    /// stacks shown until the fresh page arrives, then fetches later pages fresh too.
     private func reload(refresh: Bool) async {
-        guard shelf != .saved else { stacks = []; error = nil; hasNext = false; return }
-        let requested = shelf
-        loading = true; defer { loading = false }
+        guard shelf != .saved else { paging = MangaBakaStackPaging(); loadedKey = nil; error = nil; return }
+        let requested = shelf, filter = preferences.mangaBakaContent, requestedKey = key
+        let ticket = paging.restart(fresh: refresh, clear: !refresh)
+        if !refresh, let cached = await account.api.cachedStacks(requested, page: 1, contentFilter: filter) {
+            paging.showCached(cached, for: ticket)
+        }
         do {
-            let result = try await account.api.stacks(requested, page: 1, contentFilter: preferences.mangaBakaContent, refresh: refresh)
-            guard !Task.isCancelled, requested == shelf else { return }
-            stacks = result.items; page = 1; hasNext = result.hasNext; error = nil
+            let result = try await account.api.stacks(requested, page: 1, contentFilter: filter, refresh: refresh)
+            guard paging.receive(result, for: ticket) else { return }
+            loadedKey = requestedKey; error = nil
             saved.refresh(from: result.items)
-        } catch is CancellationError {} catch {
-            guard !Task.isCancelled, requested == shelf else { return }
+        } catch {
+            paging.fail(ticket)
+            guard !error.isCancellation, requested == shelf else { return }
             self.error = error.localizedDescription
         }
     }
+    /// The page after the last one that arrived, unless one is on its way.
     private func loadMore() async {
-        guard shelf != .saved, hasNext, !loading else { return }
-        let requested = shelf, next = page + 1
-        loading = true; defer { loading = false }
+        guard shelf != .saved, let ticket = paging.next() else { return }
+        let requested = shelf, filter = preferences.mangaBakaContent
         do {
-            let result = try await account.api.stacks(requested, page: next, contentFilter: preferences.mangaBakaContent)
-            guard requested == shelf else { return }
-            let known = Set(stacks.map(\.id))
-            stacks += result.items.filter { !known.contains($0.id) }
-            page = next; hasNext = result.hasNext && !result.items.isEmpty; error = nil
-        } catch is CancellationError {} catch {
-            guard requested == shelf else { return }
+            let result = try await account.api.stacks(requested, page: ticket.page, contentFilter: filter, refresh: paging.fresh)
+            if paging.receive(result, for: ticket) { error = nil }
+        } catch {
+            paging.fail(ticket)
+            guard !error.isCancellation, requested == shelf else { return }
             self.error = error.localizedDescription
         }
     }
@@ -507,8 +532,8 @@ struct MangaBakaStackView: View {
             guard !Task.isCancelled else { return }
             detail = value; error = nil
             saved.refresh(from: [value.stack])
-        } catch is CancellationError {} catch {
-            guard !Task.isCancelled else { return }
+        } catch {
+            guard !Task.isCancelled, !error.isCancellation else { return }
             self.error = error.localizedDescription
         }
     }
