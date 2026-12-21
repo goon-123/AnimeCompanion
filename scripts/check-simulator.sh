@@ -226,6 +226,7 @@ fi
 if [[ "$test_scope" == reader ]]; then
   test_arguments=(
     -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testFeedEditorFromManagerKeepsItsDraftThroughTags
+    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testFeedEditorFromSearchKeepsItsDraftThroughTags
   )
 fi
 if [[ "$test_scope" == runtime ]]; then
