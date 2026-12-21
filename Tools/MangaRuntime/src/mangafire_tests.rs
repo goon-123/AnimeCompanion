@@ -127,3 +127,226 @@ fn mangafire_1_6_41_reports_captcha_for_manual_verification() {
         "websiteVerification"
     );
 }
+
+/// MangaFire 1.6.44 signs every API request with an HMAC of the current
+/// 10-minute period (`Clock.System.now().epochSeconds / 10.minutes.inWholeSeconds`),
+/// reads its keys through a WebView message bridge, and gets some replies
+/// AES-GCM encrypted over raw deflate. It is built against tachiyomix 1.7 and
+/// probes the host's source model by reflection, so on this runtime it must
+/// fall back to the joined `genre` and `scanlator` strings.
+///
+/// Owned data only: the keys are synthetic and the encrypted chapter list is
+/// `mangafire-v2-chapters.json`, raw-deflated and sealed with `DATA_KEY` and
+/// the 12-byte IV that starts `mangafire-v2-chapters.enc`.
+mod v1_6_44 {
+    use super::*;
+    use hmac::{Hmac, KeyInit as _, Mac as _};
+    use std::cell::{Cell, RefCell};
+    use std::collections::VecDeque;
+    use std::rc::Rc;
+
+    const SIGN_KEY: &str = "6f776e65642d7369676e2d6b6579";
+    const DATA_KEY: &str = "6f776e65642d6461746100000000000000000000000000000000000000000001";
+
+    fn apk() -> Vec<u8> {
+        std::fs::read(format!(
+            "{}/tachiyomi-all.mangafire-v1.6.44.apk",
+            std::env::var("MANGA_TEST_APK_DIR").unwrap()
+        ))
+        .unwrap()
+    }
+
+    fn hex(text: &str) -> Vec<u8> {
+        (0..text.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    fn base36(mut value: u64) -> String {
+        let digits = b"0123456789abcdefghijklmnopqrstuvwxyz";
+        let mut out = Vec::new();
+        loop {
+            out.push(digits[(value % 36) as usize]);
+            value /= 36;
+            if value == 0 {
+                break;
+            }
+        }
+        out.reverse();
+        String::from_utf8(out).unwrap()
+    }
+
+    /// The vrf the site expects: `prefix.period.` and the first 16 URL-safe
+    /// Base64 characters of HMAC-SHA256(period + "\n" + path?query).
+    fn check_signature(url: &str) {
+        let (base, vrf) = url
+            .rsplit_once("&vrf=")
+            .or_else(|| url.rsplit_once("?vrf="))
+            .unwrap_or_else(|| panic!("unsigned: {url}"));
+        let target = &base[base.find("/api/").unwrap()..];
+        let mut parts = vrf.splitn(3, '.');
+        assert_eq!(parts.next(), Some("ownedprefix"), "{url}");
+        let period = parts.next().unwrap();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        // 10 minutes, so `inWholeSeconds` must have answered 600.
+        assert!(
+            [base36(now / 600), base36(now / 600 - 1)].contains(&period.to_owned()),
+            "period {period} for {now}"
+        );
+        let mut mac = <Hmac<sha2::Sha256>>::new_from_slice(&hex(SIGN_KEY)).unwrap();
+        mac.update(format!("{period}\n{target}").as_bytes());
+        let expected =
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes());
+        assert_eq!(parts.next(), Some(&expected[..16]), "{url}");
+    }
+
+    fn fixture_bytes(name: &str) -> Vec<u8> {
+        std::fs::read(format!(
+            "{}/../../Tests/MangaRuntimeTests/OwnedFixtures/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap()
+    }
+
+    /// Serves the home page, a scripted browser that posts the synthetic keys
+    /// over the extension's bridge, and the owned API replies.
+    fn host() -> impl Fn(&HttpData) -> HttpResp {
+        let events = Rc::new(RefCell::new(VecDeque::<Value>::new()));
+        let bridges = Rc::new(RefCell::new(Vec::<String>::new()));
+        let signed = Rc::new(Cell::new(0));
+        move |request: &HttpData| {
+            if request.method == "AC_BROWSER" {
+                let value: Value = serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
+                eprintln!("mangafire browser: {}", value["op"]);
+                let reply = match value["op"].as_str().unwrap() {
+                    "load" => {
+                        *bridges.borrow_mut() = value["bridges"]
+                            .as_array()
+                            .map(|names| {
+                                names
+                                    .iter()
+                                    .map(|v| v.as_str().unwrap().to_owned())
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        let html = value.to_string();
+                        assert!(
+                            html.contains("https://cdn.example/assets/polyfill-owned.js"),
+                            "{html}"
+                        );
+                        let bridge = bridges
+                            .borrow()
+                            .first()
+                            .cloned()
+                            .unwrap_or_else(|| "bridge".into());
+                        events.borrow_mut().extend([
+                            json!({"type":"started","url":value["url"]}),
+                            json!({"type":"finished","url":value["url"]}),
+                            json!({"type":"message","name":bridge,"method":"postMessage","message":json!({"prefix":"ownedprefix","sign":SIGN_KEY,"data":DATA_KEY}).to_string()}),
+                        ]);
+                        json!({})
+                    }
+                    "next" => events
+                        .borrow_mut()
+                        .pop_front()
+                        .expect("Browser must resolve from owned data"),
+                    "close" | "stop" | "decision" => json!({}),
+                    "evaluate" => json!({"value":"null"}),
+                    other => panic!("Unexpected browser command {other}: {value}"),
+                };
+                return HttpResp::ok(reply.to_string());
+            }
+            eprintln!("mangafire: {} {}", request.method, request.url);
+            if request.url == "https://mangafire.to/" {
+                return HttpResp::ok(
+                    r#"<html><script type="module" src="https://cdn.example/assets/polyfill-owned.js"></script></html>"#,
+                );
+            }
+            check_signature(&request.url);
+            signed.set(signed.get() + 1);
+            let path = request.url.split('?').next().unwrap();
+            let json = |name: &str| HttpResp {
+                code: 200,
+                message: "OK".into(),
+                headers: vec![("Content-Type".into(), "application/json".into())],
+                body: Some(fixture_bytes(name)),
+            };
+            match path {
+                "https://mangafire.to/api/v2/titles" => json("mangafire-v2-titles.json"),
+                "https://mangafire.to/api/v2/titles/ownedid" => json("mangafire-v2-details.json"),
+                "https://mangafire.to/api/v2/titles/ownedid/chapters" => HttpResp {
+                    code: 200,
+                    message: "OK".into(),
+                    headers: vec![
+                        ("Content-Type".into(), "application/octet-stream".into()),
+                        ("x-enc".into(), "1".into()),
+                    ],
+                    body: Some(fixture_bytes("mangafire-v2-chapters.enc")),
+                },
+                "https://mangafire.to/api/v2/chapters/202" => json("mangafire-v2-pages.json"),
+                other => panic!("Unexpected MangaFire request: {other}"),
+            }
+        }
+    }
+
+    #[test]
+    fn mangafire_1_6_44_owned_reading_flow() {
+        let apk = apk();
+        let catalog = run(&apk, json!({"op":"popular"}), host()).unwrap();
+        assert_eq!(catalog["mangas"][0]["title"], "Owned story");
+        assert_eq!(catalog["mangas"][0]["url"], "/title/ownedid-owned-story");
+        assert_eq!(
+            catalog["mangas"][0]["thumbnailURL"],
+            "https://images.example/owned-cover.webp"
+        );
+        assert_eq!(catalog["hasNext"], true);
+
+        let search = run(&apk, json!({"op":"search","query":"owned"}), {
+            let inner = host();
+            move |r: &HttpData| {
+                if r.method != "AC_BROWSER" && r.url.contains("/api/v2/titles?") {
+                    assert!(r.url.contains("keyword=owned"), "{}", r.url);
+                }
+                inner(r)
+            }
+        })
+        .unwrap();
+        assert_eq!(search["mangas"][0]["title"], "Owned story");
+
+        let title = catalog["mangas"][0].clone();
+        let book = run(&apk, json!({"op":"book","manga":title}), host()).unwrap();
+        let manga = &book["manga"];
+        assert_eq!(manga["author"], "Owned Author");
+        assert_eq!(manga["artist"], "Owned Artist");
+        // tachiyomix 1.7 genres, joined for a host without SManga.setGenres.
+        assert_eq!(manga["genre"], "Manga, Action, Drama, Seinen, Time Loop");
+        let description = manga["description"].as_str().unwrap();
+        assert!(
+            description.contains("Owned **bold** description"),
+            "{description}"
+        );
+        assert!(description.contains("Owned alternate"), "{description}");
+
+        // The chapter list arrived encrypted.
+        let chapters = book["chapters"].as_array().unwrap();
+        assert_eq!(chapters.len(), 2);
+        assert_eq!(chapters[0]["name"], "Ch. 2 - Second");
+        assert_eq!(chapters[0]["scanlator"], "official");
+        assert_eq!(chapters[0]["uploadedAt"], 1_709_210_096_000_i64);
+        assert_eq!(chapters[1]["name"], "Ch. 1");
+
+        let pages = run(&apk, json!({"op":"pages","chapter":chapters[0]}), host()).unwrap();
+        assert_eq!(
+            pages[0]["imageURL"],
+            "https://images.example/owned-page-1.webp"
+        );
+        assert_eq!(
+            pages[1]["imageURL"],
+            "https://images.example/owned-page-2.webp"
+        );
+    }
+}

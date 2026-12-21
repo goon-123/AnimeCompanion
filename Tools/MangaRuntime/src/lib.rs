@@ -36,6 +36,7 @@ mod date_zone_compat;
 #[cfg(test)]
 mod debug_probe_tests;
 mod diagnostics;
+mod duration_compat;
 mod encoder_compat;
 mod executable_reflection_compat;
 mod extension_gap_compat;
@@ -1380,6 +1381,7 @@ fn prepare(apk: &[u8], command: &Command) -> Result<Keiyoushi, String> {
     kotlin_type_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     kotlin_runtime_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     time_source_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    duration_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     multipart_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     headers_compat::install(ext.ctx().vm(), &command.http_user_agent).map_err(|e| e.to_string())?;
     redirect_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;

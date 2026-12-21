@@ -111,6 +111,27 @@
       ]
     },
     {
+      "name": "tachiyomi-all.mangafire-v1.6.44.apk",
+      "sha256": "6f96ced4eba7bb86103c9720d926d55f4030bd9e50032ae6534f321df065759e",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/d39460e/tachiyomi-all.mangafire-v1.6.44.apk",
+      "package": "eu.kanade.tachiyomi.extension.all.mangafire",
+      "cases": [
+        {
+          "test": "mangafire_tests::v1_6_44::mangafire_1_6_44_owned_reading_flow",
+          "stages": [
+            "popular",
+            "search",
+            "details",
+            "chapters",
+            "pages"
+          ],
+          "sources": [
+            0
+          ]
+        }
+      ]
+    },
+    {
       "name": "tachiyomi-ru.senkuro-v1.6.2.apk",
       "sha256": "e20d6ec92fe63d847dcac742f4e5c421c45093c667f436195d33ee2b624f5a3e",
       "url": "https://github.com/keiyoushi/extensions/releases/download/b4f9106-3/tachiyomi-ru.senkuro-v1.6.2.apk",

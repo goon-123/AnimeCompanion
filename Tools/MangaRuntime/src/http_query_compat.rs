@@ -337,6 +337,18 @@ fn url_fragment(vm: &mut Vm, args: &[JValue]) -> R {
         None => JValue::Null,
     })
 }
+/// `HttpUrl.encodedQuery` is `null` when the URL has no `?` at all and `""`
+/// only for a bare `?`. MangaFire 1.6.44 signs `path + "?" + encodedQuery`
+/// whenever it is non-null, so answering `""` for a query-less URL produced a
+/// signature the site rejects.
+fn url_encoded_query(vm: &mut Vm, args: &[JValue]) -> R {
+    let url = url_of(vm, args[0])?;
+    let before_fragment = url.split('#').next().unwrap_or_default();
+    Ok(match before_fragment.split_once('?') {
+        Some((_, query)) => vm.alloc_string(query),
+        None => JValue::Null,
+    })
+}
 /// `java.net.ProtocolException`, which okhttp-style redirect followers throw
 /// after too many follow-ups (Comix's redirect interceptor).
 fn protocol_exception_init(vm: &mut Vm, args: &[JValue]) -> R {
@@ -398,6 +410,12 @@ pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
             "fragment",
             "()Ljava/lang/String;",
             url_fragment,
+        ),
+        (
+            "Lokhttp3/HttpUrl;",
+            "encodedQuery",
+            "()Ljava/lang/String;",
+            url_encoded_query,
         ),
         (
             "Lokhttp3/HttpUrl$Builder;",
@@ -651,6 +669,29 @@ mod tests {
         );
     }
     use super::*;
+    #[test]
+    fn encoded_query_is_null_without_a_question_mark() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        install(&mut vm).unwrap();
+        for (address, expected) in [
+            ("https://owned.example/api/titles/ownedid", None),
+            ("https://owned.example/api/titles/ownedid#part?not", None),
+            ("https://owned.example/api/titles?", Some("")),
+            (
+                "https://owned.example/api/titles?a=b%20c&d#top",
+                Some("a=b%20c&d"),
+            ),
+        ] {
+            let url = vm
+                .alloc_native("Lokhttp3/HttpUrl;", Native::HttpUrl(address.into()))
+                .unwrap();
+            let value = vm
+                .invoke_virtual(url, "encodedQuery", "()Ljava/lang/String;")
+                .unwrap();
+            assert_eq!(vm.str_of_jvalue(value).as_deref(), expected, "{address}");
+        }
+    }
     #[test]
     fn separate_url_objects_compare_by_value_and_share_hashes() {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
