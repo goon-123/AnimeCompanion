@@ -103,6 +103,10 @@ final class StabilityAndPerformanceUITests: XCTestCase {
     @MainActor private func editTags(_ app: XCUIApplication, from entry: String) {
         let name = app.textFields["discovery-feed-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 10), app.debugDescription)
+        // The screen under the sheet stays in the hierarchy: count what it
+        // shows before editing, so only the editor's own chips are checked.
+        let survivalTexts = app.staticTexts.matching(NSPredicate(format: "label == 'Survival'"))
+        let survivalBehind = survivalTexts.count
         XCTAssertFalse(app.navigationBars["Most popular"].exists && entry == "Manager",
                        "Build one here doesn't also open Discovery\n" + app.debugDescription)
         name.tap()
@@ -154,7 +158,7 @@ final class StabilityAndPerformanceUITests: XCTestCase {
         XCTAssertEqual(name.value as? String, "Tag Picks", "The draft's name is kept")
         let chip = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Time Loop'")).firstMatch
         XCTAssertTrue(chip.waitForExistence(timeout: 5), "The editor shows the chosen tag\n" + app.debugDescription)
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label == 'Survival'")).firstMatch.exists, "The removed tag is gone")
+        XCTAssertEqual(survivalTexts.count, survivalBehind, "The removed tag is gone from the editor\n" + app.debugDescription)
         capture("\(entry)-Editor-After-Tags", app)
         app.buttons["discovery-feed-save"].tap()
         let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: name)
