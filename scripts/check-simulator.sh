@@ -235,6 +235,9 @@ if [[ "$test_scope" == reader ]]; then
     -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testScrollingHomeWithFeeds
     -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testScrollingAFeedPage
     -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testScrollingTrendingStacks
+    -only-testing:AnimeCompanionUITests/PolishedDesignUITests/testExploreFeaturedAndEveryShelfGenreOpenTheSelectedCatalog
+    -only-testing:AnimeCompanionUITests/PolishedDesignUITests/testCinematicDetailsKeepDubCountTrackingArtworkAndCorrectResumeEpisode
+    -only-testing:AnimeCompanionUITests/PolishedDesignUITests/testAiringDetailsCountdownAndCaughtUpProgressRemainReadable
   )
 fi
 if [[ "$test_scope" == runtime ]]; then
