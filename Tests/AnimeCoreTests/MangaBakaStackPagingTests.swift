@@ -8,7 +8,7 @@ final class MangaBakaStackPagingTests: XCTestCase {
     private func stacks(_ ids: ClosedRange<Int>) -> [MangaBakaStack] {
         ids.map { MangaBakaStack(id: $0, title: "Owned stack \($0)") }
     }
-    private func page(_ ids: ClosedRange<Int>, _ number: Int, more: Bool = true, received: Int? = nil) -> MangaBakaPage<MangaBakaStack> {
+    private func page(_ ids: ClosedRange<Int>, _ number: Int = 1, more: Bool = true, received: Int? = nil) -> MangaBakaPage<MangaBakaStack> {
         MangaBakaPage(items: stacks(ids), page: number, hasNext: more, received: received)
     }
 
