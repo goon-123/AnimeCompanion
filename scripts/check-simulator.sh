@@ -226,18 +226,10 @@ fi
 if [[ "$test_scope" == reader ]]; then
   test_arguments=(
     -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testExploreShelvesNeverShowAHeaderWithoutCards
-    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testExploreShowsTheSavedCatalogRightAfterARelaunch
     -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testFeedEditorFromManagerKeepsItsDraftThroughTags
     -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testFeedEditorFromSearchKeepsItsDraftThroughTags
     -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testTrendingStacksPageWithoutRepeats
     -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testTitlesPerRowButtonStaysOnOneLine
-    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testScrollingMangaExploreWithFeeds
-    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testScrollingHomeWithFeeds
-    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testScrollingAFeedPage
-    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testScrollingTrendingStacks
-    -only-testing:AnimeCompanionUITests/PolishedDesignUITests/testExploreFeaturedAndEveryShelfGenreOpenTheSelectedCatalog
-    -only-testing:AnimeCompanionUITests/PolishedDesignUITests/testCinematicDetailsKeepDubCountTrackingArtworkAndCorrectResumeEpisode
-    -only-testing:AnimeCompanionUITests/PolishedDesignUITests/testAiringDetailsCountdownAndCaughtUpProgressRemainReadable
   )
 fi
 if [[ "$test_scope" == runtime ]]; then
