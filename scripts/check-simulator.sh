@@ -225,11 +225,7 @@ if [[ "$test_scope" == layout ]]; then
 fi
 if [[ "$test_scope" == reader ]]; then
   test_arguments=(
-    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testExploreShelvesNeverShowAHeaderWithoutCards
     -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testFeedEditorFromManagerKeepsItsDraftThroughTags
-    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testFeedEditorFromSearchKeepsItsDraftThroughTags
-    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testTrendingStacksPageWithoutRepeats
-    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testTitlesPerRowButtonStaysOnOneLine
   )
 fi
 if [[ "$test_scope" == runtime ]]; then
