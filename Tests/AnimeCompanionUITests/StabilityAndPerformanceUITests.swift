@@ -128,8 +128,10 @@ final class StabilityAndPerformanceUITests: XCTestCase {
         XCTAssertTrue(picker.waitForExistence(timeout: 3), "Tapping Tags keeps the editor open\n" + app.debugDescription)
 
         // 480 tags load lazily: find each through the search field, as a person would.
-        let field = app.searchFields.firstMatch
-        if !field.exists { app.swipeDown() }
+        // The picker's own field: on iPad the screen under the sheet has one too.
+        if !picker.searchFields.firstMatch.exists { app.swipeDown() }
+        let field = picker.searchFields.firstMatch.exists ? picker.searchFields.firstMatch
+            : app.searchFields.element(boundBy: max(0, app.searchFields.count - 1))
         XCTAssertTrue(field.waitForExistence(timeout: 5), app.debugDescription)
         field.tap(); field.typeText("Surviv")
         let survival = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Survival'")).firstMatch
@@ -143,8 +145,9 @@ final class StabilityAndPerformanceUITests: XCTestCase {
         let cancels = app.buttons.matching(NSPredicate(format: "label == 'Cancel'")).allElementsBoundByIndex
         if let cancelSearch = cancels.first(where: { $0.isHittable && abs($0.frame.midY - field.frame.midY) < 40 }) { cancelSearch.tap() }
 
-        // Back to the filters, where both tags are listed; remove Survival.
-        let back = app.navigationBars.buttons.matching(NSPredicate(format: "label == 'Discovery filters' OR label == 'Back' OR label == 'Filters'")).firstMatch
+        // Back to the filters, where both tags are listed; remove Survival. The
+        // picker's own back button: the screen under the sheet has a Back too.
+        let back = picker.buttons.matching(NSPredicate(format: "label == 'Discovery filters' OR label == 'Back' OR label == 'Filters'")).firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 5), app.debugDescription); back.tap()
         let remove = app.buttons["Remove Survival"]
         XCTAssertTrue(remove.waitForExistence(timeout: 10), "The filters list the chosen tags\n" + app.debugDescription)
