@@ -51,6 +51,9 @@ final class TabResponsivenessTests: XCTestCase {
         let revisitCount = await transport.count
         XCTAssertEqual(revisitCount, firstCount)
         XCTAssertEqual(model.items, original)
+        // Responses are written in one batch shortly after they arrive, and at
+        // once when the app goes to the background, which a new session follows.
+        await api.persistCache()
         // A new session uses the existing provider byte cache, decoded off-main.
         let restartedAPI = MangaBakaClient(transport: transport, directory: directory, minimumRequestInterval: 0)
         let restarted = MangaBakaHomeModel()
