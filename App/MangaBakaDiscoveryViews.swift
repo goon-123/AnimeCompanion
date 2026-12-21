@@ -218,9 +218,10 @@ struct MangaBakaBadges: View {
 
 struct MangaBakaBrowseRow: View {
     @EnvironmentObject private var account: MangaBakaStore
+    @ObservedObject private var details = MangaBakaCatalogDetails.shared
     let series: MangaBakaSeries
     var body: some View {
-        let series = account.complete(self.series)
+        let series = details.complete(self.series)
         HStack(alignment: .top, spacing: 14) {
             MangaBakaCover(series: series, width: 94)
             VStack(alignment: .leading, spacing: 8) {

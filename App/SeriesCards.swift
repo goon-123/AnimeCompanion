@@ -7,9 +7,10 @@ import AnimeCore
 /// A MangaBaka series in a discovery grid.
 struct MangaBakaGridCard: View {
     @EnvironmentObject private var account: MangaBakaStore
+    @ObservedObject private var details = MangaBakaCatalogDetails.shared
     let series: MangaBakaSeries
     var body: some View {
-        let full = account.complete(series)
+        let full = details.complete(series)
         VStack(alignment: .leading, spacing: 0) {
             SeriesCardCover {
                 GeometryReader { geometry in
@@ -34,7 +35,7 @@ struct MangaBakaGridCard: View {
         .onAppear { account.needDetails(series) }
     }
     private var progress: Double? {
-        guard let entry = account.entries[series.id], let total = account.complete(series).totalChapters, total > 0 else { return nil }
+        guard let entry = account.entries[series.id], let total = details.complete(series).totalChapters, total > 0 else { return nil }
         return min(1, max(0, (entry.chapter ?? 0) / total))
     }
 }
@@ -42,6 +43,7 @@ struct MangaBakaGridCard: View {
 /// A MangaBaka series in a discovery list: the same row shape as My Library's.
 struct MangaBakaListRow: View {
     @EnvironmentObject private var account: MangaBakaStore
+    @ObservedObject private var details = MangaBakaCatalogDetails.shared
     let series: MangaBakaSeries
     var posterWidth: CGFloat = 100
     /// A stack curator's note, shown in place of the synopsis.
@@ -49,7 +51,7 @@ struct MangaBakaListRow: View {
     /// The series' place in a stack.
     var rank: Int? = nil
     var body: some View {
-        let full = account.complete(series)
+        let full = details.complete(series)
         SeriesListRow(posterWidth: posterWidth) {
             SeriesRowContent(title: full.displayTitle, posterWidth: posterWidth) {
                 MangaBakaCover(series: series, width: posterWidth, cornerRadius: 0, fillsHeight: true)

@@ -147,6 +147,7 @@ struct MangaBakaLibraryView: View {
 /// A reading-library entry in the list layout: the same row shape as the Anime tab.
 struct MangaBakaLibraryRow: View {
     @EnvironmentObject private var account: MangaBakaStore
+    @ObservedObject private var details = MangaBakaCatalogDetails.shared
     let entry: MangaBakaLibraryEntry
     let series: MangaBakaSeries
     var posterWidth: CGFloat = 128
@@ -156,7 +157,7 @@ struct MangaBakaLibraryRow: View {
         return chapter + " · Vol. " + volume.formatted()
     }
     var body: some View {
-        let full = account.complete(series)
+        let full = details.complete(series)
         SeriesListRow(posterWidth: posterWidth) {
             SeriesRowContent(title: series.displayTitle, posterWidth: posterWidth) {
                 MangaBakaCover(series: series, width: posterWidth, cornerRadius: 0, fillsHeight: true)

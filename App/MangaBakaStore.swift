@@ -273,15 +273,18 @@ final class MangaBakaStore: ObservableObject {
     // MARK: Catalog details for slim records
 
     /// Full public catalog records for series that a feed (For you, the reading
-    /// library) sent without their status, score or content rating.
-    @Published private(set) var catalogDetails: [Int: MangaBakaSeries] = [:]
+    /// library) sent without their status, score or content rating. They live
+    /// in their own object, so a batch redraws the cards that show them, not
+    /// every screen that watches the account.
+    let details = MangaBakaCatalogDetails.shared
+    var catalogDetails: [Int: MangaBakaSeries] { details.records }
     private var pendingDetails = Set<Int>()
     private var requestedDetails = Set<Int>()
     private var detailFlush: Task<Void, Never>?
     private var detailsPausedUntil = Date.distantPast
 
     /// The fullest record known for this series.
-    func complete(_ series: MangaBakaSeries) -> MangaBakaSeries { catalogDetails[series.id] ?? series }
+    func complete(_ series: MangaBakaSeries) -> MangaBakaSeries { details.complete(series) }
 
     /// Asks for the catalog record of a slim series shown on screen. Requests
     /// are gathered for a moment and sent 24 at a time to the public batch
@@ -306,7 +309,7 @@ final class MangaBakaStore: ObservableObject {
             requestedDetails.formUnion(chunk)
             do {
                 let records = try await api.details(ids: chunk)
-                for record in records { catalogDetails[record.id] = record }
+                details.add(records)
             } catch {
                 // Offline or refused: try these again a minute from now, when they are shown.
                 requestedDetails.subtract(chunk)
@@ -720,3 +723,19 @@ final class MangaBakaStore: ObservableObject {
     }
 }
 
+/// Public catalog records for slim series, shared by every card. Cards that
+/// show a record watch this; the rest of the app doesn't redraw when a batch
+/// arrives while scrolling.
+@MainActor
+final class MangaBakaCatalogDetails: ObservableObject {
+    static let shared = MangaBakaCatalogDetails()
+    @Published private(set) var records: [Int: MangaBakaSeries] = [:]
+    func complete(_ series: MangaBakaSeries) -> MangaBakaSeries { records[series.id] ?? series }
+    /// One change for the whole batch.
+    func add(_ values: [MangaBakaSeries]) {
+        guard !values.isEmpty else { return }
+        var next = records
+        for value in values { next[value.id] = value }
+        records = next
+    }
+}

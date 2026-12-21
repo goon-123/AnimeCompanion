@@ -5,6 +5,7 @@ import AnimeCore
 /// routes a private recommendation query through the public catalog client.
 struct MangaBakaRecommendationsView: View {
     @EnvironmentObject private var account: MangaBakaStore
+    @ObservedObject private var details = MangaBakaCatalogDetails.shared
     @EnvironmentObject private var preferences: AppStore
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.scenePhase) private var scenePhase
@@ -14,7 +15,7 @@ struct MangaBakaRecommendationsView: View {
     @State private var search = ""
     private var visible: [MangaBakaSeries] {
         let text = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        return account.recommendationState.items.map(account.complete).filter { series in
+        return account.recommendationState.items.map(details.complete).filter { series in
             series.isVisible(contentFilter: preferences.mangaBakaContent)
                 && (text.isEmpty || series.searchTitles.contains { $0.localizedStandardContains(text) })
         }

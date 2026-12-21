@@ -5,11 +5,12 @@ import AnimeCore
 /// as an anime card beside it in the All tab.
 struct MangaBakaLibraryTile: View {
     @EnvironmentObject private var account: MangaBakaStore
+    @ObservedObject private var details = MangaBakaCatalogDetails.shared
     let entry: MangaBakaLibraryEntry
     let series: MangaBakaSeries
     var identifier: String?
     var body: some View {
-        let full = account.complete(series)
+        let full = details.complete(series)
         VStack(alignment: .leading, spacing: 0) {
             SeriesCardCover {
                 GeometryReader { geometry in

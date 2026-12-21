@@ -70,22 +70,29 @@ struct DiscoveryFeedCollage: View {
 /// A pinned feed on Home or Explore, in the feed's own display style.
 struct DiscoveryFeedSection: View {
     @EnvironmentObject private var account: MangaBakaStore
+    @ObservedObject private var details = MangaBakaCatalogDetails.shared
     @EnvironmentObject private var preferences: AppStore
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var links: MangaSourceLinkStore
-    @ObservedObject private var loader = DiscoveryFeedLoader.shared
+    /// This feed's results only: another feed loading doesn't redraw this one.
+    @ObservedObject private var slot: DiscoveryFeedLoader.Slot
+    private var loader: DiscoveryFeedLoader { .shared }
     @Environment(\.horizontalSizeClass) private var sizeClass
     let feed: DiscoveryFeed
-    var inset: CGFloat = 20
+    var inset: CGFloat
     /// Results for the editor's live preview, instead of the feed's saved ones.
-    var preview: [MangaBakaSeries]? = nil
+    var preview: [MangaBakaSeries]?
     /// Home and Explore give the feed a menu of their own that includes `DiscoveryFeedMenu`.
-    var hostMenu = false
+    var hostMenu: Bool
     @State private var editor: DiscoveryFeedEditorRequest?
-    private var state: DiscoveryFeedLoader.State? { preview == nil ? loader.state(feed.id) : nil }
+    init(feed: DiscoveryFeed, inset: CGFloat = 20, preview: [MangaBakaSeries]? = nil, hostMenu: Bool = false) {
+        self.feed = feed; self.inset = inset; self.preview = preview; self.hostMenu = hostMenu
+        _slot = ObservedObject(wrappedValue: DiscoveryFeedLoader.shared.slot(feed.id))
+    }
+    private var state: DiscoveryFeedLoader.State? { preview == nil ? slot.state : nil }
     private var items: [MangaBakaSeries] {
         let library = feed.excludeLibrary ? DiscoveryFeedLibrary.make(account: account, reading: reading, links: links) : DiscoveryLibrary()
-        return DiscoveryFeedResults.visible((preview ?? state?.items ?? []).map(account.complete), feed: feed,
+        return DiscoveryFeedResults.visible((preview ?? state?.items ?? []).map(details.complete), feed: feed,
                                             contentFilter: preferences.mangaBakaContent, library: library)
     }
     var body: some View {
@@ -302,10 +309,12 @@ struct DiscoveryFreshBadge: View {
 /// The whole feed, with its saved filters and sort already applied.
 struct DiscoveryFeedView: View {
     @EnvironmentObject private var account: MangaBakaStore
+    @ObservedObject private var details = MangaBakaCatalogDetails.shared
     @EnvironmentObject private var preferences: AppStore
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var links: MangaSourceLinkStore
-    @ObservedObject private var loader = DiscoveryFeedLoader.shared
+    @ObservedObject private var slot: DiscoveryFeedLoader.Slot
+    private var loader: DiscoveryFeedLoader { .shared }
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
     @AppStorage(HomePreferences.storageKey) private var home = ""
     @AppStorage("explore.layout.reading.v1") private var explore = ""
@@ -315,7 +324,10 @@ struct DiscoveryFeedView: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.dismiss) private var dismiss
     let id: UUID
-    init(id: UUID) { self.id = id }
+    init(id: UUID) {
+        self.id = id
+        _slot = ObservedObject(wrappedValue: DiscoveryFeedLoader.shared.slot(id))
+    }
     @State private var editor: DiscoveryFeedEditorRequest?
     @State private var more: [MangaBakaSeries] = []
     @State private var page = 1
@@ -333,9 +345,9 @@ struct DiscoveryFeedView: View {
     }
 
     private func content(_ feed: DiscoveryFeed) -> some View {
-        let state = loader.state(feed.id)
+        let state = slot.state
         let library = feed.excludeLibrary ? DiscoveryFeedLibrary.make(account: account, reading: reading, links: links) : DiscoveryLibrary()
-        let items = DiscoveryFeedResults.visible(((state?.items ?? []) + more).map(account.complete), feed: feed,
+        let items = DiscoveryFeedResults.visible(((state?.items ?? []) + more).map(details.complete), feed: feed,
                                                  contentFilter: preferences.mangaBakaContent, library: library)
         return GeometryReader { geometry in
             ScrollView {

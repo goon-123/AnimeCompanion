@@ -83,11 +83,26 @@ final class DiscoveryFeedLoader: ObservableObject {
         var error: String?
         fileprivate var data: Data?
     }
-    @Published private(set) var states: [UUID: State] = [:]
+    /// One feed's state, for the views that show that feed: a change to
+    /// another feed, or a "loading" mark elsewhere, doesn't redraw them.
+    @MainActor final class Slot: ObservableObject {
+        @Published fileprivate(set) var state: State?
+    }
+    private(set) var states: [UUID: State] = [:]
+    private var slots: [UUID: Slot] = [:]
     private var tasks: [UUID: (signature: String, task: Task<Void, Never>)] = [:]
     private let cache = DiscoveryFeedCache()
 
     func state(_ id: UUID) -> State? { states[id] }
+    func slot(_ id: UUID) -> Slot {
+        if let slot = slots[id] { return slot }
+        let slot = Slot(); slot.state = states[id]; slots[id] = slot
+        return slot
+    }
+    private func set(_ id: UUID, _ state: State?) {
+        states[id] = state
+        if let slot = slots[id], slot.state != state { slot.state = state }
+    }
 
     func load(_ feed: DiscoveryFeed, api: MangaBakaClient, contentFilter: MangaBakaContentFilter, refresh: Bool = false) async {
         let signature = feed.query.signature(contentFilter: contentFilter, limit: Self.pageLimit)
@@ -113,11 +128,11 @@ final class DiscoveryFeedLoader: ObservableObject {
     /// Seen: the "new" marks go away, here and after a relaunch.
     func markSeen(_ id: UUID) {
         guard var state = states[id], !state.fresh.isEmpty else { return }
-        state.fresh = []; states[id] = state
+        state.fresh = []; set(id, state)
         if let data = state.data, let date = state.updated { persist(.init(feedID: id, signature: state.signature, date: date, data: data, fresh: [])) }
     }
     func forget(_ id: UUID) {
-        tasks[id]?.task.cancel(); tasks[id] = nil; states[id] = nil
+        tasks[id]?.task.cancel(); tasks[id] = nil; set(id, nil); slots[id] = nil
         let cache = self.cache
         Task.detached(priority: .utility) { cache.remove(id) }
     }
@@ -130,7 +145,7 @@ final class DiscoveryFeedLoader: ObservableObject {
             state.items = items; state.fresh = Set(snapshot.fresh); state.updated = snapshot.date; state.data = snapshot.data
         }
         // Another load may have finished meanwhile; keep the newer one.
-        if states[id]?.signature != signature { states[id] = state }
+        if states[id]?.signature != signature { set(id, state) }
     }
     private func fetch(_ feed: DiscoveryFeed, api: MangaBakaClient, contentFilter: MangaBakaContentFilter, refresh: Bool, signature: String) async {
         mutate(feed.id, signature) { $0.loading = true; $0.error = nil }
@@ -157,7 +172,7 @@ final class DiscoveryFeedLoader: ObservableObject {
     }
     private func mutate(_ id: UUID, _ signature: String, _ change: (inout State) -> Void) {
         guard var state = states[id], state.signature == signature else { return }
-        change(&state); states[id] = state
+        change(&state); set(id, state)
     }
     private func persist(_ snapshot: DiscoveryFeedSnapshot) {
         let cache = self.cache
@@ -169,12 +184,20 @@ final class DiscoveryFeedLoader: ObservableObject {
 /// linked to saved source series, and saved series by title.
 @MainActor
 enum DiscoveryFeedLibrary {
+    /// The last answer. Every feed on a page asks on each redraw; folding a
+    /// large library's titles each time made scrolling past feeds stutter.
+    private static var last: (ids: Set<Int>, titles: [String], value: DiscoveryLibrary)?
+
     static func make(account: MangaBakaStore, reading: MangaReadingStore, links: MangaSourceLinkStore) -> DiscoveryLibrary {
         let saved = reading.state.records.filter(\.saved)
         let savedIDs = Set(saved.map(\.id))
         var ids = Set(account.library.compactMap { $0.seriesID ?? $0.series?.id })
         for link in links.state.links.values where savedIDs.contains(link.title.id) { ids.insert(link.library.seriesID) }
-        return DiscoveryLibrary(ids: ids, titles: saved.map(\.title.manga.title))
+        let titles = saved.map(\.title.manga.title)
+        if let last, last.ids == ids, last.titles == titles { return last.value }
+        let value = DiscoveryLibrary(ids: ids, titles: titles)
+        last = (ids, titles, value)
+        return value
     }
 }
 

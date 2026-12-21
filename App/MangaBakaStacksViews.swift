@@ -52,6 +52,9 @@ struct StackCollage: View {
                     }
                 }
             }.frame(width: width, height: height).clipped()
+                // One flattened layer: three rotated covers with shadows no
+                // longer cost three offscreen passes per card while scrolling.
+                .drawingGroup()
         }.accessibilityHidden(true)
     }
     private func cover(_ cover: MangaBakaStackCover, width: CGFloat) -> some View {

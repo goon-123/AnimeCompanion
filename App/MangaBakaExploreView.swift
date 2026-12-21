@@ -266,10 +266,11 @@ struct MangaBakaCover: View {
 
 struct MangaBakaCard: View {
     @EnvironmentObject private var account: MangaBakaStore
+    @ObservedObject private var details = MangaBakaCatalogDetails.shared
     let series: MangaBakaSeries
     var width: CGFloat = 142
     var body: some View {
-        let series = account.complete(self.series)
+        let series = details.complete(self.series)
         VStack(alignment: .leading, spacing: 8) {
             MangaBakaCover(series: series, width: width)
                 .overlay(alignment: .bottomLeading) {
@@ -632,11 +633,12 @@ private struct MangaBakaExploreContent: View {
 
 struct MangaBakaPersonalShelf: View {
     @EnvironmentObject private var account: MangaBakaStore
+    @ObservedObject private var details = MangaBakaCatalogDetails.shared
     @EnvironmentObject private var preferences: AppStore
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             MangaBakaShelfView(shelf: .recommended,
-                items: account.recommendationState.items.map(account.complete).filter { $0.isVisible(contentFilter: preferences.mangaBakaContent) },
+                items: account.recommendationState.items.map(details.complete).filter { $0.isVisible(contentFilter: preferences.mangaBakaContent) },
                 loading: account.recommendationState.loading, error: account.recommendationState.error, retry: {
                     Task { await account.loadRecommendations(contentFilter: preferences.mangaBakaContent, refresh: true) }
                 }, emptyMessage: account.recommendationState.emptyMessage
