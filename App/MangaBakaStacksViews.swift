@@ -280,7 +280,7 @@ struct MangaBakaStacksView: View {
                     ForEach(MangaBakaStackShelf.allCases) { Text($0.label).tag($0) }
                 }.pickerStyle(.segmented).accessibilityIdentifier("stacks-shelf-picker")
                 SeriesControlsRow(.stacks, identifier: "stacks-layout", columnsIdentifier: "stacks-columns") {
-                    Text(countLabel(shown.count)).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("stacks-count")
+                    Text(countLabel(shown.count)).font(.caption).foregroundStyle(.secondary).lineLimit(1).accessibilityIdentifier("stacks-count")
                 }
                 #if DEBUG
                 if PerformancePreview.pagedStacks {
@@ -411,7 +411,7 @@ struct MangaBakaStackView: View {
                         } label: {
                             Label(filter == .all ? "\(entries.count) series" : "\(shown.count) of \(entries.count)",
                                   systemImage: filter == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
-                                .font(.subheadline.weight(.medium)).monospacedDigit()
+                                .font(.subheadline.weight(.medium)).monospacedDigit().lineLimit(1)
                         }.accessibilityIdentifier("stack-series-filter")
                     }
                     if shown.isEmpty {

@@ -278,6 +278,11 @@ struct SeriesGridSizeMenu: View {
                     .contentTransition(.numericText())
                 if showsTitle { Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary) }
             }
+            // A crowded row must never squeeze "Auto" into "Au"/"to": the label
+            // keeps its natural width, and SeriesControlsRow moves the layout
+            // control to a line of its own when the row runs out of room.
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(density.preferred > 0 ? Theme.accent : Color.primary)
             .padding(.horizontal, 11)
