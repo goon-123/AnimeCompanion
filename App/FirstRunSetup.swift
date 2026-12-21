@@ -24,6 +24,10 @@ final class FirstRunSetupState: ObservableObject {
                 defaults.removeObject(forKey: key)
             }
         }
+        if arguments.contains("--ui-seed-feeds") { PerformancePreview.seed() }
+        if arguments.contains("--ui-persist-explore-cache") && arguments.contains("--ui-reset-content-preferences") {
+            try? FileManager.default.removeItem(at: PerformancePreview.cacheDirectory())
+        }
         if arguments.contains("--ui-onboarding-preview") {
             defaults.set("inProgress", forKey: lifecycleKey)
             defaults.set(0, forKey: stepKey)

@@ -282,6 +282,12 @@ struct MangaBakaStacksView: View {
                 SeriesControlsRow(.stacks, identifier: "stacks-layout", columnsIdentifier: "stacks-columns") {
                     Text(countLabel(shown.count)).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("stacks-count")
                 }
+                #if DEBUG
+                if PerformancePreview.pagedStacks {
+                    Text("Repeated requests: \(PerformancePreview.stackRequests.repeated)").font(.caption2).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("stacks-repeated-requests")
+                }
+                #endif
                 if let error, shown.isEmpty {
                     NoticeView(message: error) { Task { await reload(refresh: true) } }
                 } else if shown.isEmpty && !loading {

@@ -101,7 +101,8 @@ final class AppStore: ObservableObject {
         if UnifiedExplorePreview.active { aniList = AniListClient(transport: UnifiedAnimePreviewTransport(), minimumRequestInterval: 0) }
         else if phaseTwoPreview { aniList = AniListClient(transport: PhaseTwoPreviewTransport(), minimumRequestInterval: 0) }
         else { aniList = discoveryPreview ? AniListClient(transport: DiscoveryPreviewTransport(), minimumRequestInterval: 0) : AniListClient() }
-        exploreCache = discoveryPreview || phaseTwoPreview ? ExploreCache(directory: nil) : ExploreCache()
+        exploreCache = PerformancePreview.persistExplore ? ExploreCache(directory: PerformancePreview.cacheDirectory())
+            : discoveryPreview || phaseTwoPreview ? ExploreCache(directory: nil) : ExploreCache()
         visuals = phaseTwoPreview
             ? AnimeVisualsClient(transport: VisualGalleryPreviewTransport(), directory: nil, minimumRequestInterval: 0)
             : AnimeVisualsClient(galleryTransport: LiveChartPageTransport())

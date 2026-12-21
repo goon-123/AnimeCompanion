@@ -52,6 +52,12 @@ enum LibraryCustomizationPreview {
         } else {
             let failed = ProcessInfo.processInfo.arguments.contains("--ui-stacks-failure")
             if failed { return (Data("{}".utf8), HTTPURLResponse(url: url, statusCode: 503, httpVersion: nil, headerFields: nil)!) }
+            if PerformancePreview.pagedStacks, url.path == "/v2/stacks/search" {
+                let page = Int(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "page" }?.value ?? "1") ?? 1
+                PerformancePreview.stackRequests.count(page)
+                return (try JSONSerialization.data(withJSONObject: PerformancePreview.stackPage(page) { summary($0, $1, members: $2) }),
+                        HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            }
             let featured = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == "featured" && $0.value == "true" } == true
             let listed = isSeriesStacks ? Array(all.prefix(2)) : featured ? all.filter { $0["is_featured"] as? Bool == true } : all
             payload = ["data": listed, "pagination": ["count": listed.count, "page": 1, "limit": 24, "next": NSNull()]]
@@ -94,7 +100,12 @@ struct LibraryCustomizationTransport: HTTPTransport {
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         if let url = request.url, url.host == "api.mangabaka.org", let response = try LibraryCustomizationPreview.trackingEntry(request, url: url) { return response }
         guard let url = request.url, url.host == "api.mangabaka.org", request.httpMethod == nil || request.httpMethod == "GET" else { throw ServiceError.invalidResponse }
+        if PerformancePreview.pagedStacks, url.path == "/v2/stacks/search" { try await Task.sleep(for: .milliseconds(600)) }
         if let stacks = try LibraryCustomizationPreview.stacks(url) { return stacks }
+        if PerformancePreview.taxonomy, url.path == "/v1/genres" || url.path == "/v1/tags" {
+            let values = url.path == "/v1/genres" ? PerformancePreview.genres : PerformancePreview.tags
+            return (try JSONSerialization.data(withJSONObject: ["data": values]), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
         let payload: [String: Any]
         if MangaBakaAccountsPreview.active && url.path == "/v1/my/profile" {
             let second = request.value(forHTTPHeaderField: "X-API-Key") == "owned-preview-second-account"
@@ -112,6 +123,7 @@ struct LibraryCustomizationTransport: HTTPTransport {
             var data = entries.map { entry -> [String: Any] in ["series_id": entry.id, "series": LibraryCustomizationPreview.series(entry.id),
                 "state": entry.state, "progress_chapter": entry.chapter ?? 0, "rating": entry.rating.map { $0 as Any } ?? NSNull(), "updated_at": entry.updatedAt.map { $0 as Any } ?? NSNull()] }
             if MangaTrackingPreview.active { data += MangaTrackingPreview.added.all.filter { state == nil || $0["state"] as? String == state } }
+            if PerformancePreview.largeLibrary, page == 1 { data += PerformancePreview.libraryValues().filter { state == nil || $0["state"] as? String == state } }
             payload = ["data": data,
                 "pagination": ["page": page, "count": MangaTrackingPreview.active ? data.count : all.count, "next": paginated && page == 1 ? "/owned-page-2" as Any : NSNull()]]
         } else if url.path.hasPrefix("/v1/my/library/") { payload = ["data": NSNull()] }

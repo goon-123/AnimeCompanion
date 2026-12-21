@@ -32,6 +32,9 @@ struct UnifiedReadingPreviewTransport: HTTPTransport {
                 value["content_rating"] = id == 77 ? "pornographic" : "safe"
                 return value
             }
+            if PerformancePreview.largeFeeds, page <= 2 {
+                records = PerformancePreview.feedRecords(page: page, seed: url.query ?? "")
+            }
             if let format { records = records.filter { $0["type"] as? String == format } }
             let payload: [String: Any] = ["data": records, "pagination": ["page": page, "count": 5,
                 "next": page == 1 ? "https://api.mangabaka.org/v2/series/search?page=2" as Any : NSNull()]]
