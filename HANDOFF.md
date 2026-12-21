@@ -7,10 +7,13 @@ Measuring (no Instruments in the container):
 - `Tests/AnimeCompanionUITests/StabilityAndPerformanceUITests.swift`
   holds the 10 tests that reproduce and measure this build's reports.
   Four are XCTest `measure` blocks over five fast swipes, five times:
-  `XCTOSSignpostMetric.scrollingAndDecelerationMetric` (hitch time
-  ratio, frame rate), `XCTCPUMetric` and `XCTMemoryMetric`. Their numbers
-  show in the CI log as `measured [...]` lines; simulator numbers compare
-  only with other simulator runs.
+  `XCTOSSignpostMetric.scrollingAndDecelerationMetric`, `XCTCPUMetric`
+  and `XCTMemoryMetric`. Their numbers show in the CI log as
+  `measured [...]` lines; simulator numbers compare only with other
+  simulator runs. On the iOS 18.5 simulators the scroll metric reports
+  only its duration (about 2.6 s, the length of the swipes), not hitch
+  time or frame rate, so CPU time and memory are the useful numbers.
+  Hitches need Instruments on a phone.
 - Fixtures, all owned and offline (`App/PerformancePreview.swift`):
   `--ui-taxonomy-preview` (12 genres, 480 tags with Survival and Time
   Loop), `--ui-stacks-paging` (four overlapping Trending pages, 65 unique
@@ -21,7 +24,10 @@ Measuring (no Instruments in the container):
   relaunch).
 - To run them: a throwaway branch with `scripts/check-simulator.sh`'s
   `reader` scope narrowed to them (see `claude/uitest-223-baseline` and
-  `claude/uitest-223-after`), dispatched with `run_ui_tests=true`.
+  `claude/uitest-223-after`), dispatched with `run_ui_tests=true`. The
+  four scrolling tests take 4 to 10 minutes each; with the PolishedDesign
+  tests in the same run (about an hour on their own) the job hit its
+  150-minute limit, so run those separately.
 
 Cache-first startup:
 
@@ -100,6 +106,17 @@ Feed editor (`App/DiscoveryFeedEditor.swift`,
   `interactiveDismissDisabled` stops a swipe down.
 - The manager's empty state: one action per List row
   (`discovery-feeds-build`, Open Discovery).
+- The reported close on Tags did not happen on the iOS 18.5 simulators
+  before the fix either (the baseline test got past Tags on both
+  devices), so the fix removes the likely causes rather than a
+  reproduced one: the filter sheet presented from inside the editor
+  sheet, a List row with two actions, and several presenters. If it
+  still closes on the phone (iOS 26, which uses the UIKit tab bar), look
+  at `CompanionNativeTabs` (`App/CompanionDock.swift`): it reassigns
+  every tab's `rootView` when the `CompanionTabEnvironment` stamp
+  changes, and the stamp includes `animeBrowseViewportHeight` from the
+  root GeometryReader (`App/AnimeCompanionApp.swift`), which the
+  keyboard in the tag search can change. Not changed in this build.
 
 Scrolling (feeds and stacks):
 
@@ -115,9 +132,27 @@ Scrolling (feeds and stacks):
   library's IDs and titles are unchanged.
 - `StackCollage` draws with `.drawingGroup()`.
 
-Tests: PolishedDesign's airing test reads `detail-countdown` (the "In 2d
-4h" badge); the hero's digits are `detail-countdown-digits`. The
-cinematic test accepts `detail-series-logo` or `detail-title`.
+Tests:
+
+- UI tests that look at a sheet must scope their queries to it: the
+  screen under a sheet stays in the accessibility hierarchy (on iPad
+  it's visible), so `app.searchFields.firstMatch`, a "Back" button or a
+  tag's name can match the page behind. The manager's "Try one" examples
+  show a Survival chip, and Discovery has its own search field.
+- `TabResponsivenessTests` calls `persistCache()` before it starts a
+  second `MangaBakaClient` on the same folder: writes are batched now.
+- PolishedDesign (from build 222) still fails on both simulators, for
+  test reasons found in the after run:
+  - cinematic details: `app.staticTexts["detail-title"]` matches more
+    than one element; use `.firstMatch`.
+  - airing details: the cinematic hero shows only the digits (now
+    `detail-countdown-digits`); the "In 2d 4h" badge (`detail-countdown`,
+    `DetailComponents.swift`) isn't on that screen. Read the digits, or
+    rename them back.
+  - featured and shelf genres: after coming back from a genre page,
+    `explore-shelf-trending` isn't found. The test also runs 18 to 40
+    minutes because `contentSurface` checks about 50 screens one by one
+    (about 1.5 s each) on every scroll step.
 
 Still open (not from this build): in the iPad sidebar layout with the
 Home tab shown, Explore's floating search button does nothing and My

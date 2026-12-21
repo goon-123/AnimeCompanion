@@ -1,7 +1,11 @@
 ## Stability and speed: cache-first Explore, MangaFire, Stacks, feed editor (0.62.68, build 223)
 
-IPA link: (CI on main still running)
+IPA link: https://github.com/goon-123/AnimeCompanion/actions/runs/50861416744/artifacts/17465894458
 
+- CI on `main` (47f57d2): the IPA run 50861416744 passed (build, Core
+  regressions, MangaBaka contracts, on-device runtime, startup cache,
+  extension runtime and Safari), and so did the offline runtime
+  regressions with pinned APKs (run 50861416839).
 - CI on `claude/stability-223` (runs 50849882520, 50850828872,
   50851672678): Core regressions, MangaBaka contracts, the on-device
   runtime, startup cache and Safari jobs passed, and the app compiled
@@ -13,19 +17,24 @@ IPA link: (CI on main still running)
   turned off, the new MangaFire 1.6.44 test fails with the reported
   error ("no method getInWholeSeconds-impl (J)J"), so the test reproduces
   it.
-- UI tests: (results below when the runs finish)
+- UI tests and before/after numbers: see "UI tests" below.
 
 How this was measured: the container has no Instruments, simulator or
 Swift, so measurements are XCTest UI tests on CI simulators (iPhone 16
 and 11-inch iPad Pro, iOS 18.5), run on the code before the fixes
 (`claude/uitest-223-baseline`, run 50844679306) and after them
-(`claude/uitest-223-after`, run 50852847320), on owned offline fixtures.
-Simulator numbers compare only with each other, not with a phone.
+(`claude/uitest-223-after`, run 50852847320, with reruns of single tests
+on `claude/uitest-223-tags`, `-tags2` and `-stacks`), on owned offline
+fixtures. Simulator numbers compare only with each other, not with a
+phone. The simulators report no hitch or frame-rate numbers for
+scrolling (only its duration, which is the length of the swipes), so
+the scroll measures are CPU time and memory over five rounds of five
+fast swipes; stutter itself needs Instruments on a phone.
 
 What changed, in the order it was built (one commit each):
 
 - **Baseline tests and fixtures.** Ten UI tests reproduce the reports
-  and measure scrolling (hitch time ratio, CPU, memory) on pages with
+  and measure scrolling (CPU time and memory) on pages with
   six feeds, a 400-series library and four overlapping pages of
   Trending stacks.
 - **Explore opens with its cards.** The launch screen reads the saved
@@ -69,14 +78,62 @@ What changed, in the order it was built (one commit each):
   own results, the "leave out my library" filter is built once per
   library change instead of on every redraw of every feed, and a stack's
   cover collage draws as one layer.
-- **Tests.** Three PolishedDesign tests follow today's screens (a
-  renamed countdown, the series logo, a page without a navigation bar).
+- **Tests.** Three PolishedDesign tests (from build 222) were changed to
+  follow today's screens; they still fail on both simulators (see UI
+  tests).
+- **After the IPA (tests only, no app change):** the feed editor tests
+  find tags through search and look only at the editor, not the screen
+  under the sheet; a runtime test flushes the batched MangaBaka cache
+  before it starts a second session, as going to the background does.
 
 Not changed: Stacks stay read-only (MangaBaka's public API has no way to
 add, remove or reorder a stack's series), so feeds are the lists you
 build. Still open from build 222: in the iPad sidebar layout with the
 Home tab shown, Explore's floating search button does nothing and My
 Library has no navigation bar.
+
+UI tests (before: run 50844679306; after: runs 50852847320, 50869546438,
+50885367206 and 50889100254; the after run stopped at its time limit,
+after the scrolling tests for feeds and before the one for stacks, which
+ran on its own):
+
+| Test | iPhone before | iPhone after | iPad before | iPad after |
+|---|---|---|---|---|
+| Explore shelves never show a header without cards | failed (bare headers) | passed | passed | passed |
+| Saved catalog on screen right after a relaunch | passed | passed | passed | passed |
+| "Auto" on one line | failed (76 pt tall, two lines) | passed | passed | passed |
+| Trending stacks: 65 stacks, no repeats, each page asked for once | failed (the count scrolled away with the old header) | passed | failed (same) | passed |
+| Feed editor from the manager: tags search, select, deselect, save | stopped by a test bug | passed | stopped by a test bug | passed |
+| Feed editor from Discovery's Save as feed | stopped by a test bug | passed | stopped by a test bug | passed |
+
+The Swift manga runtime job passed before. On the IPA's code one test
+failed: it opened a second MangaBaka client at once and expected the
+saved catalog on disk, which is now written in one batch shortly after
+the responses (and at once when the app goes to the background). With
+the test flushing first, as the app does, all 150 pass.
+
+Before the fix, tapping Tags did not close the editor on the
+simulators either (the baseline got past Tags on both), so the reported
+close is not reproduced there; the phone check below is what confirms
+it. The three PolishedDesign tests from build 222 still fail on both
+simulators, for test reasons listed in HANDOFF.md.
+
+Scrolling, before → after (CPU time over five rounds of five fast
+swipes, then the app's memory; averages of five rounds):
+
+| Page | iPhone CPU | iPhone memory | iPad CPU | iPad memory |
+|---|---|---|---|---|
+| A feed's page | 7.94 → 7.72 s (−3%) | 136.1 → 130.2 MB (−4%) | 7.62 → 6.58 s (−14%) | 166.5 → 145.3 MB (−13%) |
+| Home with six feeds | 5.30 → 5.85 s (+10%) | 63.5 → 63.7 MB (0%) | 7.04 → 7.06 s (0%) | 69.8 → 69.9 MB (0%) |
+| Manga Explore with six feeds and a 400-series library | 9.93 → 10.40 s (+5%) | 142.2 → 137.3 MB (−3%) | 14.25 → 12.80 s (−10%) | 156.0 → 147.1 MB (−6%) |
+| Trending stacks (65 stacks) | 9.83 → 7.47 s (−24%) | 127.4 → 128.1 MB (+1%) | 13.04 → 13.69 s (+5%) | 169.9 → 167.0 MB (−2%) |
+
+What the numbers say: three clear drops, the iPhone's Trending stacks
+(24% less CPU), and the iPad's feed page (14% less CPU, 13% less memory)
+and Manga Explore (10% less CPU). The rest are small and go both ways
+(iPhone Home +10%, iPad stacks +5%), about what two CI runners can
+differ by; within one run the rounds vary by up to 4%. These numbers
+don't show stutter itself; the phone check does.
 
 Phone checks for this build:
 
