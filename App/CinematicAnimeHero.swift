@@ -129,7 +129,7 @@ struct SeriesAiringCountdown: View {
         HStack(spacing: 5) {
             unit(seconds / 86400, "d"); unit(seconds % 86400 / 3600, "h")
             unit(seconds % 3600 / 60, "m"); unit(seconds % 60, "s")
-        }.accessibilityIdentifier("detail-countdown")
+        }.accessibilityIdentifier("detail-countdown-digits")
     }
     private func unit(_ value: Int, _ suffix: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 2) {

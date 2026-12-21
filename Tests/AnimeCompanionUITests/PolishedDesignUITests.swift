@@ -119,7 +119,12 @@ final class PolishedDesignUITests: XCTestCase {
         let cover = app.buttons["expand-anime-cover"]
         XCTAssertTrue(cover.waitForExistence(timeout: 45))
         XCTAssertTrue(app.buttons["expand-anime-banner"].exists)
-        XCTAssertTrue(app.staticTexts["detail-title"].label.contains("Cowboy"))
+        // The hero shows the series logo when it has one, the text title otherwise.
+        let named = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let text = app.staticTexts["detail-title"], logo = app.descendants(matching: .any)["detail-series-logo"]
+            return (text.exists && text.label.contains("Cowboy")) || (logo.exists && logo.label.contains("Cowboy"))
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [named], timeout: 15), .completed, "The hero names the series\n" + app.debugDescription)
         XCTAssertEqual(app.staticTexts["detail-release-status"].label, "Finished")
         app.openAnimeActions()
         let watch = app.buttons["watch-in-vidhub"]
@@ -213,7 +218,10 @@ final class PolishedDesignUITests: XCTestCase {
         let scroll = app.contentSurface
         for _ in 0..<24 {
             let bounds = scroll.frame
-            if element.isHittable, element.frame.midY > max(bounds.minY, app.navigationBars.firstMatch.frame.maxY) + 20,
+            // Explore's main page has no navigation bar: read one only if it's there.
+            let bar = app.navigationBars.firstMatch
+            let top = max(bounds.minY, bar.exists ? bar.frame.maxY : 0)
+            if element.isHittable, element.frame.midY > top + 20,
                element.frame.midY < bounds.maxY - 65 { return }
             let backwards = element.exists && element.frame.height > 0 ? element.frame.midY < bounds.midY : !upward
             let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: backwards ? 0.35 : 0.75))
