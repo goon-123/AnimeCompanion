@@ -15,6 +15,80 @@ No other reports currently listed.
 
 ## Fixed
 
+### Build 223 (0.62.68) — awaiting phone confirmation
+
+### Explore shows section headers first, then the cards snap in
+
+- Reported: 21 December 2026, on 0.62.67 (222).
+- What happened: Anime and Manga Explore showed their section headers on
+  an empty page, then the cards appeared and pushed everything down.
+- Cause: the saved catalog was read only after the page's first frame,
+  and a loading shelf drew only its header.
+- Fix: the launch screen reads the saved catalogs, so Explore draws them
+  on its first frame and refreshes in the background, changing only rows
+  that came back different. A shelf that's still loading shows card-sized
+  placeholders under its header. A failed refresh keeps what's shown.
+
+### MangaFire: "Missing support: kotlin.time.Duration.getInWholeSeconds"
+
+- Reported: 21 December 2026, on 0.62.67 (222).
+- What happened: MangaFire stopped with that error.
+- Cause: MangaFire 1.6.44 calls Kotlin's Duration functions, which the
+  on-device runtime didn't have. Testing it also found that the runtime
+  gave an empty query instead of none for addresses without `?`, which
+  made MangaFire sign series and chapter requests wrong.
+- Fix: the runtime has the whole set of Duration functions, and the query
+  is none when there isn't one. A new test reads MangaFire 1.6.44 end to
+  end (browse, search, details, chapters, pages) on owned test data.
+
+### "Auto" in the titles-per-row button wraps onto two lines
+
+- Reported: 21 December 2026, on 0.62.67 (222).
+- What happened: on Stacks and other pages the button read "Au" over "to".
+- Fix: the shared button keeps its label on one line at its own width, on
+  every page that uses it, at every text size.
+
+### The same stacks show again while scrolling Trending
+
+- Reported: 21 December 2026, on 0.62.67 (222).
+- What happened: scrolling Trending stacks showed stacks again that were
+  already listed.
+- Cause: the list could ask for the next page while one was on its way,
+  kept answers that arrived after a refresh or a switch to another list,
+  and started from page 1 again when you came back to it.
+- Fix: one pager for Featured, Trending, Top, New and Saved: one request
+  at a time, each page once, each stack once, in order. A refresh or a
+  switch drops late answers. Coming back keeps the pages you'd loaded.
+  The end of the list comes from MangaBaka, not from stacks your content
+  settings hide.
+
+### Create your own feed: tapping Tags closes the editor
+
+- Reported: 21 December 2026, on 0.62.67 (222).
+- What happened: in Manga Explore → Create a discovery feed → Build one
+  here, choosing Genres, tags & status and then Tags closed the editor.
+  Save as feed from Discovery search worked.
+- Cause: the editor opened its filters as a second sheet on top of
+  itself, and the feed list's empty state put Build one here and Open
+  Discovery in one row, so one tap also opened Discovery underneath.
+- Fix: every way into the editor opens the same one. Filters, genres and
+  tags open inside the editor, and each choice goes straight to the draft.
+  Build one here and Open Discovery are separate rows. Cancel asks before
+  throwing away changes, and a swipe down doesn't close an edited feed.
+
+### Scrolling stutters on pages with my feeds and stacks
+
+- Reported: 21 December 2026, on 0.62.67 (222).
+- What happened: after adding feeds, scrolling Manga Explore and Home
+  lagged.
+- Cause: details arriving for cards while scrolling redrew every screen
+  that shows anything from MangaBaka; each feed then rebuilt its "leave
+  out my library" filter from every saved title, and every feed redrew
+  when any one loaded.
+- Fix: only the cards that show new details redraw; each feed redraws
+  only for its own results; the library filter is built once per library
+  change; stack covers draw as one layer.
+
 ### Build 219 (0.62.64) — awaiting phone confirmation
 
 ### Linked series show the linked icon but aren't in my MangaBaka list

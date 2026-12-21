@@ -1,3 +1,128 @@
+## Stability and speed: cache-first Explore, MangaFire, Stacks, feed editor (0.62.68, build 223)
+
+IPA link, CI, UI test results and before/after numbers: see BUILD_STATUS.md.
+
+Measuring (no Instruments in the container):
+
+- `Tests/AnimeCompanionUITests/StabilityAndPerformanceUITests.swift`
+  holds the 10 tests that reproduce and measure this build's reports.
+  Four are XCTest `measure` blocks over five fast swipes, five times:
+  `XCTOSSignpostMetric.scrollingAndDecelerationMetric` (hitch time
+  ratio, frame rate), `XCTCPUMetric` and `XCTMemoryMetric`. Their numbers
+  show in the CI log as `measured [...]` lines; simulator numbers compare
+  only with other simulator runs.
+- Fixtures, all owned and offline (`App/PerformancePreview.swift`):
+  `--ui-taxonomy-preview` (12 genres, 480 tags with Survival and Time
+  Loop), `--ui-stacks-paging` (four overlapping Trending pages, 65 unique
+  stacks, a request counter shown in DEBUG as `stacks-repeated-requests`),
+  `--ui-seed-feeds` and `--ui-large-feeds` (six feeds), and
+  `--ui-large-reading-library` (400 saved series),
+  `--ui-persist-explore-cache` (keeps the saved catalog across a
+  relaunch).
+- To run them: a throwaway branch with `scripts/check-simulator.sh`'s
+  `reader` scope narrowed to them (see `claude/uitest-223-baseline` and
+  `claude/uitest-223-after`), dispatched with `run_ui_tests=true`.
+
+Cache-first startup:
+
+- `ExploreCache.remembered(...)` (Core): catalogs read or saved this
+  session, readable from any thread, so Anime Explore draws its last
+  catalog on the first frame. The launch screen loads the current
+  season's catalog and `MangaBakaHomeModel.restoreCached`.
+- `AnimeShelfPlaceholder` (`App/CatalogPresentation.swift`): card-sized
+  placeholders, identifier `explore-shelf-loading-<category>`. A shelf
+  never shows a header without cards.
+- `MangaBakaClient` (Core): the saved public cache loads lazily on the
+  client's executor; responses are written in one batch 1.5 s later and
+  on going to the background (`persistCache()`); an ordinary visit falls
+  back to the saved copy (up to a day) when the network fails, pull to
+  refresh still reports it; `cachedBrowse` and `cachedStacks` read saved
+  pages without a request.
+- Already cache-first before this build: discovery feeds
+  (`DiscoveryFeedCache`), Home's news and season catalog, library
+  stores, series details and covers.
+
+MangaFire 1.6.44 (runtime, Rust):
+
+- `Tools/MangaRuntime/src/duration_compat.rs`: `kotlin.time.Duration`'s
+  inline-class `-impl` statics the bundled Kotlin may call
+  (`getInWholeSeconds/Minutes/Hours/Days/Microseconds`, `toLong`,
+  `toInt`, `toDouble`, `plus`, `times`, `div`, `getAbsoluteValue`,
+  `isInfinite`, `isFinite`, `toIsoString`, `hashCode`, `equals`). A
+  Duration is whole milliseconds in a long; `Long.MAX_VALUE` and
+  `MIN_VALUE` are the infinities. Installed from `lib.rs`.
+- `http_query_compat.rs`: `HttpUrl.encodedQuery()` returns null when the
+  URL has no `?` (it returned ""). MangaFire signs `path + "?" + query`
+  only when the query is non-null, so details and chapters were signed
+  wrong.
+- `runtimeSince` in `App/MangaCatalogCheck.swift` is 223: the runtime
+  changed, so the catalog check checks earlier failures again.
+- `mangafire_tests::v1_6_44`: the whole reading flow (popular, search,
+  details, encrypted chapter list, pages) against owned fixtures in
+  `Tests/MangaRuntimeTests/OwnedFixtures/mangafire-v2-*` with a scripted
+  browser that posts synthetic keys. The pinned APK and its SHA are in
+  `test-support/pinned-apks`, `scripts/test-manga-runtime.sh` and
+  `support/compatibility-fixtures.json`.
+
+Titles per row: `SeriesGridSizeMenu`'s label is one line at its own
+width (`.lineLimit(1).fixedSize(horizontal: true, vertical: false)`), so
+"Auto" never wraps on any page that uses it.
+
+Stacks paging (`Sources/AnimeCore/MangaBakaStackPaging.swift`, tests in
+`MangaBakaStackPagingTests`):
+
+- `MangaBakaStackPaging`: one request at a time (`Ticket` with a
+  generation), each page once, each stack once, in server order. A
+  refresh or a list switch starts a new generation, so late answers are
+  dropped. The end comes from the server (`hasNext`, `received`, the
+  count before content filtering), after three pages with nothing new, or
+  at page 500.
+- `MangaBakaPage.received` keeps the server's count through `keeping`.
+- `Error.isCancellation` (CancellationError, URLError.cancelled): never
+  shown as an error.
+- `MangaBakaStacksView`: draws the saved first page, keeps its pages when
+  you come back (`loadedKey`), and its footer loads only when
+  `paging.canLoadMore`.
+
+Feed editor (`App/DiscoveryFeedEditor.swift`,
+`App/DiscoveryFeedEditorPresenter.swift`):
+
+- `DiscoveryFeedEditorRequest` (`.new(query, home:, explore:)`,
+  `.edit(feed)`) and `.discoveryFeedEditor($request)`: the only way to
+  open the editor. Used by the manager, pin pickers, Save as feed,
+  Customize Home and Explore, the feed page and a feed's menu.
+- Filters push inside the editor's stack:
+  `MangaBakaFilterSheet(query:embedded: true)` applies each change to
+  the draft at once and has Done (`discovery-filters-apply`) instead of
+  Cancel and Show results. As a sheet (Discovery) it is unchanged.
+- `hasChanges` compares the draft and pins with what the editor opened
+  with: Cancel asks (`discovery-feed-cancel`), and
+  `interactiveDismissDisabled` stops a swipe down.
+- The manager's empty state: one action per List row
+  (`discovery-feeds-build`, Open Discovery).
+
+Scrolling (feeds and stacks):
+
+- `MangaBakaCatalogDetails.shared` (in `App/MangaBakaStore.swift`)
+  holds the catalog records for slim series, changed once per batch.
+  `MangaBakaStore.complete` reads it; cards and lists that show details
+  observe it (`@ObservedObject private var details`). Before, each batch
+  republished the whole store.
+- `DiscoveryFeedLoader.slot(id)`: a per-feed `ObservableObject`.
+  `DiscoveryFeedSection` and `DiscoveryFeedView` observe their slot only.
+  `states` is no longer published.
+- `DiscoveryFeedLibrary.make` returns its last answer while the
+  library's IDs and titles are unchanged.
+- `StackCollage` draws with `.drawingGroup()`.
+
+Tests: PolishedDesign's airing test reads `detail-countdown` (the "In 2d
+4h" badge); the hero's digits are `detail-countdown-digits`. The
+cinematic test accepts `detail-series-logo` or `detail-title`.
+
+Still open (not from this build): in the iPad sidebar layout with the
+Home tab shown, Explore's floating search button does nothing and My
+Library has no navigation bar (see build 222).
+
 ## One design for series cards, layouts, covers and Stacks (0.62.67, build 222)
 
 IPA link, CI and UI test results: see BUILD_STATUS.md.

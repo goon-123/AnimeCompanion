@@ -1,3 +1,105 @@
+## Stability and speed: cache-first Explore, MangaFire, Stacks, feed editor (0.62.68, build 223)
+
+IPA link: (CI on main still running)
+
+- CI on `claude/stability-223` (runs 50849882520, 50850828872,
+  50851672678): Core regressions, MangaBaka contracts, the on-device
+  runtime, startup cache and Safari jobs passed, and the app compiled
+  for iPhone and iPad. The first run found one compile error, in the new
+  Stacks paging tests (a test helper's page number had no default).
+- Runtime, in the container: `bash scripts/test-manga-runtime.sh` 430
+  passed, 0 failed, 6 ignored; `cargo clippy --all-targets -D warnings`
+  clean; the manga audit script tests pass. With the new Duration code
+  turned off, the new MangaFire 1.6.44 test fails with the reported
+  error ("no method getInWholeSeconds-impl (J)J"), so the test reproduces
+  it.
+- UI tests: (results below when the runs finish)
+
+How this was measured: the container has no Instruments, simulator or
+Swift, so measurements are XCTest UI tests on CI simulators (iPhone 16
+and 11-inch iPad Pro, iOS 18.5), run on the code before the fixes
+(`claude/uitest-223-baseline`, run 50844679306) and after them
+(`claude/uitest-223-after`, run 50852847320), on owned offline fixtures.
+Simulator numbers compare only with each other, not with a phone.
+
+What changed, in the order it was built (one commit each):
+
+- **Baseline tests and fixtures.** Ten UI tests reproduce the reports
+  and measure scrolling (hitch time ratio, CPU, memory) on pages with
+  six feeds, a 400-series library and four overlapping pages of
+  Trending stacks.
+- **Explore opens with its cards.** The launch screen reads the saved
+  catalogs, so Anime and Manga Explore draw them on the first frame,
+  then refresh in the background and change only rows that came back
+  different. A shelf that's still loading shows card-sized placeholders
+  under its header, so nothing jumps. A failed refresh keeps what's
+  shown; pull to refresh still says it failed. Saved responses are
+  written in one batch, not one file rewrite per response, and the
+  saved catalog is read off the main thread.
+- **MangaFire.** The runtime has the rest of Kotlin's Duration functions
+  (whole seconds, minutes, hours, days, conversions, arithmetic,
+  infinity checks), which MangaFire 1.6.44 needs. Testing found a second
+  runtime bug: an address without `?` gave an empty query instead of
+  none, so MangaFire signed series and chapter requests wrong. Both are
+  fixed in the shared runtime, for every source. A new offline test
+  reads MangaFire 1.6.44 through browse, search, details, the encrypted
+  chapter list and pages.
+- **"Auto" on one line.** The titles-per-row button never wraps, on any
+  page, at any text size. Stacks' count and filter labels stay on one
+  line too.
+- **Stacks, each once.** One pager for Featured, Trending, Top, New and
+  Saved: one request at a time, each page once, each stack once, in
+  MangaBaka's order. Refresh and switching lists drop late answers.
+  Coming back keeps the pages you'd loaded and your place. The end comes
+  from MangaBaka, not from stacks your content settings hide, and a
+  server that keeps repeating itself stops after three pages. Cancelled
+  requests never show an error.
+- **Feed editor.** Tapping Tags no longer closes it. Every way in
+  (Create a discovery feed, Save as feed, Customize Home and Explore, a
+  feed's menu and page) opens the same editor through one presenter.
+  Filters, genres and tags open inside the editor, and each choice goes
+  straight to the draft; tags have search, select and deselect. Build
+  one here and Open Discovery are separate rows. Cancel asks before
+  throwing changes away, and a swipe down doesn't close an edited feed.
+  A full feed list says so in the editor. New feeds show on Explore and
+  Home at once.
+- **Scrolling past feeds and stacks.** Details arriving for cards while
+  scrolling redrew every screen that shows anything from MangaBaka; now
+  only the cards that show them redraw. Each feed redraws only for its
+  own results, the "leave out my library" filter is built once per
+  library change instead of on every redraw of every feed, and a stack's
+  cover collage draws as one layer.
+- **Tests.** Three PolishedDesign tests follow today's screens (a
+  renamed countdown, the series logo, a page without a navigation bar).
+
+Not changed: Stacks stay read-only (MangaBaka's public API has no way to
+add, remove or reorder a stack's series), so feeds are the lists you
+build. Still open from build 222: in the iPad sidebar layout with the
+Home tab shown, Explore's floating search button does nothing and My
+Library has no navigation bar.
+
+Phone checks for this build:
+
+1. Cold start (swipe the app away, open it): Anime Explore and Manga
+   Explore show their cards on the first frame, with no headers on an
+   empty page and nothing jumping when fresh results arrive. Try it in
+   Airplane Mode too: the saved cards stay.
+2. MangaFire: browse, search, open a series, open a chapter. No
+   "Missing support" error. In Check the catalog, sources that failed
+   on an earlier build are checked again (the runtime changed).
+3. Stacks and every page with titles per row (Library, Discovery,
+   feeds, Stacks): "Auto" is on one line, also at a large text size.
+4. Stacks → Trending: scroll a long way down. No stack appears twice;
+   pull to refresh and switch to Top and back: still no repeats, and
+   coming back keeps your place.
+5. Manga Explore → Create a discovery feed → Build one here → Genres,
+   tags & status → Browse all genres & tags → Tags: search, pick two,
+   remove one, go back. The editor is still open with your name and the
+   tag; Save, and the feed shows on Explore without a relaunch. Do the
+   same from Discovery's Save as feed. Cancel after a change asks first.
+6. With several feeds pinned, scroll Manga Explore and Home quickly, and
+   scroll a stack grid: no stutter.
+
 ## One design for series cards, layouts, covers and Stacks (0.62.67, build 222)
 
 IPA link (with the fixes below, still build 222): https://github.com/goon-123/AnimeCompanion/actions/runs/50232147143/artifacts/17200030062
