@@ -326,6 +326,7 @@ final class MangaBakaTests: XCTestCase {
         let transport = MBTestTransport([.json(page(record)), .json(#"{"data":{"id":"owned-user-id","nickname":"Private Name"}}"#)])
         let first = client(transport, directory: directory)
         _ = try await first.browse(.init(), includeAdult: false); _ = try await first.profile(key())
+        await first.persistCache()
         let bytes = try Data(contentsOf: directory.appendingPathComponent("catalog.json"))
         let stored = String(decoding: bytes, as: UTF8.self)
         XCTAssertFalse(stored.contains("Private Name")); XCTAssertFalse(stored.contains("owned-test-credential")); XCTAssertFalse(stored.contains("/my/"))
@@ -333,6 +334,48 @@ final class MangaBakaTests: XCTestCase {
         let cached = try await restarted.browse(.init(), includeAdult: false)
         XCTAssertEqual(cached.items.first?.id, 81)
         let requests = await unused.recorded(); XCTAssertTrue(requests.isEmpty)
+    }
+    /// A saved page an hour old, as the last session left it.
+    private func savedCatalog(_ body: String, for url: URL, age: TimeInterval = 3600) throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let records = [MBCachedPayload(url: url, date: Date().addingTimeInterval(-age), data: Data(body.utf8))]
+        try JSONEncoder().encode(records).write(to: directory.appendingPathComponent("catalog.json"))
+        return directory
+    }
+    func testOrdinaryVisitsShowTheSavedPageWhenTheNetworkFails() async throws {
+        let url = MangaBakaClient.browseURL(.init(), page: 1, limit: 24, includeAdult: false)
+        let directory = try savedCatalog(page(record), for: url); defer { try? FileManager.default.removeItem(at: directory) }
+        let transport = MBTestTransport([.json("{}", status: 503), .json("{}", status: 503)]), api = client(transport, directory: directory)
+        let shown = try await api.browse(.init(), includeAdult: false)
+        XCTAssertEqual(shown.items.map(\.id), [81], "The hour-old page stands in for the failed request")
+        do { _ = try await api.browse(.init(), includeAdult: false, refresh: true); XCTFail("Pull to refresh reports the failure") }
+        catch { XCTAssertEqual(error as? MangaBakaError, .http(503)) }
+        let requests = await transport.recorded(); XCTAssertEqual(requests.count, 2, "A stale page is still checked")
+    }
+    func testCachedBrowseAndStacksReadTheSavedCopyWithoutARequest() async throws {
+        let url = MangaBakaClient.browseURL(.init(shelf: .trending), page: 1, limit: 16, contentFilter: .init())
+        let directory = try savedCatalog(page(record), for: url); defer { try? FileManager.default.removeItem(at: directory) }
+        let transport = MBTestTransport([]), api = client(transport, directory: directory)
+        let cached = await api.cachedBrowse(.init(shelf: .trending), limit: 16, contentFilter: .init())
+        XCTAssertEqual(cached?.items.map(\.id), [81])
+        let other = await api.cachedBrowse(.init(shelf: .popular), limit: 16, contentFilter: .init())
+        XCTAssertNil(other, "Nothing saved, nothing shown")
+        let stacks = await api.cachedStacks(.featured, contentFilter: .init())
+        XCTAssertNil(stacks)
+        let requests = await transport.recorded(); XCTAssertTrue(requests.isEmpty)
+    }
+    func testCatalogWritesAreBatchedAndFlushedOnRequest() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let transport = MBTestTransport([.json(page(record)), .json(page(record)), .json(page(record))])
+        let api = client(transport, directory: directory)
+        for shelf in [MangaBakaShelf.popular, .trending, .topRated] { _ = try await api.browse(.init(shelf: shelf), includeAdult: false) }
+        let file = directory.appendingPathComponent("catalog.json")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "Three responses don't mean three rewrites of the file")
+        await api.persistCache()
+        let saved = try JSONDecoder().decode([MBCachedPayload].self, from: Data(contentsOf: file))
+        XCTAssertEqual(saved.count, 3)
     }
     func testFailedRefreshPreservesLastGoodPublicCache() async throws {
         let transport = MBTestTransport([.json(page(record)), .json("{}", status: 503)]), api = client(transport)

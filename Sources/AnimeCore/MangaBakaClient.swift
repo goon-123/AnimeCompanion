@@ -29,7 +29,8 @@ private struct MBToken: Decodable {
     let refresh_token: String?
     let expires_in: Double?
 }
-private struct MBCachedPayload: Codable {
+/// One saved public response (internal for tests).
+struct MBCachedPayload: Codable {
     let url: URL
     let date: Date
     let data: Data
@@ -41,6 +42,10 @@ public actor MangaBakaClient {
     private let spacing: Double
     private let cacheFile: URL?
     private var cache: [URL: MBCachedPayload] = [:]
+    /// The saved catalog is read on first use, on the client's own executor,
+    /// not by whoever creates the client (the app does that on the main thread at launch).
+    private var diskLoaded = false
+    private var persistTask: Task<Void, Never>?
     private var pending: [URL: Task<Data, Error>] = [:]
     private var nextRequest = Date.distantPast
     private var nextSearch = Date.distantPast
@@ -53,10 +58,15 @@ public actor MangaBakaClient {
     public init(transport: (any HTTPTransport)? = nil, directory: URL? = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("MangaBaka", isDirectory: true), minimumRequestInterval: Double = 0.35) {
         self.transport = transport ?? URLSessionTransport(session: Self.publicSession())
         spacing = max(0, minimumRequestInterval); cacheFile = directory?.appendingPathComponent("catalog.json")
+    }
+    private func loadDiskCacheIfNeeded() {
+        guard !diskLoaded else { return }
+        diskLoaded = true
         if let file = cacheFile, let bytes = try? Data(contentsOf: file), bytes.count <= 9_000_000,
            let records = try? JSONDecoder().decode([MBCachedPayload].self, from: bytes) {
             for record in records.prefix(60) where record.url.host == "api.mangabaka.org" && !record.url.path.contains("/my/") && Date().timeIntervalSince(record.date) < 86400 {
-                cache[record.url] = record
+                // Anything fetched this session is newer than the saved copy.
+                if cache[record.url] == nil { cache[record.url] = record }
             }
         }
     }
@@ -146,6 +156,18 @@ public actor MangaBakaClient {
             var seen = Set<Int>()
             return .init(selection: result.items.filter { query.includes($0, contentFilter: contentFilter) && seen.insert($0.id).inserted })
         } catch { cache[url] = nil; cache[responseURL] = nil; trimCache(); throw error }
+    }
+    /// The saved copy of a catalog page, without a request: what a page shows
+    /// on its first frame while `browse` checks for something newer.
+    public func cachedBrowse(_ query: MangaBakaQuery, page: Int = 1, limit: Int = 24, contentFilter: MangaBakaContentFilter) -> MangaBakaPage<MangaBakaSeries>? {
+        guard query.shelf != .recommended, !query.allowedRatings(contentFilter: contentFilter).isEmpty else { return nil }
+        let discovery = query.discoveryPath != nil
+        if discovery && page > 1 { return nil }
+        guard let data = cachedPublicData(Self.browseURL(query, page: page, limit: limit, contentFilter: contentFilter)),
+              let result = try? decode(MangaBakaPage<MangaBakaSeries>.self, data) else { return nil }
+        guard discovery else { return result }
+        var seen = Set<Int>()
+        return .init(selection: result.items.filter { query.includes($0, contentFilter: contentFilter) && seen.insert($0.id).inserted })
     }
     /// A saved feed's first page, with MangaBaka's response so the feed can keep
     /// its own longer-lived copy. The response is nil if it was not kept.
@@ -351,6 +373,13 @@ public actor MangaBakaClient {
                 .keeping { $0.isVisible(contentFilter: contentFilter) && seen.insert($0.id).inserted }
         } catch { cache[url] = nil; trimCache(); throw error }
     }
+    /// The saved copy of a stack list page, without a request.
+    public func cachedStacks(_ shelf: MangaBakaStackShelf, page: Int = 1, limit: Int = 24, contentFilter: MangaBakaContentFilter) -> MangaBakaPage<MangaBakaStack>? {
+        guard !contentFilter.ratings.isEmpty, let url = Self.stacksURL(shelf, page: page, limit: limit, contentFilter: contentFilter),
+              let data = cachedPublicData(url), let result = try? decode(MangaBakaPage<MangaBakaStack>.self, data) else { return nil }
+        var seen = Set<Int>()
+        return result.keeping { $0.isVisible(contentFilter: contentFilter) && seen.insert($0.id).inserted }
+    }
     /// A public or unlisted stack with its series in order.
     public func stack(id: Int, refresh: Bool = false) async throws -> MangaBakaStackDetail {
         guard id > 0 else { throw MangaBakaError.invalidResponse }
@@ -377,6 +406,7 @@ public actor MangaBakaClient {
     }
     private func publicData(_ url: URL, refresh: Bool) async throws -> Data {
         try Task.checkCancellation()
+        loadDiskCacheIfNeeded()
         if !refresh, let record = cache[url], Date().timeIntervalSince(record.date) < 900 { return record.data }
         if let task = pending[url] { return try await task.value }
         let task = Task { try await self.request(url) }; pending[url] = task
@@ -388,9 +418,17 @@ public actor MangaBakaClient {
             cache[url] = MBCachedPayload(url: url, date: Date(), data: data)
             trimCache(); return data
         } catch {
-            // A failed refresh is surfaced; callers retain their current visible data.
+            // An ordinary visit keeps working on the saved copy (up to a day
+            // old) when the network fails. Pull to refresh still reports the
+            // failure; callers keep what they show.
+            if !refresh, !(error is CancellationError), let record = cache[url] { return record.data }
             throw error
         }
+    }
+    /// The saved copy of a public response, of any age the cache keeps, without a request.
+    private func cachedPublicData(_ url: URL) -> Data? {
+        loadDiskCacheIfNeeded()
+        return cache[url]?.data
     }
     private func trimCache() {
         var kept: [URL: MBCachedPayload] = [:], size = 0
@@ -398,10 +436,23 @@ public actor MangaBakaClient {
             if kept.count < 60 && size + record.data.count <= 6_000_000 { kept[record.url] = record; size += record.data.count }
         }
         cache = kept
-        if let file = cacheFile, let data = try? JSONEncoder().encode(Array(kept.values)) {
-            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? persistence.write(data, to: file, options: .atomic)
+        schedulePersist()
+    }
+    /// One write for a burst of responses (Explore asks for seven shelves at
+    /// once), not a rewrite of the whole file for each.
+    private func schedulePersist() {
+        guard cacheFile != nil, persistTask == nil else { return }
+        persistTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            await self?.persistCache()
         }
+    }
+    /// Writes the public catalog cache now. The app also calls this when it goes to the background.
+    public func persistCache() {
+        persistTask?.cancel(); persistTask = nil
+        guard let file = cacheFile, diskLoaded, let data = try? JSONEncoder().encode(Array(cache.values)) else { return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? persistence.write(data, to: file, options: .atomic)
     }
     private func request(_ url: URL, method: String = "GET", body: Data? = nil, form: Bool = false, credential: MangaBakaCredential? = nil, isAllowed: (@Sendable () async -> Bool)? = nil) async throws -> Data {
         let now = Date()

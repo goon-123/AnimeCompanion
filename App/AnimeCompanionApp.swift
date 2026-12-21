@@ -89,7 +89,10 @@ struct AppSessionView: View {
                     guard !artworkPreview else { return }
                     OfflineDownloadStore.shared.setActive(phase == .active)
                     deviceSync.setActive(phase == .active)
-                    if phase == .background { Task { await deviceSync.pause() } }
+                    if phase == .background {
+                        Task { await deviceSync.pause() }
+                        Task { await mangaBaka.api.persistCache() }
+                    }
                 }
                 .task(id: scenePhase) {
                     guard scenePhase == .active, !artworkPreview else { return }
@@ -169,10 +172,14 @@ struct AppSessionView: View {
     }
     @MainActor private func warmExploreContent() async {
         let preferences = ExplorePreferences(surface: .anime, saved: UserDefaults.standard.string(forKey: ExploreSurface.anime.storageKey) ?? "")
-        guard preferences.visible.contains(.catalog(.spotlight)) else { return }
         let selection = SeasonSelection.current(), adult = store.includeAdult
+        // Read the saved catalogs while the logo shows: Anime Explore draws its
+        // remembered catalog on its first frame, and Manga Explore its saved rows.
+        let saved = await store.exploreCache.load(selection, includeAdult: adult)
+        await store.readingExplore.restoreCached(api: mangaBaka.api, contentFilter: store.mangaBakaContent)
+        guard preferences.visible.contains(.catalog(.spotlight)) else { return }
         let response: ExploreResponse
-        if let saved = await store.exploreCache.load(selection, includeAdult: adult) { response = saved.response }
+        if let saved { response = saved.response }
         else {
             guard let fresh = try? await store.aniList.explore(selection, includeAdult: adult), !Task.isCancelled else { return }
             await store.exploreCache.save(ExploreSnapshot(response: fresh, selection: selection, includeAdult: adult))

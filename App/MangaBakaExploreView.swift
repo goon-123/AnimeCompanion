@@ -414,6 +414,9 @@ final class MangaBakaHomeModel: ObservableObject {
         generation = attempt
         if !sameFilter { state = State(); loadedAt = nil }
         self.contentFilter = contentFilter
+        // The saved rows first, then whatever the network has that's newer.
+        await restoreCached(api: api, contentFilter: contentFilter)
+        guard generation == attempt, !Task.isCancelled else { return }
         var initial = state; initial.loading = Set(Self.shelves); initial.errors = [:]; state = initial
         defer { if generation == attempt, !state.loading.isEmpty { var final = state; final.loading = []; state = final } }
         await withTaskGroup(of: (MangaBakaShelf, [MangaBakaSeries]?, String?).self) { group in
@@ -428,8 +431,9 @@ final class MangaBakaHomeModel: ObservableObject {
             for await (shelf, records, error) in group {
                 guard generation == attempt, !Task.isCancelled else { continue }
                 // One publication per completed rail, not three whole-page updates.
+                // A rail that came back the same keeps its rows as they are.
                 var next = state
-                if let records { next.items[shelf] = records }
+                if let records, next.items[shelf] != records { next.items[shelf] = records }
                 next.errors[shelf] = error; next.loading.remove(shelf); state = next
             }
         }
@@ -437,6 +441,21 @@ final class MangaBakaHomeModel: ObservableObject {
         loadedAt = now
         // MangaBakaClient already persists public response bytes off-main.
         // This session keeps the decoded, filtered rows for instant revisits.
+    }
+    /// Fills empty rows from MangaBaka's saved responses, without a request.
+    /// The launch screen calls this, so Manga Explore opens with its rows drawn.
+    func restoreCached(api: MangaBakaClient, contentFilter: MangaBakaContentFilter) async {
+        guard self.contentFilter == nil || self.contentFilter == contentFilter else { return }
+        var restored: [MangaBakaShelf: [MangaBakaSeries]] = [:]
+        for shelf in Self.shelves where state.items[shelf] == nil {
+            if let page = await api.cachedBrowse(.init(shelf: shelf), limit: 16, contentFilter: contentFilter) {
+                restored[shelf] = page.items.filter { $0.isVisible(contentFilter: contentFilter) }
+            }
+        }
+        guard !restored.isEmpty, self.contentFilter == nil || self.contentFilter == contentFilter else { return }
+        var next = state
+        for (shelf, items) in restored where next.items[shelf] == nil { next.items[shelf] = items }
+        state = next
     }
 }
 

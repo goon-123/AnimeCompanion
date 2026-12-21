@@ -68,7 +68,9 @@ struct UnifiedExploreView: View {
     }
     @State private var seasons = false
     @State private var dubFilters = false
-    private var response: ExploreResponse? { catalog.state.response }
+    private var response: ExploreResponse? {
+        catalog.state.response ?? anime.exploreCache.remembered(selection, includeAdult: anime.includeAdult)?.response
+    }
     private func visible(_ values: [Anime]) -> [Anime] {
         values.filter { anime.isVisible($0) && filters.includes($0, dubs: dubs, library: anime) }
     }

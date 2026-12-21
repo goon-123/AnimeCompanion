@@ -23,6 +23,19 @@ final class ExploreCacheTests: XCTestCase {
         let differentSeason = await relaunched.load(selection.advanced(by: 1), now: now)
         XCTAssertNil(differentSeason)
     }
+    func testRememberedCatalogIsReadableAtOnceAfterALoadOrSave() async throws {
+        let folder = directory(); defer { try? FileManager.default.removeItem(at: folder) }
+        await ExploreCache(directory: folder).save(snapshot(id: 4))
+        let relaunched = ExploreCache(directory: folder)
+        XCTAssertNil(relaunched.remembered(selection, now: now), "Nothing is remembered before the disk is read")
+        _ = await relaunched.load(selection, now: now)
+        XCTAssertEqual(relaunched.remembered(selection, now: now)?.response.trending.media?.first?.id, 4)
+        XCTAssertNil(relaunched.remembered(selection.advanced(by: 1), now: now), "Another season isn't drawn")
+        XCTAssertNil(relaunched.remembered(selection, now: now, includeAdult: true), "Nor another content setting")
+        XCTAssertNil(relaunched.remembered(selection, now: now.addingTimeInterval(7 * 86400)), "Nor an expired catalog")
+        await relaunched.save(snapshot(id: 5, savedAt: now.addingTimeInterval(60)))
+        XCTAssertEqual(relaunched.remembered(selection, now: now.addingTimeInterval(90))?.response.trending.media?.first?.id, 5)
+    }
     func testFreshnessAndExpiryPermitStaleDisplayWhileRefreshing() async throws {
         let folder = directory(); defer { try? FileManager.default.removeItem(at: folder) }
         let item = snapshot()

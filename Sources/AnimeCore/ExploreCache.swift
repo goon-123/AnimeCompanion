@@ -22,6 +22,21 @@ public struct ExploreSnapshot: Codable, Sendable {
     }
 }
 
+/// The catalogs already read or saved this session. Safe to read from any
+/// thread, so a page can draw its last catalog on its very first frame.
+final class ExploreSnapshotMemory: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String: ExploreSnapshot] = [:]
+    func value(_ key: String) -> ExploreSnapshot? { lock.lock(); defer { lock.unlock() }; return values[key] }
+    func set(_ snapshot: ExploreSnapshot, _ key: String) {
+        lock.lock(); defer { lock.unlock() }
+        values[key] = snapshot
+        if values.count > 6, let oldest = values.min(by: { $0.value.savedAt < $1.value.savedAt })?.key {
+            values.removeValue(forKey: oldest)
+        }
+    }
+}
+
 /// Disk I/O stays off the main actor. A failed or corrupt cache never prevents live browsing.
 public actor ExploreCache {
     private let persistence = AppDataSession()
@@ -30,12 +45,21 @@ public actor ExploreCache {
             .appendingPathComponent("AnimeCompanion-Explore", isDirectory: true)
     }
     private let directory: URL?
-    private var memory: [String: ExploreSnapshot] = [:]
+    private let memory = ExploreSnapshotMemory()
     public init(directory: URL? = ExploreCache.defaultDirectory) { self.directory = directory }
 
+    /// A catalog this session has already read from disk or saved, without
+    /// waiting: nil until `load` or `save` has seen one. The launch screen
+    /// loads the current season's, so Explore opens with it drawn.
+    public nonisolated func remembered(_ selection: SeasonSelection, now: Date = Date(), includeAdult: Bool = false) -> ExploreSnapshot? {
+        guard let snapshot = memory.value(Self.key(for: selection, includeAdult: includeAdult)),
+              snapshot.isUsable(for: selection, at: now, includeAdult: includeAdult) else { return nil }
+        return snapshot
+    }
+
     public func load(_ selection: SeasonSelection, now: Date = Date(), includeAdult: Bool = false) -> ExploreSnapshot? {
-        let key = key(for: selection, includeAdult: includeAdult)
-        if let snapshot = memory[key], snapshot.isUsable(for: selection, at: now, includeAdult: includeAdult) { return snapshot }
+        let key = Self.key(for: selection, includeAdult: includeAdult)
+        if let snapshot = memory.value(key), snapshot.isUsable(for: selection, at: now, includeAdult: includeAdult) { return snapshot }
         guard let file = directory?.appendingPathComponent(key),
               let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 4 * 1024 * 1024,
               let data = try? Data(contentsOf: file),
@@ -47,7 +71,7 @@ public actor ExploreCache {
     @discardableResult
     public func save(_ snapshot: ExploreSnapshot) -> Bool {
         let selection = SeasonSelection(season: snapshot.season, year: snapshot.year)
-        let key = key(for: selection, includeAdult: snapshot.includesAdult ?? false)
+        let key = Self.key(for: selection, includeAdult: snapshot.includesAdult ?? false)
         remember(snapshot, key: key)
         guard let directory else { return false }
         do {
@@ -65,13 +89,8 @@ public actor ExploreCache {
             return true
         } catch { return false }
     }
-    private func remember(_ snapshot: ExploreSnapshot, key: String) {
-        memory[key] = snapshot
-        if memory.count > 6, let oldest = memory.min(by: { $0.value.savedAt < $1.value.savedAt })?.key {
-            memory.removeValue(forKey: oldest)
-        }
-    }
-    private func key(for selection: SeasonSelection, includeAdult: Bool) -> String {
+    private func remember(_ snapshot: ExploreSnapshot, key: String) { memory.set(snapshot, key) }
+    private static func key(for selection: SeasonSelection, includeAdult: Bool) -> String {
         "explore-v2-\(selection.year)-\(selection.season.rawValue)\(includeAdult ? "-adult" : "").json"
     }
 }

@@ -19,9 +19,14 @@ struct ExploreView: View {
     @Binding var showDisplay: Bool
     @Binding var showDubFilters: Bool
     private var posters = PosterPreferences(.explore)
-    private var seasonal: [Anime] { catalog.state.response?.seasonal.media ?? [] }
-    private var trending: [Anime] { catalog.state.response?.trending.media ?? [] }
-    private var upcoming: [Anime] { catalog.state.response?.upcoming.media ?? [] }
+    /// The catalog to draw: the loaded one, else the one this session already
+    /// read from disk (the launch screen reads it), so the first frame has cards.
+    private var shown: ExploreResponse? {
+        catalog.state.response ?? store.exploreCache.remembered(selection, includeAdult: store.includeAdult)?.response
+    }
+    private var seasonal: [Anime] { shown?.seasonal.media ?? [] }
+    private var trending: [Anime] { shown?.trending.media ?? [] }
+    private var upcoming: [Anime] { shown?.upcoming.media ?? [] }
     private var loading: Bool { catalog.state.loading }
     private var error: String? { catalog.state.error }
     private var loadedKey: ExploreCatalogState.Key? { catalog.state.loadedKey }
@@ -114,7 +119,7 @@ struct ExploreView: View {
         } else if row == .animeGenres {
             AnimeGenreCollectionsWidget(anime: trending + seasonal + upcoming).padding(.horizontal, 16)
         } else if let category = row.discoveryCategory {
-            shelf(category, anime: catalog.state.response?.media(for: category) ?? [], availableWidth: geometry.size.width)
+            shelf(category, anime: shown?.media(for: category) ?? [], availableWidth: geometry.size.width)
         }
     }
     private func featuredHeight(in geometry: GeometryProxy) -> CGFloat {
@@ -137,6 +142,7 @@ struct ExploreView: View {
     }
     private func shelf(_ category: DiscoveryCategory, anime: [Anime], availableWidth: CGFloat) -> some View {
         let visible = anime.filter { store.isVisible($0) && dubFilters.includes($0, dubs: dubs, library: store) }
+        let posterWidth = min(CGFloat(min(360, max(120, posters.shelfWidth))), availableWidth * 0.85)
         return VStack(alignment: .leading, spacing: 12) {
             NavigationLink(value: DiscoveryRoute(category: category, selection: selection)) {
                 HStack {
@@ -150,10 +156,13 @@ struct ExploreView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 14) {
                         ForEach(Array(visible.prefix(16))) {
-                            AnimeCard(anime: $0, posterWidth: min(CGFloat(min(360, max(120, posters.shelfWidth))), availableWidth * 0.85))
+                            AnimeCard(anime: $0, posterWidth: posterWidth)
                         }
                     }.padding(.horizontal)
                 }
+            } else if error == nil && (loading || loadedKey == nil || (dubFilters.selection.dub != .all && !dubs.loaded)) {
+                // Cards' own size, so nothing moves when they arrive.
+                AnimeShelfPlaceholder(posterWidth: posterWidth).accessibilityIdentifier("explore-shelf-loading-\(category.rawValue)")
             } else if !loading && loadedKey != nil && error == nil && (dubFilters.selection.dub == .all || dubs.loaded) {
                 Text(dubFilters.selection.isActive ? "No matches in this preview. Open See all to browse more titles or adjust your dub filters." : "No titles listed yet.")
                     .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
