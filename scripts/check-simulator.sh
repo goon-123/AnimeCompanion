@@ -225,10 +225,16 @@ if [[ "$test_scope" == layout ]]; then
 fi
 if [[ "$test_scope" == reader ]]; then
   test_arguments=(
-    -only-testing:AnimeCompanionUITests/DiscoveryNavigationTests/testPopularSeasonKeepsVisibleResultsPaginationAndFiltersAfterDetails
-    -only-testing:AnimeCompanionUITests/PolishedDesignUITests/testExploreGridGenreSwipeOnlyScrollsAndTapsOpenFreshResults
-    -only-testing:AnimeCompanionUITests/PolishedDesignUITests/testExploreGenreShortcutReplacesStaleSearchAndSurvivesDetailBackNavigation
-    -only-testing:AnimeCompanionUITests/PolishedDesignUITests/testLibraryGenreScrollOpensExploreWithFreshGenreFilterAndRetainsLibrary
+    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testExploreShelvesNeverShowAHeaderWithoutCards
+    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testExploreShowsTheSavedCatalogRightAfterARelaunch
+    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testFeedEditorFromManagerKeepsItsDraftThroughTags
+    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testFeedEditorFromSearchKeepsItsDraftThroughTags
+    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testTrendingStacksPageWithoutRepeats
+    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testTitlesPerRowButtonStaysOnOneLine
+    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testScrollingMangaExploreWithFeeds
+    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testScrollingHomeWithFeeds
+    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testScrollingAFeedPage
+    -only-testing:AnimeCompanionUITests/StabilityAndPerformanceUITests/testScrollingTrendingStacks
   )
 fi
 if [[ "$test_scope" == runtime ]]; then
