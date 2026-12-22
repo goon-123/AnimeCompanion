@@ -191,7 +191,7 @@ struct DownloadsView: View {
                                 Button("Copy error details", systemImage: "doc.on.doc") { UIPasteboard.general.string = failure.summary }
                             }
                             if let animeID = item.animeID {
-                                NavigationLink { AnimeDetailView(mediaID: animeID) } label: { Label("Find another source", systemImage: "magnifyingglass") }
+                                NavigationLink(value: AnimeRoute(id: animeID)) { Label("Find another source", systemImage: "magnifyingglass") }
                             }
                         } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("Recovery options")
                     }
@@ -218,7 +218,7 @@ struct DownloadsSettingsView: View {
                 }, set: { shown in
                     var tabs = AppTabPreferences(saved: tabsSaved); tabs.setVisible(.downloads, shown); tabsSaved = tabs.saved
                 })).accessibilityIdentifier("downloads-show-in-dock")
-                NavigationLink { DownloadsView() } label: { Label("Manage downloads", systemImage: "arrow.down.circle") }
+                PageLink { DownloadsView() } label: { Label("Manage downloads", systemImage: "arrow.down.circle") }
             } footer: { Text("Dock changes apply when Settings closes. Downloads are always available here.") }
             Section("Offline playback") {
                 Label("Wi-Fi and cellular downloads", systemImage: "wifi")

@@ -40,8 +40,11 @@ struct StudioAnimeView: View {
                 }.id(loadKey)
             }.padding(16).frame(maxWidth: 1100).frame(maxWidth: .infinity)
         }.background(Theme.background).navigationTitle(studio.name).navigationBarTitleDisplayMode(.inline)
-            .toolbar(.visible, for: .navigationBar).companionDockHidden().animeNavigation()
-            .task(id: loadKey) { await load(reset: true) }
+            .toolbar(.visible, for: .navigationBar).companionDockHidden()
+            .task(id: loadKey) {
+                // Runs again on every return to this page: keep the loaded pages.
+                if loadedKey != loadKey || page == 0 { await load(reset: true) }
+            }
             .refreshable { await load(reset: true, refresh: true) }
             .accessibilityIdentifier("studio-anime-page")
     }

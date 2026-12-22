@@ -4,7 +4,7 @@ import AnimeCore
 
 struct NewsView: View {
     @EnvironmentObject private var store: AppStore
-    @EnvironmentObject private var navigation: AppNavigationStore
+    @Environment(\.stackNavigator) private var navigator
     @EnvironmentObject private var mangaBaka: MangaBakaStore
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -147,7 +147,7 @@ struct NewsView: View {
                 HStack(spacing: 10) {
                     NavigationLink(value: AnimeVisualsRoute(anime: nil)) { Label("Visuals", systemImage: "photo.on.rectangle").frame(maxWidth: .infinity, minHeight: 44) }
                         .accessibilityIdentifier("news-open-visuals")
-                    Button { navigation.openSchedule() } label: { Label("Schedules", systemImage: "calendar").frame(maxWidth: .infinity, minHeight: 44) }
+                    Button { navigator?.openSchedule() } label: { Label("Schedules", systemImage: "calendar").frame(maxWidth: .infinity, minHeight: 44) }
                         .accessibilityIdentifier("news-open-schedule")
                 }.font(.subheadline.weight(.medium)).buttonStyle(.bordered).tint(Theme.accent)
             }

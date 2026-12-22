@@ -4,7 +4,7 @@ import AnimeCore
 struct AnimeDubScheduleView: View {
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var dubs: ExploreDubStore
-    @EnvironmentObject private var navigation: AppNavigationStore
+    @Environment(\.stackNavigator) private var navigator
     let anime: Anime
     private var events: [ReleaseEvent] {
         dubs.snapshot?.events(knownMedia: [anime.id: anime]).filter { $0.anime.id == anime.id } ?? []
@@ -16,7 +16,7 @@ struct AnimeDubScheduleView: View {
                     Text(anime.displayTitle).font(.title2.bold())
                     AnimeDubSchedule(anime: anime, progress: dubs.progress(for: anime), snapshot: dubs.snapshot,
                         events: events, loading: dubs.loading, error: dubs.notice, showExpandedDetails: true)
-                    Button { navigation.openSchedule() } label: {
+                    Button { navigator?.openSchedule() } label: {
                         Label("Open the weekly schedule", systemImage: "calendar")
                     }.buttonStyle(.bordered).accessibilityIdentifier("detail-weekly-schedule")
                 } else {

@@ -129,7 +129,7 @@ struct LibraryView: View {
                 .libraryRefreshStatus()
               }
             } else { LibraryGuestView(showSettings: $showSettings) }
-        }.environment(\.keepsArtwork, true).background(Theme.background).navigationTitle("My Library").navigationBarTitleDisplayMode(.inline).toolbarBackground(.hidden, for: .navigationBar).animeNavigation()
+        }.environment(\.keepsArtwork, true).background(Theme.background).navigationTitle("My Library").navigationBarTitleDisplayMode(.inline).toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {

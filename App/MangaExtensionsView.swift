@@ -190,7 +190,7 @@ struct MangaExtensionsView: View {
         let installed = store.installed(descriptor.id)
         let update = installed.flatMap { store.update(for: $0) }
         return HStack(spacing: 12) {
-            NavigationLink { MangaExtensionDetailView(store: store, descriptor: descriptor) } label: {
+            PageLink { MangaExtensionDetailView(store: store, descriptor: descriptor) } label: {
                 MangaExtensionLabel(entry: descriptor, status: installed.map { update != nil ? "Update available" : ($0.enabled ? "Installed" : "Disabled") })
                     .frame(maxWidth: .infinity, alignment: .leading)
             }.buttonStyle(.plain)

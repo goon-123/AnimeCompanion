@@ -46,7 +46,7 @@ struct LinkedSavedStoryView: View {
 struct MangaBakaDetailView: View {
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var preferences: AppStore
-    @EnvironmentObject private var navigation: AppNavigationStore
+    @Environment(\.stackNavigator) private var navigator
     @EnvironmentObject private var sourceLinks: MangaSourceLinkStore
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var extensions: MangaExtensionStore
@@ -132,15 +132,6 @@ struct MangaBakaDetailView: View {
                 ToolbarItem(placement: .topBarTrailing) { optionsMenu }
             }
             .onChange(of: series.id) { _, _ in navigationTitleVisible = true }
-            .navigationDestination(for: MangaBakaAnimeRoute.self) { route in
-                AnimeDetailView(mediaID: route.id).id(route.id)
-                    .environment(\.animeDetailContext, true).toolbar(.visible, for: .navigationBar)
-                    .animeNavigation().mangaBakaNavigation()
-            }
-            .navigationDestination(for: MangaBakaAnimeSearchRoute.self) { route in
-                DiscoveryBrowseView(category: .trending, selection: .current(), initialQuery: route.title)
-                    .id(route).toolbar(.visible, for: .navigationBar).animeNavigation().mangaBakaNavigation()
-            }
             .task(id: account.connectionID) { await reload() }
             .task { await sourceLinks.load() }
             .refreshable { refreshToken += 1; await reload(refresh: true) }
@@ -227,7 +218,7 @@ struct MangaBakaDetailView: View {
     private var readAction: some View {
         Button {
             if series.type == "novel" { withAnimation(AppMotion.page(reduceMotion)) { selectedTab = .read } }
-            else { navigation.openMangaSearch(titles: series.searchTitles, linkingTo: account.sourceLinkTarget(for: series)) }
+            else { navigator?.findReadingSource(titles: series.searchTitles, linkingTo: account.sourceLinkTarget(for: series)) }
         } label: { readLabel(series.type == "novel" ? "Reading options" : "Find a reading source") }
             .buttonStyle(.plain).accessibilityIdentifier("mangabaka-read-now")
     }

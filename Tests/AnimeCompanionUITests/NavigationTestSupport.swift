@@ -226,6 +226,12 @@ extension XCUIApplication {
         return detail.exists ? detail : browseSurface
     }
 
+    /// The match furthest right: the detail column's, when both iPad columns have one.
+    @MainActor func trailingmost(_ query: XCUIElementQuery) -> XCUIElement {
+        let found = query.allElementsBoundByIndex
+        return found.max { $0.frame.minX < $1.frame.minX } ?? query.firstMatch
+    }
+
     @MainActor func returnToBrowsing() {
         let back = buttons["back-to-browsing"]
         if back.exists { back.tap(); return }

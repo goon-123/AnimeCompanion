@@ -109,7 +109,7 @@ struct FirstRunSetupView: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         if stage != .ready { Button("Set up later") { stage = .ready; if !revisiting { UserDefaults.standard.set(stage.rawValue, forKey: SetupStage.storageKey) } }.disabled(busy).accessibilityIdentifier("setup-skip-all") }
                     }
-                }
+                }.appRoutes()
         }.interactiveDismissDisabled(!revisiting)
     }
     private var progress: some View {

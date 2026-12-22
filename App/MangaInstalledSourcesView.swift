@@ -168,7 +168,7 @@ struct MangaInstalledSourcesView: View {
     }
     /// Checks the sources listed below (after language and search), one at a time.
     private var checkCard: some View {
-        NavigationLink { MangaSourceBatchCheckView(sources: sources) } label: {
+        PageLink { MangaSourceBatchCheckView(sources: sources) } label: {
             HStack(spacing: 12) {
                 Image(systemName: "stethoscope").font(.headline).foregroundStyle(MangaStyle.accent)
                     .frame(width: 32, height: 32).background(MangaStyle.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))

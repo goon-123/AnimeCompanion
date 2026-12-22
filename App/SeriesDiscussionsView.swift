@@ -6,7 +6,7 @@ struct AnimeDiscussionsSection: View {
     let anime: Anime
     var body: some View {
         HStack(spacing: 0) {
-            NavigationLink { SeriesCommunityView(anime: anime) } label: {
+            PageLink { SeriesCommunityView(anime: anime) } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "bubble.left.and.bubble.right")
                     Text("Discussions")
@@ -72,7 +72,7 @@ struct SeriesDiscussionsView: View {
                     }
                     if let error { NoticeView(message: error) { Task { await load(reset: threads.isEmpty, refresh: true) } } }
                     ForEach(matches) { thread in
-                        NavigationLink { CommunityThreadReader(thread: thread, anime: anime, localEpisode: episode) } label: {
+                        PageLink { CommunityThreadReader(thread: thread, anime: anime, localEpisode: episode) } label: {
                             CommunityThreadRow(thread: thread, title: thread.previewTitle(progress: progress, mappedEpisode: episode, mediaID: anime.id),
                                 hiddenPreview: thread.hidesPreview(progress: progress, mappedEpisode: episode, mediaID: anime.id), anime: anime)
                         }.buttonStyle(.plain)

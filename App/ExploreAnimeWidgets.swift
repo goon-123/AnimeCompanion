@@ -142,7 +142,7 @@ struct AnimeStudioCollectionsWidget: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 14) {
                     ForEach(Array(studios.enumerated()), id: \.element.id) { index, studio in
-                        NavigationLink { StudioAnimeView(studio: studio) } label: {
+                        PageLink { StudioAnimeView(studio: studio) } label: {
                             AnimeCollectionTile(title: studio.name, image: collections.first { $0.id == studio.id }?.anime.first?.coverURL,
                                 color: collectionColor(index), symbol: "film.stack", size: cardSize, genre: false)
                         }.buttonStyle(.plain).accessibilityIdentifier("explore-studio-\(studio.id)")
@@ -185,9 +185,7 @@ struct AnimeGenreCollectionsWidget: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 14) {
                     ForEach(Array(DiscoveryGenres.all.enumerated()), id: \.element) { index, genre in
-                        NavigationLink {
-                            DiscoveryBrowseView(category: .trending, titleOverride: genre, initialGenre: genre)
-                        } label: {
+                        NavigationLink(value: DiscoveryRoute(category: .trending, titleOverride: genre, genre: genre)) {
                             AnimeCollectionTile(title: genre,
                                 image: anime.first { store.isVisible($0) && ($0.genres ?? []).contains(genre) }?.coverURL,
                                 color: collectionColor(index + 2), symbol: "sparkles", size: cardSize, genre: true)

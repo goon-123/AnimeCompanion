@@ -105,7 +105,7 @@ struct CommunityFeedView: View {
             }
             if let error { NoticeView(message: error) { Task { await load(reset: threads.isEmpty, refresh: true) } } }
             ForEach(visibleThreads) { thread in
-                NavigationLink { CommunityThreadReader(thread: thread, anime: selectedAnime) } label: {
+                PageLink { CommunityThreadReader(thread: thread, anime: selectedAnime) } label: {
                     CommunityThreadRow(thread: thread, title: thread.previewTitle(progress: progress, mediaID: selectedAnime?.id),
                         hiddenPreview: thread.hidesPreview(progress: progress, mediaID: selectedAnime?.id), anime: selectedAnime)
                 }.buttonStyle(.plain)
@@ -227,14 +227,14 @@ struct HomeCommunityWidget: View {
             HStack {
                 CompanionSectionHeading(title: "Community")
                 CommunitySourcePicker()
-                NavigationLink { CommunityFeedView(initialFilter: filter) } label: {
+                PageLink { CommunityFeedView(initialFilter: filter) } label: {
                     Image(systemName: "arrow.up.right.circle.fill").font(visuals.circleIconFont).foregroundStyle(Theme.accent).frame(minWidth: 44, minHeight: 44)
                 }.accessibilityLabel("Open Community")
             }
             Group {
                 Picker("Discussions", selection: $filter) { ForEach(CommunityFilter.feedCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
                 ForEach(previews) { thread in
-                    NavigationLink { CommunityThreadReader(thread: thread) } label: {
+                    PageLink { CommunityThreadReader(thread: thread) } label: {
                         CommunityThreadRow(thread: thread, title: thread.previewTitle(progress: progress),
                             hiddenPreview: thread.hidesPreview(progress: progress))
                     }.buttonStyle(.plain)

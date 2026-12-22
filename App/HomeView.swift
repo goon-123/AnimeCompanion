@@ -108,17 +108,6 @@ private struct HomeDashboardView: View {
                 }
             }
             .onDrop(of: [HomeWidgetDrag.type], delegate: HomeWidgetDropDelegate(target: nil, saved: $sections, dragging: $dragging, enabled: editing))
-            .animeNavigation().mangaBakaNavigation()
-            .navigationDestination(for: ExploreSearchRoute.self) { route in UnifiedExploreSearchView(initialScope: route.scope).animeNavigation().mangaBakaNavigation() }
-            .navigationDestination(for: HomeDestination.self) { destination in
-                switch destination {
-                case .schedule(let route):
-                    if route.page == .airing { HomeAiringNowView().environment(\.animeSplitPresentation, false) }
-                    else { ScheduleView(landing: route).environment(\.animeSplitPresentation, false) }
-                case .news(let collection): NewsView(initialCollection: collection).environment(\.animeSplitPresentation, false)
-                case .readingHistory: MangaReadingHistoryView().environment(\.animeSplitPresentation, false)
-                }
-            }
             .onAppear {
                 Task { await anime.refreshLibraryIfNeeded() }
             }

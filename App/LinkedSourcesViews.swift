@@ -322,7 +322,7 @@ struct LinkedSourcesSheet: View {
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var contentPreferences: AppStore
-    @EnvironmentObject private var navigation: AppNavigationStore
+    @Environment(\.stackNavigator) private var navigator
     @Environment(\.dismiss) private var dismiss
     /// The source open on the page behind the sheet.
     let titleID: String
@@ -366,7 +366,7 @@ struct LinkedSourcesSheet: View {
                     Button {
                         let titles = sources.map(\.title.manga.title)
                         dismiss()
-                        navigation.openMangaSearch(titles: LibraryImportModel.unique(titles))
+                        navigator?.findReadingSource(titles: LibraryImportModel.unique(titles))
                     } label: { Label("Find it in your sources", systemImage: "magnifyingglass") }
                 } footer: {
                     Text("Save the series from another source and choose Link to add it here.")

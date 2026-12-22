@@ -37,7 +37,7 @@ struct HomeFeatureShortcuts: View {
             if let shortcut = preferences.shortcuts[index] {
                 Group {
                     if shortcut == .community {
-                        NavigationLink { CommunityFeedView() } label: { tile(shortcut) }
+                        PageLink { CommunityFeedView() } label: { tile(shortcut) }
                     } else {
                         Button { open(shortcut) } label: { tile(shortcut) }
                     }

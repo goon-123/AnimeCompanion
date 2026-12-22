@@ -234,7 +234,7 @@ struct MangaExtensionsPanel: View {
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                     .accessibilityIdentifier("manga-installed-" + entry.id)
             } else {
-                NavigationLink { MangaExtensionDetailView(store: store, descriptor: entry.descriptor) } label: { label }
+                PageLink { MangaExtensionDetailView(store: store, descriptor: entry.descriptor) } label: { label }
                     .buttonStyle(.plain).accessibilityIdentifier("manga-installed-" + entry.id)
                 if store.installing == entry.id { ProgressView().frame(width: 44, height: 44) }
                 else if let update {
@@ -277,7 +277,7 @@ struct MangaExtensionsPanel: View {
 
     private func availableRow(_ entry: MangaExtensionDescriptor) -> some View {
         HStack(spacing: 10) {
-            NavigationLink { MangaExtensionDetailView(store: store, descriptor: entry) } label: {
+            PageLink { MangaExtensionDetailView(store: store, descriptor: entry) } label: {
                 HStack(spacing: 12) {
                     MangaExtensionIcon(entry: entry, size: 44)
                     VStack(alignment: .leading, spacing: 3) {

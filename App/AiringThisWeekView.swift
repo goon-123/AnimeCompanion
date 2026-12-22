@@ -11,6 +11,7 @@ struct AiringThisWeekView: View {
     @EnvironmentObject private var schedule: WeeklyScheduleStore
     @EnvironmentObject private var dubs: ExploreDubStore
     @EnvironmentObject private var navigation: AppNavigationStore
+    @Environment(\.stackNavigator) private var navigator
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.homeVisuals) private var visuals
     @State private var now = ScheduleClock.now
@@ -173,10 +174,8 @@ struct AiringThisWeekView: View {
     private func openChosenAnime() {
         guard let id = pendingAnimeID else { return }
         pendingAnimeID = nil
-        // The widget can live on Home or Explore. Route in its current tab only
-        // after the day chooser dismisses, respecting iPad's split presentation.
-        let state = navigation.state(for: navigation.selectedTab)
-        if usesSplit { state.open(id) } else { state.path.append(AnimeRoute(id: id)) }
+        // Open it once the day chooser has closed, respecting iPad's split presentation.
+        if usesSplit { navigation.state(for: navigation.selectedTab).open(id) } else { navigator?.open(AnimeRoute(id: id)) }
     }
     private func refresh(force: Bool = false) async {
         guard !trackedIDs.isEmpty else { return }

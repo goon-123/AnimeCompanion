@@ -64,7 +64,7 @@ struct MangaBakaSeriesTags: View {
                     .accessibilityIdentifier("mangabaka-tags-expand")
                     .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             }
-            NavigationLink { MangaBakaTaxonomyView() } label: { Label("Explore every genre & tag", systemImage: "tag") }
+            PageLink { MangaBakaTaxonomyView() } label: { Label("Explore every genre & tag", systemImage: "tag") }
                 .font(.subheadline)
         }.task { await account.loadTaxonomy() }
             .alert("Tag details", isPresented: Binding(get: { information != nil }, set: { if !$0 { information = nil } })) {

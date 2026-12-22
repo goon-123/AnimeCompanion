@@ -66,7 +66,7 @@ struct ExploreView: View {
             // real window changes should resize the hero after this first layout.
             if spotlightViewportOffset == nil, let offset { spotlightViewportOffset = offset }
         }.background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Explore").navigationBarTitleDisplayMode(.inline).animeNavigation()
+            .navigationTitle("Explore").navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
             .modifier(ExploreWidgetSupport(surface: .anime, refreshID: widgetRefreshID))
             .appSettingsSheet(isPresented: $showSettings)

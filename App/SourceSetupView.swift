@@ -67,7 +67,7 @@ struct ReadingSourceSetupView: View {
                     .font(.subheadline).foregroundStyle(.secondary)
                 setupStatus("Keiyoushi repository", complete: manga.state.repositoryAdded, detail: "The catalog lets you find and install extensions.")
                 setupStatus("Installed & enabled manga source", complete: manga.state.installations.contains { $0.enabled && !$0.sources.isEmpty }, detail: "At least one enabled source is needed to search for chapters and read.")
-                NavigationLink { MangaExtensionsView() } label: { Label("Add Keiyoushi & manga sources", systemImage: "plus.circle") }
+                PageLink { MangaExtensionsView() } label: { Label("Add Keiyoushi & manga sources", systemImage: "plus.circle") }
                     .accessibilityIdentifier("setup-keiyoushi")
                 if manga.loading { ProgressView("Checking installed sources…") }
                 if let error = manga.error { Text(error).font(.caption).foregroundStyle(.orange) }

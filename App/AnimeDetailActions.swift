@@ -63,7 +63,7 @@ struct AnimeEpisodeFacts: View {
             let dubbed = dub?.released.map(String.init) ?? "—"
             HStack(spacing: 8) {
                 fact("Aired", value: aired, key: "aired")
-                NavigationLink {
+                PageLink {
                     AnimeDubScheduleView(anime: anime)
                 } label: {
                     VStack(alignment: .leading, spacing: 3) {

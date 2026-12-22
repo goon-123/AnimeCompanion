@@ -55,7 +55,7 @@ struct AnimeGenres: View {
 
 struct GenreTags: View {
     @EnvironmentObject private var store: AppStore
-    @EnvironmentObject private var navigation: AppNavigationStore
+    @Environment(\.stackNavigator) private var navigator
     let genres: [String]
     let animeID: Int
     @ScaledMetric(relativeTo: .caption) private var rowHeight: CGFloat = 44
@@ -69,7 +69,7 @@ struct GenreTags: View {
                 HStack(spacing: 6) {
                     ForEach(uniqueGenres, id: \.self) { genre in
                         Button {
-                            navigation.openGenre(genre)
+                            navigator?.openGenre(genre)
                         } label: {
                             Text(genre).font(.caption.weight(.medium)).lineLimit(1).fixedSize()
                                 .padding(.horizontal, 11).padding(.vertical, 7)
@@ -78,7 +78,7 @@ struct GenreTags: View {
                                 .frame(minHeight: rowHeight)
                         }.buttonStyle(.plain).foregroundStyle(.secondary).contentShape(Capsule())
                             .accessibilityIdentifier("genre-\(animeID)-\(genre)")
-                            .accessibilityHint("Browse \(genre) anime in Explore")
+                            .accessibilityHint("Browse \(genre) anime")
                     }
                 }
             }.frame(height: rowHeight).frame(maxWidth: .infinity, alignment: .leading)

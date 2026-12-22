@@ -265,7 +265,7 @@ struct DiscoveryRoute: Hashable {
 }
 
 struct SupplementaryDestination: Identifiable {
-    enum Kind { case manga([String], linkingTo: MangaSourceLinkTarget? = nil), linkedManga(MangaSourceLink), schedule, genre(String), library, tab(AppTab), search }
+    enum Kind { case schedule, library, tab(AppTab), search }
     let id = UUID()
     let kind: Kind
 }
@@ -313,7 +313,8 @@ struct AppTabSelectionReader<Content: View>: View {
     var body: some View { let _ = selection.value; content() }
 }
 
-/// Genre links always open one fresh Explore result page, even from another tab's detail stack.
+/// Tabs, their stacks and the pages that switch tabs on purpose. A page opened
+/// from another page goes through `StackNavigator` instead, which keeps Back.
 @MainActor
 final class AppNavigationStore: ObservableObject {
     let settings = SettingsPresentationState()
@@ -404,37 +405,6 @@ final class AppNavigationStore: ObservableObject {
         }
     }
 
-    func openGenre(_ genre: String) {
-        guard tabPreferences.visible.contains(.explore) else {
-            supplementary = .init(kind: .genre(genre)); return
-        }
-        UserDefaults.standard.set("anime", forKey: "app.mediaSection")
-        let route = DiscoveryRoute(category: .trending, titleOverride: genre, genre: genre, shortcutID: UUID())
-        explore.animeID = nil
-        explore.detailPath = NavigationPath()
-        explore.column = .sidebar
-        explore.visibility = .all
-        selectedTab = .explore
-        guard !explore.path.isEmpty else { explore.path.append(route); return }
-        // Swapping a deeper stack (search, then its results) for the genre page in
-        // one step can leave the old top page on screen, with the genre page under
-        // it. Go back to Explore first, then open the genre page.
-        let state = explore
-        var transaction = Transaction(animation: nil); transaction.disablesAnimations = true
-        withTransaction(transaction) { state.path = NavigationPath() }
-        genreOpening?.cancel()
-        genreOpening = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(80))
-            guard !Task.isCancelled else { return }
-            state.path.append(route)
-        }
-    }
-    private var genreOpening: Task<Void, Never>?
-
-    func openMangaSearch(for anime: Anime) {
-        openMangaSearch(titles: MangaSearchTitles.suggestions(for: anime))
-    }
-
     private func prepareReading() {
         UserDefaults.standard.set("written", forKey: "app.mediaSection")
         explore.path = NavigationPath(); explore.detailPath = NavigationPath()
@@ -444,23 +414,6 @@ final class AppNavigationStore: ObservableObject {
         prepareReading()
         if tabPreferences.visible.contains(.explore) { supplementary = nil; selectedTab = .explore }
         else { supplementary = .init(kind: .tab(.explore)) }
-    }
-    func openMangaSearch(titles: [String], linkingTo: MangaSourceLinkTarget? = nil) {
-        prepareReading()
-        guard tabPreferences.visible.contains(.explore) else {
-            supplementary = .init(kind: .manga(titles, linkingTo: linkingTo)); return
-        }
-        supplementary = nil
-        explore.path.append(MangaSearchRoute(titles: titles, linkingTo: linkingTo))
-        selectedTab = .explore
-    }
-    func openLinkedManga(_ link: MangaSourceLink) {
-        prepareReading()
-        guard tabPreferences.visible.contains(.explore) else {
-            supplementary = .init(kind: .linkedManga(link)); return
-        }
-        supplementary = nil
-        explore.path.append(LinkedMangaRoute(link: link)); selectedTab = .explore
     }
 }
 
@@ -520,7 +473,7 @@ struct AppTabs: View {
         navigationSurface.modifier(AppSettingsPresenter(presentation: navigation.settings, enabled: navigation.supplementary == nil))
             .sheet(item: $navigation.supplementary) { destination in
             AppNavigationStack {
-                supplementary(destination.kind).animeNavigation().mangaBakaNavigation()
+                supplementary(destination.kind)
                     .environment(\.animeSplitPresentation, false)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { navigation.supplementary = nil } } }
             }.environment(\.companionDockPresentation, nil)
@@ -619,17 +572,14 @@ struct AppTabs: View {
         case .manga: AnimeTabPane(state: navigation.explore, layout: .fullWidth) { MediaExploreView() }
         case .schedule: AnimeTabPane(state: navigation.schedule, layout: navigation.tabletLayout) { ScheduleView() }
         case .downloads: AnimeTabPane(state: navigation.downloads, layout: .fullWidth) { DownloadsView() }
-        case .news: AnimeTabPane(state: navigation.news, layout: .fullWidth) { NewsView().animeNavigation() }
+        case .news: AnimeTabPane(state: navigation.news, layout: .fullWidth) { NewsView() }
         }
     }
     @ViewBuilder private func supplementary(_ kind: SupplementaryDestination.Kind) -> some View {
         switch kind {
-        case .manga(let titles, let target): MangaTitleSearchView(titles: titles, linkingTo: target)
-        case .linkedManga(let link): MangaTitleDetailView(title: link.title, linkingTo: link.library, resumeOnOpen: true)
         case .schedule: ScheduleView()
         case .library: MediaLibraryView()
-        case .genre(let genre): DiscoveryBrowseView(category: .trending, selection: .current(), titleOverride: genre, initialGenre: genre)
-        case .search: UnifiedExploreSearchView().animeNavigation().mangaBakaNavigation()
+        case .search: UnifiedExploreSearchView()
         case .tab(let tab):
             switch tab {
             case .home: HomeView()
@@ -694,7 +644,7 @@ private struct AnimeTabPane<Content: View>: View {
                             description: Text("Browse a title to see its episodes, English dub information and tracking here."))
                             .accessibilityIdentifier("anime-detail-placeholder")
                     }
-                }.animeNavigation()
+                }
             }.environment(\.animeDetailContext, true)
         }.navigationSplitViewStyle(.balanced)
     }

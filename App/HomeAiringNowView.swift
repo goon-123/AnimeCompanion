@@ -6,7 +6,7 @@ struct HomeAiringNowView: View {
     var body: some View {
         AiringNowView(showSettings: $settings)
             .background(Theme.background).navigationTitle("Airing now").navigationBarTitleDisplayMode(.inline)
-            .animeNavigation().appSettingsSheet(isPresented: $settings)
+            .appSettingsSheet(isPresented: $settings)
             .toolbar { ToolbarItem(placement: .topBarTrailing) {
                 Button { settings = true } label: { Image(systemName: "person.crop.circle") }.accessibilityLabel("Account and settings")
             } }

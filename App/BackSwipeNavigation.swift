@@ -8,6 +8,7 @@ import WebKit
 struct AppNavigationStack<Root: View>: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isPresented) private var isPresented
+    @StateObject private var navigator = StackNavigator()
     private let path: Binding<NavigationPath>?
     private let rootBack: (() -> Void)?
     private let root: Root
@@ -18,14 +19,15 @@ struct AppNavigationStack<Root: View>: View {
     }
 
     var body: some View {
+        let _ = navigator.attach(path)
         Group {
             if let path { NavigationStack(path: path) { supportedRoot } }
-            else { NavigationStack { supportedRoot } }
-        }
+            else { NavigationStack(path: $navigator.path) { supportedRoot } }
+        }.environment(\.stackNavigator, navigator)
     }
     private var supportedRoot: some View {
-        // Manga routes work in every stack, including sheets.
-        root.mangaReadingNavigation()
+        // Every route works in every stack, including sheets.
+        root.appRoutes()
             .background(BackSwipeBridge(enabled: true, rootBack: rootBack ?? (isPresented ? { dismiss() } : nil)))
     }
 }

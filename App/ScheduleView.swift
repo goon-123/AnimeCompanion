@@ -58,7 +58,7 @@ struct ScheduleView: View {
     }
     var body: some View {
         weeklySchedule
-            .background(Theme.background).navigationTitle("Weekly schedule").navigationBarTitleDisplayMode(.inline).animeNavigation()
+            .background(Theme.background).navigationTitle("Weekly schedule").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showSettings = true } label: { Image(systemName: "person.crop.circle") }

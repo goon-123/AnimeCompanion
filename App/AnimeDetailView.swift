@@ -10,7 +10,7 @@ struct AnimeDetailView: View {
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var dubs: ExploreDubStore
     @EnvironmentObject private var playback: PlaybackStore
-    @EnvironmentObject private var navigation: AppNavigationStore
+    @Environment(\.stackNavigator) private var navigator
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(AnimeSeriesStyle.storageKey) private var savedStyle = AnimeSeriesStyle.cinematic.rawValue
@@ -141,7 +141,7 @@ struct AnimeDetailView: View {
     }
     @ViewBuilder private var commentsButton: some View {
                 if let anime, store.isVisible(anime) {
-                    NavigationLink { SeriesCommunityView(anime: anime) } label: {
+                    PageLink { SeriesCommunityView(anime: anime) } label: {
                         Image(systemName: "text.bubble").font(.title2).frame(width: 56, height: 56).silverGlass(in: RoundedRectangle(cornerRadius: 18))
                     }.buttonStyle(.plain).padding(.leading, 20).padding(.bottom, 16)
                         .accessibilityLabel("Series reviews and episode comments").accessibilityIdentifier("detail-floating-comments")
@@ -158,7 +158,7 @@ struct AnimeDetailView: View {
                                 .disabled(store.loadingLibrary || store.savingMedia.contains(anime.id)).accessibilityIdentifier("detail-edit-entry")
                             Button(resumeLabel(anime), systemImage: "play.fill") { playbackRequest = DetailPlaybackRequest(episode: nil) }
                                 .disabled(AnimePremiere.defersEpisodes(for: anime)).accessibilityIdentifier("watch-in-vidhub")
-                            Button("Find manga / manhwa", systemImage: "book.closed") { navigation.openMangaSearch(for: anime) }.accessibilityIdentifier("detail-find-manga")
+                            Button("Find manga / manhwa", systemImage: "book.closed") { navigator?.findReadingSource(for: anime) }.accessibilityIdentifier("detail-find-manga")
                         }
                         Button("Account and settings", systemImage: "person.crop.circle") { showSettings = true }
                     } label: { Image(systemName: "ellipsis").frame(width: 32, height: 32) }
@@ -327,7 +327,7 @@ struct AnimeDetailView: View {
             let studios = anime.studios?.nodes?.filter { $0.id > 0 } ?? []
             if studios.isEmpty { Text("Not listed").font(.caption) }
             ForEach(studios) { studio in
-                NavigationLink { StudioAnimeView(studio: studio) } label: {
+                PageLink { StudioAnimeView(studio: studio) } label: {
                     HStack(spacing: 4) { Text(studio.name).multilineTextAlignment(.leading); Image(systemName: "chevron.right").font(.caption2) }
                         .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent).frame(minHeight: 32, alignment: .leading).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityIdentifier("detail-studio-\(studio.id)").accessibilityHint("Browse anime by \(studio.name)")

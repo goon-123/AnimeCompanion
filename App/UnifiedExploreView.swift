@@ -107,7 +107,7 @@ struct UnifiedExploreView: View {
                 }.font(.caption).foregroundStyle(.secondary)
             }.padding(20).padding(.bottom, 20).frame(maxWidth: 1180).frame(maxWidth: .infinity)
         }.background(Theme.background).navigationTitle("Explore").navigationBarTitleDisplayMode(.inline)
-            .toolbar(.hidden, for: .navigationBar).animeNavigation()
+            .toolbar(.hidden, for: .navigationBar)
             .accessibilityIdentifier("unified-explore-" + design.rawValue)
             .modifier(ExploreWidgetSupport(surface: surface, refreshID: widgetRefreshID))
             .appAccountSwitcherSheet(isPresented: $accounts)
@@ -245,11 +245,11 @@ struct UnifiedExploreView: View {
                     NavigationLink(value: MangaReadingDestination.sources) { Label("Reading sources", systemImage: "book") }
                     Button("News", systemImage: "newspaper") { navigation.open(.news) }
                     Divider()
-                    NavigationLink("Content preferences") { MangaBakaContentSettingsView().toolbar(.visible, for: .navigationBar) }
+                    PageLink("Content preferences") { MangaBakaContentSettingsView().toolbar(.visible, for: .navigationBar) }
                     Button("Browse anime seasons", systemImage: "calendar") { seasons = true }
                     Button("Anime dub filters", systemImage: "waveform") { dubFilters = true }
-                    NavigationLink("Manga genres & tags") { MangaBakaTaxonomyView().toolbar(.visible, for: .navigationBar) }
-                    NavigationLink("All manga discovery shelves") { MangaBakaExploreView(showsNavigationBar: true).navigationTitle("Manga & novels").navigationBarTitleDisplayMode(.inline) }
+                    PageLink("Manga genres & tags") { MangaBakaTaxonomyView().toolbar(.visible, for: .navigationBar) }
+                    PageLink("All manga discovery shelves") { MangaBakaExploreView(showsNavigationBar: true).navigationTitle("Manga & novels").navigationBarTitleDisplayMode(.inline) }
                 } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }
                     .accessibilityLabel("Discovery tools").accessibilityIdentifier("unified-discovery-tools")
             }

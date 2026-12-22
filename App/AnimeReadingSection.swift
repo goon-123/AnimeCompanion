@@ -6,7 +6,7 @@ import AnimeCore
 struct AnimeReadingSection: View {
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var account: MangaBakaStore
-    @EnvironmentObject private var navigation: AppNavigationStore
+    @Environment(\.stackNavigator) private var navigator
     let anime: Anime
     let refreshID: Int
     @Binding var appliedRefreshID: Int
@@ -15,6 +15,8 @@ struct AnimeReadingSection: View {
     @State private var loading = false
     @State private var notice: String?
     @State private var retry = 0
+    @State private var loadedKey: String?
+    private var loadKey: String { "\(anime.id)-\(store.includeAdult)-\(store.mangaBakaContent)-\(refreshID)-\(retry)" }
     private var written: [RelatedAnime] { AnimeSeriesContent.writtenMedia(for: anime, includeAdult: store.includeAdult) }
     private var visible: [MangaBakaSeries] { series.filter { $0.isVisible(contentFilter: store.mangaBakaContent) } }
     var body: some View {
@@ -69,7 +71,7 @@ struct AnimeReadingSection: View {
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 12) {
-                Button { navigation.openMangaSearch(for: anime) } label: {
+                Button { navigator?.findReadingSource(for: anime) } label: {
                     Label("Search installed reading sources", systemImage: "magnifyingglass").frame(maxWidth: .infinity, minHeight: 44)
                 }.buttonStyle(.borderedProminent).accessibilityIdentifier("anime-read-search-sources")
                 NavigationLink(value: MangaBakaBrowseRoute(query: .init(text: anime.displayTitle))) {
@@ -79,10 +81,14 @@ struct AnimeReadingSection: View {
                     Text("Connect MangaBaka to save reading progress and remember a chosen source.").font(.caption).foregroundStyle(.secondary)
                 }
             }
-        }.mangaBakaNavigation().accessibilityIdentifier("series-read-tab")
-            .task(id: "\(anime.id)-\(store.includeAdult)-\(store.mangaBakaContent)-\(refreshID)-\(retry)") { await load() }
+        }.accessibilityIdentifier("series-read-tab")
+            .task(id: loadKey) {
+                // Runs again on every return to this page: keep what it already shows.
+                if loadedKey != loadKey { await load() }
+            }
     }
     @MainActor private func load() async {
+        let key = loadKey
         loading = true; notice = nil; resolved = []
         defer { loading = false }
         let refresh = refreshID != appliedRefreshID || retry > 0
@@ -93,12 +99,13 @@ struct AnimeReadingSection: View {
                 try Task.checkCancellation()
                 for item in records where ids.insert(item.id).inserted { found.append(item) }
                 if !records.isEmpty { resolved.insert(relation.id) }
-                series = found
+                // A refresh replaces the list once it is complete.
+                if found.count > series.count { series = found }
             } catch is CancellationError { return }
             catch { failures += 1 }
         }
         guard !Task.isCancelled else { return }
-        series = found; appliedRefreshID = refreshID
+        series = found; appliedRefreshID = refreshID; loadedKey = key
         if failures > 0 { notice = "Some MangaBaka links couldn't load. Related reading and manual search are still available." }
     }
 }

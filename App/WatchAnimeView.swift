@@ -151,7 +151,7 @@ struct WatchAnimeView: View {
                 if initialized { episodeControls } else { ProgressView("Loading AniList progress…").font(.caption) }
             }
             if initialized {
-                NavigationLink { SeriesDiscussionsView(anime: anime, requestedEpisode: episode) } label: {
+                PageLink { SeriesDiscussionsView(anime: anime, requestedEpisode: episode) } label: {
                     Label("Discuss Episode \(episode)", systemImage: "text.bubble").font(.caption.weight(.semibold)).frame(minHeight: 44)
                 }.accessibilityIdentifier("watch-discuss-episode")
             }

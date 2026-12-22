@@ -4,7 +4,7 @@ import AnimeCore
 struct MangaBakaSourceLinkSection: View {
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var links: MangaSourceLinkStore
-    @EnvironmentObject private var navigation: AppNavigationStore
+    @Environment(\.stackNavigator) private var navigator
     @EnvironmentObject private var reading: MangaReadingStore
     let series: MangaBakaSeries
     var showsChapterList = false
@@ -83,7 +83,7 @@ struct MangaBakaSourceLinkSection: View {
             } message: { Text("Your saved manga and chapter history are kept. You can link another source later.") }
     }
     private func find(_ target: MangaSourceLinkTarget?) {
-        navigation.openMangaSearch(titles: series.searchTitles, linkingTo: target)
+        navigator?.findReadingSource(titles: series.searchTitles, linkingTo: target)
     }
 }
 
@@ -387,17 +387,17 @@ struct MangaSourceLinkBadge: View {
 struct MangaLibrarySourceMenu: View {
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var links: MangaSourceLinkStore
-    @EnvironmentObject private var navigation: AppNavigationStore
+    @Environment(\.stackNavigator) private var navigator
     let series: MangaBakaSeries
     var body: some View {
         if series.type != "novel", let target = account.sourceLinkTarget(for: series) {
             if let link = links.link(for: target) {
-                Button { navigation.openLinkedManga(link) } label: { Label("Continue reading", systemImage: "play.fill") }
-                Button { navigation.openMangaSearch(titles: series.searchTitles, linkingTo: target) } label: {
+                Button { navigator?.open(LinkedMangaRoute(link: link)) } label: { Label("Continue reading", systemImage: "play.fill") }
+                Button { navigator?.findReadingSource(titles: series.searchTitles, linkingTo: target) } label: {
                     Label("Change linked source", systemImage: "link")
                 }
             } else {
-                Button { navigation.openMangaSearch(titles: series.searchTitles, linkingTo: target) } label: {
+                Button { navigator?.findReadingSource(titles: series.searchTitles, linkingTo: target) } label: {
                     Label("Find a reading source", systemImage: "magnifyingglass")
                 }
             }

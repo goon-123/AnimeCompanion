@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 import AnimeCore
 @testable import AnimeCompanion
@@ -85,20 +86,26 @@ final class MangaBrowseModelTests: XCTestCase {
         XCTAssertEqual(client.calls.count, 1)
         XCTAssertNil(model.error)
     }
-    func testAnimeShortcutReplacesOnlyExplorePathAndKeepsLibraryNavigation() {
+    func testPagesOpenOnTheStackTheyWereOpenedFrom() {
         let oldMedia = UserDefaults.standard.object(forKey: "app.mediaSection")
         defer { UserDefaults.standard.set(oldMedia, forKey: "app.mediaSection") }
-        let navigation = AppNavigationStore()
+        UserDefaults.standard.set("anime", forKey: "app.mediaSection")
+        let navigation = AppNavigationStore(), library = StackNavigator()
+        library.attach(Binding(get: { navigation.library.path }, set: { navigation.library.path = $0 }))
         navigation.selectedTab = .library
         navigation.library.path.append(AnimeRoute(id: 7))
         navigation.explore.path.append(AnimeRoute(id: 123))
-        navigation.openMangaSearch(for: Anime(id: 7, title: "Owned title"))
-        XCTAssertEqual(navigation.selectedTab, .explore)
-        XCTAssertEqual(navigation.explore.path.count, 1)
-        XCTAssertEqual(navigation.library.path.count, 1)
-        navigation.selectedTab = .explore
-        navigation.openMangaSearch(for: Anime(id: 8, title: "Another title"))
-        XCTAssertEqual(navigation.explore.path.count, 1, "A second shortcut must not stack an old title search")
+        library.findReadingSource(for: Anime(id: 7, title: "Owned title"))
+        library.openGenre("Action")
+        library.openSchedule()
+        XCTAssertEqual(navigation.library.path.count, 4, "Every page stacks on the one it was opened from")
+        XCTAssertEqual(navigation.selectedTab, .library)
+        XCTAssertEqual(navigation.explore.path.count, 1, "Another tab's pages are never touched")
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "app.mediaSection"), "anime", "Explore keeps its section")
+        let sheet = StackNavigator()
+        sheet.findReadingSource(titles: ["Owned title"])
+        XCTAssertEqual(sheet.path.count, 1, "A stack without a path of its own still opens pages")
+        XCTAssertEqual(navigation.library.path.count, 4)
     }
     func testFilteredSearchesCarryTheirChoicesAndPopularNeverDoes() async {
         let client = OwnedCatalog([.success(page("a", next: false)), .success(page("b", next: false)), .success(page("c", next: false))])

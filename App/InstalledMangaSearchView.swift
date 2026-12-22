@@ -10,6 +10,9 @@ final class InstalledMangaSearchModel: ObservableObject {
     @Published private(set) var queued = Set<String>()
     private var generation = UUID()
     private var lastRefresh: String?
+    /// What each source's shown results answer, so returning to a search keeps
+    /// them on screen however long the page was away.
+    private var shown: [String: String] = [:]
     /// Search pages per source, version and text, kept for ten minutes so
     /// returning from a result, or searching the same text again, does not
     /// ask every website again. Pull to refresh bypasses it.
@@ -28,6 +31,7 @@ final class InstalledMangaSearchModel: ObservableObject {
     func search(_ query: String, sources allSources: [MangaSourceReference], extensions: MangaExtensionStore, refresh: String = "") async {
         let forced = lastRefresh != nil && lastRefresh != refresh
         lastRefresh = refresh
+        let previous = results
         cancel()
         let token = generation
         guard !query.isEmpty, !allSources.isEmpty else { return }
@@ -37,7 +41,9 @@ final class InstalledMangaSearchModel: ObservableObject {
         for source in allSources {
             let key = Self.cacheKey(source, query, extensions)
             if forced { Self.cache[key] = nil }
-            if let hit = Self.cache[key] { results[source.id] = hit.page } else { sources.append(source) }
+            if let hit = Self.cache[key] { results[source.id] = hit.page; shown[source.id] = key }
+            else if !forced, shown[source.id] == key, let page = previous[source.id] { results[source.id] = page }
+            else { sources.append(source) }
         }
         guard !sources.isEmpty else { return }
         queued = Set(sources.map(\.id))
@@ -60,8 +66,9 @@ final class InstalledMangaSearchModel: ObservableObject {
             case .results(let source, let page):
                 self.loading.remove(source.id)
                 guard revisions[source.id] == extensions.searchRevision(source) else { return }
-                Self.remember(page, for: Self.cacheKey(source, query, extensions))
-                self.results[source.id] = page
+                let key = Self.cacheKey(source, query, extensions)
+                Self.remember(page, for: key)
+                self.results[source.id] = page; self.shown[source.id] = key
             case .verificationRequired(let source):
                 self.loading.remove(source.id)
                 self.verificationRequired.insert(source.id)

@@ -140,8 +140,12 @@ final class PhaseTwoNavigationUITests: XCTestCase {
         reveal(genre, in: app)
         genre.tap()
         XCTAssertTrue(app.navigationBars["Action"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.buttons["discovery-genre"].label, "Action")
-        XCTAssertEqual(search.value as? String, search.placeholderValue)
+        // On iPad the genre opens over the series, beside the search that stays put.
+        let genreField = app.trailingmost(app.textFields.matching(identifier: "discovery-search"))
+        XCTAssertEqual(app.trailingmost(app.buttons.matching(identifier: "discovery-genre")).label, "Action")
+        XCTAssertEqual(genreField.value as? String, genreField.placeholderValue)
+        app.navigationBars["Action"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["detail-options"].waitForExistence(timeout: 10), "Back returns to the series the genre was opened from")
     }
 
     @MainActor

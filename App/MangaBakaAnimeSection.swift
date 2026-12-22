@@ -14,6 +14,8 @@ struct MangaBakaAnimeSection: View {
     @State private var error: String?
     @State private var retry = 0
     @State private var generation = UUID()
+    @State private var loadedKey: String?
+    private var loadKey: String { "\(series.id)-\(series.anilistID ?? 0)-\(store.includeAdult)-\(refreshToken)-\(retry)" }
     private var visible: [RelatedAnime] {
         (matches ?? []).filter { store.includeAdult || $0.isAdult == false }
     }
@@ -45,18 +47,21 @@ struct MangaBakaAnimeSection: View {
                 Label("Search anime", systemImage: "magnifyingglass").font(.subheadline.bold()).frame(minHeight: 44)
             }.accessibilityIdentifier("mangabaka-search-anime")
         }.accessibilityIdentifier("mangabaka-anime-adaptations")
-            .task(id: "\(series.id)-\(series.anilistID ?? 0)-\(store.includeAdult)-\(refreshToken)-\(retry)") { await load() }
+            .task(id: loadKey) {
+                // Runs again on every return to this page: keep what it already shows.
+                if matches == nil || loadedKey != loadKey { await load() }
+            }
     }
 
     @MainActor private func load() async {
-        let request = UUID(); generation = request; matches = nil; error = nil
-        guard let id = series.anilistID, id > 0 else { matches = []; return }
+        let request = UUID(), key = loadKey; generation = request; matches = nil; error = nil
+        guard let id = series.anilistID, id > 0 else { matches = []; loadedKey = key; return }
         do {
             let result = try await store.aniList.animeAdaptations(mangaID: id, includeAdult: store.includeAdult,
                 refresh: refreshToken > 0 || retry > 0)
             try Task.checkCancellation()
             guard generation == request else { return }
-            matches = result
+            matches = result; loadedKey = key
         } catch is CancellationError { }
         catch {
             guard generation == request, !Task.isCancelled else { return }

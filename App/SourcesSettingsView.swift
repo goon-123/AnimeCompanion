@@ -44,7 +44,7 @@ struct SourcesSettingsRows: View {
         }
         Section("Read") {
             if matches("Manga manhwa webtoon source extensions Keiyoushi") {
-                NavigationLink { MangaExtensionsView() } label: {
+                PageLink { MangaExtensionsView() } label: {
                     SettingsCategoryLabel(title: "Reading extensions", detail: "\(manga.state.installations.count) installed · Manga & webtoon sources", symbol: "book.closed", tint: .teal)
                 }.accessibilityIdentifier("settings-manga-extensions")
             }
@@ -59,7 +59,7 @@ struct AppearanceSettingsView: View {
             Section {
                 NavigationLink { HomeCustomizationView() } label: { Label("Home sections", systemImage: "house") }
                     .accessibilityIdentifier("settings-home-sections")
-                NavigationLink { ExploreOptionsSettingsView() } label: { Label("Explore settings", systemImage: "rectangle.stack") }
+                PageLink { ExploreOptionsSettingsView() } label: { Label("Explore settings", systemImage: "rectangle.stack") }
                     .accessibilityIdentifier("settings-explore-design")
                 NavigationLink { SeriesAppearanceSettingsView() } label: { Label("Anime series appearance", systemImage: "rectangle.on.rectangle") }
                     .accessibilityIdentifier("settings-series-appearance")

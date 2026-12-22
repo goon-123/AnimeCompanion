@@ -206,8 +206,8 @@ struct HomeWidgetContent: View {
             CompanionSectionHeading(title: HomeSection.shortcuts.title)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: visuals.shortcutMinimum), spacing: 12)], spacing: 12) {
                 quickLink("Reading sources", detail: "Extensions & history", symbol: "book.closed", tab: .manga)
-                NavigationLink { CommunityFeedView() } label: { shortcutLabel("Community", detail: "Conversations & episodes", symbol: "bubble.left.and.bubble.right") }
-                NavigationLink { SourcesSettingsView() } label: { shortcutLabel("Sources & playback", detail: "Manage your connections", symbol: "puzzlepiece.extension") }.accessibilityIdentifier("home-sources")
+                PageLink { CommunityFeedView() } label: { shortcutLabel("Community", detail: "Conversations & episodes", symbol: "bubble.left.and.bubble.right") }
+                PageLink { SourcesSettingsView() } label: { shortcutLabel("Sources & playback", detail: "Manage your connections", symbol: "puzzlepiece.extension") }.accessibilityIdentifier("home-sources")
                 NavigationLink(value: MangaBakaBrowseRoute(query: MangaBakaQuery(shelf: .recommended))) { shortcutLabel("For your next read", detail: "MangaBaka recommendations", symbol: "sparkles") }
                 Button { settings = true } label: { shortcutLabel("Settings", detail: "Accounts & preferences", symbol: "gearshape") }
             }.buttonStyle(.plain)

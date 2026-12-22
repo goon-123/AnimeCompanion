@@ -108,7 +108,7 @@ struct MediaExploreView: View {
                     searchLink(.catalogs, identifier: "unified-explore-search")
                         .padding(.trailing, 18).padding(.bottom, 16)
                 }
-            }.mangaBakaNavigation()
+            }
             .task(id: "\(design.rawValue)-\(preferences.mangaBakaContent.saved)", priority: .utility) {
                 guard design == .classic else { return }
                 do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
@@ -116,9 +116,6 @@ struct MediaExploreView: View {
             }
             .appAccountSwitcherSheet(isPresented: $accounts)
             .appSettingsSheet(isPresented: $settings)
-            .navigationDestination(for: ExploreSearchRoute.self) { route in
-                UnifiedExploreSearchView(initialScope: route.scope).animeNavigation().mangaBakaNavigation()
-            }
             .sheet(isPresented: $customizing) {
                 AppNavigationStack {
                     ExploreCustomizationView(surface: mode == "written" ? .reading : .anime).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { customizing = false } } }
@@ -223,7 +220,7 @@ struct MediaLibraryView: View {
                 picker(short: false)
                 picker(short: true)
             }.padding(.horizontal, 16).padding(.vertical, 8)
-        }.background(Theme.background).mangaBakaNavigation()
+        }.background(Theme.background)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar { ToolbarItem(placement: .topBarLeading) { AccountSwitcherButton() } }
             .onChange(of: mode) { _, value in
@@ -563,7 +560,7 @@ private struct MangaBakaExploreContent: View {
     }
     private var genres: some View {
         VStack(alignment: .leading, spacing: 14) {
-            NavigationLink { MangaBakaTaxonomyView() } label: {
+            PageLink { MangaBakaTaxonomyView() } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("Explore genres & tags").font(.title2.bold())

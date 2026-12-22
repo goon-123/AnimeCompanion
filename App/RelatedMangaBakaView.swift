@@ -12,6 +12,10 @@ struct RelatedMangaBakaView: View {
     @State private var matches: [MangaBakaSeries]?
     @State private var error: String?
     @State private var attempt = UUID()
+    /// What `matches` was loaded for. `task` runs again on every return to this
+    /// page; clearing it then would rebuild the series page and lose its place.
+    @State private var loadedKey: String?
+    private var loadKey: String { "\(media.id)-\(preferences.mangaBakaContent)" }
 
     private var visible: [MangaBakaSeries] {
         (matches ?? []).filter { $0.isVisible(contentFilter: preferences.mangaBakaContent) }
@@ -50,8 +54,7 @@ struct RelatedMangaBakaView: View {
                 ProgressView("Finding on MangaBaka…").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }.background(Theme.background).navigationTitle("Series").navigationBarTitleDisplayMode(.inline)
-            .mangaBakaNavigation()
-            .task(id: "\(media.id)-\(preferences.mangaBakaContent)") { await load() }
+            .task(id: loadKey) { if matches == nil || loadedKey != loadKey { await load() } }
     }
 
     private var searchLink: some View {
@@ -61,13 +64,13 @@ struct RelatedMangaBakaView: View {
     }
 
     @MainActor private func load(refresh: Bool = false) async {
-        let request = UUID(); attempt = request
+        let request = UUID(), key = loadKey; attempt = request
         matches = nil; error = nil
         do {
             let records = try await account.api.series(anilistID: media.id, refresh: refresh)
             try Task.checkCancellation()
             guard request == attempt else { return }
-            matches = records
+            matches = records; loadedKey = key
         } catch is CancellationError { return }
         catch {
             guard request == attempt, !Task.isCancelled else { return }

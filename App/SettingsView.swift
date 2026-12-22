@@ -81,7 +81,7 @@ struct SettingsDirectoryView: View {
             }
             if query.isEmpty {
                 Section("Your experience") {
-                    NavigationLink { SourcesSettingsView() } label: {
+                    PageLink { SourcesSettingsView() } label: {
                         SettingsCategoryLabel(title: "Sources & playback", detail: "Extensions, Stremio, TorBox & video players", symbol: "puzzlepiece.extension", tint: Theme.accent)
                     }.accessibilityIdentifier("settings-sources")
                     NavigationLink(value: SettingsRoute.appearance) {
@@ -96,7 +96,7 @@ struct SettingsDirectoryView: View {
             }
             Section("Preferences") {
                 if matches("Downloads offline storage Wi-Fi dock") {
-                    NavigationLink { DownloadsSettingsView() } label: {
+                    PageLink { DownloadsSettingsView() } label: {
                         SettingsCategoryLabel(title: "Downloads", detail: "Offline videos, storage & dock shortcut", symbol: "arrow.down.circle", tint: Theme.accent)
                     }.accessibilityIdentifier("settings-downloads")
                 }

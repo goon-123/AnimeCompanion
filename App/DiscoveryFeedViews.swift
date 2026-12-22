@@ -330,6 +330,7 @@ struct DiscoveryFeedView: View {
     }
     @State private var editor: DiscoveryFeedEditorRequest?
     @State private var more: [MangaBakaSeries] = []
+    @State private var shownSignature: String?
     @State private var page = 1
     @State private var hasMore = true
     @State private var loadingMore = false
@@ -410,7 +411,12 @@ struct DiscoveryFeedView: View {
             Button("Delete feed", role: .destructive) { DiscoveryFeedActions.delete(feed.id); dismiss() }
         } message: { Text("The feed is removed from Home and Explore. Your library isn't changed.") }
         .task(id: feed.query.signature(contentFilter: preferences.mangaBakaContent, limit: DiscoveryFeedLoader.pageLimit)) {
-            more = []; page = 1; hasMore = true; moreError = nil
+            // Runs again on every return to this page: only a changed feed starts over.
+            let signature = feed.query.signature(contentFilter: preferences.mangaBakaContent, limit: DiscoveryFeedLoader.pageLimit)
+            if shownSignature != signature {
+                shownSignature = signature
+                more = []; page = 1; hasMore = true; moreError = nil
+            }
             await loader.load(feed, api: account.api, contentFilter: preferences.mangaBakaContent)
         }
         .onDisappear { loader.markSeen(feed.id) }

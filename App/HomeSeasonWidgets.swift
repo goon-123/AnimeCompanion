@@ -23,9 +23,7 @@ struct HomeSeasonWidget: View {
             let countdown = HomeSeasonCountdown(now: timeline.date)
             VStack(alignment: .leading, spacing: 12) {
                 if section == .seasonCountdown {
-                    NavigationLink {
-                        DiscoveryBrowseView(category: .seasonal, selection: countdown.next)
-                    } label: {
+                    NavigationLink(value: DiscoveryRoute(category: .seasonal, selection: countdown.next)) {
                         HomeSeasonCountdownCard(countdown: countdown, artwork: visibleLineup)
                     }.buttonStyle(.plain).accessibilityIdentifier("home-season-countdown")
                 } else {
@@ -84,7 +82,7 @@ struct HomeSeasonWidget: View {
                 Button { pickOffset += 1 } label: { Image(systemName: "shuffle").font(visuals.toolbarIconFont).frame(minWidth: 44, minHeight: 44) }
                     .accessibilityLabel("Choose another anime for tonight")
             } else if needsLineup {
-                NavigationLink { DiscoveryBrowseView(category: .seasonal, selection: countdown.next) } label: {
+                NavigationLink(value: DiscoveryRoute(category: .seasonal, selection: countdown.next)) {
                     Image(systemName: "arrow.up.right.circle.fill").font(visuals.circleIconFont).frame(minWidth: 44, minHeight: 44)
                 }.accessibilityLabel("Browse " + countdown.next.label)
             }

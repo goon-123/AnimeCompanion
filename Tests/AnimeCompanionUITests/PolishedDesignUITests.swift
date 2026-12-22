@@ -4,7 +4,7 @@ import UIKit
 /// Native taps and screenshots for both iPhone and iPad, with synthetic progress and no account writes.
 final class PolishedDesignUITests: XCTestCase {
     @MainActor
-    func testLibraryGenreScrollOpensExploreWithFreshGenreFilterAndRetainsLibrary() throws {
+    func testLibraryGenreScrollOpensFreshGenreFilterAndBackReturnsToLibrary() throws {
         let app = launchPreview()
         let tags = app.descendants(matching: .any).matching(identifier: "library-genres-1").firstMatch
         reveal(tags, in: app)
@@ -20,8 +20,8 @@ final class PolishedDesignUITests: XCTestCase {
         assertGenre("Sci-Fi", in: app)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "discovery-entry-")).firstMatch.waitForExistence(timeout: 45))
         capture("Genre-Filtered-Explore")
-        app.appTab("My Library").tap()
-        XCTAssertTrue(app.buttons["library-entry-1"].exists)
+        app.returnToBrowsing()
+        XCTAssertTrue(app.buttons["library-entry-1"].waitForExistence(timeout: 10), "Back returns to the library the genre was opened from")
         XCTAssertFalse(app.buttons["library-watch-1"].exists)
         app.buttons["library-entry-1"].tap()
         let detailTags = app.descendants(matching: .any).matching(identifier: "detail-genres-1").firstMatch
@@ -181,7 +181,9 @@ final class PolishedDesignUITests: XCTestCase {
         let tags = app.descendants(matching: .any).matching(identifier: "detail-genres-1").firstMatch
         reveal(tags, in: app); tags.buttons["genre-1-Action"].tap()
         assertGenre("Action", in: app)
-        app.appTab("Airing Now").tap()
+        app.returnToBrowsing()
+        XCTAssertTrue(app.buttons["detail-options"].waitForExistence(timeout: 10), "Back returns to the series the genre was opened from")
+        app.returnToBrowsing()
         XCTAssertTrue(app.staticTexts["schedule-airing-title"].isHittable, "Airing Now must open the glanceable watchlist")
         XCTAssertFalse(app.segmentedControls["schedule-mode"].exists)
     }

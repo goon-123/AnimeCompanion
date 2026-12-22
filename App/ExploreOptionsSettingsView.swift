@@ -12,7 +12,7 @@ struct ExploreOptionsSettingsView: View {
                 NavigationLink("Mixed poster grid") { ExploreCustomizationView(surface: .grid) }
             }
             Section("Anime") {
-                NavigationLink("Browse seasons") { ExploreSeasonPickerView() }
+                PageLink("Browse seasons") { ExploreSeasonPickerView() }
                 NavigationLink("Dub & library filters") { DubFiltersView() }
                 NavigationLink("Poster display") { DisplayOptionsView(scope: .explore) }
             }
@@ -28,9 +28,7 @@ private struct ExploreSeasonPickerView: View {
                 ForEach(AnimeSeason.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             Stepper("Year \(String(selection.year))", value: $selection.year, in: 1960...2100)
-            NavigationLink("Browse \(selection.label)") {
-                DiscoveryBrowseView(category: .seasonal, selection: selection).id(selection.label)
-            }
+            NavigationLink("Browse \(selection.label)", value: DiscoveryRoute(category: .seasonal, selection: selection))
         }.navigationTitle("Browse seasons").navigationBarTitleDisplayMode(.inline)
     }
 }
