@@ -46,7 +46,12 @@ final class MangaBrowsingUITests: XCTestCase {
         XCTAssertTrue(result.waitForExistence(timeout: 15)); result.tap()
         XCTAssertTrue(app.buttons["manga-read"].waitForExistence(timeout: 10))
 
-        // Return to the retained discovery root before choosing another anime.
+        // The search opened over the library series: Back leads out through it,
+        // and Explore is where it was left.
+        app.returnToBrowsing()
+        XCTAssertTrue(field.waitForExistence(timeout: 10)); app.returnToBrowsing()
+        XCTAssertTrue(app.buttons["detail-options"].waitForExistence(timeout: 10)); app.returnToBrowsing()
+        XCTAssertTrue(entry.waitForExistence(timeout: 10))
         app.openMangaExplore()
         app.buttons["explore-media-switch"].tap()
         let explore = app.buttons["explore-shelf-entry-2"].firstMatch
@@ -167,6 +172,10 @@ final class MangaBrowsingUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.waitForExplore(timeout: 15))
         app.openMangaCollection("sources")
+        // The page remembers its tab, and another test may have left it on Extensions.
+        let tabs = app.segmentedControls["manga-sources-tab"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 15))
+        if !tabs.buttons.element(boundBy: 0).isSelected { tabs.buttons.element(boundBy: 0).tap() }
         XCTAssertTrue(app.buttons["manga-source-preview-en"].waitForExistence(timeout: 15))
         return app
     }
