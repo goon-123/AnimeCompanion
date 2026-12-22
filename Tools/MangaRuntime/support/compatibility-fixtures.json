@@ -715,6 +715,43 @@
       "cases": []
     },
     {
+      "name": "tachiyomi-en.comix-v1.6.71.apk",
+      "sha256": "0c3bddc0047e2846bfd31cd92a9acc1e2408ce09a779ba484ebab39520201c2f",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/0a06b5f-0/tachiyomi-en.comix-v1.6.71.apk",
+      "package": "eu.kanade.tachiyomi.extension.en.comix",
+      "cases": [
+        {
+          "test": "comix_tests::comix_browses_and_searches",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "popular",
+            "latest",
+            "search"
+          ]
+        },
+        {
+          "test": "comix_tests::comix_opens_a_series_in_any_device_language",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "book"
+          ]
+        },
+        {
+          "test": "comix_tests::comix_lists_a_chapters_pages",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "pages"
+          ]
+        }
+      ]
+    },
+    {
       "name": "tachiyomi-en.comix-v1.6.54.apk",
       "sha256": "6053794beb3416e8bb04fd0f523c8a0dede2aa4543422f45ad41a7526324fd6e",
       "url": "https://github.com/keiyoushi/extensions/releases/download/24bd7e6/tachiyomi-en.comix-v1.6.54.apk",

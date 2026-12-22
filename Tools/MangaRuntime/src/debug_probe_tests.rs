@@ -96,7 +96,13 @@ fn debug_source_probe() {
                     .borrow_mut()
                     .pop_front()
                     .inspect(|e| eprintln!("  EVENT {e}"))
-                    .unwrap_or_else(|| json!({"type":"idle"})),
+                    .unwrap_or_else(|| {
+                        // The app's browser waits before it reports nothing
+                        // new; without that, a source polling the page runs
+                        // out of events before its own delay ends.
+                        std::thread::sleep(std::time::Duration::from_millis(20));
+                        json!({"type":"idle"})
+                    }),
                 "evaluate" => json!({"value":evaluated}),
                 _ => json!({}),
             };
@@ -333,4 +339,53 @@ fn debug_disassemble() {
             }
         }
     }
+}
+
+/// Prints which calls of `MANGA_DEBUG_REFS` (one `class name signature` a
+/// line) the finished runtime can't resolve, looking through superclasses and
+/// static methods as an `invoke` does. The catalog scan compares names only,
+/// so it also lists calls that a parent class answers.
+#[test]
+#[ignore = "manual: MANGA_DEBUG_REFS=<file>"]
+fn debug_unresolved_references() {
+    fn hook(vm: &mut dexvm::vm::Vm) {
+        use dexvm::dex::insn::InvokeKind;
+        use dexvm::vm::MethodRef;
+        let refs = std::fs::read_to_string(std::env::var("MANGA_DEBUG_REFS").unwrap()).unwrap();
+        for line in refs.lines() {
+            let mut parts = line.splitn(3, ' ');
+            let (class, name, sig) = (
+                parts.next().unwrap(),
+                parts.next().unwrap(),
+                parts.next().unwrap(),
+            );
+            let Ok(id) = vm.ensure_class_by_desc(class) else {
+                println!("NOCLASS {line}");
+                continue;
+            };
+            let mref = MethodRef {
+                name: vm.intern(name),
+                sig: vm.intern(sig),
+                ret: 0,
+                args: Vec::new(),
+                class_desc: vm.intern(class),
+            };
+            let object = vm.alloc_instance(id).ok();
+            let found = vm
+                .resolve_target(InvokeKind::Virtual, &mref, object, 0)
+                .is_ok()
+                || vm
+                    .resolve_target(InvokeKind::Static, &mref, None, 0)
+                    .is_ok();
+            if !found {
+                println!("MISSING {line}");
+            }
+        }
+    }
+    let root = std::env::var("MANGA_TEST_APK_DIR").unwrap();
+    let apk = std::fs::read(format!("{root}/tachiyomi-en.mangapill-v1.4.9.apk")).unwrap();
+    super::TEST_VM_HOOK.with(|slot| slot.set(Some(hook)));
+    let command = serde_json::from_value(json!({"op":"settings"})).unwrap();
+    let _ = execute(&apk, command, |_| panic!("no network"));
+    super::TEST_VM_HOOK.with(|slot| slot.set(None));
 }

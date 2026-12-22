@@ -25,6 +25,8 @@ mod charset_compat;
 mod collection_compat;
 #[cfg(test)]
 mod collection_extension_tests;
+#[cfg(test)]
+mod comix_tests;
 mod continuation_compat;
 mod coroutine_compat;
 mod coroutine_event_compat;
@@ -75,6 +77,7 @@ mod mangafire_tests;
 mod message_digest_compat;
 mod method_reflection_compat;
 mod multipart_compat;
+mod number_format_compat;
 mod okio_binary_compat;
 mod okio_compat;
 mod okio_peek_compat;
@@ -101,6 +104,7 @@ mod sequence_compat;
 mod serialization_compat;
 mod serialization_elements_compat;
 mod session_cache;
+mod shared_gap_compat;
 #[cfg(test)]
 mod shared_jvm_extension_tests;
 #[cfg(test)]
@@ -1367,6 +1371,7 @@ fn prepare(apk: &[u8], command: &Command) -> Result<Keiyoushi, String> {
     java_math_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     locale_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     locale_compat::set_default(&command.locale_id);
+    number_format_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     date_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     date_amount_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     time_unit_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
@@ -1465,6 +1470,7 @@ fn prepare(apk: &[u8], command: &Command) -> Result<Keiyoushi, String> {
     string_view_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     lock_wait_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     extension_gap_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    shared_gap_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     // Last: wraps whatever HTTP natives the modules above settled on.
     response_budget_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     #[cfg(test)]

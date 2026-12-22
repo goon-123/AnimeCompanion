@@ -1,7 +1,6 @@
 //! Calls the 0.62.35 catalog check found missing in single extensions:
 //! `JsonObject.keySet` (Pornhwa.me), `RequestBody.EMPTY` (SchaleNetwork),
-//! `Cookie.Companion` (Webnex), `Format.format(Object)` on a `DecimalFormat`
-//! (Webtoons.com) and the JSON decoder's whole-number, char and null reads
+//! `Cookie.Companion` (Webnex) and the JSON decoder's whole-number, char and null reads
 //! that custom serializers make (`decodeLong` for ReiManga), and
 //! `MapsKt.plus` on a `JsonObject`, which kotlinx makes a `Map` (Dynasty
 //! Scans adds a "type" field to each chapter object).
@@ -85,14 +84,6 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         "EMPTY",
         "Lokhttp3/RequestBody;",
         empty,
-    )?;
-    register(
-        vm,
-        "Ljava/text/DecimalFormat;",
-        "format",
-        "(Ljava/lang/Object;)Ljava/lang/String;",
-        true,
-        decimal_format_object,
     )?;
     for (name, sig, f) in [
         ("decodeLong", "()J", decode_long as NativeFn),
@@ -224,26 +215,6 @@ fn object_native(vm: &Vm, value: JValue) -> Option<&Native> {
         JValue::Obj(id) => vm.arena.objects.get(id as usize)?.native.as_ref(),
         _ => None,
     }
-}
-
-/// `NumberFormat.format(Object)` formats any boxed number as Java does; the
-/// interpreter already formats longs and doubles with the pattern.
-fn decimal_format_object(vm: &mut Vm, args: &[JValue]) -> R {
-    let (sig, value) = match object_native(vm, args[1]) {
-        Some(Native::ByteBox(v)) => ("(J)Ljava/lang/String;", JValue::Long(i64::from(*v))),
-        Some(Native::ShortBox(v)) => ("(J)Ljava/lang/String;", JValue::Long(i64::from(*v))),
-        Some(Native::IntBox(v)) => ("(J)Ljava/lang/String;", JValue::Long(i64::from(*v))),
-        Some(Native::LongBox(v)) => ("(J)Ljava/lang/String;", JValue::Long(*v)),
-        Some(Native::FloatBox(v)) => ("(D)Ljava/lang/String;", JValue::Double(f64::from(*v))),
-        Some(Native::DoubleBox(v)) => ("(D)Ljava/lang/String;", JValue::Double(*v)),
-        _ => {
-            return Err(NatErr::Throw(
-                vm.err_iae("Cannot format given Object as a Number"),
-            ))
-        }
-    };
-    vm.invoke_virtual_args(args[0], "format", sig, vec![value])
-        .map_err(NatErr::Fatal)
 }
 
 /// The JSON value a top-level `decode…()` reads.
@@ -528,21 +499,5 @@ mod tests {
             decode_not_null_mark(&mut vm, &[object]).unwrap(),
             JValue::Int(1)
         );
-    }
-
-    #[test]
-    fn decimal_format_formats_boxed_numbers() {
-        let mut vm = vm();
-        // What `DecimalFormat(String)` stores.
-        let format = vm
-            .alloc_native("Ljava/text/DecimalFormat;", Native::Str("#,###".into()))
-            .unwrap();
-        let boxed = vm
-            .alloc_native("Ljava/lang/Integer;", Native::IntBox(1_234_567))
-            .unwrap();
-        let text = decimal_format_object(&mut vm, &[format, boxed]).unwrap();
-        assert_eq!(vm.str_of_jvalue(text).unwrap(), "1,234,567");
-        let text_box = vm.alloc_string("x");
-        assert!(decimal_format_object(&mut vm, &[format, text_box]).is_err());
     }
 }

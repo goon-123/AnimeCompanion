@@ -70,6 +70,9 @@ fn parts(vm: &mut Vm, value: JValue) -> Result<Parts, NatErr> {
     if tag.len() > 512 {
         return Err(NatErr::Fatal(JvmError::BudgetExceeded));
     }
+    Ok(parts_of_tag(&tag))
+}
+fn parts_of_tag(tag: &str) -> Parts {
     let mut tokens = tag.split(['_', '-']).peekable();
     let mut result = Parts {
         language: language(tokens.next().unwrap_or_default()),
@@ -94,7 +97,16 @@ fn parts(vm: &mut Vm, value: JValue) -> Result<Parts, NatErr> {
     }
     result.variant = variants.join("_");
     result.extensions = tokens.collect::<Vec<_>>().join("-").to_ascii_lowercase();
-    Ok(result)
+    result
+}
+/// A Locale argument's language and region, for number symbols.
+pub(super) fn language_and_country(vm: &mut Vm, value: JValue) -> Result<(String, String), NatErr> {
+    parts(vm, value).map(|p| (p.language, p.country))
+}
+pub(super) fn default_language_and_country() -> (String, String) {
+    let tag = DEFAULT_TAG.with(|tag| tag.borrow().clone());
+    let p = parts_of_tag(&tag);
+    (p.language, p.country)
 }
 fn allocate(vm: &mut Vm, data: Parts) -> R {
     let mut tag = data.language.clone();
