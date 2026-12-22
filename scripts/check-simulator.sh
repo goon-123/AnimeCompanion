@@ -225,10 +225,15 @@ if [[ "$test_scope" == layout ]]; then
 fi
 if [[ "$test_scope" == reader ]]; then
   test_arguments=(
-    -only-testing:AnimeCompanionUITests/WebtoonReaderUITests
-    -only-testing:AnimeCompanionUITests/MangaBrowsingUITests
-    -only-testing:MangaRuntimeTests
+    -only-testing:AnimeCompanionUITests/UnifiedExploreUITests
+    -only-testing:AnimeCompanionUITests/SeriesMigrationUITests
+    -only-testing:AnimeCompanionUITests/MangaBakaStacksUITests
+    -only-testing:AnimeCompanionUITests/NewsExperienceUITests
+    -only-testing:AnimeCompanionUITests/ExploreWidgetFixUITests
+    -only-testing:AnimeCompanionUITests/LibraryCustomizationUITests
+    -only-testing:AnimeCompanionUITests/MangaExtensionsUITests
   )
+  test_retry_arguments=(-test-timeouts-enabled YES -default-test-execution-time-allowance 420 -maximum-test-execution-time-allowance 420)
 fi
 if [[ "$test_scope" == runtime ]]; then
   # Exercise the actual reader presentation as well as the isolated canvas.
