@@ -737,7 +737,8 @@
             0
           ],
           "stages": [
-            "book"
+            "details",
+            "chapters"
           ]
         },
         {
