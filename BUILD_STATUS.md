@@ -1,3 +1,64 @@
+## Back returns to the page you came from; Comix and NumberFormat (0.62.69, build 224)
+
+IPA link: @@IPA@@
+
+@@CI@@
+- Runtime, in the container: `bash scripts/test-manga-runtime.sh` passed
+  (451 passed, 0 failed, 7 ignored); `cargo clippy --all-targets -D
+  warnings` clean; the manga audit script tests pass.
+
+What changed:
+
+- **Back returns to the page you came from.** "Find a reading source",
+  "Find manga / manhwa", a library title's "Continue reading" and "Change
+  linked source", "Find it in your sources", genre tags, and the schedule
+  buttons in News and on a dub page now open on the tab, iPad column or
+  sheet they were tapped in. None of them switches tab, switches Explore
+  between Anime and Manga, or clears what was open there. The cause was
+  shared: these buttons emptied Explore's pages, set it to Manga and
+  opened the search there, whichever page they were tapped on.
+- **Every page can open every other page.** Each stack of pages knows all
+  of the app's pages from one list (`App/AppRoutes.swift`), instead of each
+  screen declaring some of them.
+- **Pages keep their place when you come back.** A MangaBaka page opened
+  from an anime's related titles was rebuilt on return, which lost its tab
+  and scroll position. That page, an anime's Read section, a studio's
+  anime, a discovery feed's extra pages, a manga's related anime and
+  installed-source search results are now kept, and reload only when what
+  they show changes or you refresh.
+- **Comix.** The runtime has Java's NumberFormat: whole numbers, decimals,
+  percent and currency, in the device's language, both writing and reading
+  numbers. Comix 1.6.71 uses it to write a series' rating and follower
+  counts. It comes from Keiyoushi's shared code: 550 of the 1,733 packages
+  in the current catalog carry it, so series pages of those failed too.
+  Browse, latest, search, a series in five device languages, its chapters,
+  pages and a page image are tested on the real Comix package with owned
+  data.
+- **Runtime audit.** All 550 packages were run over six operations on
+  owned test pages: no NumberFormat failures and no crashes. The other
+  shared gaps found across the catalog are filled (Kotlin collections,
+  math and text calls, Java buffers and checksums, Okio and OkHttp calls,
+  and the WebView version check). Left out because one package each needs
+  them: Crunchyroll Manga (Kotlin UUIDs), Rutoki (custom certificate
+  checks) and Epsilon Scan (on-screen WebView drawing).
+
+Not tested: the live Comix website (websites are never contacted from the
+container), a real iPhone or iPad, and iOS 26.
+
+Phone checks for this build:
+
+1. Explore, Anime, a series, More Info, a manga under related titles, pick
+   the More Info tab, "Find a reading source", then Back: the same
+   MangaBaka page, tab and scroll position. Back again: the anime.
+2. The same from My Library and from search, on iPhone and iPad.
+3. Tap a genre tag on a series, then Back: the series.
+4. Comix: browse, search, open a series, open a chapter.
+5. MangaFire still opens a series and a chapter.
+
+Still to confirm from build 223: Explore's cards on launch, "Auto" on one
+line, Trending stacks without repeats, Tags in the feed editor, and
+scrolling with many feeds.
+
 ## Stability and speed: cache-first Explore, MangaFire, Stacks, feed editor (0.62.68, build 223)
 
 IPA link: https://github.com/goon-123/AnimeCompanion/actions/runs/50861416744/artifacts/17465894458

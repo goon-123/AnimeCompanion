@@ -10,6 +10,7 @@ const LIST: &str = r#"{"status":200,"result":{"items":[{"hid":"own1","url":"/tit
 const SERIES: &str = r#"{"status":200,"result":{"hid":"own1","url":"/title/own1-owned-story","title":"Owned story","synopsis":"An owned synopsis.","type":"manga","poster":{"large":"https://images.example/cover.webp"},"status":"releasing","contentRating":"safe","authors":[{"title":"An Author"}],"artists":[],"genres":[{"title":"Action"}],"ratedAvg":9.41,"ratedCount":12034,"followsTotal":98000,"rank":3,"year":2020,"originalLanguage":"ja"}}"#;
 const CHAPTERS: &str = r#"{"status":200,"result":{"items":[{"id":7,"url":"/title/own1-owned-story/7-chapter-2","number":2,"volume":"1","name":"The Second","votes":3,"createdAtFormatted":"2 days ago","group":{"id":9,"name":"Owned Group"},"isOfficial":false}],"meta":{"page":1,"lastPage":1}}}"#;
 const PAGES: &str = r#"{"status":200,"result":{"id":7,"pages":{"baseUrl":"https://images.example/","items":[{"url":"https://images.example/1.webp","width":800,"height":1200},{"url":"https://images.example/2.webp","width":800,"height":1200}]}}}"#;
+const IMAGE: &[u8] = &[0, 255, 23, 128];
 
 fn run(command: Value, locale: &str) -> Value {
     let dir = std::env::var("MANGA_TEST_APK_DIR").expect("Run test-manga-runtime.sh");
@@ -56,6 +57,14 @@ fn run(command: Value, locale: &str) -> Value {
                 url if url.contains("/main-") => r#"import("./secure-c3.js");"#,
                 url if url.contains("/secure-") => "export const k=1;",
                 url if url.ends_with('/') => HOME,
+                "https://images.example/1.webp" => {
+                    return HttpResp {
+                        code: 200,
+                        message: "OK".into(),
+                        headers: vec![("Content-Type".into(), "image/webp".into())],
+                        body: Some(IMAGE.to_vec()),
+                    }
+                }
                 url => panic!("Unexpected request {url}"),
             };
             HttpResp::ok(body)
@@ -115,4 +124,7 @@ fn comix_lists_a_chapters_pages() {
             "https://images.example/2.webp"
         ]
     );
+    let image = run(json!({"op":"image","image":pages[0]}), "en_US");
+    let bytes = image["bodyBase64"].as_str().unwrap();
+    assert_eq!(STANDARD.decode(bytes).unwrap(), IMAGE);
 }

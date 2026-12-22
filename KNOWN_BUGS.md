@@ -15,6 +15,30 @@ No other reports currently listed.
 
 ## Fixed
 
+### Build 224 (0.62.69) — awaiting phone confirmation
+
+### Back from "Find a reading source" lands on Manga Explore
+
+- Reported: 22 December 2026, on 0.62.68 (223).
+- What happened: Explore, an anime, More Info, a manga under related
+  adaptations, "Find a reading source", then Back opened the main Manga
+  Explore page instead of the MangaBaka series page.
+- Cause: the button emptied Explore's pages, switched Explore to Manga and
+  opened the search there. Genre tags and schedule buttons did the same
+  kind of thing. The MangaBaka page was also rebuilt on return.
+- Fix: every page opens on the stack it was tapped from, and pages keep
+  their content, tab and scroll position when you come back.
+
+### Comix: "Missing support: java.text.NumberFormat"
+
+- Reported: 22 December 2026, on 0.62.68 (223).
+- What happened: Comix stopped with that error.
+- Cause: Keiyoushi's shared code now formats a series' rating and counts
+  with Java's NumberFormat, which the on-device runtime didn't have.
+- Fix: the runtime has NumberFormat and DecimalFormat for the device's
+  language, writing and reading. Comix 1.6.71 is tested from browse to a
+  page image on owned test data.
+
 ### Build 223 (0.62.68) — awaiting phone confirmation
 
 ### Explore shows section headers first, then the cards snap in

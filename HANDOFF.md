@@ -1,3 +1,40 @@
+## Back returns to the page you came from; Comix and NumberFormat (0.62.69, build 224)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+Navigation rules (`App/AppRoutes.swift`, `App/BackSwipeNavigation.swift`):
+
+- Every stack is an `AppNavigationStack`. It registers all page routes once
+  with `appRoutes()`. Never add `navigationDestination` for a shared route
+  on a page; add new routes to `appRoutes()`.
+- A button that opens a page uses `@Environment(\.stackNavigator)` and
+  `navigator?.open(route)`. It pushes on the stack the button is in: a tab,
+  an iPad column or a sheet. A sheet view that reads it outside its own
+  `AppNavigationStack` gets the page that presented it, to open a page there
+  after closing (see `LinkedSourcesSheet`).
+- A page's own button never writes another tab's path, `app.mediaSection`
+  or `selectedTab`. `AppNavigationStore` keeps only deliberate tab switches
+  (Home's shortcuts, sidebar, My Library entry points).
+- A page that can lead to other pages opens through a route, or through
+  `PageLink { page } label: { }`. A plain `NavigationLink { page }` is only
+  for pages that lead nowhere: in a stack with a path SwiftUI keeps such a
+  page above every route opened after it.
+- `.task(id:)` runs again whenever a page is returned to. Loads that start
+  by clearing their content must first check whether it was already loaded
+  for the same key (`loadedKey` in `RelatedMangaBakaView`).
+- iPad side by side: a genre or search opened from a series opens in the
+  detail column, over the series.
+- UI tests: `NavigationContinuityUITests`.
+
+Runtime:
+
+- `number_format_compat.rs`: NumberFormat, DecimalFormat and
+  DecimalFormatSymbols, with CLDR data per locale. `shared_gap_compat.rs`:
+  the other calls the catalog check found missing in several packages.
+- Comix 1.6.71 is pinned beside 1.6.54 (`comix_tests.rs`).
+- `debug_unresolved_references` (ignored test, `MANGA_DEBUG_REFS=<file>`)
+  prints which of a list of method references the runtime can't resolve.
+
 ## Stability and speed: cache-first Explore, MangaFire, Stacks, feed editor (0.62.68, build 223)
 
 IPA link, CI, UI test results and before/after numbers: see BUILD_STATUS.md.
