@@ -15,6 +15,9 @@ final class NavigationContinuityUITests: XCTestCase {
         let story = app.buttons["explore-story-anilist:1"]
         app.revealInContent(story); story.tap()
         XCTAssertTrue(app.scrollViews["anime-detail-scroll"].waitForExistence(timeout: 15))
+        let moreInfo = app.buttons["More Info"].firstMatch
+        app.revealInContent(moreInfo); moreInfo.tap()
+        XCTAssertTrue(moreInfo.isSelected)
         let related = app.buttons["related-mangabaka-30073"]
         app.revealInContent(related)
         let relatedY = related.frame.minY
@@ -51,6 +54,7 @@ final class NavigationContinuityUITests: XCTestCase {
         XCTAssertTrue(app.scrollViews["anime-detail-scroll"].waitForExistence(timeout: 10))
         XCTAssertTrue(related.waitForExistence(timeout: 5))
         XCTAssertEqual(related.frame.minY, relatedY, accuracy: 4, "The anime keeps its scroll position")
+        XCTAssertTrue(moreInfo.isSelected, "The anime keeps its tab")
         back(app)
         XCTAssertTrue(story.waitForExistence(timeout: 10), "The search it all started from is still there")
     }
@@ -81,7 +85,7 @@ final class NavigationContinuityUITests: XCTestCase {
         XCTAssertTrue(app.appTab("My Library").waitForExistence(timeout: 20)); app.appTab("My Library").tap()
         let picker = app.segmentedControls["library-media-picker"]
         XCTAssertTrue(picker.waitForExistence(timeout: 15)); picker.buttons.element(boundBy: 2).tap()
-        let entry = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Echoes of the Glass Harbor")).firstMatch
+        let entry = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "The Archivist Who Woke Up")).firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 15), app.debugDescription); entry.tap()
         let page = app.scrollViews["mangabaka-detail-scroll"], find = app.buttons["mangabaka-read-now"]
         XCTAssertTrue(page.waitForExistence(timeout: 15))
