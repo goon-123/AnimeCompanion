@@ -120,9 +120,11 @@ final class WebtoonReaderUITests: XCTestCase {
         showControls(app)
         openReaderSettings(app)
         XCTAssertEqual(app.sliders["webtoon-hold-speed-slider"].value as? String, "3×")
-        // The sheet opens at half height, so the row can exist below the visible part or above it.
-        // In small steps: a full swipe carries it past the screen or closes the sheet.
+        // The sheet opens at half height, with the row just below the screen. A short drag
+        // snaps back, so pull the sheet to full height first, then nudge the list if needed.
         let holdSwitch = app.switches["webtoon-hold-to-scroll"], bar = app.navigationBars["Webtoon reader"]
+        let grip = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.4))
+        grip.press(forDuration: 0.05, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: -320)), withVelocity: .default, thenHoldForDuration: 0.2)
         for _ in 0..<10 {
             let row = holdSwitch.frame, tooHigh = row.minY < bar.frame.maxY + 8
             if !tooHigh, row.maxY < app.frame.maxY - 40, holdSwitch.isHittable { break }
