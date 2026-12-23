@@ -271,8 +271,6 @@ struct WebtoonReaderView: View {
     @State private var loadedPreferences = false
     @State private var settings = false
     @State private var speedIndicator = ReaderSpeedIndicator()
-    /// Auto-scroll waits while one of the reader's menus is open. If a menu ever
-    /// closes without saying so, the next touch on the reader clears it.
     @State private var chapters = false
     @State private var website = false
     @State private var autoVerified = false
@@ -346,7 +344,7 @@ struct WebtoonReaderView: View {
                 speedIndicator.hide()
                 model.cancelPrefetch()
                 UIApplication.shared.isIdleTimerDisabled = originalIdleTimer
-                Task { await model.flush(); await reading.preferences(preferences) }
+                Task { await model.flush(); await savePreferences() }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification, object: scene)) { _ in
                 windowActive = true
@@ -355,7 +353,7 @@ struct WebtoonReaderView: View {
             .onDisappear {
                 UIApplication.shared.isIdleTimerDisabled = originalIdleTimer
                 model.autoScroll = false; model.leave()
-                Task { await model.flush(); await reading.preferences(preferences) }
+                Task { await model.flush(); await savePreferences() }
             }
             .onChange(of: settings || chapters || website || pageJump || restarting || progressSettings) { _, presented in
                 // Auto-scroll stays on and waits: `readerInteractionAllowed` stops the page.
@@ -371,7 +369,10 @@ struct WebtoonReaderView: View {
                 Button("Start at page 1") { model.goToPage(0) }
                 Button("Cancel", role: .cancel) {}
             } message: { Text("Your position in this chapter will resume from page 1.") }
-            .sheet(isPresented: $settings, onDismiss: { Task { await reading.preferences(preferences) } }) {
+            .sheet(isPresented: $settings, onDismiss: {
+                if model.autoScroll { model.controls = false }
+                Task { await savePreferences() }
+            }) {
                 WebtoonSettingsView(preferences: $preferences, autoScroll: $model.autoScroll)
                     .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
             }
@@ -396,7 +397,7 @@ struct WebtoonReaderView: View {
         let store = extensions, source = model.title.source, layoutID = model.layoutID
         return WebtoonCanvas(source: source, version: extensions.imageVersion(source),
             layoutID: layoutID, activeChapterURL: model.chapter.url, strip: model.strip, initial: model.initial, jump: model.jump,
-            preferences: preferences, autoScroll: model.autoScroll,
+            preferences: preferences, autoScroll: model.autoScroll, autoScrollWaits: model.controls,
             scrollingAllowed: readerInteractionAllowed,
             preloadingAllowed: readerInteractionAllowed,
             hasNext: model.hasNextAtEnd, nextLoad: model.nextLoad,
@@ -420,7 +421,10 @@ struct WebtoonReaderView: View {
                 if active { model.controls = false } else { speedIndicator.hide() }
             },
             onHoldSpeed: { speed, settled in
-                if settled { preferences.holdScrollSpeed = speed } else { speedIndicator.show(speed) }
+                if settled {
+                    preferences.holdScrollSpeed = speed
+                    Task { await savePreferences() }
+                } else { speedIndicator.show(speed) }
             },
             onAutoStop: { model.autoScroll = false; model.controls = true },
             onRetryNext: {
@@ -536,11 +540,15 @@ struct WebtoonReaderView: View {
         }
     }
     private var scrollToggle: some View {
-        Button { model.autoScroll.toggle() } label: {
-            Label(model.autoScroll ? "Pause" : "Auto-scroll", systemImage: model.autoScroll ? "pause.fill" : "play.fill")
+        Button {
+            model.autoScroll.toggle()
+            // It waits while the controls are up, so starting it puts them away.
+            if model.autoScroll { model.controls = false }
+        } label: {
+            Label(model.autoScroll ? "Stop auto-scroll" : "Auto-scroll", systemImage: model.autoScroll ? "stop.fill" : "play.fill")
                 .font(.caption.bold()).frame(minHeight: 44)
         }.accessibilityIdentifier("webtoon-auto-scroll-toggle")
-            .accessibilityValue(model.autoScroll ? "Scrolling" : "Paused")
+            .accessibilityValue(model.autoScroll ? "On" : "Off")
     }
     private var speedControls: some View {
         HStack(spacing: 6) {
@@ -559,6 +567,11 @@ struct WebtoonReaderView: View {
             record: reading.record(model.title.id), onSelect: { chapter in
                 chapters = false; Task { await model.select(chapter, extensions: extensions) }
             }, onDone: { chapters = false })
+    }
+    /// Never before the saved ones are in: closing early must not replace them with defaults.
+    private func savePreferences() async {
+        guard loadedPreferences else { return }
+        await reading.preferences(preferences)
     }
     private func updateAwake() { UIApplication.shared.isIdleTimerDisabled = windowActive && preferences.keepAwake ? true : originalIdleTimer }
     private func close() {
@@ -605,15 +618,19 @@ private struct WebtoonSettingsView: View {
                     Toggle("Hold to scroll", isOn: $preferences.holdToScroll).accessibilityIdentifier("webtoon-hold-to-scroll")
                     if preferences.holdToScroll {
                         WebtoonSpeedRow(name: "Hold speed", speed: $preferences.holdScrollSpeed, identifier: "webtoon-hold-speed")
+                        Picker("Speed up by sliding", selection: $preferences.holdInverted) {
+                            Text("Down").tag(false)
+                            Text("Up").tag(true)
+                        }.accessibilityIdentifier("webtoon-hold-direction")
                         Toggle("Haptic feedback", isOn: $preferences.speedHaptics).accessibilityIdentifier("webtoon-speed-haptics")
                     }
                 } header: { Text("Hold to scroll") }
-                footer: { Text("Hold a finger on the page to scroll. Slide it down to go faster or up to go slower, and lift it to stop. The reader remembers the speed.") }
+                footer: { Text("Hold a finger on the page to scroll. Slide it \(preferences.holdInverted ? "up" : "down") to go faster or \(preferences.holdInverted ? "down" : "up") to go slower, and lift it to stop. The reader remembers the speed.") }
                 Section {
                     Toggle("Auto-scroll", isOn: $autoScroll).accessibilityIdentifier("webtoon-auto-scroll")
                     WebtoonSpeedRow(name: "Auto-scroll speed", speed: $preferences.autoScrollSpeed, identifier: "webtoon-auto-speed")
                 } header: { Text("Auto-scroll") }
-                footer: { Text("Touch the page to pause and move around; it carries on when you let go. It also waits while a menu or sheet is open. Leaving the app turns it off.") }
+                footer: { Text("Rest a finger on the page to pause or move around; it carries on when you let go. A quick tap opens the controls, and it waits until you tap them away. Leaving the app turns it off.") }
                 Section {
                     Toggle("Keep screen awake", isOn: $preferences.keepAwake)
                     Label("Tap to show or hide controls", systemImage: "hand.tap")

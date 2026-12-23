@@ -103,6 +103,8 @@ public struct WebtoonPreferences: Codable, Equatable, Sendable {
     /// A tap in the hand at each speed while sliding a held finger.
     public var speedHaptics = true
     public var holdToScroll = true
+    /// Off: sliding a held finger down goes faster. On: sliding it up does.
+    public var holdInverted = false
     public var keepAwake = true
     public var autoLoadNextChapter = true
     public init() {}
@@ -113,7 +115,7 @@ public struct WebtoonPreferences: Codable, Equatable, Sendable {
     private static func allowed(_ speed: Double) -> Double {
         speed.isFinite ? min(scrollSpeedRange.upperBound, max(scrollSpeedRange.lowerBound, speed)) : WebtoonScrollSpeed.baseline
     }
-    private enum CodingKeys: String, CodingKey { case background, sidePadding, autoScrollSpeed, holdScrollSpeed, speedHaptics, holdToScroll, keepAwake, autoLoadNextChapter }
+    private enum CodingKeys: String, CodingKey { case background, sidePadding, autoScrollSpeed, holdScrollSpeed, speedHaptics, holdToScroll, holdInverted, keepAwake, autoLoadNextChapter }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         background = try c.decodeIfPresent(Background.self, forKey: .background) ?? .black
@@ -123,6 +125,7 @@ public struct WebtoonPreferences: Codable, Equatable, Sendable {
         holdScrollSpeed = try c.decodeIfPresent(Double.self, forKey: .holdScrollSpeed) ?? autoScrollSpeed
         speedHaptics = try c.decodeIfPresent(Bool.self, forKey: .speedHaptics) ?? true
         holdToScroll = try c.decodeIfPresent(Bool.self, forKey: .holdToScroll) ?? true
+        holdInverted = try c.decodeIfPresent(Bool.self, forKey: .holdInverted) ?? false
         keepAwake = try c.decodeIfPresent(Bool.self, forKey: .keepAwake) ?? true
         autoLoadNextChapter = try c.decodeIfPresent(Bool.self, forKey: .autoLoadNextChapter) ?? true
         normalize()

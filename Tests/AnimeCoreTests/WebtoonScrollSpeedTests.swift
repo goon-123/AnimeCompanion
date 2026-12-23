@@ -31,17 +31,43 @@ final class WebtoonScrollSpeedTests: XCTestCase {
     }
     func testHoldStopsAtItsLimitsAndTurnsBackAtOnce() {
         var hold = WebtoonHoldSpeed(speed: 120, at: 0)
-        _ = hold.move(to: 5000); XCTAssertEqual(hold.speed, 360)
-        _ = hold.move(to: 5000 - WebtoonHoldSpeed.doubling); XCTAssertEqual(hold.speed, 180, accuracy: 0.01)
+        _ = hold.move(to: 5000); XCTAssertEqual(hold.speed, 1200)
+        _ = hold.move(to: 5000 - WebtoonHoldSpeed.doubling); XCTAssertEqual(hold.speed, 600, accuracy: 0.01)
         _ = hold.move(to: -5000); XCTAssertEqual(hold.speed, 30)
-        var fast = WebtoonHoldSpeed(speed: 720, at: 0)
-        _ = fast.move(to: 500); XCTAssertEqual(fast.speed, 720, "A faster saved speed isn't cut")
+    }
+    /// Slowing down once used to lower the ceiling to 3× for good.
+    func testEveryHoldReachesEverySpeedAgain() {
+        var speed = 1200.0
+        for target in [30.0, 1200, 360, 1200] {
+            var hold = WebtoonHoldSpeed(speed: speed, at: 0)
+            let distance = WebtoonHoldSpeed.doubling * log2(target / speed)
+            _ = hold.move(to: distance + (distance > 0 ? WebtoonHoldSpeed.slack : -WebtoonHoldSpeed.slack))
+            XCTAssertEqual(hold.speed, target, accuracy: 0.01)
+            speed = WebtoonScrollSpeed.rounded(hold.speed)
+            XCTAssertEqual(WebtoonScrollSpeed.label(speed), WebtoonScrollSpeed.label(target))
+        }
+    }
+    func testInvertedHoldSpeedsUpWhenSlidUp() {
+        var hold = WebtoonHoldSpeed(speed: 120, at: 400, inverted: true)
+        _ = hold.move(to: 400 - WebtoonHoldSpeed.slack - WebtoonHoldSpeed.doubling)
+        XCTAssertEqual(hold.speed, 240, accuracy: 0.01)
+        _ = hold.move(to: 5000); XCTAssertEqual(hold.speed, 30)
+        _ = hold.move(to: -5000); XCTAssertEqual(hold.speed, 1200)
+    }
+    func testOnlyAQuickStillTapOpensTheControls() {
+        func tap(_ duration: Double, travel: Double = 2, fingers: Int = 1, auto: Bool = false, stopped: Bool = false) -> Bool {
+            ReaderTap.isIntended(duration: duration, travel: travel, fingers: fingers, autoScrolling: auto, stoppedThePage: stopped)
+        }
+        XCTAssertTrue(tap(0.08)); XCTAssertTrue(tap(0.08, auto: true))
+        XCTAssertFalse(tap(0.3, auto: true), "Resting a finger pauses auto-scroll")
+        XCTAssertTrue(tap(0.3)); XCTAssertFalse(tap(0.5))
+        XCTAssertFalse(tap(0.08, travel: 24)); XCTAssertFalse(tap(0.08, fingers: 2)); XCTAssertFalse(tap(0.08, stopped: true))
     }
     func testEachLevelIsFeltOnceAndAWobbleOnItIsNot() {
         var hold = WebtoonHoldSpeed(speed: 120, at: 0), ticks = 0
-        for y in 1...200 where hold.move(to: Double(y)) { ticks += 1 }
-        XCTAssertEqual(hold.speed, 360)
-        XCTAssertEqual(ticks, 4, "1.25×, 1.5×, 2× and 3×")
+        for y in 1...300 where hold.move(to: Double(y)) { ticks += 1 }
+        XCTAssertEqual(hold.speed, 1200)
+        XCTAssertEqual(ticks, 7, "1.25×, 1.5×, 2×, 3×, 4×, 6× and 10×")
         var wobble = WebtoonHoldSpeed(speed: 120, at: 0); ticks = 0
         for y in [15.0, 40, 41, 39, 41, 39, 40] where wobble.move(to: y) { ticks += 1 }
         XCTAssertEqual(ticks, 1)
@@ -75,8 +101,8 @@ final class WebtoonScrollSpeedTests: XCTestCase {
     func testReaderSpeedsAreSeparateAndOldSettingsKeepTheirs() throws {
         XCTAssertEqual(WebtoonPreferences().autoScrollSpeed, 120)
         let old = try JSONDecoder().decode(WebtoonPreferences.self, from: Data(#"{"autoScrollSpeed":90}"#.utf8))
-        XCTAssertEqual(old.autoScrollSpeed, 90); XCTAssertEqual(old.holdScrollSpeed, 90); XCTAssertTrue(old.speedHaptics)
-        var changed = old; changed.holdScrollSpeed = 240; changed.speedHaptics = false
+        XCTAssertEqual(old.autoScrollSpeed, 90); XCTAssertEqual(old.holdScrollSpeed, 90); XCTAssertTrue(old.speedHaptics); XCTAssertFalse(old.holdInverted)
+        var changed = old; changed.holdScrollSpeed = 240; changed.speedHaptics = false; changed.holdInverted = true
         XCTAssertEqual(try JSONDecoder().decode(WebtoonPreferences.self, from: JSONEncoder().encode(changed)), changed)
     }
 }

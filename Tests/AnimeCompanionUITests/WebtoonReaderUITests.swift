@@ -102,11 +102,11 @@ final class WebtoonReaderUITests: XCTestCase {
         wait(for: [stopped], timeout: 3)
         // Sliding down while holding goes faster, without opening anything.
         let hold = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
-        hold.press(forDuration: 0.8, thenDragTo: hold.withOffset(CGVector(dx: 0, dy: 220)), withVelocity: .default, thenHoldForDuration: 0.6)
+        hold.press(forDuration: 0.8, thenDragTo: hold.withOffset(CGVector(dx: 0, dy: 330)), withVelocity: .default, thenHoldForDuration: 0.6)
         capture("Hold-Faster", app)
         showControls(app)
         openReaderSettings(app)
-        XCTAssertEqual(app.sliders["webtoon-hold-speed-slider"].value as? String, "3×", app.debugDescription)
+        XCTAssertEqual(app.sliders["webtoon-hold-speed-slider"].value as? String, "10×", app.debugDescription)
         capture("Reader-Speed-Settings", app)
         // The speed is remembered in the next session.
         app.navigationBars["Webtoon reader"].buttons["Done"].tap()
@@ -119,7 +119,7 @@ final class WebtoonReaderUITests: XCTestCase {
         XCTAssertTrue(canvas.waitForExistence(timeout: 20))
         showControls(app)
         openReaderSettings(app)
-        XCTAssertEqual(app.sliders["webtoon-hold-speed-slider"].value as? String, "3×")
+        XCTAssertEqual(app.sliders["webtoon-hold-speed-slider"].value as? String, "10×")
         // The sheet opens at half height, with the row just below the screen. A short drag
         // snaps back, so pull the sheet to full height first, then nudge the list if needed.
         let holdSwitch = app.switches["webtoon-hold-to-scroll"], bar = app.navigationBars["Webtoon reader"]
@@ -186,18 +186,28 @@ final class WebtoonReaderUITests: XCTestCase {
         canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
             .press(forDuration: 1.2, thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)), withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertTrue(moves(app), "Letting go continues")
+        // Resting a finger is a pause, not a tap.
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).press(forDuration: 0.3)
+        XCTAssertFalse(toggle.waitForExistence(timeout: 1.5), "Pausing must not open the controls")
+        XCTAssertTrue(moves(app), "A pause continues")
         showControls(app)
-        XCTAssertEqual(toggle.value as? String, "Scrolling")
+        XCTAssertEqual(toggle.value as? String, "On")
+        XCTAssertFalse(moves(app), "It waits while the controls are open")
         app.buttons["webtoon-scroll-speed"].tap()
         XCTAssertTrue(app.buttons["0.75×"].waitForExistence(timeout: 5)); app.buttons["0.75×"].tap()
-        XCTAssertTrue(moves(app), "Closing the menu continues")
+        XCTAssertFalse(moves(app), "The controls are still open")
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+        XCTAssertTrue(moves(app), "Putting the controls away continues")
+        showControls(app)
         app.buttons["webtoon-settings"].tap()
         XCTAssertTrue(app.navigationBars["Webtoon reader"].waitForExistence(timeout: 10))
         app.navigationBars["Webtoon reader"].buttons["Done"].tap()
         XCTAssertTrue(moves(app), "Closing the sheet continues")
-        XCTAssertEqual(toggle.value as? String, "Scrolling")
+        showControls(app)
+        XCTAssertEqual(toggle.value as? String, "On")
         toggle.tap()
-        XCTAssertEqual(toggle.value as? String, "Paused")
+        XCTAssertEqual(toggle.value as? String, "Off")
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
         XCTAssertFalse(moves(app))
     }
     /// Whether the pages move on their own over a second and a half.

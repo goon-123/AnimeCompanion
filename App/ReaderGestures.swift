@@ -42,6 +42,12 @@ final class ReaderTouchObserver: UIGestureRecognizer {
     private var active = Set<UITouch>()
     /// Asks the touches themselves, so one a menu took over never counts as still down.
     var isDown: Bool { active.contains { $0.phase != .ended && $0.phase != .cancelled } }
+    /// Whether the page was coasting when a finger landed, asked at that moment.
+    var isCoasting: (() -> Bool)?
+    /// The touch that last lifted, from its first finger to its last.
+    struct Touch { var began = 0.0, ended = 0.0, start = CGPoint.zero, travel = 0.0, fingers = 0, stoppedThePage = false }
+    private(set) var last: Touch?
+    private var current = Touch()
 
     override init(target: Any?, action: Selector?) {
         super.init(target: target, action: action)
@@ -50,7 +56,17 @@ final class ReaderTouchObserver: UIGestureRecognizer {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         let started = active.isEmpty
         active.formUnion(touches)
+        if started, let touch = touches.first {
+            current = Touch(began: touch.timestamp, start: touch.location(in: view?.window), stoppedThePage: isCoasting?() == true)
+        }
+        current.fingers = max(current.fingers, active.count)
         if started { changed?(true) }
+    }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        for touch in touches {
+            let point = touch.location(in: view?.window)
+            current.travel = max(current.travel, Double(hypot(point.x - current.start.x, point.y - current.start.y)))
+        }
     }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lifted(touches) }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lifted(touches) }
@@ -61,6 +77,8 @@ final class ReaderTouchObserver: UIGestureRecognizer {
         guard !active.isEmpty else { return }
         active.subtract(touches)
         guard active.isEmpty else { return }
+        current.ended = touches.map(\.timestamp).max() ?? current.began
+        last = current
         changed?(false)
         if state == .possible { state = .failed }
     }

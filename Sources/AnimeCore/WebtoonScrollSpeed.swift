@@ -26,8 +26,8 @@ public enum WebtoonScrollSpeed {
     public static func rounded(_ speed: Double) -> Double { (speed / baseline * 20).rounded() / 20 * baseline }
 }
 
-/// Changes the speed of a hold as the finger slides: down is faster, up is
-/// slower. The same distance always multiplies the speed by the same amount,
+/// Changes the speed of a hold as the finger slides: down is faster and up is
+/// slower, or the other way round. Every hold can reach every speed. The same distance always multiplies the speed by the same amount,
 /// so slow speeds are as easy to set as fast ones.
 public struct WebtoonHoldSpeed {
     /// How far to slide to double or halve the speed.
@@ -36,13 +36,16 @@ public struct WebtoonHoldSpeed {
     public static let slack = 14.0
     public private(set) var speed: Double
     private let range: ClosedRange<Double>
+    /// 1 when down is faster, -1 when up is.
+    private let direction: Double
     private var position: Double
     private var moving = false
     private var lastLevel: Double?
 
-    public init(speed: Double, at position: Double) {
+    public init(speed: Double, at position: Double, inverted: Bool = false) {
         self.speed = speed; self.position = position
-        range = min(speed, WebtoonScrollSpeed.levels[0])...max(speed, 3 * WebtoonScrollSpeed.baseline)
+        direction = inverted ? -1 : 1
+        range = min(speed, WebtoonScrollSpeed.levels[0])...max(speed, WebtoonPreferences.scrollSpeedRange.upperBound)
         lastLevel = WebtoonScrollSpeed.levels.first { abs($0 - speed) < 0.5 }
     }
 
@@ -60,7 +63,7 @@ public struct WebtoonHoldSpeed {
         position = next
         let previous = speed
         // Clamping here, not at the end, makes a turn back at a limit answer at once.
-        speed = min(range.upperBound, max(range.lowerBound, previous * pow(2, distance / Self.doubling)))
+        speed = min(range.upperBound, max(range.lowerBound, previous * pow(2, direction * distance / Self.doubling)))
         if let last = lastLevel, abs(speed / last - 1) > 0.08 { lastLevel = nil }
         let passed = min(previous, speed) - 0.01...max(previous, speed) + 0.01
         guard speed != previous, let level = WebtoonScrollSpeed.levels.last(where: { passed.contains($0) && $0 != lastLevel }),
@@ -84,6 +87,22 @@ public struct WebtoonScrollPace {
         speed += (target - speed) * (1 - exp(-elapsed / Self.ease))
         if abs(target - speed) < 0.5 { speed = target }
         return speed
+    }
+}
+
+/// Whether a touch was a tap meant to show or hide the reader's controls, and not
+/// a finger that paused the page, stopped it or moved it.
+public enum ReaderTap {
+    /// A touch that rests longer than this was a pause. Auto-scroll is stricter:
+    /// there, resting a finger on the page is how to pause.
+    public static let longest = 0.35
+    public static let longestWhileScrolling = 0.2
+    /// A finger that wandered further than this was dragging.
+    public static let travel = 10.0
+
+    public static func isIntended(duration: Double, travel: Double, fingers: Int, autoScrolling: Bool, stoppedThePage: Bool) -> Bool {
+        fingers == 1 && !stoppedThePage && travel <= Self.travel
+            && duration <= (autoScrolling ? longestWhileScrolling : longest)
     }
 }
 

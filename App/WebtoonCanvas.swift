@@ -21,6 +21,8 @@ struct WebtoonCanvas: UIViewRepresentable {
     let jump: WebtoonJump?
     let preferences: WebtoonPreferences
     let autoScroll: Bool
+    /// The reader's controls are up: auto-scroll stays on and waits.
+    var autoScrollWaits = false
     let scrollingAllowed: Bool
     let preloadingAllowed: Bool
     let hasNext: Bool
@@ -120,6 +122,7 @@ struct WebtoonCanvas: UIViewRepresentable {
             tap.require(toFail: hold); double.require(toFail: hold)
             touches.delegate = self
             touches.changed = { [weak self] _ in self?.touchesChanged() }
+            touches.isCoasting = { [weak self] in self?.scroll?.isDecelerating == true || self?.scroll?.isZoomBouncing == true }
             scroll.onWindowChange = { [weak self] in self?.observeTouches() }
             end.action = { [weak self] in self?.parent.onRetryNext() }
         }
@@ -220,11 +223,11 @@ struct WebtoonCanvas: UIViewRepresentable {
         /// The next movement starts from standing still, where the page is now.
         private func rest() { motion.reset(); pace.reset() }
         /// Auto-scroll waits, without being turned off, while a finger is on the
-        /// page or its controls, a menu is open, or the page moves by itself.
+        /// page, the controls or a menu are open, or the page moves by itself.
         private var suspended: Bool {
             guard let scroll else { return true }
             if scroll.isDragging || scroll.isDecelerating || scroll.isZooming || scroll.isZoomBouncing { return true }
-            return !holding && (touches.isDown || covered)
+            return !holding && (parent.autoScrollWaits || touches.isDown || covered)
         }
         /// Whether a menu or another popup is over the page. SwiftUI doesn't say
         /// reliably when a menu closes, so this looks at what a tap would reach,
@@ -729,7 +732,8 @@ struct WebtoonCanvas: UIViewRepresentable {
                 holding = true
                 // The finger sets the speed from here on, so it can't drag the page.
                 scroll.panGestureRecognizer.isEnabled = false
-                holdSpeed = WebtoonHoldSpeed(speed: parent.preferences.holdScrollSpeed, at: Double(recognizer.location(in: scroll.window).y))
+                holdSpeed = WebtoonHoldSpeed(speed: parent.preferences.holdScrollSpeed, at: Double(recognizer.location(in: scroll.window).y),
+                                            inverted: parent.preferences.holdInverted)
                 if parent.preferences.speedHaptics { haptics.prepare() }
                 parent.onHoldSpeed(parent.preferences.holdScrollSpeed, false)
                 windowDirty = true; window()
@@ -750,7 +754,14 @@ struct WebtoonCanvas: UIViewRepresentable {
             default: break
             }
         }
-        @objc private func tapped() { parent.onTap() }
+        /// Only a tap that was meant as one: resting a finger to pause the page, or
+        /// catching it as it coasts, leaves the controls alone.
+        @objc private func tapped() {
+            if let touch = touches.last,
+               !ReaderTap.isIntended(duration: touch.ended - touch.began, travel: touch.travel, fingers: touch.fingers,
+                                     autoScrolling: parent.autoScroll && !parent.autoScrollWaits, stoppedThePage: touch.stoppedThePage) { return }
+            parent.onTap()
+        }
         @objc private func doubleTapped(_ recognizer: UITapGestureRecognizer) {
             guard let scroll else { return }
             if scroll.zoomScale > 1 { scroll.setZoomScale(1, animated: true) }

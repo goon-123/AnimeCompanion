@@ -183,9 +183,11 @@ final class LibraryCustomizationUITests: XCTestCase {
         let enteredNext = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "value ENDSWITH %@", "/chapter/2"), object: canvas)
         XCTAssertEqual(XCTWaiter.wait(for: [enteredNext], timeout: 25), .completed)
-        XCTAssertEqual(toggle.value as? String, "Scrolling")
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), "A quick tap opens the controls")
+        XCTAssertEqual(toggle.value as? String, "On")
         toggle.tap()
-        XCTAssertEqual(toggle.value as? String, "Paused")
+        XCTAssertEqual(toggle.value as? String, "Off")
     }
     @MainActor func testScrollingCrossesChapterBoundaryInBothDirections() {
         let app = launchReader(), canvas = app.scrollViews["webtoon-canvas"]
