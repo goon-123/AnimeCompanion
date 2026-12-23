@@ -12,6 +12,8 @@ IPA link, CI and phone checks: see BUILD_STATUS.md.
 - `WebtoonCanvas.Coordinator.suspended` decides when auto-scroll waits. Don't
   set `model.autoScroll = false` to pause it: that means the person turned it
   off, the chapter changed or ended, or the app was left.
+  It checks what covers the page (`covered`) instead of a menu's
+  `onAppear`/`onDisappear`, which SwiftUI doesn't call reliably on close.
 - While a hold is on, the scroll view's own pan is disabled, so the finger
   sets the speed instead of dragging the page. `endHold` turns it back on.
 - The hold speed label has its own observable object. Don't move it into the

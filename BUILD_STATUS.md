@@ -1,8 +1,14 @@
 ## Reader gestures and scroll speed (0.62.71, build 226)
 
-IPA link: @@IPA226@@
+IPA link: https://github.com/goon-123/AnimeCompanion/actions/runs/51313937706/artifacts/17656823326
 
-@@CI226@@
+CI: run 51313937706 (commit 2fc30da) passed. Later commits change only tests and
+docs.
+
+Reader UI tests ran on iPhone and iPad (runs 51293751158, 51313953773,
+51314007873). Two iPad tests fail, and fail the same way on build 223 (run
+51334575483): clearing the reading history, and selecting a saved series. Both
+are the older iPad sidebar problem described under build 222.
 
 What changed:
 
@@ -19,6 +25,8 @@ What changed:
   controls, a zoom, an open menu or a sheet pauses it. It eases back to its
   speed after, once any flick has finished. A held finger during auto-scroll
   pauses; it doesn't start hold-to-scroll. Leaving the app still turns it off.
+  The first 226 IPA stayed paused after a speed was picked in the menu; the IPA
+  above doesn't.
 - **Speeds are multiples**: 0.25× to 3×, and 4×, 6× and 10× so faster speeds
   used before are still there. 1× is 120 points a second. Hold and auto-scroll
   each have their own speed. A speed saved before keeps its exact pace and may
@@ -40,9 +48,9 @@ Phone checks:
 
 ## Choose categories when saving; publication status (0.62.70, build 225)
 
-IPA link: @@IPA225@@
+IPA link: https://github.com/goon-123/AnimeCompanion/actions/runs/51256600986/artifacts/17633618129
 
-@@CI225@@
+CI: run 51256600986 passed.
 
 What changed:
 
@@ -86,9 +94,9 @@ Phone checks:
 
 ## Back returns to the page you came from; Comix and NumberFormat (0.62.69, build 224)
 
-IPA link: @@IPA@@
+IPA link: https://github.com/goon-123/AnimeCompanion/actions/runs/51246368775/artifacts/17628689627
 
-@@CI@@
+CI: run 51246368775 passed.
 - Runtime, in the container: `bash scripts/test-manga-runtime.sh` passed
   (451 passed, 0 failed, 7 ignored); `cargo clippy --all-targets -D
   warnings` clean; the manga audit script tests pass.
