@@ -379,11 +379,27 @@ public struct MangaSourceComparison: Sendable {
         /// Read chapters are shared with another source of the series.
         public let shares: Bool
         public let read: Int
+        /// Different chapter numbers in the list. Fewer than `count` when chapters are listed more than once.
+        public let distinct: Int?
+        /// Among sources whose numbering lines up, this one has the highest chapter while another doesn't.
+        public let hasLatestChapter: Bool
+        /// The most chapter entries, whatever they are.
+        public let hasMostChapters: Bool
+        /// The most different chapters, among sources whose numbering lines up.
+        public let isMostComplete: Bool
+        /// The most recent upload.
+        public let isMostRecent: Bool
+        public var unread: Int? { count.map { max(0, $0 - read) } }
+        /// Entries that repeat a chapter number, such as another group's version.
+        public var repeated: Int { max(0, (count ?? 0) - (distinct ?? count ?? 0)) }
         public var missingCount: Int { missing.reduce(0) { $0 + $1.count } }
         public var loaded: Bool { checkedAt != nil }
     }
 
     public let rows: [Row]
+    /// Two or more loaded sources number their chapters differently, so their
+    /// chapters can't be compared one by one.
+    public let hasDifferentNumbering: Bool
 
     public init(sources: [MangaReadingRecord], syncsProgress: Bool = true) {
         var wholes: [String: Set<Int>] = [:]
@@ -414,6 +430,17 @@ public struct MangaSourceComparison: Sendable {
                   dated.filter({ $0.1 == latest.1 }).count == 1 else { return nil }
             return latest.0
         }()
+        // Only a single winner is worth a label.
+        func winner<Value: Comparable>(_ values: [(id: String, value: Value)]) -> String? {
+            guard values.count >= 2, let top = values.map(\.value).max() else { return nil }
+            let best = values.filter { $0.value == top }
+            return best.count == 1 ? best[0].id : nil
+        }
+        let mostChapters = winner(sources.compactMap { record in record.chapterDigest.map { (record.id, $0.count) } })
+        let mostRecent = winner(sources.compactMap { record in record.chapterDigest?.latestUpload.map { (record.id, $0) } })
+        let mostComplete = comparable.count < 2 ? nil : winner(comparable.map { id in (id, (wholes[id] ?? []).filter { $0 >= 1 }.count) })
+        let loaded = sources.filter { ($0.chapterDigest?.count ?? 0) > 0 }
+        hasDifferentNumbering = loaded.count >= 2 && loaded.contains { !comparable.contains($0.id) }
         rows = sources.map { record in
             let digest = record.chapterDigest
             let behind: Double? = {
@@ -422,10 +449,18 @@ public struct MangaSourceComparison: Sendable {
             }()
             let shares = syncsProgress && sources.contains { $0.id != record.id && MangaChapterNumbering.compatible($0, record) }
             let missing = comparable.contains(record.id) ? MangaChapterNumbering.missing(wholes[record.id] ?? [], from: start) : []
+            let distinct = record.chapterNumbers.flatMap { numbers -> Int? in
+                guard digest != nil, !numbers.isEmpty else { return nil }
+                let known = numbers.filter { $0 >= 0 }
+                return Set(known).count + (numbers.count - known.count)
+            }
             return Row(id: record.id, count: digest?.count, latest: digest?.latestNumber, latestName: digest?.latestName,
                        updatedAt: digest?.latestUpload, checkedAt: digest?.checkedAt, missing: missing, behind: behind,
                        isNewest: record.id == newestID, comparable: comparable.count > 1 && comparable.contains(record.id),
-                       shares: shares, read: record.readListedCount)
+                       shares: shares, read: record.readListedCount, distinct: distinct,
+                       hasLatestChapter: someoneBehind && comparable.contains(record.id) && digest?.latestNumber != nil && digest?.latestNumber == top,
+                       hasMostChapters: record.id == mostChapters, isMostComplete: record.id == mostComplete,
+                       isMostRecent: record.id == mostRecent)
         }
     }
 
@@ -436,6 +471,27 @@ public struct MangaSourceComparison: Sendable {
         guard let current = row(id), let behind = current.behind, behind > 0,
               let leader = rows.first(where: { $0.isNewest }), leader.id != id else { return nil }
         return (leader, behind)
+    }
+
+    /// One line for a series page about its other sources. Nil until two
+    /// sources have been loaded, or when there is nothing worth saying.
+    public enum Hint: Equatable, Sendable {
+        /// Another source goes this many chapters further.
+        case newer(source: String, chapters: Double)
+        /// Another source lists more entries. It may just repeat chapters.
+        case moreChapters(source: String, by: Int)
+        case upToDate
+        case differentNumbering
+    }
+
+    public func hint(for id: String) -> Hint? {
+        guard let current = row(id), current.loaded, rows.filter(\.loaded).count >= 2 else { return nil }
+        if let newer = newer(than: id), newer.chapters >= 1 { return .newer(source: newer.source.id, chapters: newer.chapters) }
+        guard current.comparable else { return hasDifferentNumbering ? .differentNumbering : nil }
+        // Repeated versions of a chapter don't make a list longer.
+        if let own = current.distinct, let fuller = rows.filter({ $0.id != id && $0.comparable }).max(by: { ($0.distinct ?? 0) < ($1.distinct ?? 0) }),
+           let other = fuller.distinct, other > own { return .moreChapters(source: fuller.id, by: other - own) }
+        return hasDifferentNumbering ? .differentNumbering : .upToDate
     }
 }
 
@@ -448,7 +504,7 @@ public enum MangaDuplicateFinder {
     public static func keys(_ title: String) -> [String] {
         let stripped = title.replacingOccurrences(of: #"[\(\[\{【（][^\)\]\}】）]*[\)\]\}】）]"#, with: " ", options: .regularExpression)
         var seen = Set<String>()
-        return [SavedIdentity.normalize(title), SavedIdentity.normalize(stripped)].filter { $0.count >= 2 && seen.insert($0).inserted }
+        return [SavedIdentity.normalize(title), SavedIdentity.normalize(stripped), SavedIdentity.normalize(SeriesTitleCleaner.clean(title))].filter { $0.count >= 2 && seen.insert($0).inserted }
     }
 
     /// Near-identical folded titles, such as one with a leading "The".

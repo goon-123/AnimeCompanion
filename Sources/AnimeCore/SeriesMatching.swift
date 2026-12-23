@@ -73,6 +73,11 @@ public struct SeriesFingerprint: Codable, Equatable, Sendable {
     public var catalogIDs: [String]
     /// `CoverHash` of the cover kept on the device.
     public var cover: UInt64?
+    /// The first year, manga, manhwa, manhua or novel, and whether it has finished,
+    /// when the source or catalog says so. They only support other evidence.
+    public var year: Int?
+    public var kind: SeriesKind?
+    public var finished: Bool?
 
     public init(id: String, titles: [String], creators: [String] = [], catalogIDs: [String] = [], cover: UInt64? = nil) {
         self.id = id; self.titles = titles; self.creators = creators; self.catalogIDs = catalogIDs; self.cover = cover
@@ -97,6 +102,9 @@ public struct SeriesFingerprint: Codable, Equatable, Sendable {
         catalogIDs = ids
         self.cover = cover
         id = title.id
+        year = SeriesFingerprint.statedYear(in: manga.description)
+        kind = SeriesKind(field: manga.genre)
+        finished = manga.status == 2 ? true : manga.status == 1 ? false : nil
     }
 }
 
@@ -105,7 +113,7 @@ public struct SeriesFingerprint: Codable, Equatable, Sendable {
 /// Two saved series that may be one series. Nothing is linked until the person confirms.
 public struct SeriesMatch: Identifiable, Equatable, Sendable {
     public enum Reason: String, CaseIterable, Sendable {
-        case catalog, title, alternativeTitle, similarTitle, cover, similarCover, creator, differentCreator
+        case catalog, title, alternativeTitle, similarTitle, cover, similarCover, creator, differentCreator, year, kind, status, differentKind
 
         /// A short phrase for a chip.
         public var label: String {
@@ -118,10 +126,14 @@ public struct SeriesMatch: Identifiable, Equatable, Sendable {
             case .similarCover: return "Similar cover"
             case .creator: return "Same author"
             case .differentCreator: return "Different authors"
+            case .year: return "Same year"
+            case .kind: return "Same type"
+            case .status: return "Same status"
+            case .differentKind: return "Different type"
             }
         }
         /// True for reasons that argue against the match.
-        public var isCaution: Bool { self == .differentCreator }
+        public var isCaution: Bool { self == .differentCreator || self == .differentKind }
     }
 
     public enum Confidence: Int, Comparable, CaseIterable, Sendable {
@@ -175,36 +187,9 @@ public enum SeriesMatcher {
 
     // MARK: Text
 
-    private static let labels = [
-        "alternative titles", "alternative title", "alternative names", "alternative name", "alternative",
-        "alternate titles", "alternate title", "alternate names", "alternate name",
-        "alt titles", "alt title", "alt names", "alt name", "associated names", "associated name",
-        "also known as", "other names", "other name", "other titles", "other title", "aka", "synonyms",
-        "english title", "english name", "japanese title", "korean title", "chinese title", "original title",
-        "native title", "romaji", "romanized title", "別名", "其他名称", "다른 이름"
-    ]
-
     /// Alternative titles a source lists in a description, such as
     /// "Alternative: 나 혼자만 레벨업 ; Ore dake Level Up na Ken".
-    public static func alternativeTitles(in description: String) -> [String] {
-        guard !description.isEmpty else { return [] }
-        var titles: [String] = []
-        for line in description.split(whereSeparator: \.isNewline).prefix(40) {
-            // Skip list marks and emphasis such as "- " or "**" before the label.
-            let text = String(line.drop { !$0.isLetter })
-            let lower = text.lowercased()
-            guard let label = labels.first(where: { lower.hasPrefix($0) }) else { continue }
-            var rest = text.dropFirst(label.count).drop { $0 == " " || $0 == "*" }
-            guard let mark = rest.first, ":：-–—".contains(mark) else { continue }
-            rest = rest.dropFirst().drop { $0 == " " || $0 == "*" }
-            for part in rest.split(whereSeparator: { ";；|/、\u{2022}".contains($0) }) {
-                let title = part.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'“”*")))
-                if SavedIdentity.normalize(title).count >= 3, title.count <= 200 { titles.append(title) }
-            }
-            if titles.count >= 24 { break }
-        }
-        return titles
-    }
+    public static func alternativeTitles(in description: String) -> [String] { AlternativeTitleParser.titles(in: description) }
 
     private static let placeholderCreators: Set<String> = ["unknown", "na", "none", "updating", "various", "tba", "tbd", "anonymous"]
 
@@ -326,6 +311,21 @@ public enum SeriesMatcher {
         if !a.creators.isEmpty && !b.creators.isEmpty {
             if !a.creators.isDisjoint(with: b.creators) { score += 25; reasons.append(.creator) }
             else { score -= 20; reasons.append(.differentCreator) }
+        }
+
+        // Year, type and status agree for many unrelated series, so they only
+        // order candidates that already look alike.
+        if !reasons.isEmpty {
+            if let x = a.print.year, let y = b.print.year {
+                if x == y { score += 6; reasons.append(.year) } else if abs(x - y) > 2 { score -= 8 }
+            }
+            if let x = a.print.kind, let y = b.print.kind {
+                if x == y { score += 4; reasons.append(.kind) }
+                else if x == .novel || y == .novel { score -= 15; reasons.append(.differentKind) }
+                // Sources often file manhwa and manhua under manga.
+                else if x != .manga && y != .manga { score -= 8; reasons.append(.differentKind) }
+            }
+            if let x = a.print.finished, let y = b.print.finished, x == y { score += 2; reasons.append(.status) }
         }
 
         guard SeriesMatch.Confidence(score: score) != nil else { return nil }

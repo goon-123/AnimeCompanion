@@ -190,6 +190,44 @@ final class MangaLinkedSourcesTests: XCTestCase {
         XCTAssertTrue(even.rows.allSatisfy { $0.behind == nil && $0.comparable }, "Level sources read as up to date")
     }
 
+    func testComparisonTellsHighestFullestMostCompleteAndNewestUploadApart() throws {
+        var state = MangaReadingState()
+        let a = title(alpha), b = title(beta), c = title(gamma)
+        for value in [a, b, c] { state.save(value, saved: true) }
+        // Alpha: 1–20 twice over (two groups). Beta: reaches 22 but skips many. Gamma: 1–21, uploaded last.
+        state.setChapters(chapters(alpha, (1...20).map(Double.init) + (1...20).map(Double.init), uploaded: 1_700_000_000_000), for: a.id)
+        state.setChapters(chapters(beta, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 22], uploaded: 1_600_000_000_000), for: b.id)
+        state.setChapters(chapters(gamma, (1...21).map(Double.init), uploaded: 1_800_000_000_000), for: c.id)
+        let comparison = MangaSourceComparison(sources: [a.id, b.id, c.id].compactMap { state.record($0) })
+        let alphaRow = try XCTUnwrap(comparison.row(a.id)), betaRow = try XCTUnwrap(comparison.row(b.id)), gammaRow = try XCTUnwrap(comparison.row(c.id))
+        XCTAssertEqual([alphaRow, betaRow, gammaRow].map(\.hasMostChapters), [true, false, false])
+        XCTAssertEqual([alphaRow, betaRow, gammaRow].map(\.hasLatestChapter), [false, true, false])
+        XCTAssertEqual([alphaRow, betaRow, gammaRow].map(\.isMostComplete), [false, false, true])
+        XCTAssertEqual([alphaRow, betaRow, gammaRow].map(\.isMostRecent), [false, false, true])
+        XCTAssertEqual(alphaRow.distinct, 20); XCTAssertEqual(alphaRow.repeated, 20); XCTAssertEqual(alphaRow.unread, 40)
+        XCTAssertFalse(comparison.hasDifferentNumbering)
+    }
+
+    func testHintOnlySaysWhatTheChapterListsShow() throws {
+        let a = title(alpha), b = title(beta)
+        func hint(_ x: [Double]?, _ y: [Double]?) -> MangaSourceComparison.Hint? {
+            var state = MangaReadingState()
+            state.save(a, saved: true); state.save(b, saved: true)
+            if let x { state.setChapters(chapters(alpha, x), for: a.id) }
+            if let y { state.setChapters(chapters(beta, y), for: b.id) }
+            return MangaSourceComparison(sources: [a.id, b.id].compactMap { state.record($0) }).hint(for: a.id)
+        }
+        let twenty = (1...20).map(Double.init)
+        XCTAssertEqual(hint(twenty, twenty + [21, 22]), .newer(source: b.id, chapters: 2))
+        XCTAssertEqual(hint(twenty, twenty), .upToDate)
+        XCTAssertEqual(hint(twenty + [21], twenty), .upToDate)
+        XCTAssertEqual(hint(twenty.filter { $0 != 5 && $0 != 6 }, twenty), .moreChapters(source: b.id, by: 2))
+        XCTAssertEqual(hint(twenty, twenty + twenty), .upToDate, "Two versions of each chapter aren't more chapters")
+        XCTAssertEqual(hint(twenty, volumes(3)), .differentNumbering)
+        XCTAssertNil(hint(twenty, nil), "Nothing is said about a source that was never loaded")
+        XCTAssertNil(hint(nil, twenty))
+    }
+
     func testDuplicateFinderMatchesTheSameStoryOnly() throws {
         var state = MangaReadingState()
         let saved = [MangaTitleReference(source: alpha, manga: SourceManga(url: "/x", title: "The Beginning After the End")),
