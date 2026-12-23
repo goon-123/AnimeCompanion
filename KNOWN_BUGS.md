@@ -15,6 +15,17 @@ No other reports currently listed.
 
 ## Fixed
 
+### Build 225 (0.62.70) — awaiting phone confirmation
+
+### Source name shown twice when there is no publication status
+
+- Reported: 23 December 2026, on the 224 preview.
+- What happened: a title showed "Weeb Central · Weeb Central" instead of its
+  source and status.
+- Cause: the cards for installed sources' titles used the source's name for
+  a missing author and again for a missing status.
+- Fix: one shared publication status, "Unknown" when a source gives none.
+
 ### Build 224 (0.62.69) — awaiting phone confirmation
 
 ### Back from "Find a reading source" lands on Manga Explore

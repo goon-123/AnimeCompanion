@@ -1,3 +1,22 @@
+## Choose categories when saving; publication status (0.62.70, build 225)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- Every Save button calls `MangaReadingStore.beginSave` and presents what it
+  returns with `.seriesSaveSheet($request)` (`App/SeriesSaveFlow.swift`).
+  Don't call `save(_:saved:)` from a button. Categories are assigned before
+  the series is saved, to every linked source.
+- Ask or quick save, and the default categories: `SavedCategoryPreference`
+  in AnimeCore, stored under `savedSeries.categoryPreference`.
+- Publication status: `PublicationStatus` in AnimeCore (labels) and
+  `App/PublicationStatusStyle.swift` (colours, `PublicationStatusLabel`,
+  `SourceStatusLine`). Read `.publicationStatus` on a `SourceManga` or
+  `MangaBakaSeries`. Never fall back to a source name or a media type.
+  The person's own status is `TrackingStatusTone`; keep them apart.
+- UI tests that save a series call `app.confirmSave()` after the tap.
+
+---
+
 ## Back returns to the page you came from; Comix and NumberFormat (0.62.69, build 224)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

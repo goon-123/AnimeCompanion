@@ -1,3 +1,49 @@
+## Choose categories when saving; publication status (0.62.70, build 225)
+
+IPA link: @@IPA225@@
+
+@@CI225@@
+
+What changed:
+
+- **Saving asks for categories.** "Save series" opens a sheet with every
+  category, "Uncategorized", and a row to make a new one. Any number can be
+  chosen; nothing is saved until Save. The series is in those categories in
+  My Library as soon as it's saved. It works the same from an installed
+  source, search, Explore and a MangaBaka page's chapters. Linking a source
+  to MangaBaka saves it first, then asks. Keeping a possible duplicate as
+  its own series asks too.
+- **A saved series opens the same sheet**, with its categories chosen, to
+  change them or remove it. The button used to remove the series at once.
+- **Quick saving.** "Always save here without asking" on the sheet, or
+  "New series" in the category editor and in Library defaults: ask or not,
+  and which categories new series start in. It asks by default.
+- **Source name shown twice.** Titles from an installed source used the
+  source's name in place of a missing author and again in place of a
+  missing status. They now show the source once with its publication status:
+  "Weeb Central · Unknown", "Comix · Completed". The mistake was in the
+  app's cards, not in what extensions send.
+- **One publication status.** Extension numbers and MangaBaka words become
+  one status with one label and colour on cards, lists, series pages,
+  source comparison and filters. A missing one is "Unknown" in grey on
+  source titles and series pages. MangaBaka's "Releasing" now reads
+  "Ongoing". Lists of MangaBaka series still leave a missing status out,
+  because it is filled in as they scroll. Your own reading status is
+  separate and unchanged.
+
+Phone checks:
+
+- [ ] Save a new series: the sheet opens; pick two categories; it is in both
+  in My Library right away.
+- [ ] Make a category from the sheet; save another series as Uncategorized.
+- [ ] Tap "Saved series": your categories are chosen; change one; remove one.
+- [ ] Turn on "Always save here without asking", save a series, then turn
+  asking back on in My Library, category Edit.
+- [ ] Weeb Central's titles say "Weeb Central · Unknown" or a real status,
+  never the name twice; Comix's say their status.
+
+---
+
 ## Back returns to the page you came from; Comix and NumberFormat (0.62.69, build 224)
 
 IPA link: @@IPA@@
