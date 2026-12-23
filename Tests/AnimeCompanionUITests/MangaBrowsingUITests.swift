@@ -70,9 +70,13 @@ final class MangaBrowsingUITests: XCTestCase {
         // The scopes are a scrolling row: Sources can start past its right edge.
         let sources = app.buttons["search-scope-sources"]
         XCTAssertTrue(sources.waitForExistence(timeout: 10))
-        for _ in 0..<4 where !sources.isHittable {
-            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "search-scope-"))
-                .allElementsBoundByIndex.last(where: \.isHittable)?.swipeLeft()
+        // By frame: asking an off-screen chip whether it's hittable is an error.
+        let window = app.windows.firstMatch
+        for _ in 0..<4 where sources.frame.maxX > window.frame.maxX - 8 {
+            let row = window.coordinate(withNormalizedOffset: .zero)
+            let y = sources.frame.midY - window.frame.minY
+            row.withOffset(CGVector(dx: window.frame.width * 0.8, dy: y))
+                .press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: window.frame.width * 0.2, dy: y)))
         }
         sources.tap()
         let pinned = app.switches["manga-search-pinned-only"]
