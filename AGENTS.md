@@ -30,6 +30,8 @@ The essentials:
   - `cargo fmt`
   - `MANGA_TEST_APK_DIR=$PWD/target/fixtures cargo test -q --release --lib`
   - `cargo clippy -q --locked --all-targets -- -D warnings`
+- How to run builds and pick UI tests: `docs/ci.md`. Use one run per build, and
+  don't make throwaway branches for UI tests.
 - Swift compiles only in CI: `gh workflow run ios-build.yml --ref <branch> -R goon-123/AnimeCompanion`.
 - Changing `docs/releases/release.json` on `main` publishes a public release.
   Do it only when asked.

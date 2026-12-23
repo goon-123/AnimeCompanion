@@ -34,7 +34,7 @@ jobs:
             const {data: run} = await github.rest.actions.getWorkflowRun({...context.repo, run_id:c.run_id});
             if (run.head_sha !== c.source_sha || run.repository.full_name !== `${context.repo.owner}/${context.repo.repo}`) throw Error('Unexpected artifact source');
             const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {...context.repo, run_id:c.run_id});
-            for (const name of ['build', 'Core regressions', 'Apple encrypted startup cache regressions', 'Build on-device manga runtime', 'On-device extension runtime regressions', 'Safari video detection and VidHub handoff']) {
+            for (const name of ['build', 'Core regressions', 'Apple encrypted startup cache regressions', 'Build on-device manga runtime', 'Manga runtime bridge tests', 'On-device extension runtime regressions', 'Safari video detection and VidHub handoff']) {
               if (!jobs.some(j => j.name === name && j.conclusion === 'success')) throw Error(`Required check failed: ${name}`);
             }
             // This preview explicitly documents the focused UI failures; they
