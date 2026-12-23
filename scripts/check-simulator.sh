@@ -225,10 +225,22 @@ if [[ "$test_scope" == layout ]]; then
 fi
 if [[ "$test_scope" == reader ]]; then
   test_arguments=(
-    -only-testing:AnimeCompanionUITests/WebtoonReaderUITests
-    -only-testing:AnimeCompanionUITests/MangaBrowsingUITests
-    -only-testing:MangaRuntimeTests
+    -only-testing:AnimeCompanionUITests/MangaBrowsingUITests/testUnifiedSearchShowsSourceGroupsAndOpensTheNativeSeries
+    -only-testing:AnimeCompanionUITests/SeriesMigrationUITests
+    -only-testing:AnimeCompanionUITests/MangaBakaStacksUITests
+    -only-testing:AnimeCompanionUITests/LibraryCustomizationUITests/testAnImageFailureLeavesTheNextChapterScrollable
+    -only-testing:AnimeCompanionUITests/LibraryCustomizationUITests/testAutoScrollAdvancesThroughPresentedReader
+    -only-testing:AnimeCompanionUITests/LibraryCustomizationUITests/testCombinedGridCoverLayoutAndSourceSearchWithMangaTabHidden
+    -only-testing:AnimeCompanionUITests/LibraryCustomizationUITests/testNextStartsAtFirstPageAfterRevisitingChapter
+    -only-testing:AnimeCompanionUITests/LibraryCustomizationUITests/testPresentedReaderHoldAndRelease
+    -only-testing:AnimeCompanionUITests/LibraryCustomizationUITests/testScrollingCrossesChapterBoundaryInBothDirections
+    -only-testing:AnimeCompanionUITests/NewsExperienceUITests/testBookmarksAndPreferencesSurviveRelaunchAndPublisherChanges
+    -only-testing:AnimeCompanionUITests/NewsExperienceUITests/testReadFilteringHistoryAndPartialPublisherFailure
+    -only-testing:AnimeCompanionUITests/NewsExperienceUITests/testTopicsSearchPersonalizationAndTabletRotation
+    -only-testing:AnimeCompanionUITests/UnifiedExploreUITests/testReadingOutageKeepsAnimeHomeAndSearchUsable
+    -only-testing:AnimeCompanionUITests/ExploreWidgetFixUITests/testSeriesOpensEpisodesFirstAndCommentsHaveTwoDestinations
   )
+  test_retry_arguments=(-test-timeouts-enabled YES -default-test-execution-time-allowance 420 -maximum-test-execution-time-allowance 420)
 fi
 if [[ "$test_scope" == runtime ]]; then
   # Exercise the actual reader presentation as well as the isolated canvas.
