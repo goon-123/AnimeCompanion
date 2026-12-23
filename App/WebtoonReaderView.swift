@@ -593,53 +593,62 @@ private struct WebtoonSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var preferences: WebtoonPreferences
     @Binding var autoScroll: Bool
-    @AppStorage(MangaAnimation.enabledKey) private var animatedImages = true
     var body: some View {
         AppNavigationStack {
-            Form {
-                Section {
-                    Picker("Background", selection: $preferences.background) {
-                        Text("Black").tag(WebtoonPreferences.Background.black)
-                        Text("Charcoal").tag(WebtoonPreferences.Background.charcoal)
-                        Text("Paper").tag(WebtoonPreferences.Background.paper)
-                    }.pickerStyle(.segmented)
-                    VStack(alignment: .leading, spacing: 10) {
-                        LabeledContent("Side padding", value: "\(Int(preferences.sidePadding * 100))%")
-                        Slider(value: $preferences.sidePadding, in: 0...0.12, step: 0.01).accessibilityIdentifier("webtoon-side-padding")
-                    }
-                    Toggle("Play animated images", isOn: $animatedImages).accessibilityIdentifier("webtoon-animated-images")
-                } header: { Text("Display") }
-                footer: { Text("Animated GIF, WebP and PNG pages and covers play while they are on screen.") }
-                Section {
-                    Toggle("Automatically load next chapter", isOn: $preferences.autoLoadNextChapter)
-                        .accessibilityIdentifier("webtoon-load-next-chapter")
-                } header: { Text("Chapters") }
-                Section {
-                    Toggle("Hold to scroll", isOn: $preferences.holdToScroll).accessibilityIdentifier("webtoon-hold-to-scroll")
-                    if preferences.holdToScroll {
-                        WebtoonSpeedRow(name: "Hold speed", speed: $preferences.holdScrollSpeed, identifier: "webtoon-hold-speed")
-                        Picker("Speed up by sliding", selection: $preferences.holdInverted) {
-                            Text("Down").tag(false)
-                            Text("Up").tag(true)
-                        }.accessibilityIdentifier("webtoon-hold-direction")
-                        Toggle("Haptic feedback", isOn: $preferences.speedHaptics).accessibilityIdentifier("webtoon-speed-haptics")
-                    }
-                } header: { Text("Hold to scroll") }
-                footer: { Text("Hold a finger on the page to scroll. Slide it \(preferences.holdInverted ? "up" : "down") to go faster or \(preferences.holdInverted ? "down" : "up") to go slower, and lift it to stop. The reader remembers the speed.") }
-                Section {
-                    Toggle("Auto-scroll", isOn: $autoScroll).accessibilityIdentifier("webtoon-auto-scroll")
-                    WebtoonSpeedRow(name: "Auto-scroll speed", speed: $preferences.autoScrollSpeed, identifier: "webtoon-auto-speed")
-                } header: { Text("Auto-scroll") }
-                footer: { Text("Rest a finger on the page to pause or move around; it carries on when you let go. A quick tap opens the controls, and it waits until you tap them away. Leaving the app turns it off.") }
-                Section {
-                    Toggle("Keep screen awake", isOn: $preferences.keepAwake)
-                    Label("Tap to show or hide controls", systemImage: "hand.tap")
-                    Label("Pinch or double-tap to zoom", systemImage: "arrow.up.left.and.arrow.down.right")
-                    Label("Swipe right anywhere to go back", systemImage: "arrow.right")
-                } header: { Text("Comfort & gestures") }
-            }.navigationTitle("Webtoon reader").navigationBarTitleDisplayMode(.inline)
+            Form { WebtoonSettingsSections(preferences: $preferences, autoScroll: $autoScroll) }
+                .navigationTitle("Webtoon reader").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }.environment(\.colorScheme, .dark).tint(MangaStyle.accent)
+    }
+}
+
+/// The reader's preferences, for its own sheet and for Settings. Auto-scroll
+/// itself is switched on only while reading.
+struct WebtoonSettingsSections: View {
+    @Binding var preferences: WebtoonPreferences
+    var autoScroll: Binding<Bool>? = nil
+    @AppStorage(MangaAnimation.enabledKey) private var animatedImages = true
+    var body: some View {
+        Section {
+            Picker("Background", selection: $preferences.background) {
+                Text("Black").tag(WebtoonPreferences.Background.black)
+                Text("Charcoal").tag(WebtoonPreferences.Background.charcoal)
+                Text("Paper").tag(WebtoonPreferences.Background.paper)
+            }.pickerStyle(.segmented).settingsAnchor(.readerDisplay)
+            VStack(alignment: .leading, spacing: 10) {
+                LabeledContent("Side padding", value: "\(Int(preferences.sidePadding * 100))%")
+                Slider(value: $preferences.sidePadding, in: 0...0.12, step: 0.01).accessibilityIdentifier("webtoon-side-padding")
+            }
+            Toggle("Play animated images", isOn: $animatedImages).settingsAnchor(.readerAnimation).accessibilityIdentifier("webtoon-animated-images")
+        } header: { Text("Display") }
+        footer: { Text("Animated GIF, WebP and PNG pages and covers play while they are on screen.") }
+        Section {
+            Toggle("Automatically load next chapter", isOn: $preferences.autoLoadNextChapter)
+                .settingsAnchor(.readerNextChapter).accessibilityIdentifier("webtoon-load-next-chapter")
+        } header: { Text("Chapters") }
+        Section {
+            Toggle("Hold to scroll", isOn: $preferences.holdToScroll).settingsAnchor(.readerHold).accessibilityIdentifier("webtoon-hold-to-scroll")
+            if preferences.holdToScroll {
+                WebtoonSpeedRow(name: "Hold speed", speed: $preferences.holdScrollSpeed, identifier: "webtoon-hold-speed")
+                Picker("Speed up by sliding", selection: $preferences.holdInverted) {
+                    Text("Down").tag(false)
+                    Text("Up").tag(true)
+                }.accessibilityIdentifier("webtoon-hold-direction")
+                Toggle("Haptic feedback", isOn: $preferences.speedHaptics).accessibilityIdentifier("webtoon-speed-haptics")
+            }
+        } header: { Text("Hold to scroll") }
+        footer: { Text("Hold a finger on the page to scroll. Slide it \(preferences.holdInverted ? "up" : "down") to go faster or \(preferences.holdInverted ? "down" : "up") to go slower, and lift it to stop. The reader remembers the speed.") }
+        Section {
+            if let autoScroll { Toggle("Auto-scroll", isOn: autoScroll).accessibilityIdentifier("webtoon-auto-scroll") }
+            WebtoonSpeedRow(name: "Auto-scroll speed", speed: $preferences.autoScrollSpeed, identifier: "webtoon-auto-speed").settingsAnchor(.readerAutoScroll)
+        } header: { Text("Auto-scroll") }
+        footer: { Text("Rest a finger on the page to pause or move around; it carries on when you let go. A quick tap opens the controls, and it waits until you tap them away. Leaving the app turns it off.") }
+        Section {
+            Toggle("Keep screen awake", isOn: $preferences.keepAwake).settingsAnchor(.readerAwake)
+            Label("Tap to show or hide controls", systemImage: "hand.tap")
+            Label("Pinch or double-tap to zoom", systemImage: "arrow.up.left.and.arrow.down.right")
+            Label("Swipe right anywhere to go back", systemImage: "arrow.right")
+        } header: { Text("Comfort & gestures") }
     }
 }
 

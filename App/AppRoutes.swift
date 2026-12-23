@@ -23,6 +23,9 @@ final class StackNavigator: ObservableObject {
     func findReadingSource(titles: [String], linkingTo target: MangaSourceLinkTarget? = nil) {
         open(MangaSearchRoute(titles: titles, linkingTo: target))
     }
+    func findReadingSource(for series: MangaBakaSeries, linkingTo target: MangaSourceLinkTarget? = nil) {
+        open(MangaSearchRoute(series: series, linkingTo: target))
+    }
     func findReadingSource(for anime: Anime) {
         findReadingSource(titles: MangaSearchTitles.suggestions(for: anime))
     }

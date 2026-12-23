@@ -5,7 +5,10 @@ struct LibraryPreferencesView: View {
     var body: some View {
         Form {
             ForEach(LibraryScope.allCases) { scope in
-                Section(scope.label) { LibraryDefaultPicker(scope: scope) }
+                Section(scope.label) {
+                    if scope == .anime { LibraryDefaultPicker(scope: scope).settingsAnchor(.libraryStart) }
+                    else { LibraryDefaultPicker(scope: scope) }
+                }
             }
             Section {
                 Text("Each library opens on its default status. You can browse another status at any time. Sort order and direction are saved separately for Anime, MangaBaka and All stories.")

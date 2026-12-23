@@ -40,6 +40,11 @@ struct SourcesSettingsRows: View {
                     SettingsCategoryLabel(title: "Video player", detail: "\(playback.player.label) · Playback & resume", symbol: "play.rectangle", tint: .pink)
                 }.accessibilityIdentifier("settings-player")
             }
+            if matches("Safari VidHub extension website videos") {
+                NavigationLink { SafariVideoSettingsView() } label: {
+                    SettingsCategoryLabel(title: "Safari → VidHub", detail: "Play videos from websites", symbol: "safari", tint: .blue)
+                }.accessibilityIdentifier("settings-safari-vidhub")
+            }
 
         }
         Section("Read") {
@@ -55,23 +60,22 @@ struct SourcesSettingsRows: View {
 struct AppearanceSettingsView: View {
     var body: some View {
         Form {
-            Section("Theme & colors") { ThemeSettingsControls() }
-            Section {
-                NavigationLink { HomeCustomizationView() } label: { Label("Home sections", systemImage: "house") }
-                    .accessibilityIdentifier("settings-home-sections")
-                PageLink { ExploreOptionsSettingsView() } label: { Label("Explore settings", systemImage: "rectangle.stack") }
-                    .accessibilityIdentifier("settings-explore-design")
-                NavigationLink { SeriesAppearanceSettingsView() } label: { Label("Anime series appearance", systemImage: "rectangle.on.rectangle") }
-                    .accessibilityIdentifier("settings-series-appearance")
-                NavigationLink { TabCustomizationView() } label: { Label("Navigation", systemImage: "rectangle.bottomthird.inset.filled") }
-                    .accessibilityIdentifier("settings-bottom-tabs")
-                if UIDevice.current.userInterfaceIdiom == .pad {
-                    NavigationLink { TabletLayoutSettingsView() } label: { Label("iPad layout", systemImage: "sidebar.left") }
-                        .accessibilityIdentifier("settings-ipad-layout")
-                }
-            } header: { Text("Make it yours") } footer: { Text("Your existing layouts, hidden tabs, sources and progress stay saved. Home and Explore layouts can also be adjusted from their own screens.") }
             CardTitlesSection()
+            Section("Layout") {
+                row(.gridDensity, "Titles per row and cover size", id: "settings-grid-density")
+                row(.navigation, "Tabs in the dock and their order", id: "settings-bottom-tabs")
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    row(.tabletLayout, "Sidebar or side-by-side pages", id: "settings-ipad-layout")
+                }
+                row(.seriesAppearance, "How anime pages look", id: "settings-series-appearance")
+            }
+            Section("Theme & colors") { ThemeSettingsControls().settingsAnchor(.theme) }
         }.navigationTitle("Appearance & layout").navigationBarTitleDisplayMode(.inline)
             .accessibilityIdentifier("appearance-settings")
+    }
+    private func row(_ page: SettingsPage, _ detail: String, id: String) -> some View {
+        NavigationLink(value: SettingsRoute(page: page)) {
+            SettingsCategoryLabel(title: page.title, detail: detail, symbol: page.symbol, tint: page.tint)
+        }.accessibilityIdentifier(id)
     }
 }

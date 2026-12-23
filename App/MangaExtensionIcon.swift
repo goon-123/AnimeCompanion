@@ -15,12 +15,12 @@ struct MangaExtensionIcon: View {
         ArtworkPhaseView(url: entry.iconURL, pointSize: size, pipeline: pipeline) { phase in
             Group {
                 if let image = phase.image {
-                    image.resizable().scaledToFit().padding(4)
+                    image.resizable().scaledToFit().padding(min(4, size * 0.09))
                         .accessibilityHidden(false)
                         .accessibilityLabel("\(entry.name) source icon")
                         .accessibilityIdentifier("manga-icon-loaded-\(entry.id)")
                 } else {
-                    Image(systemName: "book.closed.fill").font(.title3).foregroundStyle(MangaStyle.accent)
+                    Image(systemName: "book.closed.fill").font(.system(size: size * 0.45)).foregroundStyle(MangaStyle.accent)
                         .accessibilityLabel("\(entry.name) source")
                 }
             }.frame(width: size, height: size).background(MangaStyle.surface, in: RoundedRectangle(cornerRadius: 10))

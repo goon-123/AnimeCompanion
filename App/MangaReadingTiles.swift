@@ -14,7 +14,7 @@ private struct MangaReadingNavigation: ViewModifier {
             if destination == .history { MangaReadingHistoryView() }
             else { MangaHubView(destination: destination).toolbar(.visible, for: .navigationBar) }
         }.navigationDestination(for: MangaSearchRoute.self) { route in
-            MangaTitleSearchView(titles: route.titles, linkingTo: route.linkingTo, origin: route.origin).id(route.id)
+            MangaTitleSearchView(options: route.options, linkingTo: route.linkingTo, origin: route.origin).id(route.id)
                 .toolbar(.visible, for: .navigationBar)
         }.navigationDestination(for: MangaMigrationRoute.self) { route in
             MigrationCompareView(from: route.from, to: route.to).id(route)

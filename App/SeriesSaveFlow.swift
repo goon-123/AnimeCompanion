@@ -200,7 +200,7 @@ struct SavedCategoryPreferenceSection: View {
         let known = store.categories.filter { preference.defaults.contains($0.id) }
         Section {
             Toggle("Ask for categories when saving", isOn: Binding(get: { preference.asks }, set: { on in change { $0.asks = on } }))
-                .tint(Theme.accent).accessibilityIdentifier("saved-category-ask")
+                .tint(Theme.accent).settingsAnchor(.saveCategories).accessibilityIdentifier("saved-category-ask")
             if !store.categories.isEmpty {
                 Menu {
                     ForEach(store.categories) { category in

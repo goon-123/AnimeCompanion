@@ -84,28 +84,6 @@ enum SeriesTrackingText {
     static func chapter(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...2))) }
 }
 
-/// Up to three source covers fanned out, for the source selector.
-struct SourceCoverStack: View {
-    let titles: [MangaTitleReference]
-    var height: CGFloat = 44
-    var body: some View {
-        let shown = Array(titles.prefix(3))
-        let width = height * 2 / 3
-        HStack(spacing: -width * 0.55) {
-            ForEach(Array(shown.enumerated()), id: \.element.id) { index, title in
-                MangaCover(title: title, width: width)
-                    .frame(width: width, height: height)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.surface, lineWidth: 2))
-                    .rotationEffect(.degrees(shown.count > 1 ? Double(index) * 5 - 5 : 0), anchor: .bottom)
-                    .zIndex(Double(shown.count - index))
-            }
-        }
-        .padding(.horizontal, 4)
-        .accessibilityHidden(true)
-    }
-}
-
 // MARK: Wording
 
 enum LinkedSourceText {
@@ -206,199 +184,176 @@ extension LinkedSourcesLoader {
 
 // MARK: Source selector
 
-/// The source selector on a series page: the source that's open, how many are
-/// linked, and a notice when another linked source has newer chapters.
-struct LinkedSourcesBar: View {
-    @EnvironmentObject private var reading: MangaReadingStore
+/// What the sources sheet asked for. The page does it once the sheet has closed.
+enum SourceSheetAction {
+    case read(MangaTitleReference)
+    case search
+    case migrate
+    case web(SeriesWebPage)
+}
+
+/// The sources a series page compares: every linked one, or just the open title.
+@MainActor
+struct SeriesSourceSet {
+    let sources: [MangaReadingRecord]
+    let group: MangaSeriesGroup?
+    let comparison: MangaSourceComparison
+
+    /// `chapters` stand in for a title that isn't saved, which has no record yet.
+    init(titleID: String, title: MangaTitleReference?, chapters: [SourceMangaChapter], reading: MangaReadingStore, showMature: Bool) {
+        group = reading.group(containing: titleID)
+        var sources = reading.linkedSources(of: titleID).filter { showMature || !$0.title.source.adult || $0.id == titleID }
+        if !sources.contains(where: { $0.id == titleID }), let title {
+            var record = MangaReadingRecord(title: title)
+            if !chapters.isEmpty { record.setChapters(chapters) }
+            sources.insert(record, at: 0)
+        }
+        self.sources = sources
+        comparison = MangaSourceComparison(sources: sources, syncsProgress: group?.syncsProgress ?? true)
+    }
+    func name(_ id: String) -> String { sources.first { $0.id == id }?.title.source.name ?? "Another source" }
+}
+
+/// The source's own icon, or a book when it isn't installed.
+struct SourceIcon: View {
     @EnvironmentObject private var extensions: MangaExtensionStore
-    @EnvironmentObject private var contentPreferences: AppStore
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let titleID: String
-    /// Leaves out "Reading from" on pages that already say it.
-    var compact = false
-    /// Off leaves only the notice about a source with newer chapters, inside
-    /// a card that is closed. The other sources are still checked.
-    var showsSummary = true
-    /// Part of another card, so it draws no surface of its own.
-    var embedded = false
-    let switchSource: (MangaTitleReference) -> Void
-    @StateObject private var loader = LinkedSourcesLoader()
-    @State private var comparing = false
-    /// Other sources are checked in the background at most this often.
-    private static let staleAfter: TimeInterval = 6 * 60 * 60
-
-    private var showMature: Bool { contentPreferences.mangaBakaContent.allowsMatureSources }
-
+    let source: MangaSourceReference
+    var size: CGFloat = 24
     var body: some View {
-        let group = reading.group(containing: titleID)
-        let sources = reading.linkedSources(of: titleID).filter { showMature || !$0.title.source.adult || $0.id == titleID }
-        if let group, sources.count > 1, let current = sources.first(where: { $0.id == titleID }) {
-            let comparison = MangaSourceComparison(sources: sources, syncsProgress: group.syncsProgress)
-            let newer = comparison.newer(than: titleID)
-            VStack(alignment: .leading, spacing: 0) {
-                if showsSummary {
-                    if embedded { Divider() }
-                    Button { comparing = true } label: { summary(current, sources: sources, comparison: comparison) }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Compares sources and switches between them")
-                        .accessibilityIdentifier("linked-sources-selector")
-                }
-                if let newer, let leader = sources.first(where: { $0.id == newer.source.id }) {
-                    Divider().padding(.leading, embedded ? 0 : 14)
-                    notice(leader, chapters: newer.chapters)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(embedded ? Color.clear : Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(embedded ? .clear : Color.white.opacity(0.06)))
-            .animation(AppMotion.content(reduceMotion), value: newer?.source.id)
-            .task(id: group.members) {
-                let others = sources.filter { $0.id != titleID }.map(\.title)
-                await loader.refresh(others, extensions: extensions, reading: reading, quiet: true, olderThan: Self.staleAfter)
-            }
-            .sheet(isPresented: $comparing) {
-                LinkedSourcesSheet(titleID: titleID, loader: loader, switchSource: switchSource)
-            }
-        }
-    }
-
-    private func summary(_ current: MangaReadingRecord, sources: [MangaReadingRecord], comparison: MangaSourceComparison) -> some View {
-        HStack(spacing: 12) {
-            SourceCoverStack(titles: sources.map(\.title), height: compact ? 38 : 44)
-            VStack(alignment: .leading, spacing: 2) {
-                if compact {
-                    Text("\(sources.count) linked sources").font(.subheadline.weight(.semibold))
-                } else {
-                    Text("Reading from").font(.caption2.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase).tracking(0.4)
-                    Text(current.title.source.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                }
-                standing(current, sources: sources, comparison: comparison).font(.caption).lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            HStack(spacing: 4) {
-                if loader.busy { ProgressView().controlSize(.mini) }
-                Text(compact ? "Compare" : "\(sources.count) sources").font(.caption.weight(.semibold)).monospacedDigit()
-                Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold))
-            }
-            .foregroundStyle(MangaStyle.accent)
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(MangaStyle.accent.opacity(0.12), in: Capsule())
-        }
-        .padding(.horizontal, embedded ? 0 : 12).padding(.vertical, 12).contentShape(Rectangle())
-    }
-
-    @ViewBuilder
-    private func standing(_ current: MangaReadingRecord, sources: [MangaReadingRecord], comparison: MangaSourceComparison) -> some View {
-        let row = comparison.row(current.id)
-        if let leader = comparison.rows.first(where: \.isNewest), leader.id != current.id,
-           let name = sources.first(where: { $0.id == leader.id })?.title.source.name {
-            Text("Newest on \(name)" + (LinkedSourceText.latest(number: leader.latest, name: leader.latestName).map { " · " + $0 } ?? ""))
-                .foregroundStyle(.secondary)
-        } else if row?.isNewest == true {
-            Label("Has the newest chapters", systemImage: "sparkles").foregroundStyle(MangaStyle.accent)
-        } else if row?.comparable == true {
-            Label("All sources up to date", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+        if let entry = extensions.installed(source.extensionID)?.descriptor {
+            MangaExtensionIcon(entry: entry, size: size).accessibilityHidden(true)
         } else {
-            Text(compact ? "Reading from \(current.title.source.name)" : "Compare chapters across sources").foregroundStyle(.secondary)
+            Image(systemName: "book.closed.fill").font(.system(size: size * 0.45)).foregroundStyle(.secondary)
+                .frame(width: size, height: size).background(MangaStyle.surface, in: RoundedRectangle(cornerRadius: size * 0.25))
+                .accessibilityHidden(true)
         }
-    }
-
-    private func notice(_ leader: MangaReadingRecord, chapters: Double) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "sparkles").font(.subheadline.weight(.semibold)).foregroundStyle(MangaStyle.accent)
-            Text("**\(leader.title.source.name)** has \(LinkedSourceText.chapterGap(chapters)) more")
-                .font(.caption).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 4)
-            Button("Switch") {
-                Task { await reading.setPreferred(leader.id) }
-                switchSource(leader.title)
-            }
-            .font(.caption.weight(.bold)).buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.small)
-            .tint(MangaStyle.accent).foregroundStyle(.black)
-            .accessibilityLabel("Switch to \(leader.title.source.name)")
-            .accessibilityIdentifier("linked-sources-switch-newer")
-        }
-        .padding(.horizontal, embedded ? 0 : 14).padding(.vertical, 10)
-        .transition(.opacity.combined(with: .move(edge: .top)))
     }
 }
 
-// MARK: Compare and switch
+/// The source being read on a series page, with one line on how its other
+/// sources compare. Opens the sources sheet. Other sources are checked quietly
+/// when they haven't been for a while; the page never switches by itself.
+struct SourceSelector: View {
+    @EnvironmentObject private var reading: MangaReadingStore
+    @EnvironmentObject private var extensions: MangaExtensionStore
+    @EnvironmentObject private var contentPreferences: AppStore
+    let title: MangaTitleReference
+    let chapters: [SourceMangaChapter]
+    @ObservedObject var loader: LinkedSourcesLoader
+    let open: () -> Void
+    /// Other sources are checked in the background at most this often.
+    private static let staleAfter: TimeInterval = 6 * 60 * 60
 
-/// Every source of a linked series side by side: newest chapters, gaps,
-/// how far behind each is, and which keep shared progress. Tap one to read from it.
+    var body: some View {
+        let set = SeriesSourceSet(titleID: title.id, title: title, chapters: chapters, reading: reading,
+                                  showMature: contentPreferences.mangaBakaContent.allowsMatureSources)
+        let hint = line(set)
+        Button(action: open) {
+            HStack(spacing: 11) {
+                SourceIcon(source: title.source, size: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(title.source.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        if set.sources.count > 1 {
+                            Text("+\(set.sources.count - 1)").font(.caption2.weight(.bold)).monospacedDigit()
+                                .padding(.horizontal, 6).padding(.vertical, 2).background(.primary.opacity(0.12), in: Capsule())
+                        }
+                    }
+                    Text(hint.text).font(.caption).foregroundStyle(hint.notable ? MangaStyle.accent : Color.secondary)
+                        .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                if loader.busy { ProgressView().controlSize(.mini) }
+                Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+            }
+            .foregroundStyle(.primary)
+            .padding(.leading, 10).padding(.trailing, 14).padding(.vertical, 8).frame(minHeight: 50)
+            .background(.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Source, \(title.source.name)" + (set.sources.count > 1 ? ", \(set.sources.count) linked sources" : ""))
+        .accessibilityValue(hint.text)
+        .accessibilityHint("Compares, switches and manages sources")
+        .accessibilityIdentifier("manga-source-menu")
+        .task(id: set.group?.members ?? []) {
+            let others = set.sources.filter { $0.id != title.id }.map(\.title)
+            guard !others.isEmpty else { return }
+            await loader.refresh(others, extensions: extensions, reading: reading, quiet: true, olderThan: Self.staleAfter)
+        }
+    }
+
+    private func line(_ set: SeriesSourceSet) -> (text: String, notable: Bool) {
+        guard set.sources.count > 1 else { return ("Find, link or switch sources", false) }
+        switch set.comparison.hint(for: title.id) {
+        case .newer(let source, let chapters):
+            let count = LinkedSourceText.number(chapters)
+            return ("\(set.name(source)) has \(count) newer \(chapters == 1 ? "chapter" : "chapters")", true)
+        case .moreChapters(let source, let more):
+            return ("\(set.name(source)) lists \(more.formatted()) more \(more == 1 ? "chapter" : "chapters")", true)
+        case .upToDate: return ("Reading from the most up-to-date source", false)
+        case .differentNumbering: return ("Linked sources number chapters differently", false)
+        case nil: return ("Compare \(set.sources.count) linked sources", false)
+        }
+    }
+}
+
+// MARK: Compare, switch and manage
+
+/// Everything about a series' sources in one sheet: how they compare, then
+/// finding, linking, moving and unlinking them, then how they share progress.
+/// Tapping a source reads from it; the preferred source is a separate choice.
 struct LinkedSourcesSheet: View {
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var contentPreferences: AppStore
-    @Environment(\.stackNavigator) private var navigator
     @Environment(\.dismiss) private var dismiss
     /// The source open on the page behind the sheet.
     let titleID: String
+    /// The open title and its chapters, for a series that isn't saved.
+    var title: MangaTitleReference? = nil
+    var chapters: [SourceMangaChapter] = []
+    /// The series' entry on MangaBaka's website, when it's linked.
+    var mangaBakaPage: SeriesWebPage? = nil
     @ObservedObject var loader: LinkedSourcesLoader
-    let switchSource: (MangaTitleReference) -> Void
+    /// Reloads the open title on its page, so the page and the sheet agree.
+    var refreshCurrent: (() async -> Void)? = nil
+    /// Called just before the sheet closes; the page acts after it has.
+    let perform: (SourceSheetAction) -> Void
+    @State private var refreshingCurrent = false
     @State private var unlinking: MangaReadingRecord?
     @State private var linking = false
 
     private var showMature: Bool { contentPreferences.mangaBakaContent.allowsMatureSources }
 
     var body: some View {
-        let group = reading.group(containing: titleID)
-        let sources = reading.linkedSources(of: titleID).filter { showMature || !$0.title.source.adult || $0.id == titleID }
-        let comparison = MangaSourceComparison(sources: sources, syncsProgress: group?.syncsProgress ?? true)
-        let name = sources.first?.title.manga.title ?? ""
+        let set = SeriesSourceSet(titleID: titleID, title: title, chapters: chapters, reading: reading, showMature: showMature)
         AppNavigationStack {
             List {
-                Section {
-                    ForEach(sources) { source in
-                        row(source, info: comparison.row(source.id), preferred: group?.preferred == source.id, seriesName: name)
-                    }
-                } header: {
-                    Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).textCase(nil).lineLimit(2)
-                } footer: {
-                    Text("Tap a source to read from it. The series opens with the source you choose.")
-                }
-                if let group {
-                    Section {
-                        Toggle(isOn: Binding(get: { group.syncsProgress },
-                                             set: { on in Task { await reading.setSyncsProgress(on, group: group.id) } })) {
-                            Label("Share read chapters", systemImage: "arrow.triangle.2.circlepath")
-                        }.tint(MangaStyle.accent)
-                    } footer: {
-                        Text("When chapter numbers line up, reading a chapter on one source marks it read on the others. Sources numbered differently keep their own progress.")
-                    }
-                }
-                Section {
-                    Button { linking = true } label: { Label("Link another saved series…", systemImage: "link.badge.plus") }
-                        .disabled(sources.count >= MangaSeriesGroup.maximumMembers)
-                        .accessibilityIdentifier("linked-sources-link-another")
-                    Button {
-                        let titles = sources.map(\.title.manga.title)
-                        dismiss()
-                        navigator?.findReadingSource(titles: LibraryImportModel.unique(titles))
-                    } label: { Label("Find it in your sources", systemImage: "magnifyingglass") }
-                } footer: {
-                    Text("Save the series from another source and choose Link to add it here.")
-                }
+                comparison(set)
+                management(set)
+                if let group = set.group { progress(group) }
             }
             .navigationTitle("Sources").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        Task { await loader.refresh(sources.map(\.title), extensions: extensions, reading: reading) }
-                    } label: {
-                        if loader.busy { ProgressView() } else { Label("Refresh all", systemImage: "arrow.clockwise") }
+                    Button { Task { await refresh(set) } } label: {
+                        if busy { ProgressView() } else { Label("Refresh all", systemImage: "arrow.clockwise") }
                     }
-                    .disabled(loader.busy)
+                    .disabled(busy)
                     .accessibilityLabel("Refresh all sources")
                     .accessibilityIdentifier("linked-sources-refresh")
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }.fontWeight(.semibold).accessibilityIdentifier("linked-sources-done")
+                }
             }
-            .refreshable { await loader.refresh(sources.map(\.title), extensions: extensions, reading: reading) }
+            .refreshable { await refresh(set) }
             .task {
                 // Sources never checked load once, so there's something to compare.
-                let unchecked = sources.filter { $0.chapterDigest == nil }.map(\.title)
+                let unchecked = set.sources.filter { $0.chapterDigest == nil && $0.id != titleID }.map(\.title)
                 await loader.refresh(unchecked, extensions: extensions, reading: reading, quiet: true)
             }
             .confirmationDialog(unlinking.map { "Unlink \($0.title.source.name)?" } ?? "Unlink source?",
@@ -409,102 +364,237 @@ struct LinkedSourcesSheet: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("It stays in Saved as its own series, with its reading progress, bookmarks and categories.")
+                Text("It stays in My Library as its own series, with its reading progress, bookmarks and categories.")
             }
             .sheet(isPresented: $linking) { LinkSeriesPicker(titleID: titleID) }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .accessibilityIdentifier("linked-sources-sheet")
     }
 
-    private func row(_ source: MangaReadingRecord, info: MangaSourceComparison.Row?, preferred: Bool, seriesName: String) -> some View {
-        let current = source.id == titleID
+    private var busy: Bool { loader.busy || refreshingCurrent }
+    private func finish(_ action: SourceSheetAction) { perform(action); dismiss() }
+    private func refresh(_ set: SeriesSourceSet) async {
+        guard !busy else { return }
+        let others = set.sources.map(\.title).filter { refreshCurrent == nil || $0.id != titleID }
+        async let rest: Void = loader.refresh(others, extensions: extensions, reading: reading)
+        if let refreshCurrent {
+            refreshingCurrent = true
+            await refreshCurrent()
+            refreshingCurrent = false
+        }
+        await rest
+    }
+
+    // MARK: Comparison
+
+    @ViewBuilder private func comparison(_ set: SeriesSourceSet) -> some View {
+        let name = set.sources.first { $0.id == titleID }?.title.manga.title ?? set.sources.first?.title.manga.title ?? ""
+        Section {
+            ForEach(set.sources) { row($0, set: set, seriesName: name) }
+        } header: {
+            Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).textCase(nil).lineLimit(2)
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                if set.sources.count > 1 { Text("Tap a source to read from it. The series opens with its preferred source.") }
+                if set.comparison.hasDifferentNumbering {
+                    Text("Some of these sources number chapters differently, so AniNext can't tell which is further ahead or what's missing. Counts, dates and progress are still shown.")
+                        .accessibilityIdentifier("linked-sources-numbering")
+                }
+            }
+        }
+    }
+
+    private func row(_ source: MangaReadingRecord, set: SeriesSourceSet, seriesName: String) -> some View {
+        let current = source.id == titleID, info = set.comparison.row(source.id)
         let readable = extensions.canRead(source.title)
-        return Button { choose(source) } label: {
-            HStack(alignment: .top, spacing: 12) {
-                MangaCover(title: source.title, width: 46).frame(width: 46, height: 69)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(source.title.source.name).font(.headline).lineLimit(1)
-                        if preferred {
-                            Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
-                                .accessibilityLabel("Preferred source")
+        let preferred = set.group?.preferred == source.id
+        return HStack(alignment: .top, spacing: 6) {
+            Button { choose(source) } label: {
+                HStack(alignment: .top, spacing: 12) {
+                    MangaCover(title: source.title, width: 56).frame(width: 56, height: 82)
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 7) {
+                            SourceIcon(source: source.title.source, size: 22)
+                            Text(source.title.source.name).font(.headline).lineLimit(1)
+                            Text(source.title.source.language.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                        }
+                        if source.title.manga.title != seriesName {
+                            Text(source.title.manga.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        labels(info, current: current, preferred: preferred, readable: readable)
+                        facts(source, info: info)
+                        standing(info, in: set, current: current)
+                        if readable, let error = loader.errors[source.id] {
+                            Text(error).font(.caption).foregroundStyle(.orange).lineLimit(3)
                         }
                     }
-                    if source.title.manga.title != seriesName {
-                        Text(source.title.manga.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Text(facts(source, info: info)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    standing(info)
-                    if let info, info.missingCount > 0 {
-                        Label("Missing \(LinkedSourceText.chapterCount(info.missingCount)) · \(LinkedSourceText.ranges(info.missing))",
-                              systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
-                    }
-                    if let info {
-                        Label(info.shares ? "\(info.read) read · progress shared" : "\(info.read) read · own progress",
-                              systemImage: info.shares ? "arrow.triangle.2.circlepath" : "person")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    if !readable {
-                        Text("Source not installed or turned off").font(.caption).foregroundStyle(.orange)
-                    } else if let error = loader.errors[source.id] {
-                        Text(error).font(.caption).foregroundStyle(.orange).lineLimit(3)
-                    }
-                }
-                Spacer(minLength: 4)
-                Group {
-                    if loader.loading.contains(source.id) { ProgressView() }
-                    else if current { Image(systemName: "checkmark.circle.fill").foregroundStyle(MangaStyle.accent) }
-                }.font(.title3).frame(width: 28)
+                    Spacer(minLength: 0)
+                }.contentShape(Rectangle())
             }
-            .padding(.vertical, 4).contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(current ? .isSelected : [])
+            .accessibilityHint(current ? "" : "Reads from this source")
+            .accessibilityIdentifier("linked-source-" + source.title.source.id)
+            VStack(spacing: 4) {
+                rowMenu(source, set: set, current: current, preferred: preferred)
+                if loader.loading.contains(source.id) || current && refreshingCurrent { ProgressView().controlSize(.small) }
+                else if current { Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(MangaStyle.accent).accessibilityHidden(true) }
+            }.frame(width: 34)
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(current ? .isSelected : [])
+        .padding(.vertical, 4)
+        .listRowBackground(current ? MangaStyle.accent.opacity(0.10) : nil)
         .swipeActions(edge: .trailing) {
-            Button { unlinking = source } label: { Label("Unlink", systemImage: "link.badge.minus") }.tint(.red)
-        }
-        .contextMenu {
-            if !current {
-                Button("Read from \(source.title.source.name)", systemImage: "book") { choose(source) }
+            if set.group != nil {
+                Button { unlinking = source } label: { Label("Unlink", systemImage: "link.badge.minus") }.tint(.red)
             }
-            Button("Unlink from series", systemImage: "link.badge.minus", role: .destructive) { unlinking = source }
         }
     }
 
-    private func facts(_ source: MangaReadingRecord, info: MangaSourceComparison.Row?) -> String {
-        guard let info, info.loaded else { return "Not checked yet · Refresh to compare" }
-        var parts: [String] = []
-        if let latest = LinkedSourceText.latest(number: info.latest, name: info.latestName) { parts.append(latest) }
-        if let count = info.count { parts.append(LinkedSourceText.chapterCount(count)) }
-        if let updated = info.updatedAt { parts.append("Updated " + updated.formatted(.relative(presentation: .named))) }
-        return parts.joined(separator: " · ")
+    private func rowMenu(_ source: MangaReadingRecord, set: SeriesSourceSet, current: Bool, preferred: Bool) -> some View {
+        Menu {
+            if !current { Button("Read from \(source.title.source.name)", systemImage: "book") { choose(source) } }
+            if set.group != nil, !preferred {
+                Button("Make preferred", systemImage: "star") { Task { await reading.setPreferred(source.id) } }
+            }
+            if let page = SeriesWebPage.source(source.title, extensions: extensions) {
+                Button("Open website", systemImage: "globe") { finish(.web(page)) }
+            }
+            if set.group != nil {
+                Divider()
+                Button("Unlink from series", systemImage: "link.badge.minus", role: .destructive) { unlinking = source }
+            }
+        } label: {
+            Image(systemName: "ellipsis").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                .frame(width: 34, height: 32).contentShape(Rectangle())
+        }
+        .accessibilityLabel("Options for \(source.title.source.name)")
+        .accessibilityIdentifier("linked-source-options-" + source.title.source.id)
     }
 
-    @ViewBuilder private func standing(_ info: MangaSourceComparison.Row?) -> some View {
-        if let info {
-            if info.isNewest {
-                Label(info.comparable ? "Newest chapters" : "Updated most recently", systemImage: "sparkles")
-                    .font(.caption.weight(.semibold)).foregroundStyle(MangaStyle.accent)
-            } else if let behind = info.behind {
-                Label("\(LinkedSourceText.chapterGap(behind)) behind", systemImage: "arrow.down.right")
-                    .font(.caption.weight(.semibold)).foregroundStyle(.orange)
-            } else if info.comparable {
-                Label("Up to date", systemImage: "checkmark.circle").font(.caption.weight(.semibold)).foregroundStyle(.green)
-            } else if info.loaded {
-                Text("Numbered differently, so it can't be compared").font(.caption).foregroundStyle(.secondary)
+    /// The highest chapter, the most entries, the fewest gaps and the newest upload are different things, so each has its own label.
+    @ViewBuilder private func labels(_ info: MangaSourceComparison.Row?, current: Bool, preferred: Bool, readable: Bool) -> some View {
+        if current || preferred || !readable || info?.hasLatestChapter == true || info?.hasMostChapters == true
+            || info?.isMostComplete == true || info?.isMostRecent == true {
+            MangaBakaFlowLayout(spacing: 5) {
+                if current { tag("Currently selected", MangaStyle.accent) }
+                if preferred { tag("Preferred source", StatusPalette.yellow, symbol: "star.fill") }
+                if !readable { tag("Source unavailable", StatusPalette.orange) }
+                if info?.hasLatestChapter == true { tag("Latest chapter", StatusPalette.green) }
+                if info?.isMostComplete == true { tag("Most complete", StatusPalette.green) }
+                if info?.hasMostChapters == true { tag("Most chapters", StatusPalette.blue) }
+                if info?.isMostRecent == true { tag("Recently updated", StatusPalette.blue) }
             }
+        }
+    }
+    private func tag(_ text: String, _ tint: Color, symbol: String? = nil) -> some View {
+        HStack(spacing: 3) {
+            if let symbol { Image(systemName: symbol).font(.system(size: 8, weight: .bold)) }
+            Text(text)
+        }
+        .font(.caption2.weight(.semibold)).foregroundStyle(tint).lineLimit(1)
+        .padding(.horizontal, 7).padding(.vertical, 3).background(tint.opacity(0.14), in: Capsule())
+    }
+
+    @ViewBuilder private func facts(_ source: MangaReadingRecord, info: MangaSourceComparison.Row?) -> some View {
+        if let info, info.loaded {
+            let latest = LinkedSourceText.latest(number: info.latest, name: info.latestName)
+            let count = info.count.map { LinkedSourceText.chapterCount($0) + (info.repeated > 0 ? " (\(info.repeated.formatted()) repeated)" : "") }
+            Text([latest.map { "Latest " + $0 }, count].compactMap { $0 }.joined(separator: " · "))
+                .font(.caption.weight(.medium)).monospacedDigit().lineLimit(2)
+            Text(["\(info.read.formatted()) read", info.unread.map { "\($0.formatted()) unread" }].compactMap { $0 }.joined(separator: " · "))
+                .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            Text([info.updatedAt.map { "Released " + $0.formatted(.relative(presentation: .named)) },
+                  info.checkedAt.map { "checked " + $0.formatted(.relative(presentation: .named)) }].compactMap { $0 }.joined(separator: " · "))
+                .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+        } else {
+            Text("Not checked yet. Refresh to compare.").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    /// Where a source stands against the one being read, only when their numbering lines up.
+    @ViewBuilder private func standing(_ info: MangaSourceComparison.Row?, in set: SeriesSourceSet, current: Bool) -> some View {
+        if let info, info.loaded, set.sources.count > 1 {
+            if !current, let own = set.comparison.row(titleID), own.loaded {
+                if own.comparable, info.comparable, let mine = own.latest, let theirs = info.latest {
+                    let gap = theirs - mine
+                    if gap != 0 {
+                        Label(LinkedSourceText.chapterGap(abs(gap)) + (gap > 0 ? " ahead of " : " behind ") + set.name(titleID),
+                              systemImage: gap > 0 ? "arrow.up.right" : "arrow.down.right")
+                            .font(.caption.weight(.medium)).foregroundStyle(gap > 0 ? StatusPalette.green : StatusPalette.orange)
+                    } else {
+                        Label("Same latest chapter as " + set.name(titleID), systemImage: "equal").font(.caption).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Label("Can't be compared with \(set.name(titleID)) by chapter", systemImage: "number").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if info.missingCount > 0 {
+                Label("Missing \(LinkedSourceText.chapterCount(info.missingCount)): \(LinkedSourceText.ranges(info.missing))", systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(StatusPalette.orange)
+            }
+        }
+    }
+
+    // MARK: Management
+
+    @ViewBuilder private func management(_ set: SeriesSourceSet) -> some View {
+        let saved = set.sources.contains(where: \.saved)
+        Section {
+            Button { finish(.search) } label: { action("Search all sources", "sparkle.magnifyingglass") }
+                .accessibilityIdentifier("manga-source-global-search")
+            if saved {
+                Button { linking = true } label: { action("Link another saved series", "link.badge.plus") }
+                    .disabled(set.sources.count >= MangaSeriesGroup.maximumMembers).accessibilityIdentifier("manga-link-series")
+                Button { finish(.migrate) } label: { action("Migrate to another source", "arrow.triangle.swap", note: "Moves progress, bookmarks and categories") }
+                    .accessibilityIdentifier("manga-source-migrate")
+            }
+            if let group = set.group, set.sources.count > 1 {
+                Picker(selection: Binding(get: { group.preferred }, set: { id in Task { await reading.setPreferred(id) } })) {
+                    ForEach(set.sources) { Text($0.title.source.name).tag($0.id) }
+                } label: { action("Preferred source", "star") }
+                    .accessibilityIdentifier("linked-sources-preferred")
+                Menu {
+                    ForEach(set.sources) { source in Button(source.title.source.name, role: .destructive) { unlinking = source } }
+                } label: { action("Unlink a source", "link.badge.minus") }
+                    .accessibilityIdentifier("linked-sources-unlink")
+            }
+            if let open = set.sources.first(where: { $0.id == titleID }), let page = SeriesWebPage.source(open.title, extensions: extensions) {
+                Button { finish(.web(page)) } label: { action("Open in WebView", "globe", note: page.name + " website") }
+                    .accessibilityIdentifier("manga-source-webview")
+            }
+            if let mangaBakaPage {
+                Button { finish(.web(mangaBakaPage)) } label: { action("Open MangaBaka page", "books.vertical") }
+                    .accessibilityIdentifier("manga-source-mangabaka-web")
+            }
+        } header: { Text("Manage sources") } footer: {
+            if !saved { Text("Save this series to link it with others or move it to another source.") }
+        }
+    }
+    private func action(_ text: String, _ symbol: String, note: String? = nil) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(text).foregroundStyle(.primary)
+                if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
+            }
+        } icon: { Image(systemName: symbol).foregroundStyle(MangaStyle.accent) }
+    }
+
+    private func progress(_ group: MangaSeriesGroup) -> some View {
+        Section {
+            Toggle(isOn: Binding(get: { group.syncsProgress }, set: { on in Task { await reading.setSyncsProgress(on, group: group.id) } })) {
+                Label("Share read chapters", systemImage: "arrow.triangle.2.circlepath")
+            }.tint(MangaStyle.accent).accessibilityIdentifier("linked-sources-share-progress")
+        } header: { Text("Reading progress") } footer: {
+            Text("When chapter numbers line up, reading a chapter on one source marks it read on the others. Sources numbered differently keep their own progress.")
         }
     }
 
     private func choose(_ source: MangaReadingRecord) {
-        if source.id != titleID {
-            Task { await reading.setPreferred(source.id) }
-            switchSource(source.title)
-        }
-        dismiss()
+        if source.id != titleID { finish(.read(source.title)) } else { dismiss() }
     }
 }
 

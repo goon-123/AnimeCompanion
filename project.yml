@@ -74,6 +74,8 @@ targets:
         embed: true
       - framework: build/MangaRuntime.xcframework
         embed: false
+      - sdk: Translation.framework
+        weak: true
       - sdk: CoreText.framework
       - sdk: CoreGraphics.framework
   SafariVideoExtension:

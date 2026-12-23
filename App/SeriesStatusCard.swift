@@ -18,8 +18,11 @@ struct SeriesStatusCard<Manage: View>: View {
     let titleID: String
     var title = "Status"
     var alwaysShown = false
-    /// Offered beside the summary while the series isn't linked.
+    /// Links the series. With it, the summary line carries a pill that always
+    /// says how the series stands with MangaBaka.
     var link: (() -> Void)?
+    /// Opens the page's sources sheet.
+    var openSources: (() -> Void)?
     /// Kept on the page while the card is closed, told whether it's open.
     @ViewBuilder let manage: (_ expanded: Bool) -> Manage
     @State private var expanded = false
@@ -52,11 +55,7 @@ struct SeriesStatusCard<Manage: View>: View {
                         .buttonStyle(.plain)
                         .accessibilityHint(expanded ? "Hides the status details" : "Shows the status details")
                         .accessibilityIdentifier("series-status-toggle")
-                    if let link, tracking.state == .local || tracking.state == .otherAccount {
-                        Button(action: link) { LinkedPill(text: "MangaBaka", compact: true).frame(minHeight: 44).contentShape(Rectangle()) }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Link to MangaBaka").accessibilityIdentifier("manga-link-to-library")
-                    }
+                    if let link { mangaBakaPill(tracking, link: link) }
                 }
                 manage(expanded)
                 if expanded {
@@ -84,6 +83,36 @@ struct SeriesStatusCard<Manage: View>: View {
 
     // MARK: Summary
 
+    /// Not linked, linked, tracked with its list status, or a sync problem.
+    @ViewBuilder private func mangaBakaPill(_ tracking: SeriesTracking, link: @escaping () -> Void) -> some View {
+        let unlinked = tracking.state == .local || tracking.state == .otherAccount
+        let look: (text: String, symbol: String, tint: Color) = {
+            if unlinked { return ("Link MangaBaka", "link.badge.plus", .secondary) }
+            if tracking.syncFailed { return ("Sync problem", "exclamationmark.triangle.fill", StatusPalette.orange) }
+            if let entry = tracking.state.entry {
+                let tone = TrackingStatusTone(reading: entry.state)
+                return (entry.label, tone.symbol(reading: true), tone.color)
+            }
+            return ("Linked", "link", LinkStyle.tint)
+        }()
+        Button {
+            if unlinked { link() } else { withAnimation(AppMotion.content(reduceMotion)) { expanded.toggle() } }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: look.symbol).font(.system(size: 11, weight: .bold))
+                Text(look.text).lineLimit(1)
+            }
+            .font(.caption.weight(.semibold)).foregroundStyle(unlinked ? Color.primary : look.tint)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(unlinked ? Color.primary.opacity(0.09) : look.tint.opacity(0.15), in: Capsule())
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(unlinked ? "Link to MangaBaka" : "MangaBaka, " + look.text)
+        .accessibilityValue(unlinked ? "Not linked" : "")
+        .accessibilityIdentifier(unlinked ? "manga-link-to-library" : "manga-mangabaka-state")
+    }
+
     private func header(_ tracking: SeriesTracking) -> some View {
         HStack(spacing: 12) {
             Image(systemName: headerSymbol(tracking)).font(.subheadline.weight(.bold)).foregroundStyle(headerTint(tracking))
@@ -101,6 +130,8 @@ struct SeriesStatusCard<Manage: View>: View {
     private func summary(_ tracking: SeriesTracking) -> Text {
         var parts: [Text] = [Text(saved ? "Saved" : "Not saved").foregroundStyle(.secondary)]
         if records.count > 1 { parts.append(Text("\(records.count) sources").foregroundStyle(.secondary)) }
+        // The pill beside it already says the rest.
+        if link != nil, tracking.state != .notInList { return parts.dropFirst().reduce(parts[0]) { $0 + Text(" · ").foregroundStyle(.tertiary) + $1 } }
         switch tracking.state {
         case .local: parts.append(Text("Not linked").foregroundStyle(.secondary))
         case .otherAccount: parts.append(Text("Linked, other account").foregroundStyle(.secondary))
@@ -115,11 +146,14 @@ struct SeriesStatusCard<Manage: View>: View {
     }
 
     private func headerSymbol(_ tracking: SeriesTracking) -> String {
+        // Layers for sources on a source's page; the bookmark there means saving, and only that.
+        if alwaysShown { return "square.3.layers.3d" }
         if tracking.syncFailed { return "exclamationmark.circle.fill" }
         if let entry = tracking.state.entry { return TrackingStatusTone(reading: entry.state).symbol(reading: true) }
-        return tracking.state == .local ? "bookmark.fill" : "link"
+        return tracking.state == .local ? "square.3.layers.3d" : "link"
     }
     private func headerTint(_ tracking: SeriesTracking) -> Color {
+        if alwaysShown { return MangaStyle.accent }
         if tracking.syncFailed { return StatusPalette.orange }
         if let entry = tracking.state.entry { return TrackingStatusTone(reading: entry.state).color }
         return tracking.state == .local ? MangaStyle.accent : LinkStyle.tint
@@ -127,14 +161,25 @@ struct SeriesStatusCard<Manage: View>: View {
 
     // MARK: Rows
 
+    private var sourceNames: String { records.map(\.title.source.name).joined(separator: ", ") }
+
     @ViewBuilder private func rows(_ tracking: SeriesTracking) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            row("bookmark", "This device") {
-                Text(saved ? "Saved" : "Not saved").foregroundStyle(saved ? Color.primary : .secondary)
+            row("iphone", "Saved on this device") {
+                Text(saved ? "Yes" : "No").foregroundStyle(saved ? Color.primary : .secondary)
             }
             if records.count > 1 {
-                row("square.stack", "Sources") {
-                    Text(records.map(\.title.source.name).joined(separator: ", ")).multilineTextAlignment(.trailing)
+                if let openSources {
+                    row("square.3.layers.3d", "Linked sources", interactive: true) {
+                        Button(action: openSources) {
+                            HStack(spacing: 5) {
+                                Text(sourceNames).multilineTextAlignment(.trailing)
+                                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.tertiary)
+                            }.contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityIdentifier("series-status-sources")
+                    }
+                } else {
+                    row("square.3.layers.3d", "Linked sources") { Text(sourceNames).multilineTextAlignment(.trailing) }
                 }
             }
             row("link", "MangaBaka link") { linkValue(tracking) }

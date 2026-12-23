@@ -291,7 +291,7 @@ struct SeriesGridSizeMenu: View {
             }
             Section("Titles, on every grid") {
                 ForEach(SeriesTitlePlacement.allCases, id: \.self) { placement in
-                    MenuChoice(title: placement == .classic ? "Below the cover" : "On the cover", selected: titles.placement == placement) {
+                    MenuChoice(title: placement.title, selected: titles.placement == placement) {
                         withAnimation(.snappy(duration: reduceMotion ? 0.12 : 0.28)) { titles.binding.wrappedValue = placement }
                     }.accessibilityIdentifier("\(optionPrefix)-title-\(placement.rawValue)")
                 }
@@ -663,17 +663,20 @@ struct SeriesTagChip: View {
 extension View {
     /// The shared card surface: background, border and corners.
     func seriesCardChrome(highlighted: Bool = false) -> some View { modifier(SeriesCardChrome(highlighted: highlighted)) }
+    /// The same surface with the title in a given place, for the samples in Settings.
+    func seriesCardChrome(placement: SeriesTitlePlacement) -> some View { modifier(SeriesCardChrome(highlighted: false, placement: placement)) }
 }
 
 private struct SeriesCardChrome: ViewModifier {
     let highlighted: Bool
     private var reader = SeriesCardDetailReader()
     private var titles = SeriesTitleStyle()
-    init(highlighted: Bool) { self.highlighted = highlighted }
+    private let placement: SeriesTitlePlacement?
+    init(highlighted: Bool, placement: SeriesTitlePlacement? = nil) { self.highlighted = highlighted; self.placement = placement }
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: SeriesCardStyle.cornerRadius(reader.detail), style: .continuous)
         content
-            .environment(\.seriesTitleOverlaid, titles.overlaid)
+            .environment(\.seriesTitleOverlaid, placement.map { $0 == .overlay } ?? titles.overlaid)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(Theme.surface, in: shape)
             .clipShape(shape)

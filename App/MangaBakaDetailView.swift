@@ -218,7 +218,7 @@ struct MangaBakaDetailView: View {
     private var readAction: some View {
         Button {
             if series.type == "novel" { withAnimation(AppMotion.page(reduceMotion)) { selectedTab = .read } }
-            else { navigator?.findReadingSource(titles: series.searchTitles, linkingTo: account.sourceLinkTarget(for: series)) }
+            else { navigator?.findReadingSource(for: series, linkingTo: account.sourceLinkTarget(for: series)) }
         } label: { readLabel(series.type == "novel" ? "Reading options" : "Find a reading source") }
             .buttonStyle(.plain).accessibilityIdentifier("mangabaka-read-now")
     }
@@ -284,7 +284,7 @@ struct MangaBakaDetailView: View {
             }
             if let linkedSource, let readingTitle {
                 Menu("Reading source", systemImage: "square.stack.3d.up") {
-                    NavigationLink(value: MangaSearchRoute(titles: series.searchTitles, linkingTo: linkedSource.library, origin: readingTitle)) {
+                    NavigationLink(value: MangaSearchRoute(series: series, linkingTo: linkedSource.library, origin: readingTitle)) {
                         Label("Search all sources", systemImage: "magnifyingglass")
                     }
                     if linkedIDs.contains(where: { reading.record($0)?.saved == true }) {

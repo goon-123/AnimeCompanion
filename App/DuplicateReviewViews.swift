@@ -12,7 +12,10 @@ extension SeriesMatch.Reason {
         case .similarTitle: return "textformat.alt"
         case .cover, .similarCover: return "photo"
         case .creator: return "person.fill"
-        case .differentCreator: return "exclamationmark.triangle.fill"
+        case .differentCreator, .differentKind: return "exclamationmark.triangle.fill"
+        case .year: return "calendar"
+        case .kind: return "book.closed"
+        case .status: return "clock"
         }
     }
 }

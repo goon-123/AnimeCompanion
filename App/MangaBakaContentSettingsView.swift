@@ -6,12 +6,12 @@ struct ContentPreferencesView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Show adult anime (18+)", isOn: $preferences.includeAdult)
+                Toggle("Show adult anime (18+)", isOn: $preferences.includeAdult).settingsAnchor(.adultAnime)
                     .accessibilityIdentifier("settings-adult-content")
             } header: { Text("Anime & video sources") }
             MangaBakaRatingSection(filter: $preferences.mangaBakaContent)
             Section {
-                Toggle("Show unrated titles", isOn: $preferences.mangaBakaContent.includeUnrated)
+                Toggle("Show unrated titles", isOn: $preferences.mangaBakaContent.includeUnrated).settingsAnchor(.unrated)
                     .accessibilityIdentifier("mangabaka-rating-unrated")
             } footer: {
                 Text("Unrated titles have no recognized content rating and may contain adult content.")
@@ -37,7 +37,7 @@ struct MangaBakaRatingSection: View {
                 })) {
                     Label(rating.label, systemImage: rating == .safe ? "checkmark.shield" : rating == .suggestive ? "sparkles" : "eye")
                         .foregroundStyle(rating == .safe ? Color.mint : rating == .suggestive ? .yellow : rating == .erotica ? .orange : .pink)
-                }.accessibilityIdentifier("mangabaka-rating-" + rating.rawValue)
+                }.settingsAnchor(.mangaRatings, when: rating == .safe).accessibilityIdentifier("mangabaka-rating-" + rating.rawValue)
             }
         } header: { Text("Manga & novel ratings") } footer: {
             Text("These are your saved preferences everywhere in the app.")

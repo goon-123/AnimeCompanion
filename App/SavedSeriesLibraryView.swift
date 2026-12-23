@@ -55,7 +55,11 @@ struct SavedSeriesLibraryView: View {
     @State private var importing = false
     @State private var choosingCategories: [String]?
     /// A series whose sources are being compared, or that's being linked with another.
+    @Environment(\.stackNavigator) private var navigator
     @State private var comparing: SeriesRef?
+    /// What the sources sheet asked for, and for which series.
+    @State private var sourceAction: (String, SourceSheetAction)?
+    @State private var web: SeriesWebPage?
     @State private var linking: SeriesRef?
     @State private var checkingList = false
     @State private var migrating: MigrationRequest?
@@ -165,9 +169,20 @@ struct SavedSeriesLibraryView: View {
                 SavedCategoryPicker(seriesIDs: choice.ids, title: choice.title)
             }.presentationDetents([.medium, .large])
         }
-        .sheet(item: $comparing) { series in
-            LinkedSourcesSheet(titleID: series.id, loader: sourcesLoader) { _ in }
+        .sheet(item: $comparing, onDismiss: {
+            guard let (id, action) = sourceAction else { return }
+            sourceAction = nil
+            switch action {
+            // Here the choice is which source the series opens with.
+            case .read(let next): Task { await reading.setPreferred(next.id) }
+            case .search: if let title = reading.record(id)?.title { navigator?.open(MangaSearchRoute(options: reading.titleOptions(for: title), origin: title)) }
+            case .migrate: migrating = MigrationRequest(ids: [id], searching: true)
+            case .web(let page): web = page
+            }
+        }) { series in
+            LinkedSourcesSheet(titleID: series.id, loader: sourcesLoader) { sourceAction = (series.id, $0) }
         }
+        .seriesWebBrowser($web)
         .sheet(item: $linking) { series in LinkSeriesPicker(titleID: series.id) }
         .confirmationDialog(removalTitle, isPresented: Binding(get: { !removal.isEmpty }, set: { if !$0 { removal = [] } }),
                             titleVisibility: .visible) {

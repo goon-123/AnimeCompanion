@@ -8,6 +8,9 @@ final class InstalledMangaSearchModel: ObservableObject {
     @Published private(set) var verificationRequired = Set<String>()
     @Published private(set) var loading = Set<String>()
     @Published private(set) var queued = Set<String>()
+    /// Which title a search of several titles is on, counted from one.
+    @Published private(set) var pass = 1
+    @Published private(set) var passes = 1
     private var generation = UUID()
     private var lastRefresh: String?
     /// What each source's shown results answer, so returning to a search keeps
@@ -33,6 +36,7 @@ final class InstalledMangaSearchModel: ObservableObject {
         lastRefresh = refresh
         let previous = results
         cancel()
+        pass = 1; passes = 1
         let token = generation
         guard !query.isEmpty, !allSources.isEmpty else { return }
         let now = Date()
@@ -77,10 +81,73 @@ final class InstalledMangaSearchModel: ObservableObject {
         }
         if generation == token { loading = []; queued = [] }
     }
+
+    /// Searches with several titles, one after another, and joins what each
+    /// source finds, the first title's results first. A source that needs
+    /// verification isn't asked again with the next title.
+    func search(all queries: [String], sources allSources: [MangaSourceReference], extensions: MangaExtensionStore, refresh: String = "") async {
+        guard queries.count > 1 else { await search(queries.first ?? "", sources: allSources, extensions: extensions, refresh: refresh); return }
+        let forced = lastRefresh != nil && lastRefresh != refresh
+        lastRefresh = refresh
+        cancel(); shown = [:]
+        let token = generation
+        guard !allSources.isEmpty else { return }
+        pass = 1; passes = queries.count
+        queued = Set(allSources.map(\.id))
+        let now = Date()
+        Self.cache = Self.cache.filter { now.timeIntervalSince($0.value.stored) < Self.cacheLifetime }
+        do { if !forced { try await Task.sleep(for: .milliseconds(250)) } } catch { if generation == token { queued = [] }; return }
+        let revisions = Dictionary(allSources.map { ($0.id, extensions.searchRevision($0)) }, uniquingKeysWith: { first, _ in first })
+        var failures: [String: String] = [:]
+        for (index, query) in queries.enumerated() {
+            guard generation == token, !Task.isCancelled else { return }
+            pass = index + 1
+            var missing: [MangaSourceReference] = []
+            for source in allSources where !verificationRequired.contains(source.id) {
+                let key = Self.cacheKey(source, query, extensions)
+                if forced { Self.cache[key] = nil }
+                if let hit = Self.cache[key] { queued.remove(source.id); join(hit.page, to: source) } else { missing.append(source) }
+            }
+            await MangaBulkSearch.run(query: query, sources: missing, search: { source, text in
+                try await MangaRuntime.$bulkSearch.withValue(true) {
+                    try await MangaRuntime.$quietSourceLoad.withValue(true) {
+                        try await extensions.browse(extensionID: source.extensionID, sourceID: source.sourceID, mode: "search", query: text, page: 1)
+                    }
+                }
+            }) { event in
+                guard token == self.generation else { return }
+                switch event {
+                case .started(let source):
+                    self.queued.remove(source.id)
+                    // What an earlier title found stays on screen.
+                    if self.results[source.id]?.mangas.isEmpty != false { self.loading.insert(source.id) }
+                case .results(let source, let page):
+                    self.loading.remove(source.id); failures[source.id] = nil
+                    guard revisions[source.id] == extensions.searchRevision(source) else { return }
+                    Self.remember(page, for: Self.cacheKey(source, query, extensions))
+                    self.join(page, to: source)
+                case .verificationRequired(let source):
+                    self.loading.remove(source.id); self.verificationRequired.insert(source.id)
+                case .failed(let source, let error): self.loading.remove(source.id); failures[source.id] = error
+                }
+            }
+        }
+        guard generation == token else { return }
+        loading = []; queued = []
+        // One title failing doesn't matter when another found something.
+        for (id, error) in failures where results[id]?.mangas.isEmpty != false { results[id] = nil; errors[id] = error }
+    }
+    private func join(_ page: SourceMangaPage, to source: MangaSourceReference) {
+        let known = results[source.id]
+        let urls = Set(known?.mangas.map(\.url) ?? [])
+        results[source.id] = SourceMangaPage(mangas: (known?.mangas ?? []) + page.mangas.filter { !urls.contains($0.url) },
+                                             hasNext: known?.hasNext == true || page.hasNext)
+    }
 }
 
 private struct InstalledSearchKey: Equatable {
     let query: String
+    let otherQueries: [String]
     let versions: [String]
     let refresh: Int
     let localRefresh: Int
@@ -97,6 +164,8 @@ struct InstalledMangaSearchView: View {
     @State private var verifying: MangaSourceReference?
     @State private var localRefresh = 0
     let query: String
+    /// More titles to search with, joined into the same results.
+    var otherQueries: [String] = []
     let compact: Bool
     let refresh: Int
     var linkingTo: MangaSourceLinkTarget? = nil
@@ -112,7 +181,7 @@ struct InstalledMangaSearchView: View {
     /// A source's title that looks most like the origin series.
     private func best(in source: MangaSourceReference) -> (title: MangaTitleReference, match: SeriesMatch)? {
         guard let print = originPrint, let page = model.results[source.id] else { return nil }
-        return MangaMigration.rank(page.mangas.prefix(8).map { MangaTitleReference(source: source, manga: $0) }, for: print).first
+        return MangaMigration.rank(page.mangas.prefix(otherQueries.isEmpty ? 8 : 24).map { MangaTitleReference(source: source, manga: $0) }, for: print).first
     }
     private var bestTitles: [MangaTitleReference] {
         guard origin != nil else { return [] }
@@ -125,7 +194,7 @@ struct InstalledMangaSearchView: View {
             pinned: reading.state.pinnedSources, pinnedOnly: pinnedOnly)
     }
     private var key: InstalledSearchKey {
-        .init(query: search, versions: sources.map { $0.id + ":" + extensions.searchRevision($0) }.sorted(), refresh: refresh, localRefresh: localRefresh)
+        .init(query: search, otherQueries: otherQueries, versions: sources.map { $0.id + ":" + extensions.searchRevision($0) }.sorted(), refresh: refresh, localRefresh: localRefresh)
     }
     private var pending: Int { model.loading.count + model.queued.count }
     private var preview: [MangaTitleReference] {
@@ -188,7 +257,7 @@ struct InstalledMangaSearchView: View {
                 async let saved: Void = reading.load()
                 _ = await (installed, saved)
             }
-            .task(id: key) { await model.search(search, sources: sources, extensions: extensions, refresh: "\(refresh):\(localRefresh)") }
+            .task(id: key) { await model.search(all: search.isEmpty ? [] : [search] + otherQueries, sources: sources, extensions: extensions, refresh: "\(refresh):\(localRefresh)") }
             .task(id: bestTitles.map(\.id)) { await countChapters(bestTitles) }
             .onDisappear { model.stop() }
             .sheet(isPresented: $managing) { MangaExtensionSheet() }
@@ -201,7 +270,8 @@ struct InstalledMangaSearchView: View {
     private var summary: some View {
         HStack(spacing: 8) {
             if pending > 0 { ProgressView().controlSize(.small) }
-            Text(pending > 0 ? "\(max(0, sources.count - pending)) of \(sources.count) sources searched" : "\(sources.count) sources searched")
+            Text((pending > 0 ? "\(max(0, sources.count - pending)) of \(sources.count) sources searched" : "\(sources.count) sources searched")
+                 + (model.passes > 1 ? (model.pass < model.passes ? " · title \(model.pass) of \(model.passes)" : " · \(model.passes) titles") : ""))
                 .font(.caption).foregroundStyle(.secondary)
         }.accessibilityIdentifier("manga-search-progress")
     }
@@ -231,7 +301,7 @@ struct InstalledMangaSearchView: View {
             } else if let page = model.results[source.id] {
                 if page.mangas.isEmpty { Text("No results found").font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 12) }
                 else {
-                    let titles = Array(page.mangas.prefix(8)).map { MangaTitleReference(source: source, manga: $0) }
+                    let titles = Array(page.mangas.prefix(otherQueries.isEmpty ? 8 : 12)).map { MangaTitleReference(source: source, manga: $0) }
                     let closest = best(in: source)
                     posters(closest.map { top in [top.title] + titles.filter { $0.id != top.title.id } } ?? titles, best: closest)
                 }

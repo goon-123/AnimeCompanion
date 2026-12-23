@@ -88,7 +88,7 @@ public enum SeriesCollection: String, CaseIterable, Sendable {
 public enum SeriesTitlePlacement: String, CaseIterable, Sendable {
     case classic, overlay
     public static let storageKey = "cards.titlePlacement.v1"
-    public var title: String { self == .classic ? "Classic" : "Overlay" }
+    public var title: String { self == .classic ? "Below Cover" : "On Cover" }
     public init(saved: String?) { self = saved.flatMap(Self.init(rawValue:)) ?? .classic }
 }
 

@@ -238,13 +238,22 @@ struct AnimeRoute: Identifiable, Hashable {
 struct AnimeVisualsRoute: Hashable { let anime: Anime? }
 struct MangaSearchRoute: Hashable {
     let id = UUID()
-    let titles: [String]
+    /// Every name to offer, in the order to try them.
+    let options: [SeriesTitleOption]
     let linkingTo: MangaSourceLinkTarget?
     /// The series this search is for, when it came from a series page: results
     /// can then be compared with it, linked to it or replace its source.
     let origin: MangaTitleReference?
+    init(options: [SeriesTitleOption], linkingTo: MangaSourceLinkTarget? = nil, origin: MangaTitleReference? = nil) {
+        self.options = options; self.linkingTo = linkingTo; self.origin = origin
+    }
     init(titles: [String], linkingTo: MangaSourceLinkTarget? = nil, origin: MangaTitleReference? = nil) {
-        self.titles = titles; self.linkingTo = linkingTo; self.origin = origin
+        self.init(options: titles.first.map { SeriesTitleOptions.make(title: $0, known: Array(titles.dropFirst())) } ?? [],
+                  linkingTo: linkingTo, origin: origin)
+    }
+    /// Finding a source for a MangaBaka series, with all its catalog names.
+    init(series: MangaBakaSeries, linkingTo: MangaSourceLinkTarget? = nil, origin: MangaTitleReference? = nil) {
+        self.init(options: SeriesTitleOptions.make(title: series.displayTitle, series: series), linkingTo: linkingTo, origin: origin)
     }
     static func == (left: Self, right: Self) -> Bool { left.id == right.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }

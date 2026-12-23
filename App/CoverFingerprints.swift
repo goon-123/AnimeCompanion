@@ -61,6 +61,11 @@ actor CoverFingerprints {
                                           kCGImageSourceThumbnailMaxPixelSize: 128]
         guard let source = CGImageSourceCreateWithData(data as CFData, options),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnail as CFDictionary) else { return nil }
+        return hash(image: image)
+    }
+
+    /// The fingerprint of a decoded picture.
+    static func hash(image: CGImage) -> UInt64? {
         let width = 36, height = 54
         var pixels = [UInt8](repeating: 255, count: width * height)
         let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in

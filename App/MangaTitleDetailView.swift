@@ -111,7 +111,9 @@ private struct MangaTitleDetailContent: View {
     @EnvironmentObject private var account: MangaBakaStore
     @State private var choosingCategories = false
     @State private var saving: SeriesSaveRequest?
-    @State private var linkingSeries = false
+    @Environment(\.stackNavigator) private var navigator
+    /// What the sources sheet asked for, done once it has closed.
+    @State private var sourceAction: SourceSheetAction?
     @State private var web: SeriesWebPage?
     @State private var comparingSources = false
     @State private var migrating = false
@@ -208,9 +210,19 @@ private struct MangaTitleDetailContent: View {
                 AppNavigationStack { SavedCategoryPicker(seriesIDs: memberIDs) }.presentationDetents([.medium, .large])
             }
             .seriesSaveSheet($saving)
-            .sheet(isPresented: $linkingSeries) { LinkSeriesPicker(titleID: title.id) }
-            .sheet(isPresented: $comparingSources) {
-                LinkedSourcesSheet(titleID: title.id, loader: sourcesLoader) { switchSource($0) }
+            .sheet(isPresented: $comparingSources, onDismiss: {
+                guard let action = sourceAction else { return }
+                sourceAction = nil
+                switch action {
+                case .read(let next): switchSource(next)
+                case .search: navigator?.open(MangaSearchRoute(options: reading.titleOptions(for: current), linkingTo: linkingTo, origin: current))
+                case .migrate: migrating = true
+                case .web(let page): web = page
+                }
+            }) {
+                LinkedSourcesSheet(titleID: title.id, title: current, chapters: model.chapters,
+                                   mangaBakaPage: seriesLink.map { .mangaBaka(id: $0.library.seriesID) }, loader: sourcesLoader,
+                                   refreshCurrent: { await loadChapters(force: true) }) { sourceAction = $0 }
             }
             .sheet(isPresented: $migrating) {
                 SeriesMigrationView(preselected: memberIDs, startsSearching: true, from: title.id) { moved in
@@ -347,8 +359,12 @@ private struct MangaTitleDetailContent: View {
         var seen = Set<String>()
         return model.manga.genreNames.filter { seen.insert($0.lowercased()).inserted }
     }
+    /// The cover, with the title block level with its top and the facts level
+    /// with its bottom, then genres and the source across the full width.
     private var header: some View {
-        let width: CGFloat = sizeClass == .regular ? 168 : 118
+        let wide = sizeClass == .regular
+        let width: CGFloat = wide ? 168 : 118
+        let genres = layout.visible.contains(.genres) ? genreNames : []
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 16) {
                 Button { coverPreview = AnimeImagePreview.cover(of: current) } label: {
@@ -358,48 +374,40 @@ private struct MangaTitleDetailContent: View {
                         .shadow(color: .black.opacity(0.28), radius: 10, y: 5)
                 }.buttonStyle(.plain).disabled(current.coverAddress.isEmpty)
                     .accessibilityLabel("Enlarge series cover").accessibilityIdentifier("manga-series-cover")
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(model.manga.title).font(.title2.bold()).lineLimit(4).minimumScaleFactor(0.8)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(model.manga.title).font(.title2.bold()).lineLimit(showsEveryTitle ? nil : 4).minimumScaleFactor(0.8)
                         .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("manga-detail-title")
-                    let others = alternativeTitles
-                    if !others.isEmpty {
-                        Text(others.prefix(8).joined(separator: " · ")).font(.caption).foregroundStyle(.primary.opacity(0.72))
-                            .lineLimit(showsEveryTitle ? nil : 2)
-                            .onTapGesture { withAnimation(AppMotion.content(reduceMotion)) { showsEveryTitle.toggle() } }
-                            .accessibilityLabel("Also known as " + others.prefix(8).joined(separator: ", "))
-                            .accessibilityIdentifier("manga-alternative-titles")
-                    }
                     if let credit = model.manga.creditLine {
                         Text(credit).font(.subheadline.weight(.medium)).foregroundStyle(.primary.opacity(0.8)).lineLimit(2)
                             .accessibilityIdentifier("manga-credit")
                     }
-                    if layout.visible.contains(.genres) && !genreNames.isEmpty { genreChips }
-                }.frame(maxWidth: .infinity, alignment: .leading)
+                    alternativeTitleLine
+                    if wide, !genres.isEmpty { SeriesGenreChips(names: genres).padding(.top, 4) }
+                    Spacer(minLength: 4)
+                    metadata
+                }.frame(maxWidth: .infinity, minHeight: width * 1.45, alignment: .leading)
             }
-            metadata
+            if !wide, !genres.isEmpty { SeriesGenreChips(names: genres) }
+            SourceSelector(title: current, chapters: model.chapters, loader: sourcesLoader) { comparingSources = true }
         }.padding(.horizontal, 20).padding(.top, 10).frame(maxWidth: .infinity, alignment: .leading)
     }
-    /// Small, on one line, and scrolled sideways, so many genres take no more room than one.
-    private var genreChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(genreNames, id: \.self) {
-                    Text($0).font(.caption2.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 5)
-                        .background(.primary.opacity(0.12), in: Capsule())
-                }
-            }.padding(.trailing, 20)
+    /// One quiet line; a tap shows every name.
+    @ViewBuilder private var alternativeTitleLine: some View {
+        let others = Array(alternativeTitles.prefix(8))
+        if let first = others.first {
+            Button { withAnimation(AppMotion.content(reduceMotion)) { showsEveryTitle.toggle() } } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text(showsEveryTitle ? others.joined(separator: "\n") : first).lineLimit(showsEveryTitle ? nil : 1)
+                        .multilineTextAlignment(.leading)
+                    if others.count > 1, !showsEveryTitle { Text("+\(others.count - 1)").monospacedDigit().fontWeight(.semibold).layoutPriority(1) }
+                }.font(.caption).foregroundStyle(.secondary).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+                .accessibilityLabel("Also known as " + others.joined(separator: ", "))
+                .accessibilityIdentifier("manga-alternative-titles")
         }
-        .padding(.trailing, -20)
-        .accessibilityIdentifier("manga-genres")
     }
-    /// Status, source and chapter count on one line.
+    /// Publication status and chapter count. The source has its own control below.
     private var metadata: some View {
-        ViewThatFits(in: .horizontal) {
-            metadataRow
-            ScrollView(.horizontal, showsIndicators: false) { metadataRow }
-        }
-    }
-    private var metadataRow: some View {
         HStack(spacing: 10) {
             // Lists rarely carry a status, so it's unknown only once the details are in.
             if model.manga.publicationStatus.isKnown || !model.loading {
@@ -409,21 +417,12 @@ private struct MangaTitleDetailContent: View {
                         .accessibilityLabel("Publication status: " + model.manga.publicationStatus.label)
                         .accessibilityIdentifier("manga-publication-status")
                 }
-                metadataDivider
             }
-            sourceMenu
             if !model.chapters.isEmpty {
-                metadataDivider
-                Text("\(model.chapters.count.formatted()) ch.").monospacedDigit().lineLimit(1)
+                Text("\(model.chapters.count.formatted()) ch.").monospacedDigit().lineLimit(1).foregroundStyle(.secondary)
                     .accessibilityLabel("\(model.chapters.count) chapters").accessibilityIdentifier("manga-chapter-count")
             }
-        }
-        .font(.footnote.weight(.semibold))
-        .padding(.horizontal, 14).frame(minHeight: 40)
-        .background(.primary.opacity(0.10), in: Capsule())
-    }
-    private var metadataDivider: some View {
-        Rectangle().fill(.primary.opacity(0.22)).frame(width: 1, height: 14).accessibilityHidden(true)
+        }.font(.footnote.weight(.semibold))
     }
 
     // MARK: Actions
@@ -503,18 +502,9 @@ private struct MangaTitleDetailContent: View {
     /// Where the series is saved, linked and tracked: one line until it's opened.
     private var sourcesAndTracking: some View {
         SeriesStatusCard(titleID: title.id, title: "Sources & tracking", alwaysShown: true,
-                         link: linkingTo == nil ? { choosingLink = true } : nil) { open in
-            LinkedSourcesBar(titleID: title.id, showsSummary: open, embedded: true, switchSource: switchSource)
+                         link: linkingTo == nil ? { choosingLink = true } : nil, openSources: { comparingSources = true }) { open in
             MangaSourceLinkControl(title: current, requestedTarget: linkingTo, chapters: model.chapters, expanded: open, choosing: $choosingLink)
-            if open {
-                HStack(spacing: 8) {
-                    if let link = seriesLink { linkedPill(link) }
-                    NavigationLink(value: MangaSearchRoute(titles: searchTitles, linkingTo: linkingTo, origin: current)) {
-                        Label("Search all sources", systemImage: "magnifyingglass")
-                    }.font(.caption.weight(.semibold)).buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
-                        .accessibilityIdentifier("manga-management-search")
-                }.padding(.top, 10)
-            }
+            if open, let link = seriesLink { linkedPill(link).padding(.top, 10) }
         }
     }
     /// Opened on its own, a linked title offers its one series page. Opened from
@@ -533,7 +523,7 @@ private struct MangaTitleDetailContent: View {
     private var seriesOptions: some View {
         Menu {
             Button("Refresh chapters", systemImage: "arrow.clockwise") { Task { await loadChapters(force: true) } }.disabled(model.loading || !sourceReady)
-            Menu("Source", systemImage: "square.stack.3d.up") { sourceActions }
+            Button("Sources…", systemImage: "square.3.layers.3d") { comparingSources = true }
             Button("Source settings", systemImage: "slider.horizontal.3") { sourceSettings = true }.disabled(!sourceReady)
             Button("Website check and sign-in", systemImage: "checkmark.shield") { showWebsite = true }
             if seriesSaved {
@@ -541,92 +531,12 @@ private struct MangaTitleDetailContent: View {
                 SavedCategoryMenu(seriesIDs: memberIDs) { choosingCategories = true }
             }
             Divider()
-            Button("Arrange sections", systemImage: "rectangle.3.group") { arranging = true }.accessibilityIdentifier("series-arrange-reader")
-        } label: { Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44) }
-            .accessibilityLabel("Series options").accessibilityIdentifier("manga-series-options")
-    }
-    /// The source's name under the title, opening everything about sources:
-    /// searching others, linked sources, linking, moving and the web pages.
-    private var sourceMenu: some View {
-        Menu { sourceActions } label: {
-            HStack(spacing: 5) {
-                Text(source.name).lineLimit(1)
-                if memberIDs.count > 1 { Text("+\(memberIDs.count - 1)").foregroundStyle(.secondary) }
-                Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-            }
-            .foregroundStyle(.primary).frame(minHeight: 40).contentShape(Rectangle())
-        }
-        .accessibilityLabel("Source, \(source.name). Source options")
-        .accessibilityIdentifier("manga-source-menu")
-    }
-    /// Titles to search other sources with: this one, its alternatives and its linked sources'.
-    private var searchTitles: [String] {
-        var names = [model.manga.title] + SeriesMatcher.alternativeTitles(in: model.manga.description)
-        names += catalog.identities[title.id]?.titles ?? []
-        names += reading.linkedSources(of: title.id).map(\.title.manga.title)
-        return LibraryImportModel.unique(names)
-    }
-    @ViewBuilder private var sourceActions: some View {
-        let members = reading.linkedSources(of: title.id).filter { showMature || !$0.title.source.adult || $0.id == title.id }
-        if members.count > 1 {
-            Section("Read from") {
-                ForEach(members) { member in
-                    MenuChoice(title: member.title.source.name, selected: member.id == title.id) {
-                        guard member.id != title.id else { return }
-                        Task { await reading.setPreferred(member.id) }
-                        switchSource(member.title)
-                    }
-                }
-            }
-        }
-        Section {
-            NavigationLink(value: MangaSearchRoute(titles: searchTitles, linkingTo: linkingTo, origin: current)) {
-                Label("Search all sources", systemImage: "magnifyingglass")
-            }.accessibilityIdentifier("manga-source-global-search")
-            if memberIDs.count > 1 {
-                Button { comparingSources = true } label: {
-                    Label("Linked sources", systemImage: "square.stack")
-                    Text("Compare or switch \(memberIDs.count) sources")
-                }.accessibilityIdentifier("manga-source-linked")
-            }
-            if seriesSaved {
-                Button { linkingSeries = true } label: {
-                    Label(memberIDs.count > 1 ? "Link another saved series…" : "Link with a saved series…", systemImage: "link.badge.plus")
-                }.disabled(memberIDs.count >= MangaSeriesGroup.maximumMembers).accessibilityIdentifier("manga-link-series")
-                Button { migrating = true } label: {
-                    Label("Migrate to another source…", systemImage: "arrow.triangle.swap")
-                    Text("Moves progress, bookmarks and categories")
-                }.accessibilityIdentifier("manga-source-migrate")
-            }
-        }
-        Section("Web") {
-            if let page = SeriesWebPage.source(current, extensions: extensions) {
-                Button { web = page } label: {
-                    Label("Open in WebView", systemImage: "safari")
-                    Text(source.name + " website")
-                }.accessibilityIdentifier("manga-source-webview")
-            }
-            let others = reading.linkedSources(of: title.id).filter { $0.id != title.id }
-                .compactMap { SeriesWebPage.source($0.title, extensions: extensions) }
-            if !others.isEmpty {
-                Menu {
-                    ForEach(others) { page in Button(page.name) { web = page } }
-                } label: { Label("Another source's website", systemImage: "globe") }
-                    .accessibilityIdentifier("manga-source-webview-other")
-            }
-            if let link = seriesLink, linkingTo == nil {
-                NavigationLink(value: LinkedSeriesRoute(link: link)) { Label("Open series page", systemImage: "book.pages") }
-            }
-            if let link = seriesLink {
-                Button { web = .mangaBaka(id: link.library.seriesID) } label: {
-                    Label("Open MangaBaka page", systemImage: "books.vertical")
-                    Text("Catalog entry and your list")
-                }.accessibilityIdentifier("manga-source-mangabaka-web")
-            }
             if let url = source.webURL(for: model.manga.url) {
                 ShareLink(item: url) { Label("Share series", systemImage: "square.and.arrow.up") }
             }
-        }
+            Button("Arrange sections", systemImage: "rectangle.3.group") { arranging = true }.accessibilityIdentifier("series-arrange-reader")
+        } label: { Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44) }
+            .accessibilityLabel("Series options").accessibilityIdentifier("manga-series-options")
     }
     private var embeddedChapters: some View {
         LazyVStack(alignment: .leading, spacing: 12) {
@@ -638,7 +548,7 @@ private struct MangaTitleDetailContent: View {
                 MangaSourceUpdateButton(source: source) { await loadChapters(force: true) }
                 Button(model.needsVerification ? "Verify on website" : "Open source website") { showWebsite = true }
             }
-            LinkedSourcesBar(titleID: title.id, compact: true, switchSource: switchSource)
+            SourceSelector(title: current, chapters: model.chapters, loader: sourcesLoader) { comparingSources = true }
             if !extensions.loading && (!model.loading || !model.chapters.isEmpty) {
                 Button(action: toggleSave) {
                     Label(seriesSaved ? "Saved series" : "Save series", systemImage: seriesSaved ? "bookmark.fill" : "bookmark")

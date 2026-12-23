@@ -127,43 +127,62 @@ struct DisplayOptionsView: View {
     }
 }
 
-/// Where grids put titles, with an example. One choice for every grid, so it's in
-/// Appearance & layout as well as each tab's Display options.
+/// Where grids put titles, chosen by tapping the sample card that looks right.
+/// One choice for every grid, so it's in Appearance & layout as well as each
+/// tab's Display options.
 struct CardTitlesSection: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var titles = SeriesTitleStyle()
     init() {}
     var body: some View {
         Section {
-            Picker("Title position", selection: titles.binding) {
-                ForEach(SeriesTitlePlacement.allCases, id: \.self) { Text($0.title).tag($0) }
-            }.pickerStyle(.segmented).accessibilityIdentifier("card-title-placement")
-            SeriesTitlePlacementPreview().padding(.vertical, 6)
-        } header: { Text("Card titles in grids") } footer: {
-            Text("Classic puts the title and details below the cover. Overlay puts the title on the lower part of the cover, for a denser grid. Used by every grid in AniNext.")
+            HStack(alignment: .top, spacing: 14) {
+                ForEach(SeriesTitlePlacement.allCases, id: \.self) { choice($0) }
+            }
+            .frame(maxWidth: 420).frame(maxWidth: .infinity).padding(.vertical, 8)
+            .accessibilityElement(children: .contain).accessibilityIdentifier("card-title-placement")
+            .settingsAnchor(.cardTitles)
+        } header: { Text("Series title placement") } footer: {
+            Text("Changes every grid right away: My Library, Explore, sources, search, discovery feeds and stacks.")
         }
+    }
+    private func choice(_ placement: SeriesTitlePlacement) -> some View {
+        let selected = titles.placement == placement
+        return Button {
+            withAnimation(AppMotion.content(reduceMotion)) { titles.binding.wrappedValue = placement }
+        } label: {
+            VStack(spacing: 10) {
+                SeriesTitlePlacementPreview(placement: placement)
+                    .padding(8)
+                    .background(selected ? Theme.accent.opacity(0.14) : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(selected ? Theme.accent : Theme.border, lineWidth: selected ? 2.5 : 1))
+                Label(placement.title, systemImage: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.subheadline.weight(selected ? .semibold : .regular)).foregroundStyle(selected ? Theme.accent : Color.secondary)
+            }.contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(placement.title).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("card-title-" + placement.rawValue)
     }
 }
 
-/// Two sample cards in the chosen style, drawn with the real card pieces.
+/// A sample card with its title in one place, drawn with the real card pieces.
 private struct SeriesTitlePlacementPreview: View {
-    private struct Sample { let title: String; let detail: String; let score: Double; let colors: [Color] }
-    private static let samples = [
-        Sample(title: "The Glass Harbor", detail: "Reading · Ch. 12", score: 82, colors: [.teal, .indigo]),
-        Sample(title: "A Long Title That Runs Onto Two Lines", detail: "Completed", score: 76, colors: [.orange, .pink])
-    ]
+    let placement: SeriesTitlePlacement
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            ForEach(Self.samples, id: \.title) { sample in
-                VStack(alignment: .leading, spacing: 0) {
-                    SeriesCardCover { LinearGradient(colors: sample.colors, startPoint: .topLeading, endPoint: .bottomTrailing) }
-                        .overlay { SeriesScoreBadge(score: sample.score) }
-                        .overlay { SeriesCoverProgress(value: 0.4) }
-                    SeriesCardInfo(title: sample.title) { _ in Text(sample.detail).font(.caption).foregroundStyle(.secondary) }
-                }.seriesCardChrome().frame(width: 124)
+        VStack(alignment: .leading, spacing: 0) {
+            SeriesCardCover {
+                LinearGradient(colors: [.teal, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .overlay { Image(systemName: "book.closed.fill").font(.largeTitle).foregroundStyle(.white.opacity(0.35)) }
             }
+            .overlay { SeriesScoreBadge(score: 82) }
+            .overlay { SeriesCoverProgress(value: 0.4) }
+            SeriesCardInfo(title: "The Glass Harbor") { _ in Text("Reading · Ch. 12").font(.caption).foregroundStyle(.secondary) }
         }
-        .environment(\.libraryCardWidth, 124)
-        .frame(maxWidth: .infinity)
+        .seriesCardChrome(placement: placement)
+        .environment(\.libraryCardWidth, 140)
+        .frame(maxWidth: 160)
         .accessibilityHidden(true)
     }
 }

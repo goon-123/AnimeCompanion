@@ -125,8 +125,10 @@ final class SavedCatalog: ObservableObject {
                     result = try await api.details(id: link.seriesID)
                 } else {
                     guard !SavedIdentity.normalize(item.name).isEmpty else { continue }
-                    let page = try await api.browse(MangaBakaQuery(text: item.name), limit: 100, contentFilter: filter)
-                    result = SavedIdentity.uniqueMatch(item.name, results: page)
+                    // Release notes in a title ("(Official)", "RAW") would find nothing.
+                    let name = SeriesTitleCleaner.clean(item.name)
+                    let page = try await api.browse(MangaBakaQuery(text: name), limit: 100, contentFilter: filter)
+                    result = SavedIdentity.uniqueMatch(item.name, results: page) ?? SavedIdentity.uniqueMatch(name, results: page)
                 }
                 try Task.checkCancellation()
                 let visible = result.flatMap { $0.isVisible(contentFilter: filter) ? $0 : nil }

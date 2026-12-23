@@ -1,8 +1,6 @@
 import SwiftUI
 import AnimeCore
 
-private enum SettingsRoute: Hashable { case appearance }
-
 /// The session owns this state, above the independently hosted tab pages.
 /// A tab refresh must never create a new Settings stack while it is presented.
 @MainActor
@@ -34,131 +32,177 @@ final class SettingsPresentationState: ObservableObject {
     }
 }
 
-/// A compact directory. Credentials, provider management and long explanations
-/// live on their own screens instead of competing with everyday preferences.
+/// A short directory of categories with a search field that's always there.
+/// Credentials, provider management and long explanations live on their own
+/// screens instead of competing with everyday preferences.
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var path: NavigationPath
     let selectAccount: (TrackingAccount) -> Void
     var body: some View {
         AppNavigationStack(path: $path) {
-            SettingsDirectoryView(close: { dismiss() }, selectAccount: selectAccount)
+            SettingsDirectoryView(close: { dismiss() })
                 .navigationDestination(for: SettingsRoute.self) { route in
-                    switch route { case .appearance: AppearanceSettingsView() }
+                    SettingsHighlighter(anchor: route.anchor) {
+                        SettingsPageContent(page: route.page, close: { dismiss() }, selectAccount: selectAccount)
+                    }.id(route)
                 }
         }
     }
 }
 
 struct SettingsDirectoryView: View {
+    @State private var query = ""
+    let close: () -> Void
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+    var body: some View {
+        Group {
+            if searching { SettingsSearchResults(query: query) } else { directory }
+        }.navigationTitle("Settings")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search settings")
+            .autocorrectionDisabled()
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) } }
+    }
+    private var directory: some View {
+        Form {
+            Section {
+                category(.appearance, "Theme, card titles, grids and tabs", id: "settings-personalization")
+                category(.reader, "Background, scrolling and gestures", id: "settings-reader")
+                category(.library, "Starting lists, categories and progress", id: "settings-library")
+                category(.discovery, "Home, Explore, ratings and discussions", id: "settings-discovery")
+                category(.sources, "Extensions, add-ons and video players", id: "settings-sources")
+                category(.storage, "Downloads, backups and cached images", id: "settings-storage")
+            }
+            Section {
+                category(.accounts, "AniList, MangaBaka, setup and credits", id: "settings-accounts")
+            } footer: {
+                Text("AniNext \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "")")
+                    .font(.caption).frame(maxWidth: .infinity).padding(.top, 8)
+            }
+        }.accessibilityIdentifier("settings-directory")
+    }
+    private func category(_ page: SettingsPage, _ detail: String, id: String) -> some View {
+        NavigationLink(value: SettingsRoute(page: page)) {
+            SettingsCategoryLabel(title: page.title, detail: detail, symbol: page.symbol, tint: page.tint)
+        }.accessibilityIdentifier(id)
+    }
+}
+
+/// The screen for each page a category or a search result opens.
+private struct SettingsPageContent: View {
+    let page: SettingsPage
+    let close: () -> Void
+    let selectAccount: (TrackingAccount) -> Void
+    var body: some View {
+        switch page {
+        case .appearance: AppearanceSettingsView()
+        case .reader: ReaderSettingsView()
+        case .library: LibrarySettingsView()
+        case .discovery: DiscoverySettingsView()
+        case .sources: SourcesSettingsView()
+        case .storage: StorageSettingsView()
+        case .accounts: AccountsSettingsView()
+        case .gridDensity: GridDensitySettingsView()
+        case .seriesAppearance: SeriesAppearanceSettingsView()
+        case .navigation: TabCustomizationView()
+        case .tabletLayout: TabletLayoutSettingsView()
+        case .libraryDefaults: LibraryPreferencesView()
+        case .watchTracking: TrackingSettingsView()
+        case .homeSections: HomeCustomizationView()
+        case .explore: ExploreOptionsSettingsView()
+        case .content: ContentPreferencesView()
+        case .community: CommunitySourcesView()
+        case .stremio: PlaybackSettingsView()
+        case .torrentExtensions: SeanimeSettingsView()
+        case .torBox: TorBoxSettingsView()
+        case .player: PlayerSettingsView()
+        case .readingExtensions: MangaExtensionsView()
+        case .safari: SafariVideoSettingsView()
+        case .downloads: DownloadsSettingsView()
+        case .sync: DeviceSyncSettingsView()
+        case .importLibrary: LibraryImportView(presented: false)
+        case .switchAccount: AccountSwitcherView(showsSettings: false, close: close, select: selectAccount)
+        case .aniList: AniListSettingsView()
+        case .mangaBaka: MangaBakaAccountView()
+        case .about: AboutSettingsView()
+        }
+    }
+}
+
+private struct LibrarySettingsView: View {
+    var body: some View {
+        Form {
+            Section {
+                NavigationLink(value: SettingsRoute(page: .libraryDefaults)) {
+                    SettingsCategoryLabel(title: "Library defaults", detail: "Starting lists and saving categories", symbol: "list.bullet.rectangle", tint: .teal)
+                }.accessibilityIdentifier("settings-library-defaults")
+                NavigationLink(value: SettingsRoute(page: .watchTracking)) {
+                    SettingsCategoryLabel(title: "Watch tracking", detail: "Catch-up status and completion", symbol: "checkmark.circle", tint: .green)
+                }.accessibilityIdentifier("settings-tracking")
+                NavigationLink(value: SettingsRoute(page: .mangaBaka)) {
+                    SettingsCategoryLabel(title: "MangaBaka tracking", detail: "Your manga list and reading progress", symbol: "checklist", tint: .teal)
+                }.accessibilityIdentifier("settings-manga-tracking")
+            } footer: { Text("Each series' own page links it to MangaBaka and turns automatic progress on or off.") }
+        }.navigationTitle(SettingsPage.library.title).navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct DiscoverySettingsView: View {
+    var body: some View {
+        Form {
+            Section {
+                NavigationLink(value: SettingsRoute(page: .homeSections)) {
+                    SettingsCategoryLabel(title: "Home sections", detail: "What Home shows, and in what order", symbol: "house", tint: Theme.accent)
+                }.accessibilityIdentifier("settings-home-sections")
+                NavigationLink(value: SettingsRoute(page: .explore)) {
+                    SettingsCategoryLabel(title: "Explore settings", detail: "Design, rows and filters", symbol: "safari", tint: Theme.accent)
+                }.accessibilityIdentifier("settings-explore-design")
+            }
+            Section {
+                NavigationLink(value: SettingsRoute(page: .content)) {
+                    SettingsCategoryLabel(title: "Content preferences", detail: "Ratings and explicit content", symbol: "line.3.horizontal.decrease.circle", tint: .orange)
+                }.accessibilityIdentifier("settings-browsing")
+                NavigationLink(value: SettingsRoute(page: .community)) {
+                    SettingsCategoryLabel(title: "Community sources", detail: "Discussions and comments", symbol: "bubble.left.and.bubble.right", tint: Theme.accent)
+                }.accessibilityIdentifier("settings-community")
+            }
+        }.navigationTitle(SettingsPage.discovery.title).navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct AccountsSettingsView: View {
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var mangaBaka: MangaBakaStore
     @EnvironmentObject private var reset: AppResetCoordinator
     @State private var confirmReset = false
     @State private var setupGuide = false
-    @State private var query = ""
-    let close: () -> Void
-    let selectAccount: (TrackingAccount) -> Void
-    private func matches(_ value: String) -> Bool { query.isEmpty || value.localizedCaseInsensitiveContains(query) }
     var body: some View {
         Form {
             Section("Accounts") {
-                if matches("Switch account profiles AniList MangaBaka") {
-                    NavigationLink { AccountSwitcherView(showsSettings: false, close: close, select: selectAccount) } label: {
-                        SettingsCategoryLabel(title: "Switch account", detail: "Your connected libraries", symbol: "person.2.crop.square.stack", tint: Theme.accent)
-                    }.accessibilityIdentifier("settings-account-switcher")
-                }
-                if matches("AniList account sync anime") {
-                    NavigationLink { AniListSettingsView() } label: {
-                        SettingsCategoryLabel(title: "AniList", detail: store.viewer.map { $0.name } ?? (store.isSignedIn ? "Connected" : "Connect your anime library"), symbol: "play.rectangle", tint: .blue)
-                    }.accessibilityIdentifier("settings-account")
-                }
-                if matches("MangaBaka account sync manga novel") {
-                    NavigationLink { MangaBakaAccountView() } label: {
-                        SettingsCategoryLabel(title: "MangaBaka", detail: mangaBaka.profile?.name ?? (mangaBaka.connected ? "Connected" : "Connect manga & novels"), symbol: "books.vertical", tint: .teal)
-                    }.accessibilityIdentifier("settings-mangabaka-account")
-                }
+                NavigationLink(value: SettingsRoute(page: .switchAccount)) {
+                    SettingsCategoryLabel(title: "Switch account", detail: "Your connected libraries", symbol: "person.2.crop.square.stack", tint: Theme.accent)
+                }.accessibilityIdentifier("settings-account-switcher")
+                NavigationLink(value: SettingsRoute(page: .aniList)) {
+                    SettingsCategoryLabel(title: "AniList", detail: store.viewer.map { $0.name } ?? (store.isSignedIn ? "Connected" : "Connect your anime library"), symbol: "play.rectangle", tint: .blue)
+                }.accessibilityIdentifier("settings-account")
+                NavigationLink(value: SettingsRoute(page: .mangaBaka)) {
+                    SettingsCategoryLabel(title: "MangaBaka", detail: mangaBaka.profile?.name ?? (mangaBaka.connected ? "Connected" : "Connect manga & novels"), symbol: "checklist", tint: .teal)
+                }.accessibilityIdentifier("settings-mangabaka-account")
             }
-            if query.isEmpty {
-                Section("Your experience") {
-                    PageLink { SourcesSettingsView() } label: {
-                        SettingsCategoryLabel(title: "Sources & playback", detail: "Extensions, Stremio, TorBox & video players", symbol: "puzzlepiece.extension", tint: Theme.accent)
-                    }.accessibilityIdentifier("settings-sources")
-                    NavigationLink(value: SettingsRoute.appearance) {
-                        SettingsCategoryLabel(title: "Appearance & layout", detail: "Theme, Home, navigation & Explore", symbol: "paintpalette", tint: Theme.accent)
-                    }.accessibilityIdentifier("settings-personalization")
-                }
-            } else {
-                SourcesSettingsRows(query: query)
-                if matches("Appearance layout color theme light dark system Home navigation tabs iPad Explore card titles cover overlay grid") {
-                    NavigationLink("Appearance & layout", value: SettingsRoute.appearance).accessibilityIdentifier("settings-personalization")
-                }
-            }
-            Section("Preferences") {
-                if matches("Downloads offline storage Wi-Fi dock") {
-                    PageLink { DownloadsSettingsView() } label: {
-                        SettingsCategoryLabel(title: "Downloads", detail: "Offline videos, storage & dock shortcut", symbol: "arrow.down.circle", tint: Theme.accent)
-                    }.accessibilityIdentifier("settings-downloads")
-                }
-                if matches("Safari VidHub extension website videos") {
-                    NavigationLink { SafariVideoSettingsView() } label: {
-                        SettingsCategoryLabel(title: "Safari → VidHub", detail: "Play videos from websites", symbol: "safari", tint: .blue)
-                    }.accessibilityIdentifier("settings-safari-vidhub")
-                }
-
-                if matches("iCloud sync backup devices restore export import library settings extensions") {
-                    NavigationLink { DeviceSyncSettingsView() } label: {
-                        SettingsCategoryLabel(title: "Sync & backup", detail: "iCloud Drive, devices & portable backups", symbol: "icloud", tint: .blue)
-                    }.accessibilityIdentifier("settings-device-sync")
-                }
-                if matches("Import Tachimanga backup tachibk tmb restore library manga progress categories") {
-                    NavigationLink { LibraryImportView(presented: false) } label: {
-                        SettingsCategoryLabel(title: "Import from Tachimanga", detail: "Library, progress & categories from a backup", symbol: "tray.and.arrow.down", tint: Theme.accent)
-                    }.accessibilityIdentifier("settings-library-import")
-                }
-                if matches("Community discussions AniList comments sources") {
-                    NavigationLink { CommunitySourcesView() } label: {
-                        SettingsCategoryLabel(title: "Community sources", detail: "Discussions, readers & access", symbol: "bubble.left.and.bubble.right", tint: Theme.accent)
-                    }.accessibilityIdentifier("settings-community")
-                }
-                if matches("Content browsing explicit adult ratings filters privacy") {
-                    NavigationLink { ContentPreferencesView() } label: {
-                        SettingsCategoryLabel(title: "Content preferences", detail: "Ratings, explicit content & filtering", symbol: "line.3.horizontal.decrease.circle", tint: .orange)
-                    }.accessibilityIdentifier("settings-browsing")
-                }
-                if matches("Library defaults status watching reading progress sorting") {
-                    NavigationLink { LibraryPreferencesView() } label: {
-                        SettingsCategoryLabel(title: "Library defaults", detail: "Your starting lists & status", symbol: "books.vertical", tint: .teal)
-                    }.accessibilityIdentifier("settings-library-defaults")
-                }
-                if matches("Watch tracking progress completion airing dub") {
-                    NavigationLink { TrackingSettingsView() } label: {
-                        SettingsCategoryLabel(title: "Watch tracking", detail: "Catch-up status & completion", symbol: "checkmark.circle", tint: .green)
-                    }.accessibilityIdentifier("settings-tracking")
-                }
-            }
-            if matches("Reset app erase all data logout accounts extensions start fresh") {
-                Section {
-                    Button(role: .destructive) { confirmReset = true } label: {
-                        Label("Reset App & Sign Out of Everything", systemImage: "arrow.counterclockwise")
-                    }.accessibilityIdentifier("settings-reset-app")
-                } footer: {
-                Text("Remove saved accounts, keys, extensions, downloads, reading history and settings from this app on this device, then start setup again. Your sync folder is kept and this device disconnects.")
-                }
+            Section("App") {
+                Button { setupGuide = true } label: { Label("Setup Guide", systemImage: "sparkles") }
+                    .settingsAnchor(.setupGuide).accessibilityIdentifier("settings-setup-guide")
+                NavigationLink(value: SettingsRoute(page: .about)) { Label("About & data sources", systemImage: "info.circle") }
+                    .accessibilityIdentifier("settings-about")
             }
             Section {
-                if matches("Setup guide onboarding connect configure") {
-                    Button { setupGuide = true } label: { Label("Setup Guide", systemImage: "sparkles") }.accessibilityIdentifier("settings-setup-guide")
-                }
-                if matches("About data sources licenses version") {
-                    NavigationLink { AboutSettingsView() } label: { Label("About & data sources", systemImage: "info.circle") }.accessibilityIdentifier("settings-about")
-                }
+                Button(role: .destructive) { confirmReset = true } label: {
+                    Label("Reset App & Sign Out of Everything", systemImage: "arrow.counterclockwise")
+                }.settingsAnchor(.resetApp).accessibilityIdentifier("settings-reset-app")
             } footer: {
-                Text("AniNext \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "")")
-                    .font(.caption).frame(maxWidth: .infinity).padding(.top, 8)
+                Text("Remove saved accounts, keys, extensions, downloads, reading history and settings from this app on this device, then start setup again. Your sync folder is kept and this device disconnects.")
             }
-        }.navigationTitle("Settings").searchable(text: $query, prompt: "Search settings & services")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: close) } }
+        }.navigationTitle(SettingsPage.accounts.title).navigationBarTitleDisplayMode(.inline)
             .fullScreenCover(isPresented: $setupGuide) { FirstRunSetupView(revisiting: true) { setupGuide = false } }
             .confirmationDialog("Reset AniNext completely?", isPresented: $confirmReset, titleVisibility: .visible) {
                 Button("Erase Local Data & Restart Setup", role: .destructive) { reset.start() }
@@ -290,12 +334,12 @@ private struct TrackingSettingsView: View {
             Section {
                 Picker("Airing catch-up comparison", selection: $store.airingProgressSource) {
                     ForEach(AiringProgressSource.allCases) { Text($0.label).tag($0) }
-                }.accessibilityIdentifier("settings-airing-progress-source")
+                }.settingsAnchor(.airingCatchUp).accessibilityIdentifier("settings-airing-progress-source")
             } header: { Text("Catch-up status") } footer: {
                 Text("Green means caught up; yellow means behind. Only ongoing airings show this status. English dub compares reported dub releases, not original broadcasts.")
             }
             Section {
-                Toggle("Complete at the final episode", isOn: $store.automaticallyComplete).accessibilityIdentifier("settings-auto-complete")
+                Toggle("Complete at the final episode", isOn: $store.automaticallyComplete).settingsAnchor(.autoComplete).accessibilityIdentifier("settings-auto-complete")
             } header: { Text("Automatic completion") } footer: {
                 Text("Marking the final known episode watched moves the title to Completed. Finishing a rewatch also increases its count. You can undo the last saved change.")
             }
