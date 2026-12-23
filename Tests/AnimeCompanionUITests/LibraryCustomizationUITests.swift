@@ -87,10 +87,11 @@ final class LibraryCustomizationUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 5)); settings.tap()
         tapWhenVisible(app.buttons["settings-personalization"], in: app)
         let titles = app.segmentedControls["card-title-placement"]
-        for _ in 0..<6 where !titles.exists { app.swipeUp() }
+        let form = app.collectionViews.element(boundBy: app.collectionViews.count - 1)
+        for _ in 0..<6 where !(titles.exists && titles.isHittable) { form.swipeUp() }
         XCTAssertTrue(titles.waitForExistence(timeout: 5), "Card titles must be in Appearance & layout")
         capture("Appearance-Card-Titles", app)
-        for _ in 0..<6 where !app.buttons["settings-bottom-tabs"].isHittable { app.swipeDown() }
+        for _ in 0..<6 where !app.buttons["settings-bottom-tabs"].isHittable { form.swipeDown() }
         tapWhenVisible(app.buttons["settings-bottom-tabs"], in: app)
         let explore = app.switches["tab-visible-explore"], library = app.switches["tab-visible-library"]
         XCTAssertTrue(explore.waitForExistence(timeout: 10))
