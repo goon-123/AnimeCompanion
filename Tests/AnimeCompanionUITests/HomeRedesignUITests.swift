@@ -73,7 +73,10 @@ final class HomeRedesignUITests: XCTestCase {
         XCTAssertTrue(add.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons["home-style-grid"].isSelected, "The chosen style is what was added")
         app.navigationBars["Catch up"].buttons.firstMatch.tap()
-        app.navigationBars["Add widgets"].buttons["Done"].tap()
+        // An open search can cover Done.
+        let done = app.navigationBars["Add widgets"].buttons["Done"]
+        if !done.waitForExistence(timeout: 3) || !done.isHittable { app.buttons["Cancel"].firstMatch.tap() }
+        XCTAssertTrue(done.waitForExistence(timeout: 5)); done.tap()
         app.revealInContent(app.buttons["home-hide-catchUp"])
     }
 
