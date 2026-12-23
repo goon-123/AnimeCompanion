@@ -82,7 +82,9 @@ final class LibraryCustomizationUITests: XCTestCase {
         XCTAssertTrue(layout.waitForExistence(timeout: 15)); layout.buttons.element(boundBy: 0).tap()
         capture("Reading-Library-Grid", app)
         layout.buttons.element(boundBy: 1).tap(); capture("Reading-Library-List", app)
-        app.buttons["Account and settings"].tap()
+        app.buttons["Library options"].tap()
+        let settings = app.buttons["Account & settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5)); settings.tap()
         tapWhenVisible(app.buttons["settings-personalization"], in: app)
         tapWhenVisible(app.buttons["settings-bottom-tabs"], in: app)
         let explore = app.switches["tab-visible-explore"], library = app.switches["tab-visible-library"]
