@@ -1,3 +1,24 @@
+## Reader gestures and scroll speed (0.62.71, build 226)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- Rules, with unit tests: `WebtoonScrollSpeed.swift` in AnimeCore (levels and
+  labels, `WebtoonHoldSpeed`, `WebtoonScrollPace`, `ReaderBackSwipe`). Speeds
+  are stored in points per second. Show them only with
+  `WebtoonScrollSpeed.label`.
+- `App/ReaderGestures.swift`: `ReaderBackPan` fails itself early, because the
+  page's scrolling waits for it. `ReaderTouchObserver` sits on the reader's
+  root view and never recognizes or blocks anything.
+- `WebtoonCanvas.Coordinator.suspended` decides when auto-scroll waits. Don't
+  set `model.autoScroll = false` to pause it: that means the person turned it
+  off, the chapter changed or ended, or the app was left.
+- While a hold is on, the scroll view's own pan is disabled, so the finger
+  sets the speed instead of dragging the page. `endHold` turns it back on.
+- The hold speed label has its own observable object. Don't move it into the
+  reader's state: that would redraw the reader for every finger movement.
+
+---
+
 ## Choose categories when saving; publication status (0.62.70, build 225)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

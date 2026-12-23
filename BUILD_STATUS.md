@@ -1,3 +1,43 @@
+## Reader gestures and scroll speed (0.62.71, build 226)
+
+IPA link: @@IPA226@@
+
+@@CI226@@
+
+What changed:
+
+- **Swipe right anywhere to go back.** The reader only listened at the left
+  edge. A clearly sideways drag from anywhere on the page now slides it away
+  under the finger, and finishes on distance or a flick. A slanted drag
+  scrolls. A zoomed page moves sideways instead, and its left edge still goes
+  back. Sliders and buttons keep their own drags.
+- **Slide while holding to change speed.** Down is faster, up is slower, and
+  lifting stops. The same distance always doubles or halves the speed. A small
+  label at the top shows the speed while it changes, with a tap in the hand at
+  each level (Reader settings, "Haptic feedback"). The speed is remembered.
+- **Auto-scroll waits instead of turning off.** A finger on the page or its
+  controls, a zoom, an open menu or a sheet pauses it. It eases back to its
+  speed after, once any flick has finished. A held finger during auto-scroll
+  pauses; it doesn't start hold-to-scroll. Leaving the app still turns it off.
+- **Speeds are multiples**: 0.25× to 3×, and 4×, 6× and 10× so faster speeds
+  used before are still there. 1× is 120 points a second. Hold and auto-scroll
+  each have their own speed. A speed saved before keeps its exact pace and may
+  show as an in-between number, such as 0.38× for the old default.
+
+Phone checks:
+
+- [ ] Swipe right from the middle, low and high on the page: back to the
+  series. Start a swipe and pull back: the reader stays.
+- [ ] Scroll fast, with your thumb at a slant: the reader never closes.
+- [ ] Zoom in and drag right: the page moves.
+- [ ] Hold, slide down and up: the speed follows smoothly; lift stops it.
+  Close the app and check the speed was kept.
+- [ ] With auto-scroll on: touch, drag to another place, let go. Open the
+  speed menu and Reader settings. It carries on each time, without a jerk.
+- [ ] Is 1× a comfortable pace?
+
+---
+
 ## Choose categories when saving; publication status (0.62.70, build 225)
 
 IPA link: @@IPA225@@
