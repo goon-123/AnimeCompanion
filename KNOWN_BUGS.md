@@ -19,7 +19,7 @@ No other reports currently listed.
 
 ### Source name shown twice when there is no publication status
 
-- Reported: 23 December 2026, on the 224 preview.
+- Reported: 23 December 2026.
 - What happened: a title showed "Weeb Central · Weeb Central" instead of its
   source and status.
 - Cause: the cards for installed sources' titles used the source's name for

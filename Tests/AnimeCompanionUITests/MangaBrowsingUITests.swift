@@ -76,7 +76,7 @@ final class MangaBrowsingUITests: XCTestCase {
         }
         sources.tap()
         let pinned = app.switches["manga-search-pinned-only"]
-        XCTAssertTrue(pinned.waitForExistence(timeout: 10))
+        XCTAssertTrue(pinned.waitForExistence(timeout: 10), app.debugDescription)
         if pinned.value as? String == "1" { pinned.tap() }
         XCTAssertTrue(app.buttons["manga-search-source-preview-en"].waitForExistence(timeout: 10))
         let result = app.buttons["unified-source-title-preview-en-/series/0"]
