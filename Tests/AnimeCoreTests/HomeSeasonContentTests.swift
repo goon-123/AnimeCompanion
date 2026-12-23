@@ -67,7 +67,7 @@ final class HomeSeasonContentTests: XCTestCase {
         let added: Set<HomeSection> = [.seasonCountdown, .nextSeason, .returningSeries, .tonightPick, .hallOfFame]
         XCTAssertTrue(added.isSubset(of: old.hidden)); XCTAssertTrue(old.hidden.contains(.search))
         XCTAssertEqual(Array(old.order.prefix(3)), [.reading, .seasonSpotlight, .search])
-        XCTAssertEqual(old.shortcuts, [.community, .library, nil]); XCTAssertEqual(old.size(for: .reading), .compact)
+        XCTAssertEqual(old.shortcuts.prefix(2), [.community, .library]); XCTAssertEqual(old.count(for: .reading), 3)
         var edited = old; edited.setVisible(.seasonCountdown, true); edited.move(.seasonCountdown, before: .reading)
         let reopened = HomePreferences(saved: edited.saved)
         XCTAssertEqual(reopened.visible.first, .seasonCountdown); XCTAssertEqual(reopened, edited)

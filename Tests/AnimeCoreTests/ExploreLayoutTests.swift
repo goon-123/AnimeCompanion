@@ -55,7 +55,7 @@ final class ExploreLayoutTests: XCTestCase {
 
     func testWidgetCanSitBetweenCatalogRowsAndKeepIndependentOptionsAfterRelaunch() {
         var home = HomePreferences()
-        home.setSize(.expanded, for: .watching)
+        home.setCount(10, for: .watching)
         home.setLayout(.compact, for: .news)
         let homeSaved = home.saved
         var explore = ExplorePreferences(surface: .anime)
@@ -64,10 +64,10 @@ final class ExploreLayoutTests: XCTestCase {
         let position = explore.order.firstIndex(of: .widget(.watching))!
         explore.move(fromOffsets: IndexSet(integer: position), toOffset: 2)
         explore.setVisible(.catalog(.trending), false)
-        explore.widgetOptions.setSize(.compact, for: .watching)
+        explore.widgetOptions.setCount(3, for: .watching)
         let restored = ExplorePreferences(surface: .anime, saved: explore.saved)
         XCTAssertEqual(restored.order[2], .widget(.watching))
-        XCTAssertEqual(restored.widgetOptions.size(for: .watching), .compact)
+        XCTAssertEqual(restored.widgetOptions.count(for: .watching), 3)
         XCTAssertEqual(restored.widgetOptions.layout(for: .news), .compact)
         XCTAssertFalse(restored.visible.contains(.catalog(.trending)))
         XCTAssertEqual(restored, explore)
@@ -117,11 +117,11 @@ final class ExploreLayoutTests: XCTestCase {
     }
     func testHomeShortcutChoicesAreCopiedAndThenStayIndependent() {
         var home = HomePreferences()
-        home.setShortcut(.community, at: 0); home.setShortcut(nil, at: 1)
+        home.setShortcuts([.community, .news])
         var explore = ExplorePreferences(surface: .grid)
         explore.addWidget(.featureLinks, copying: home)
         XCTAssertEqual(explore.widgetOptions.shortcuts, home.shortcuts)
-        explore.widgetOptions.setShortcut(.library, at: 0)
+        explore.widgetOptions.setShortcuts([.library, .news])
         explore.setVisible(.widget(.featureLinks), false)
         explore.addWidget(.featureLinks, copying: home)
         XCTAssertEqual(explore.widgetOptions.shortcuts[0], .library)

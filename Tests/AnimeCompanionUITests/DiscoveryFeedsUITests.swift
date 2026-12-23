@@ -62,7 +62,6 @@ final class DiscoveryFeedsUITests: XCTestCase {
 
         // Customize Home places it with the widgets.
         XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 10), app.debugDescription)
-        app.buttons["home-actions"].tap()
         app.buttons["home-customize"].tap()
         let hide = app.buttons["home-hide-feed-Harbor Picks"]
         scroll(app.scrollViews["home-dashboard"], to: hide, app)

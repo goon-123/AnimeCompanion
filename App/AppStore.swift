@@ -92,7 +92,9 @@ final class AppStore: ObservableObject {
         }
         if ProcessInfo.processInfo.arguments.contains("--ui-redesign-preview") {
             if ProcessInfo.processInfo.arguments.contains("--ui-reset-content-preferences") {
-                UserDefaults.standard.removeObject(forKey: HomePreferences.storageKey)
+                for key in [HomePreferences.storageKey, HomeColumns.storageKey, HomeHeaderBackdrop.storageKey, HomeReadingWidget.sourceKey, HomeCommunityWidget.filterKey] {
+                    UserDefaults.standard.removeObject(forKey: key)
+                }
                 UserDefaults.standard.removeObject(forKey: LibraryViewPresets.storageKey)
             }
             UserDefaults.standard.set(TabletLayout.sidebar.rawValue, forKey: TabletLayout.preferenceKey)

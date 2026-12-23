@@ -68,6 +68,7 @@ public enum SettingsAnchor: String, Hashable, Sendable {
     case readerDisplay, readerAnimation, readerNextChapter, readerHold, readerAutoScroll, readerAwake
     case libraryStart, saveCategories, airingCatchUp, autoComplete
     case adultAnime, mangaRatings, unrated
+    case homeColumns, homeHeader
     case imageCache
     case resetApp, setupGuide
 }
@@ -122,7 +123,9 @@ public enum SettingsIndex {
         .init("Complete at the final episode", "Moves a finished anime to Completed", "automatic completion watched tracking anilist finish", .watchTracking, .autoComplete),
         .init("Reading progress sync", "Send chapters read here to MangaBaka", "tracking tracker automatic manga chapter list linked", .mangaBaka),
         // Discovery & Home
-        .init("Home sections", "Choose and reorder what Home shows", "widgets dashboard rows start page customize feeds", .homeSections),
+        .init("Home sections", "Choose and reorder what Home shows", "widgets dashboard rows start page customize feeds edit size style shortcuts quick access", .homeSections),
+        .init("Home columns", "Widgets side by side on wide screens, or one column", "single column two columns ipad grid landscape home layout", .homeSections, .homeColumns, tabletOnly: true),
+        .init("Home header color", "Tints the top of Home with your current series", "artwork background gradient colour dynamic banner home", .homeSections, .homeHeader),
         .init("Explore settings", "Explore's design, rows and filters", "discover browse shelves spotlight featured poster rows layout dub filter season", .explore),
         .init("Adult anime (18+)", "Show or hide adult anime", "nsfw explicit mature hentai filter content", .content, .adultAnime),
         .init("Manga & novel ratings", "Which content ratings are shown", "nsfw explicit mature erotica pornographic suggestive safe adult filter content", .content, .mangaRatings),

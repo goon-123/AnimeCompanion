@@ -85,9 +85,9 @@ struct CompanionSearchLink: View {
                 Image(systemName: "magnifyingglass").font(visuals.enlarged ? .title2 : .subheadline).foregroundStyle(Theme.accent)
                 Text("Search anime, manga & novels").foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-            }.font(.subheadline).padding(.horizontal, 16).frame(minHeight: 52)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-                .overlay { RoundedRectangle(cornerRadius: 14).stroke(Theme.border) }.contentShape(Rectangle())
+            }.font(.subheadline).padding(.horizontal, 15).frame(minHeight: 44)
+                .background(Theme.surface, in: Capsule())
+                .overlay { Capsule().stroke(Theme.border) }.contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
 }

@@ -5,6 +5,7 @@ struct HomeSeasonWidget: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.homeVisuals) private var visuals
     @Environment(\.homeWidgetLayout) private var layout
+    @Environment(\.homeWidgetStyle) private var style
     let section: HomeSection
     let limit: Int
     let refreshID: Int
@@ -30,17 +31,12 @@ struct HomeSeasonWidget: View {
                     heading(countdown)
                     let values = items(at: timeline.date)
                     if !values.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(spacing: 12) {
-                                ForEach(values) { anime in
-                                    AnimeLink(id: anime.id) {
-                                        HomeAnimeBanner(anime: anime, caption: caption(anime))
-                                            .overlay(alignment: .topLeading) { if layout == .banner { badge(anime) } }
-                                            .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in min(layout == .compact ? visuals.value(300, 400) : (layout == .poster ? visuals.value(340, 460) : visuals.animeBannerLimit), width * (section == .tonightPick ? 1 : 0.92)) }
-                                    }.buttonStyle(.plain).accessibilityIdentifier("home-\(section.rawValue)-\(anime.id)")
-                                }
-                            }.scrollTargetLayout()
-                        }.scrollTargetBehavior(.viewAligned)
+                        HomeBannerShelf(items: values, single: section == .tonightPick) { anime in
+                            AnimeLink(id: anime.id) {
+                                HomeAnimeBanner(anime: anime, caption: caption(anime))
+                                    .overlay(alignment: .topLeading) { if layout == .banner && style != .list { badge(anime) } }
+                            }.buttonStyle(.plain).accessibilityIdentifier("home-\(section.rawValue)-\(anime.id)")
+                        }
                     } else if loading {
                         HomeWidgetEmpty(symbol: section.symbol, title: "Your next favorites await.", detail: "The seasonal lineup is loading.")
                     } else { emptyState(countdown) }
@@ -53,7 +49,7 @@ struct HomeSeasonWidget: View {
                         Button("Retry") { retry += 1 }.font(.caption.weight(.semibold))
                     }
                 }
-            }.accessibilityIdentifier("home-widget-" + section.rawValue)
+            }
                 .task(id: "\(countdown.next.label)-\(store.includeAdult)-\(refreshID)-\(activationID)-\(retry)") {
                     guard needsLineup else { return }
                     await load(countdown.next)
@@ -74,17 +70,13 @@ struct HomeSeasonWidget: View {
         default: return []
         }
     }
-    @ViewBuilder private func heading(_ countdown: HomeSeasonCountdown) -> some View {
-        HStack(alignment: .top) {
-            CompanionSectionHeading(title: section.title, subtitle: subtitle(countdown))
-            Spacer(minLength: 4)
+    private func heading(_ countdown: HomeSeasonCountdown) -> some View {
+        HomeWidgetHeader(title: section.title, detail: subtitle(countdown)) {
             if section == .tonightPick {
-                Button { pickOffset += 1 } label: { Image(systemName: "shuffle").font(visuals.toolbarIconFont).frame(minWidth: 44, minHeight: 44) }
-                    .accessibilityLabel("Choose another anime for tonight")
+                HomeMoreButton(label: "Choose another anime for tonight", symbol: "shuffle") { pickOffset += 1 }
             } else if needsLineup {
-                NavigationLink(value: DiscoveryRoute(category: .seasonal, selection: countdown.next)) {
-                    Image(systemName: "arrow.up.right.circle.fill").font(visuals.circleIconFont).frame(minWidth: 44, minHeight: 44)
-                }.accessibilityLabel("Browse " + countdown.next.label)
+                NavigationLink(value: DiscoveryRoute(category: .seasonal, selection: countdown.next)) { HomeMoreLabel() }
+                    .buttonStyle(.plain).padding(.trailing, -7).accessibilityLabel("Browse " + countdown.next.label)
             }
         }
     }
@@ -102,7 +94,7 @@ struct HomeSeasonWidget: View {
             if let date = anime.startDate, date.year != nil { return "PREMIERES · " + date.label.uppercased() }
             return "PREMIERE DATE TO BE ANNOUNCED"
         case .hallOfFame:
-            if layout != .banner, let score = store.entry(for: anime.id)?.score, score > 0 { return "YOUR SCORE · \(Int(score.rounded()))/100" }
+            if layout != .banner || style == .list, let score = store.entry(for: anime.id)?.score, score > 0 { return "YOUR SCORE · \(Int(score.rounded()))/100" }
             return "COMPLETED · YOUR COLLECTION"
         default:
             let next = (store.entry(for: anime.id)?.progressValue ?? 0) + 1
@@ -200,7 +192,7 @@ private struct HomeSeasonCountdownCard: View {
         }.foregroundStyle(.white).padding(18).background { background }.clipShape(RoundedRectangle(cornerRadius: Theme.radius))
     }
     private var cinematic: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 6) {
                 Circle().fill(tint).frame(width: 6, height: 6)
                 Text("NOW · " + countdown.current.label.uppercased()).font(.caption2.weight(.bold)).tracking(1)
@@ -245,7 +237,7 @@ private struct HomeSeasonCountdownCard: View {
                 }
                 Spacer(minLength: 0)
             }.foregroundStyle(.white)
-        }.padding(20).background { background }.clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+        }.padding(16).background { background }.clipShape(RoundedRectangle(cornerRadius: Theme.radius))
             .overlay { RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(tint.opacity(0.2), lineWidth: 1) }
             .contentShape(RoundedRectangle(cornerRadius: Theme.radius))
     }
@@ -255,7 +247,7 @@ private struct HomeSeasonCountdownCard: View {
                 .minimumScaleFactor(0.6).lineLimit(1).foregroundStyle(.white)
             Text(label).font(.system(.caption2, design: .rounded, weight: .bold)).tracking(1).foregroundStyle(tint)
                 .minimumScaleFactor(0.6).lineLimit(1)
-        }.frame(maxWidth: .infinity).padding(.vertical, 12).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+        }.frame(maxWidth: .infinity).padding(.vertical, 8).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.08), lineWidth: 1) }
     }
     private var background: some View {

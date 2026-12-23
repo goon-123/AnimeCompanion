@@ -26,6 +26,10 @@ final class StackNavigator: ObservableObject {
     func findReadingSource(for series: MangaBakaSeries, linkingTo target: MangaSourceLinkTarget? = nil) {
         open(MangaSearchRoute(series: series, linkingTo: target))
     }
+    /// For buttons, where a `PageLink` can't be used, such as a list being reordered.
+    func open<Page: View>(@ViewBuilder page: @escaping () -> Page) {
+        open(PageRoute(id: UUID(), inDetail: false, split: false, page: { AnyView(page()) }))
+    }
     func findReadingSource(for anime: Anime) {
         findReadingSource(titles: MangaSearchTitles.suggestions(for: anime))
     }

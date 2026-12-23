@@ -8,17 +8,17 @@ final class DefaultLayoutTests: XCTestCase {
     func testHomeShipsWithRequestedSectionsAndCatchUpShortcut() {
         let value = HomePreferences()
         XCTAssertEqual(value.visible, [.greeting, .search, .featureLinks, .welcome, .syncStatus,
-            .weekly, .news, .community, .watching, .reading, .airing, .shortcuts])
-        XCTAssertEqual(value.shortcuts, [.calendar, .catchUp, .news])
+            .weekly, .news, .community, .watching, .reading, .airing])
+        XCTAssertEqual(value.shortcuts, [.calendar, .catchUp, .news, .reading, .community, .sourcesPlayback, .recommendations, .settings])
         XCTAssertEqual(HomePreferences(saved: value.saved), value)
     }
     func testOldDefaultShortcutsUpgradeWithoutReplacingCustomizedSlots() {
         let stock = HomePreferences(saved: #"{"version":4,"order":["greeting"],"hidden":[],"shortcuts":["calendar","airing","news"]}"#)
-        XCTAssertEqual(stock.shortcuts, [.calendar, .catchUp, .news])
+        XCTAssertEqual(stock.shortcuts.prefix(3), [.calendar, .catchUp, .news])
         let custom = HomePreferences(saved: #"{"version":4,"order":["reading","greeting"],"hidden":["search"],"shortcuts":["community","airing","news"]}"#)
-        XCTAssertEqual(custom.shortcuts, [.community, .airing, .news])
+        XCTAssertEqual(custom.shortcuts.prefix(3), [.community, .airing, .news])
         var explicitAiring = HomePreferences()
-        explicitAiring.setShortcut(.airing, at: 1)
+        explicitAiring.setShortcuts([.calendar, .airing, .news])
         XCTAssertEqual(HomePreferences(saved: explicitAiring.saved).shortcuts, [.calendar, .airing, .news])
     }
     func testRemovedCinematicSpotlightCannotReturnThroughOldSavedLayouts() {

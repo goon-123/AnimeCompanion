@@ -1,3 +1,52 @@
+## Home redesign, edit mode and widget gallery (0.62.74, build 229)
+
+IPA link: added when the build is ready. CI: running.
+
+- **Airing this week** keeps its layout and is still the default. Small
+  touches: a day with several titles shows a card behind the first, covers
+  load onto their own colour, and changes fade in.
+- **Continue watching** opens with one large card for the latest show (still,
+  progress, time left, Resume) and smaller cards after it. Carousel, grid and
+  list are the other styles.
+- **Continue reading** is a row of covers with chapter, page, progress, source
+  and "3 new". It can also be featured, a grid or a condensed list.
+- **Up next** is only what hasn't aired, with countdowns. **Catch up** is only
+  what has, with the number waiting and a play button.
+- **Headlines** and **Community** are lower and denser, with natural times.
+  Community remembers This Season or My Shows.
+- **Quick access** now holds what "Your companion" did: up to 12 shortcuts as
+  icons, with or without names, in any order. Saved layouts carry over.
+- **New widgets**, hidden until added: New chapters, and This week's activity.
+- **Styles and sizes.** Most widgets have a style, Small, Medium or Large, and
+  an exact number of titles. Discovery feeds gain a low cover strip.
+- **Edit mode** has its own look: shorter widgets on a dotted page, with size,
+  settings, drag handle and remove on each. A long press on any widget offers
+  Edit, Change layout, Move and Remove.
+- **Widget gallery** draws every widget with covers already on the device. Tap
+  one to see it live and choose its style before adding it.
+- **Header.** Greeting and date share a line, search is lower, and it moves to
+  the bar once scrolled away. The top takes its color from the current series;
+  that can be turned off.
+- **iPad.** Smaller widgets sit side by side; each can be half or full width,
+  and single column is still a setting.
+
+### Phone checklist
+
+1. Home opens with your old order, hidden widgets and pinned feeds intact, and
+   Quick access has both your shortcuts and the old companion buttons.
+2. Resume on the large watching card, and play on a smaller one, start the
+   right episode. A reading cover reopens the right chapter and page.
+3. Edit Home: drag two widgets, change a size, remove one, add it back from the
+   gallery with another style. Close and reopen the app: all kept.
+4. Long-press a widget: Edit, Change layout, Move and Remove each work.
+5. Catch up and Up next don't list the same episode.
+6. Scroll Home top to bottom quickly: smooth, no covers flashing.
+7. Airing this week looks as it did.
+8. Airplane mode, then reopen: Home still shows its saved content.
+9. iPad, if you have it: widgets side by side, rotate, then Single column.
+
+---
+
 ## Sources in one sheet, MangaBaka linking and searchable settings (0.62.73, build 228)
 
 IPA link: added when the build is ready. CI: running.

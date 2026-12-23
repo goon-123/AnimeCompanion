@@ -5,7 +5,7 @@ final class ExperiencePreferencesTests: XCTestCase {
     func testLegacyHomeMigrationKeepsOrderAndHiddenChoicesAndAddsOptionalWidgetsHidden() {
         let repaired = HomePreferences(saved: #"{"order":["reading","reading","unknown"],"hidden":["watching","reading","airing","shortcuts","unknown"]}"#)
         let chrome: [HomeSection] = [.greeting, .search, .featureLinks, .welcome, .syncStatus]
-        XCTAssertEqual(Array(repaired.order.prefix(12)), chrome + [.weekly, .news, .community, .reading, .watching, .airing, .shortcuts])
+        XCTAssertEqual(Array(repaired.order.prefix(12)), chrome + [.weekly, .news, .community, .reading, .watching, .airing, .today])
         XCTAssertEqual(repaired.visible, chrome + [.weekly, .news, .community])
         XCTAssertTrue(HomeSection.optionalWidgets.isSubset(of: repaired.hidden))
         XCTAssertEqual(HomePreferences(saved: repaired.saved), repaired)
@@ -18,14 +18,14 @@ final class ExperiencePreferencesTests: XCTestCase {
     func testEveryWidgetCanBeHiddenAndRestoredWithoutLosingLayoutOrSizes() {
         var value = HomePreferences()
         value.move(.reading, before: .greeting)
-        value.setSize(.compact, for: .reading)
+        value.setCount(3, for: .reading)
         let order = value.order
         for section in HomeSection.allCases { value.setVisible(section, false) }
         XCTAssertTrue(value.visible.isEmpty)
         let reopened = HomePreferences(saved: value.saved)
         XCTAssertTrue(reopened.visible.isEmpty)
         XCTAssertEqual(reopened.order, order)
-        XCTAssertEqual(reopened.size(for: .reading), .compact)
+        XCTAssertEqual(reopened.count(for: .reading), 3)
         value.setVisible(.search, true)
         XCTAssertEqual(value.visible, [.search])
         value.setAllVisible(true)
@@ -39,8 +39,8 @@ final class ExperiencePreferencesTests: XCTestCase {
         value.setVisible(.search, false)
         value.move(.watching, before: .greeting)
         XCTAssertEqual(value.order.first, .watching)
-        value.move(.greeting, after: .shortcuts)
-        XCTAssertTrue(value.order.firstIndex(of: .greeting)! > value.order.firstIndex(of: .shortcuts)!)
+        value.move(.greeting, after: .airing)
+        XCTAssertTrue(value.order.firstIndex(of: .greeting)! > value.order.firstIndex(of: .airing)!)
         let unchanged = value
         value.move(.reading, before: .reading)
         value.move(.reading, after: .reading)
@@ -53,38 +53,19 @@ final class ExperiencePreferencesTests: XCTestCase {
         let value = HomePreferences(saved: #"{"version":2,"order":["search","search","retired"],"hidden":["search","retired"],"sizes":{"reading":"compact","planned":"enormous","retired":"expanded","greeting":"expanded"}}"#)
         XCTAssertEqual(value.order.first, .search)
         XCTAssertTrue(value.hidden.contains(.search))
-        XCTAssertEqual(value.size(for: .reading).itemLimit, 3)
-        XCTAssertEqual(value.size(for: .planned).itemLimit, 6)
-        XCTAssertEqual(value.size(for: .greeting), .standard)
+        XCTAssertEqual(value.count(for: .reading), 3)
+        XCTAssertEqual(value.count(for: .planned), 6)
+        XCTAssertEqual(value.count(for: .greeting), 0)
         XCTAssertEqual(HomePreferences(saved: value.saved), value)
-    }
-    func testShortcutSlotsSwapHideAndRoundTripWithoutChangingLayout() {
-        var value = HomePreferences()
-        let order = value.order
-        value.setShortcut(.community, at: 1)
-        XCTAssertEqual(value.shortcuts, [.calendar, .community, .news])
-        value.setShortcut(.news, at: 0)
-        XCTAssertEqual(value.shortcuts, [.news, .community, .calendar])
-        value.setShortcut(nil, at: 2)
-        value.setVisible(.featureLinks, false)
-        let reopened = HomePreferences(saved: value.saved)
-        XCTAssertEqual(reopened.shortcuts, [.news, .community, nil])
-        XCTAssertEqual(reopened.order, order)
-        XCTAssertTrue(reopened.hidden.contains(.featureLinks))
-        XCTAssertEqual(reopened, value)
-        value.setShortcut(.reading, at: 99)
-        XCTAssertEqual(value, reopened)
-        for index in 0..<3 { value.setShortcut(nil, at: index) }
-        XCTAssertEqual(HomePreferences(saved: value.saved).shortcuts, [nil, nil, nil])
     }
     func testShortcutMigrationPreservesOldLayoutAndNewBannersStartHidden() {
         let value = HomePreferences(saved: #"{"version":2,"order":["reading","featureLinks"],"hidden":["reading"],"sizes":{"reading":"compact"}}"#)
-        XCTAssertEqual(value.shortcuts, [.calendar, .catchUp, .news])
+        XCTAssertEqual(value.shortcuts.prefix(3), [.calendar, .catchUp, .news])
         XCTAssertEqual(Array(value.order.prefix(2)), [.reading, .featureLinks])
         XCTAssertTrue(value.hidden.isSuperset(of: [.seasonSpotlight, .nextEpisode, .watchlistBanners]))
-        XCTAssertEqual(value.size(for: .reading), .compact)
+        XCTAssertEqual(value.count(for: .reading), 3)
         let unknown = HomePreferences(saved: #"{"version":3,"order":[],"hidden":[],"shortcuts":["community","community","retired","library"]}"#)
-        XCTAssertEqual(unknown.shortcuts, [.community, nil, nil])
+        XCTAssertEqual(unknown.shortcuts, [.community, .library, .reading, .sourcesPlayback, .recommendations, .settings])
         XCTAssertEqual(HomePreferences(saved: unknown.saved), unknown)
     }
     func testExistingTabCustomizationMovesScheduleAndNewsIntoVisibleHome() {
@@ -101,7 +82,7 @@ final class ExperiencePreferencesTests: XCTestCase {
         XCTAssertEqual(legacy.visible, [.explore, .home, .library])
         XCTAssertFalse(legacy.saved.contains("schedule")); XCTAssertFalse(legacy.saved.contains("news"))
         let upgraded = HomePreferences(saved: #"{"order":["watching","reading","weekly","airing","shortcuts"],"hidden":["reading","weekly"]}"#)
-        XCTAssertEqual(Array(upgraded.order.prefix(12)), [.greeting, .search, .featureLinks, .welcome, .syncStatus, .watching, .reading, .weekly, .news, .community, .airing, .shortcuts])
+        XCTAssertEqual(Array(upgraded.order.prefix(12)), [.greeting, .search, .featureLinks, .welcome, .syncStatus, .watching, .reading, .weekly, .news, .community, .airing, .today])
         XCTAssertTrue(upgraded.hidden.contains(.reading)); XCTAssertTrue(upgraded.hidden.contains(.weekly))
         var hiddenNews = upgraded; hiddenNews.setVisible(.news, false)
         XCTAssertFalse(HomePreferences(saved: hiddenNews.saved).visible.contains(.news))

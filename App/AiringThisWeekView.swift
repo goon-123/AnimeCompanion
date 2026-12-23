@@ -14,6 +14,7 @@ struct AiringThisWeekView: View {
     @Environment(\.stackNavigator) private var navigator
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.homeVisuals) private var visuals
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var now = ScheduleClock.now
     @State private var chosenDay: HomeDaySelection?
     @State private var pendingAnimeID: Int?
@@ -62,7 +63,7 @@ struct AiringThisWeekView: View {
     private var weeklyContent: some View {
         let weeklyEvents = events
         let ids = trackedIDs
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 8) {
             heading
             HStack(alignment: .top, spacing: visuals.value(6, 10)) {
                 ForEach(week.days, id: \.self) { day in
@@ -75,7 +76,9 @@ struct AiringThisWeekView: View {
                     Text("Weekly schedule unavailable · Retry").font(.caption2).foregroundStyle(.secondary)
                 }.accessibilityHint(error)
             }
-        }.companionPanel(padding: visuals.value(14, 18)).accessibilityIdentifier("home-airing-week")
+        }.companionPanel(padding: visuals.value(14, 18))
+            .animation(AppMotion.content(reduceMotion), value: weeklyEvents.map(\.id))
+            .accessibilityElement(children: .contain).accessibilityIdentifier("home-airing-week")
     }
 
     private var heading: some View {
@@ -147,7 +150,7 @@ struct AiringThisWeekView: View {
                         GeometryReader { geometry in
                             ArtworkImage(url: anime.coverURL, pointSize: geometry.size.height) { image in
                                 image.resizable().scaledToFill()
-                            } placeholder: { Theme.surface }
+                            } placeholder: { PosterAccent(hex: anime.coverImage?.color)?.backdrop.color ?? Theme.surface }
                                 .frame(width: geometry.size.width, height: geometry.size.height).clipped()
                         }.clipShape(RoundedRectangle(cornerRadius: 9))
                     } else {
@@ -155,6 +158,13 @@ struct AiringThisWeekView: View {
                         RoundedRectangle(cornerRadius: 9)
                             .strokeBorder(isToday ? Theme.accent : Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: isToday ? 1.5 : 1, dash: [4, 4]))
                         if isToday { Image(systemName: "plus").font(visuals.enlarged ? .title2 : .headline).foregroundStyle(Theme.accent) }
+                    }
+                }
+                .background(alignment: .top) {
+                    // A second title that day shows as a card behind the first.
+                    if titles.count > 1 {
+                        RoundedRectangle(cornerRadius: 7).fill(PosterAccent(hex: titles[1].coverImage?.color)?.backdrop.color ?? Color.secondary.opacity(0.5))
+                            .padding(.horizontal, 4).offset(y: -3)
                     }
                 }
                 .overlay {

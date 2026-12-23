@@ -1,3 +1,30 @@
+## Home redesign, edit mode and widget gallery (0.62.74, build 229)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- Home's layout model is `HomePreferences.swift` in AnimeCore (version 7 JSON,
+  tested in `HomeLayoutTests`). A new widget is a `HomeSection` case plus its
+  `styles`, `supportsLayout`, `defaultCount` and `category`; the editor,
+  gallery and settings read those, so nothing else lists widgets by hand.
+- `HomeWidgetContent` is the only place a section becomes a view, for Home and
+  Explore. It sets `homeWidgetStyle` and `homeWidgetLayout`. Build new widgets
+  from `HomeWidgetKit.swift` (header, shelf, cover, pill, row panel, tile).
+- `homeVisuals.width` is the space a widget has. Read it instead of the size
+  class: on iPad a widget may share its line. `homeShelfInset` is how far a
+  shelf may run past the widget to reach the screen's edge.
+- `HomeSection.shortcuts` ("Your companion") is retired. It stays readable for
+  Explore layouts that have it, which is why `allCases` is written out.
+- The gallery's drawings (`HomeWidgetMiniature`) use covers already on the
+  device and request nothing. Only the page for one widget shows it live.
+- Pages opened from a list in edit mode use `navigator?.open { Page() }`, not
+  `navigationDestination(isPresented:)`: links on such a page would open
+  underneath it.
+- Per-widget preferences outside the layout: `home.reading.showsSource.v1`,
+  `home.community.filter.v1`, `home.columns.v1`, `home.headerArtwork.v1`. All
+  are in `DeviceSync`.
+
+---
+
 ## Sources in one sheet, MangaBaka linking and searchable settings (0.62.73, build 228)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

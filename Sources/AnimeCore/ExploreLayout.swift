@@ -171,7 +171,7 @@ public struct ExplorePreferences: Equatable, Sendable {
             if let row = ExploreCatalogRow(rawValue: entry.key), row.supportsCardSize, surface.catalog.contains(row),
                let size = ExploreCollectionSize(rawValue: entry.value) { result[row] = size }
         }
-        widgetOptions = HomePreferences(saved: value?.widgets)
+        widgetOptions = HomePreferences(saved: value?.widgets, mergesCompanion: false)
         if usesDefaults && surface == .anime {
             widgetOptions.setLayout(.banner, for: .seasonCountdown)
         }
@@ -193,11 +193,7 @@ public struct ExplorePreferences: Equatable, Sendable {
     public mutating func addWidget(_ section: HomeSection, copying home: HomePreferences) {
         let row = ExploreRow.widget(section)
         if !order.contains(row) {
-            widgetOptions.setSize(home.size(for: section), for: section)
-            widgetOptions.setLayout(home.layout(for: section), for: section)
-            if section == .featureLinks {
-                for (index, shortcut) in home.shortcuts.enumerated() { widgetOptions.setShortcut(shortcut, at: index) }
-            }
+            widgetOptions.copyOptions(section, from: home)
         }
         setVisible(row, true)
     }

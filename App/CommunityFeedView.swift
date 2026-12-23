@@ -201,15 +201,20 @@ struct HomeCommunityWidget: View {
     @Environment(\.homeVisuals) private var visuals
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(CommunityDestination.storageKey) private var savedSource = CommunityDestination.aniList.rawValue
+    @Environment(\.homeWidgetStyle) private var style
+    @Environment(\.dynamicTypeSize) private var textSize
+    static let filterKey = "home.community.filter.v1"
+    var limit = 3
     let refreshID: Int
     var activationID = 0
-    @State private var filter = CommunityFilter.season
+    @AppStorage(HomeCommunityWidget.filterKey) private var savedFilter = CommunityFilter.season.rawValue
     @State private var threads: [CommunityThread] = []
     @State private var loading = true
     @State private var failed = false
     @State private var attempt = UUID()
     @State private var appliedRefreshID = 0
     @State private var loadedKey = ""
+    private var filter: CommunityFilter { CommunityFilter(rawValue: savedFilter)?.feedFilter ?? .season }
     private var source: CommunityDestination { CommunityDestination(preference: savedSource) }
     private var progress: [Int: Int] { Dictionary(store.entries.map { ($0.mediaId, $0.progressValue) }, uniquingKeysWith: max) }
     private var libraryIDs: [Int] {
@@ -220,24 +225,39 @@ struct HomeCommunityWidget: View {
     private var requestKey: String { "\(source)-\(filter)-\(SeasonSelection.current().label)-\(store.includeAdult)-\(store.viewer?.id ?? 0)-\(filter == .myShows ? libraryIDs : [])" }
     private var previews: [CommunityThread] {
         guard loadedKey == requestKey else { return [] }
-        return Array(threads.filter { store.includeAdult || !$0.media.contains { $0.isAdult == true } }.prefix(2))
+        return Array(threads.filter { store.includeAdult || !$0.media.contains { $0.isAdult == true } }.prefix(limit))
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                CompanionSectionHeading(title: "Community")
-                CommunitySourcePicker()
-                PageLink { CommunityFeedView(initialFilter: filter) } label: {
-                    Image(systemName: "arrow.up.right.circle.fill").font(visuals.circleIconFont).foregroundStyle(Theme.accent).frame(minWidth: 44, minHeight: 44)
-                }.accessibilityLabel("Open Community")
+        VStack(alignment: .leading, spacing: 10) {
+            HomeWidgetHeader(title: "Community") {
+                Menu {
+                    Picker("Discussions", selection: $savedFilter) { ForEach(CommunityFilter.feedCases) { Text($0.title).tag($0.rawValue) } }
+                } label: {
+                    HStack(spacing: 4) { Text(filter.title); Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold)) }
+                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent).padding(.horizontal, 10).frame(minHeight: 30)
+                        .background(Theme.accent.opacity(0.12), in: Capsule()).frame(minHeight: 44).contentShape(Rectangle())
+                }.accessibilityLabel("Discussions").accessibilityValue(filter.title).accessibilityIdentifier("home-community-filter")
+                PageLink { CommunityFeedView(initialFilter: filter) } label: { HomeMoreLabel() }
+                    .buttonStyle(.plain).padding(.trailing, -7).accessibilityLabel("Open Community").accessibilityIdentifier("home-community-open")
             }
             Group {
-                Picker("Discussions", selection: $filter) { ForEach(CommunityFilter.feedCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
-                ForEach(previews) { thread in
-                    PageLink { CommunityThreadReader(thread: thread) } label: {
-                        CommunityThreadRow(thread: thread, title: thread.previewTitle(progress: progress),
-                            hiddenPreview: thread.hidesPreview(progress: progress))
-                    }.buttonStyle(.plain)
+                if !previews.isEmpty {
+                    if style == .carousel && !textSize.isAccessibilitySize {
+                        HomeShelf {
+                            ForEach(previews) { thread in
+                                link(thread) {
+                                    HomeCommunityRow(thread: thread, title: thread.previewTitle(progress: progress), hidden: thread.hidesPreview(progress: progress), lines: 3)
+                                        .padding(12).frame(width: min(visuals.value(276, 340), visuals.pageWidth * 0.86), height: 112, alignment: .top)
+                                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.border) }
+                                }
+                            }
+                        }
+                    } else {
+                        HomeRowPanel(items: previews) { thread in
+                            link(thread) { HomeCommunityRow(thread: thread, title: thread.previewTitle(progress: progress), hidden: thread.hidesPreview(progress: progress)) }
+                        }
+                    }
                 }
                 if loading && previews.isEmpty { HomeRowPlaceholder(height: visuals.value(144, 180)) }
                 else if previews.isEmpty {
@@ -249,8 +269,11 @@ struct HomeCommunityWidget: View {
             }
         }.animation(AppMotion.content(reduceMotion), value: previews.map(\.id))
             .animation(AppMotion.content(reduceMotion), value: loading)
-            .companionPanel().accessibilityIdentifier("home-community-widget")
+            .accessibilityElement(children: .contain).accessibilityIdentifier("home-community-widget")
             .task(id: "\(requestKey)-\(refreshID)-\(activationID)") { await load() }
+    }
+    private func link<Label: View>(_ thread: CommunityThread, @ViewBuilder label: () -> Label) -> some View {
+        PageLink { CommunityThreadReader(thread: thread) } label: { label() }.buttonStyle(.plain)
     }
     @MainActor private func load() async {
         let current = UUID(); attempt = current
@@ -287,5 +310,37 @@ struct HomeCommunityWidget: View {
             guard attempt == current, requestKey == key else { return }
             threads = result.value.threads; loadedKey = key; appliedRefreshID = refreshID
         } catch is CancellationError {} catch { if attempt == current { failed = true } }
+    }
+}
+
+/// One discussion in two or three lines. Titles that could spoil an unwatched
+/// episode arrive here already replaced.
+private struct HomeCommunityRow: View {
+    @Environment(\.homeVisuals) private var visuals
+    @Environment(\.dynamicTypeSize) private var textSize
+    let thread: CommunityThread
+    let title: String
+    let hidden: Bool
+    var lines = 2
+    var body: some View {
+        HStack(alignment: .top, spacing: 11) {
+            if !textSize.isAccessibilitySize {
+                ArtworkImage(url: thread.media.first?.coverURL, pointSize: 60) { $0.resizable().scaledToFill() } placeholder: {
+                    LinearGradient(colors: [Theme.accent.opacity(0.25), Theme.secondarySurface], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        .overlay { Image(systemName: "bubble.left.and.bubble.right").font(.caption).foregroundStyle(Theme.accent) }
+                }.frame(width: visuals.value(40, 50), height: visuals.value(40, 50)).clipShape(Circle()).accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.primary).lineLimit(textSize.isAccessibilitySize ? nil : lines)
+                HStack(spacing: 7) {
+                    if let name = thread.seriesName, !title.contains(name) { Text(name).foregroundStyle(Theme.accent).lineLimit(1) }
+                    if let count = thread.commentCount {
+                        Label(count.formatted(), systemImage: "bubble.right").labelStyle(.titleAndIcon).fixedSize().accessibilityLabel("\(count) comments")
+                    }
+                    if let date = thread.activityAt { Text(min(date, .now).formatted(.relative(presentation: .named))).fixedSize() }
+                    if hidden { Image(systemName: "eye.slash").accessibilityLabel("Preview hidden: episode not watched yet") }
+                }.font(.caption2).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }.multilineTextAlignment(.leading).contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
 }

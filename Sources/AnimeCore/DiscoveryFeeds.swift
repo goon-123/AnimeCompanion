@@ -75,11 +75,12 @@ public struct DiscoveryFeedQuery: Codable, Hashable, Sendable {
 }
 
 public enum DiscoveryFeedStyle: String, Codable, CaseIterable, Identifiable, Sendable {
-    case carousel, grid, featured, compact
+    case carousel, shelf, grid, featured, compact
     public var id: String { rawValue }
     public var title: String {
         switch self {
         case .carousel: return "Carousel"
+        case .shelf: return "Cover strip"
         case .grid: return "Grid"
         case .featured: return "Featured card"
         case .compact: return "Compact card"
@@ -88,6 +89,7 @@ public enum DiscoveryFeedStyle: String, Codable, CaseIterable, Identifiable, Sen
     public var detail: String {
         switch self {
         case .carousel: return "A row of covers to swipe through."
+        case .shelf: return "Small covers in a low strip, without titles."
         case .grid: return "A tidy grid of small covers."
         case .featured: return "A large card with a cover collage."
         case .compact: return "One slim row that opens the feed."
@@ -96,6 +98,7 @@ public enum DiscoveryFeedStyle: String, Codable, CaseIterable, Identifiable, Sen
     public var symbol: String {
         switch self {
         case .carousel: return "rectangle.split.3x1"
+        case .shelf: return "square.stack.3d.down.right"
         case .grid: return "square.grid.3x2"
         case .featured: return "rectangle.stack"
         case .compact: return "rectangle"

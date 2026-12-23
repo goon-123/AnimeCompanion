@@ -191,7 +191,7 @@ extension XCUIApplication {
         if title == "Schedule" || title == "Airing Now" || title == "News" {
             let home = appTab("Home")
             if home.waitForExistence(timeout: 10) { home.tap() }
-            // Home's shortcut tiles take their card's "home-widget-…" name, so match the label too.
+            // Quick access names each shortcut; an older layout's tile is found by its label.
             let id = title == "Schedule" ? "home-open-schedule" : (title == "Airing Now" ? "home-open-airing" : "home-open-news")
             let label = title == "Schedule" ? "Calendar," : title + ","
             let action = buttons.matching(NSPredicate(format: "identifier == %@ OR (identifier BEGINSWITH 'home-widget-' AND label BEGINSWITH %@)", id, label)).firstMatch

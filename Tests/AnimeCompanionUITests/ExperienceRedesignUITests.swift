@@ -68,7 +68,7 @@ final class ExperienceRedesignUITests: XCTestCase {
         XCTAssertNotEqual(app.switches["home-visible-reading"].value as? String, previous)
         tap(app.buttons["Restore Home layout"], in: app)
         app.buttons["Restore layout"].tap(); app.buttons["Done"].firstMatch.tap()
-        app.buttons["home-customize"].tap()
+        app.buttons["home-finish-editing"].tap()
         capture("Redesign-Home-Dark")
         tap(app.buttons["home-open-schedule"], in: app)
         XCTAssertTrue(app.buttons["schedule-week"].waitForExistence(timeout: 15))

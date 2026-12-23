@@ -31,20 +31,14 @@ struct HomeBannerWidget: View {
     }
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { timeline in
-            VStack(alignment: .leading, spacing: 12) {
-                CompanionSectionHeading(title: section.title, subtitle: subtitle)
+            VStack(alignment: .leading, spacing: 10) {
+                HomeWidgetHeader(title: section.title, detail: subtitle)
                 let values = items(at: timeline.date)
                 if !values.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 12) {
-                            ForEach(values) { anime in
-                                AnimeLink(id: anime.id) {
-                                    HomeAnimeBanner(anime: anime, caption: caption(for: anime))
-                                        .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in min(layout == .compact ? visuals.value(300, 400) : (layout == .poster ? visuals.value(340, 460) : visuals.animeBannerLimit), width * (section == .nextEpisode ? 1 : 0.92)) }
-                                }.buttonStyle(.plain).accessibilityIdentifier("home-banner-\(section.rawValue)-\(anime.id)")
-                            }
-                        }.scrollTargetLayout()
-                    }.scrollTargetBehavior(.viewAligned)
+                    HomeBannerShelf(items: values, single: section == .nextEpisode) { anime in
+                        AnimeLink(id: anime.id) { HomeAnimeBanner(anime: anime, caption: caption(for: anime)) }
+                            .buttonStyle(.plain).accessibilityIdentifier("home-banner-\(section.rawValue)-\(anime.id)")
+                    }
                 } else if loading {
                     ProgressView("Loading spotlight…").frame(maxWidth: .infinity, minHeight: 120).companionPanel()
                 } else {
@@ -87,6 +81,30 @@ struct HomeBannerWidget: View {
     }
 }
 
+/// Banners in a row, or stacked as slim cards in the list style.
+struct HomeBannerShelf<Card: View>: View {
+    @Environment(\.homeVisuals) private var visuals
+    @Environment(\.homeWidgetLayout) private var layout
+    @Environment(\.homeWidgetStyle) private var style
+    let items: [Anime]
+    /// One card takes the whole line.
+    var single = false
+    @ViewBuilder let card: (Anime) -> Card
+    private var width: CGFloat {
+        if single { return visuals.pageWidth }
+        let limit = layout == .compact ? visuals.value(280, 380) : (layout == .poster ? visuals.value(310, 440) : visuals.value(340, 560))
+        return min(limit, visuals.pageWidth * 0.94)
+    }
+    var body: some View {
+        if single, let first = items.first { card(first) }
+        else if style == .list {
+            VStack(spacing: 8) { ForEach(items) { card($0) } }.environment(\.homeWidgetLayout, .compact)
+        } else {
+            HomeShelf { ForEach(items) { card($0).frame(width: width) } }
+        }
+    }
+}
+
 struct HomeAnimeBanner: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.homeVisuals) private var visuals
@@ -103,7 +121,7 @@ struct HomeAnimeBanner: View {
         let width = compact ? visuals.value(44, 60) : visuals.value(88, 104)
         return HStack(spacing: 14) {
             ArtworkImage(url: anime.coverURL, pointSize: width * 1.45) { $0.resizable().scaledToFill() } placeholder: { Theme.accent.opacity(0.15) }
-                .frame(width: width, height: width * 1.45).clipped().clipShape(RoundedRectangle(cornerRadius: 10)).accessibilityHidden(true)
+                .frame(width: width, height: width * 1.45).clipped().clipShape(RoundedRectangle(cornerRadius: 9)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 7) {
                 Text(caption).font(.caption2.weight(.bold)).foregroundStyle(Theme.accent).lineLimit(2)
                 Text(anime.displayTitle).font(compact ? .subheadline.weight(.semibold) : .headline).foregroundStyle(.primary).lineLimit(compact ? 2 : 3)
@@ -112,7 +130,16 @@ struct HomeAnimeBanner: View {
                         .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
-        }.companionPanel(padding: compact ? 12 : 14).accessibilityElement(children: .combine)
+        }.padding(compact ? 10 : 12)
+            .background {
+                RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.surface)
+                if let tint = PosterAccent(hex: anime.coverImage?.color)?.color {
+                    RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
+                        .fill(LinearGradient(colors: [tint.opacity(0.28), tint.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                }
+            }
+            .overlay { RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(Theme.border).allowsHitTesting(false) }
+            .contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
     private var cinematic: some View {
         GeometryReader { geometry in
@@ -125,7 +152,7 @@ struct HomeAnimeBanner: View {
                 LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.93)], startPoint: .top, endPoint: .bottom)
                 HStack(alignment: .bottom, spacing: 12) {
                     ArtworkImage(url: anime.coverURL, pointSize: visuals.bannerCover * 1.45) { $0.resizable().scaledToFill() } placeholder: { Theme.accent.opacity(0.25) }
-                        .frame(width: visuals.bannerCover, height: visuals.value(80, 122)).clipShape(RoundedRectangle(cornerRadius: 9)).accessibilityHidden(true)
+                        .frame(width: visuals.bannerCover, height: visuals.value(76, 112)).clipShape(RoundedRectangle(cornerRadius: 9)).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(caption).font(.caption2.weight(.bold)).foregroundStyle(.white.opacity(0.82))
                         Text(anime.displayTitle).font(.headline).foregroundStyle(.white).lineLimit(textSize.isAccessibilitySize ? 4 : 2)

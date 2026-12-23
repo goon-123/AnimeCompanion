@@ -21,14 +21,15 @@ struct HomeWidgetFrame<Content: View>: View {
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
     let slot: HomeSlot
     @Binding var saved: String
-    @Binding var editing: Bool
+    let editing: Bool
     @Binding var dragging: HomeSlot?
-    @State private var customizingShortcuts = false
+    let edit: () -> Void
+    let configure: () -> Void
     @State private var editor: DiscoveryFeedEditorRequest?
     let content: Content
-    init(slot: HomeSlot, saved: Binding<String>, editing: Binding<Bool>, dragging: Binding<HomeSlot?>,
+    init(slot: HomeSlot, saved: Binding<String>, editing: Bool, dragging: Binding<HomeSlot?>, edit: @escaping () -> Void, configure: @escaping () -> Void,
          @ViewBuilder content: () -> Content) {
-        self.slot = slot; _saved = saved; _editing = editing; _dragging = dragging; self.content = content()
+        self.slot = slot; _saved = saved; self.editing = editing; _dragging = dragging; self.edit = edit; self.configure = configure; self.content = content()
     }
     private var preferences: HomePreferences { HomePreferences(saved: saved) }
     private var feeds: DiscoveryFeeds { DiscoveryFeeds(saved: savedFeeds) }
@@ -36,72 +37,103 @@ struct HomeWidgetFrame<Content: View>: View {
     private var visible: [HomeSlot] { preferences.visibleSlots(feeds: Set(feeds.items.map(\.id))) }
     private var title: String { slot.section?.title ?? feed?.name ?? "Discovery feed" }
     private var name: String { slot.section?.rawValue ?? ("feed-" + (feed?.name ?? slot.id)) }
-    private var hideTitle: String { slot.feedID == nil ? "Hide widget" : "Unpin from Home" }
+    private var hideTitle: String { slot.feedID == nil ? "Remove widget" : "Unpin from Home" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: editing ? 8 : 0) {
             if editing { controls }
-            content.environment(\.homeWidgetLayout, slot.section.map(preferences.layout(for:)) ?? .banner).disabled(editing).allowsHitTesting(!editing)
-        }.padding(editing ? 12 : 0)
-            .overlay {
+            content.disabled(editing).allowsHitTesting(!editing).fixedSize(horizontal: false, vertical: editing)
+                // A look at the widget is enough to arrange it; the page stays short.
+                .frame(maxHeight: editing ? Self.previewHeight : nil, alignment: .top)
+                // A plain rectangle clip, which costs nothing while scrolling. Outside
+                // editing it leaves room for shadows and shelves that reach the edge.
+                .clipShape(Rectangle().inset(by: editing ? 0 : -80))
+                .overlay(alignment: .bottom) {
+                    if editing {
+                        LinearGradient(colors: [Theme.background.opacity(0), Theme.background], startPoint: .top, endPoint: .bottom).frame(height: 36).allowsHitTesting(false)
+                    }
+                }
+        }.padding(editing ? 10 : 0)
+            .background {
                 if editing {
-                    RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.accent.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
-                        .allowsHitTesting(false)
+                    RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.background)
+                        .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
                 }
             }
+            .overlay {
+                if editing {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .strokeBorder(dragging == slot ? Theme.accent : Theme.accent.opacity(0.3), lineWidth: dragging == slot ? 2 : 1).allowsHitTesting(false)
+                }
+            }
+            .scaleEffect(editing && dragging == slot ? 0.97 : 1)
             .contentShape(Rectangle())
             .contextMenu {
                 if let feed { DiscoveryFeedMenu(feed: feed) { editor = .edit(feed) }; Divider() }
-                Button("Edit Home", systemImage: "slider.horizontal.3") { editing = true }
-                shortcutActions
-                moveActions
-                layoutActions
-                sizeActions
+                Button("Edit widget", systemImage: "slider.horizontal.3") { configure() }
+                layoutMenu
+                Menu("Move widget", systemImage: "arrow.up.arrow.down") { moveActions }
+                Button("Edit Home", systemImage: "square.grid.2x2") { edit() }
                 Button(hideTitle, systemImage: slot.feedID == nil ? "minus.circle" : "pin.slash", role: .destructive) { hide() }
-            }
-            .sheet(isPresented: $customizingShortcuts) {
-                AppNavigationStack {
-                    HomeShortcutCustomizationView(savedOverride: $saved).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { customizingShortcuts = false } } }
-                }
             }
             .discoveryFeedEditor($editor)
             .onDrop(of: [HomeWidgetDrag.type], delegate: HomeWidgetDropDelegate(target: slot, saved: $saved, dragging: $dragging, enabled: editing))
-            // A feed keeps its own "discovery-feed-…" identifier.
+            // Widgets keep their own controls' names; a feed keeps "discovery-feed-…".
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier(ifPresent: slot.feedID == nil ? "home-widget-" + name : nil)
-            .accessibilityAction(named: "Edit Home") { editing = true }
+            .accessibilityAction(named: "Edit widget") { configure() }
+            .accessibilityAction(named: "Edit Home") { edit() }
             .accessibilityAction(named: hideTitle) { hide() }
             .accessibilityAction(named: "Move up") { move(by: -1) }
             .accessibilityAction(named: "Move down") { move(by: 1) }
     }
+    private static var previewHeight: CGFloat { 150 }
     private var controls: some View {
-        HStack(spacing: 8) {
-            Button { hide() } label: {
-                Image(systemName: "minus.circle.fill").font(visuals.toolbarIconFont).foregroundStyle(.red).frame(width: 44, height: 44)
-            }.buttonStyle(.plain).accessibilityLabel(slot.feedID == nil ? "Hide \(title)" : "Unpin \(title)").accessibilityIdentifier("home-hide-" + name)
-            if let feed {
-                Label(title, systemImage: feed.symbol).font(.caption.weight(.semibold)).foregroundStyle(feed.accent.color)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Text(title).font(.caption.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
+        VStack(spacing: 4) {
+            HStack(spacing: 2) {
+                Button { hide() } label: {
+                    Image(systemName: "minus.circle.fill").font(.title3).symbolRenderingMode(.palette).foregroundStyle(.white, .red).frame(width: 40, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel(slot.feedID == nil ? "Hide \(title)" : "Unpin \(title)").accessibilityIdentifier("home-hide-" + name)
+                Label(title, systemImage: slot.section?.symbol ?? feed?.symbol ?? "rectangle").font(.subheadline.weight(.semibold)).lineLimit(1)
+                    .foregroundStyle(feed?.accent.color ?? Color.primary).frame(maxWidth: .infinity, alignment: .leading)
+                Button { configure() } label: {
+                    Image(systemName: "gearshape.fill").foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel("Settings for \(title)").accessibilityIdentifier("home-configure-" + name)
+                Menu {
+                    if let feed { Button("Edit feed", systemImage: "slider.horizontal.3") { editor = .edit(feed) } }
+                    layoutMenu
+                    moveActions
+                } label: {
+                    Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 40, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel("Options for \(title)").accessibilityIdentifier("home-options-" + name)
+                Image(systemName: "line.3.horizontal").font(.title3).foregroundStyle(Theme.accent).frame(width: 44, height: 44)
+                    .contentShape(Rectangle()).onDrag { dragging = slot; return HomeWidgetDrag.provider(for: slot) }
+                    .accessibilityLabel("Reorder \(title)").accessibilityHint("Use Move up or Move down actions, or drag to a new position")
+                    .accessibilityIdentifier("home-drag-" + name)
+            }.buttonStyle(.plain)
+            if let section = slot.section, section.supportsLayout {
+                Picker("Size", selection: Binding(get: { preferences.layout(for: section) }, set: { value in update { $0.setLayout(value, for: section) } })) {
+                    ForEach(HomeWidgetLayout.allCases) { Text($0.title).tag($0) }
+                }.pickerStyle(.segmented).accessibilityLabel("Size of \(title)").accessibilityIdentifier("home-edit-size-" + name)
             }
-            Menu {
-                if let feed {
-                    Button("Edit feed", systemImage: "slider.horizontal.3") { editor = .edit(feed) }
-                    DiscoveryFeedStylePicker(feed: feed)
-                }
-                shortcutActions; moveActions; layoutActions; sizeActions
-            } label: {
-                Image(systemName: "ellipsis.circle").font(visuals.toolbarIconFont).frame(width: 44, height: 44)
-            }.accessibilityLabel("Options for \(title)").accessibilityIdentifier("home-options-" + name)
-            Image(systemName: "line.3.horizontal").font(visuals.toolbarIconFont).foregroundStyle(Theme.accent).frame(width: 44, height: 44)
-                .contentShape(Rectangle()).onDrag { dragging = slot; return HomeWidgetDrag.provider(for: slot) }
-                .accessibilityLabel("Reorder \(title)").accessibilityHint("Use Move up or Move down actions, or drag to a new position")
-                .accessibilityIdentifier("home-drag-" + name)
         }
     }
-    @ViewBuilder private var shortcutActions: some View {
-        if slot.section == .featureLinks {
-            Button("Customize shortcuts", systemImage: "slider.horizontal.3") { customizingShortcuts = true }
+    /// Style and size without leaving the page.
+    @ViewBuilder private var layoutMenu: some View {
+        if let feed { DiscoveryFeedStylePicker(feed: feed) }
+        else if let section = slot.section, section.supportsLayout || !section.styles.isEmpty {
+            Menu("Change layout", systemImage: "rectangle.3.group") {
+                if !section.styles.isEmpty {
+                    Picker("Style", selection: Binding(get: { preferences.style(for: section) }, set: { value in update { $0.setStyle(value, for: section) } })) {
+                        ForEach(section.styles) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                    }
+                }
+                if section.supportsLayout {
+                    Picker("Size", selection: Binding(get: { preferences.layout(for: section) }, set: { value in update { $0.setLayout(value, for: section) } })) {
+                        ForEach(HomeWidgetLayout.allCases) { Text($0.title).tag($0) }
+                    }
+                }
+            }
         }
     }
     @ViewBuilder private var moveActions: some View {
@@ -114,27 +146,6 @@ struct HomeWidgetFrame<Content: View>: View {
         Button("Move to bottom", systemImage: "arrow.down.to.line") {
             if let last = visible.last { update { $0.move(slot, after: last) } }
         }.disabled(visible.last == slot)
-    }
-    @ViewBuilder private var layoutActions: some View {
-        if let section = slot.section, section.supportsLayout {
-            Picker("Widget layout", selection: Binding(get: { preferences.layout(for: section) }, set: { layout in update { $0.setLayout(layout, for: section) } })) {
-                ForEach(HomeWidgetLayout.allCases) { layout in Text(layout.title).tag(layout) }
-            }
-        }
-    }
-    @ViewBuilder private var sizeActions: some View {
-        if let section = slot.section, section.supportsItemLimit {
-            Menu("Preview items") {
-                ForEach(HomeWidgetSize.allCases) { size in
-                    Button {
-                        update { $0.setSize(size, for: section) }
-                    } label: {
-                        if preferences.size(for: section) == size { Label("\(size.title) · \(size.itemLimit)", systemImage: "checkmark") }
-                        else { Text("\(size.title) · \(size.itemLimit)") }
-                    }
-                }
-            }
-        }
     }
     private func hide() {
         switch slot {

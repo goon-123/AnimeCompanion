@@ -78,6 +78,10 @@ struct DiscoveryFeedSection: View {
     @ObservedObject private var slot: DiscoveryFeedLoader.Slot
     private var loader: DiscoveryFeedLoader { .shared }
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.homeShelfInset) private var shelfInset
+    @Environment(\.homeVisuals) private var visuals
+    /// Home pads its widgets; covers still slide in from the screen's edge.
+    private var bleed: CGFloat { inset == 0 ? shelfInset : 0 }
     let feed: DiscoveryFeed
     var inset: CGFloat
     /// Results for the editor's live preview, instead of the feed's saved ones.
@@ -100,6 +104,7 @@ struct DiscoveryFeedSection: View {
         Group {
             switch feed.style {
             case .carousel: carousel(items)
+            case .shelf: shelf(items)
             case .grid: grid(items)
             case .featured: featured(items)
             case .compact: compact(items)
@@ -176,8 +181,8 @@ struct DiscoveryFeedSection: View {
                                 MangaBakaCard(series: series, width: 128).overlay(alignment: .topTrailing) { newMark(series) }
                             }.buttonStyle(.plain)
                         }
-                    }.padding(.horizontal, inset)
-                }
+                    }.padding(.horizontal, inset + bleed)
+                }.padding(.horizontal, -bleed)
             } else if loadingPlaceholders {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 14) {
@@ -189,8 +194,30 @@ struct DiscoveryFeedSection: View {
         }
     }
 
+    /// Covers only, in the space of one line of a carousel.
+    private func shelf(_ items: [MangaBakaSeries]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            header(items).padding(.horizontal, inset)
+            if !items.isEmpty || loadingPlaceholders {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 8) {
+                        if items.isEmpty {
+                            ForEach(0..<8, id: \.self) { _ in RoundedRectangle(cornerRadius: 9).fill(feed.accent.color.opacity(0.10)).frame(width: 74, height: 107) }
+                        }
+                        ForEach(items.prefix(DiscoveryFeedResults.previewLimit)) { series in
+                            NavigationLink(value: MangaBakaSeriesRoute(series: series)) {
+                                MangaBakaCover(series: series, width: 74, cornerRadius: 9).overlay(alignment: .topTrailing) { newMark(series) }
+                            }.buttonStyle(.plain).accessibilityLabel(series.displayTitle)
+                        }
+                    }.padding(.horizontal, inset + bleed)
+                }.frame(height: 108).padding(.horizontal, -bleed)
+            }
+            status(items).padding(.horizontal, inset)
+        }
+    }
+
     private func grid(_ items: [MangaBakaSeries]) -> some View {
-        let columns = sizeClass == .regular ? 6 : 3
+        let columns = visuals.width > 0 ? (visuals.width >= 640 ? 6 : 3) : (sizeClass == .regular ? 6 : 3)
         return VStack(alignment: .leading, spacing: 12) {
             header(items)
             if !items.isEmpty || loadingPlaceholders {

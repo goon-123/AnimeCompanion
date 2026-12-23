@@ -17,9 +17,16 @@ enum HomeArtworkSize: String, CaseIterable, Identifiable {
 /// Narrow panes retain compact cards; tablet artwork grows without scaling the whole UI.
 struct HomeVisualMetrics {
     private let strength: CGFloat
+    /// The space this widget has, or zero before it is known.
+    let width: CGFloat
+    private let isPad: Bool
+    private let artworkSize: HomeArtworkSize
     init(isPad: Bool = false, availableWidth: CGFloat = 0, artworkSize: HomeArtworkSize = .large) {
+        width = availableWidth; self.isPad = isPad; self.artworkSize = artworkSize
         strength = isPad ? min(1, max(0, (availableWidth - 380) / 300)) * artworkSize.factor : 0
     }
+    /// The same choices for a widget sharing its line.
+    func fitting(_ width: CGFloat) -> HomeVisualMetrics { HomeVisualMetrics(isPad: isPad, availableWidth: width, artworkSize: artworkSize) }
     func value(_ compact: CGFloat, _ enlarged: CGFloat) -> CGFloat { compact + (enlarged - compact) * strength }
     var enlarged: Bool { strength >= 0.5 }
     var iconFont: Font { enlarged ? .largeTitle : .title3 }
@@ -34,8 +41,8 @@ struct HomeVisualMetrics {
     var rowCover: CGFloat { value(44, 80) }
     var communityCover: CGFloat { value(56, 84) }
     var bannerCover: CGFloat { value(56, 84) }
-    var bannerHeight: CGFloat { value(210, 280) }
-    var newsBannerHeight: CGFloat { value(160, 240) }
+    var bannerHeight: CGFloat { value(172, 240) }
+    var newsBannerHeight: CGFloat { value(144, 210) }
     var animeBannerLimit: CGFloat { value(620, 760) }
     var newsBannerLimit: CGFloat { value(550, 680) }
     var watchingCardLimit: CGFloat { value(400, 540) }

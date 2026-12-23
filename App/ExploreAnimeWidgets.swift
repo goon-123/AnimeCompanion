@@ -5,6 +5,7 @@ struct HomeTrendingAnimeWidget: View {
     let refreshID: Int
     let activationID: Int
     var ranked = true
+    var limit = 10
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var dubs: ExploreDubStore
     @EnvironmentObject private var filters: DiscoveryFilterStore
@@ -13,7 +14,7 @@ struct HomeTrendingAnimeWidget: View {
     @State private var failed = false
     @State private var retry = 0
     @State private var appliedRefresh = 0
-    private var visible: [Anime] { items.filter { store.isVisible($0) && filters.includes($0, dubs: dubs, library: store) } }
+    private var visible: [Anime] { Array(items.filter { store.isVisible($0) && filters.includes($0, dubs: dubs, library: store) }.prefix(limit)) }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if ranked { TopTrendingAnimeWidget(anime: visible) }
@@ -47,6 +48,11 @@ struct HomeTrendingAnimeWidget: View {
 struct PlainTrendingAnimeWidget: View {
     let anime: [Anime]
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.homeWidgetLayout) private var layout
+    private var posterWidth: CGFloat {
+        let large: CGFloat = sizeClass == .regular ? 184 : 164
+        return layout == .banner ? large : (layout == .poster ? large * 0.82 : large * 0.66)
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             NavigationLink(value: DiscoveryRoute(category: .trending, selection: .current())) {
@@ -56,7 +62,7 @@ struct PlainTrendingAnimeWidget: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 14) {
                         ForEach(Array(anime.prefix(10))) { anime in
-                            AnimeCard(anime: anime, posterWidth: sizeClass == .regular ? 184 : 164)
+                            AnimeCard(anime: anime, posterWidth: posterWidth)
                         }
                     }
                 }
@@ -72,7 +78,11 @@ struct TopTrendingAnimeWidget: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var editing: Anime?
     @State private var settings = false
-    private var width: CGFloat { sizeClass == .regular ? 188 : 164 }
+    @Environment(\.homeWidgetLayout) private var layout
+    private var width: CGFloat {
+        let large: CGFloat = sizeClass == .regular ? 188 : 164
+        return layout == .banner ? large : (layout == .poster ? large * 0.86 : large * 0.74)
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             NavigationLink(value: DiscoveryRoute(category: .trending, selection: selection)) {

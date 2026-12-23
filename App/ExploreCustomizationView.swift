@@ -8,6 +8,7 @@ struct ExploreCustomizationView: View {
     @State private var confirmReset = false
     @State private var pickingWidgets = false
     @State private var customizingShortcuts = false
+    @Environment(\.stackNavigator) private var navigator
     init(surface: ExploreSurface) {
         self.surface = surface; _saved = AppStorage(wrappedValue: "", surface.storageKey)
     }
@@ -74,15 +75,9 @@ struct ExploreCustomizationView: View {
                                 Button("Customize shortcuts") { customizingShortcuts = true }.font(.caption)
                                     .frame(minHeight: 44).accessibilityIdentifier("explore-widget-shortcuts")
                             }
-                            if section.supportsLayout {
-                                Picker("Widget layout", selection: Binding(get: { preferences.widgetOptions.layout(for: section) }, set: { value in update { $0.widgetOptions.setLayout(value, for: section) } })) {
-                                    ForEach(HomeWidgetLayout.allCases) { value in Text(value.title).tag(value) }
-                                }
-                            }
-                            if section.supportsItemLimit {
-                                Picker("Preview items", selection: Binding(get: { preferences.widgetOptions.size(for: section) }, set: { value in update { $0.widgetOptions.setSize(value, for: section) } })) {
-                                    ForEach(HomeWidgetSize.allCases) { value in Text("\(value.title) · \(value.itemLimit)").tag(value) }
-                                }
+                            if !section.styles.isEmpty || section.supportsLayout || section.supportsItemLimit {
+                                Button("Style and size") { navigator?.open { [surface] in ExploreWidgetOptionsPage(surface: surface, section: section) } }.font(.caption)
+                                    .frame(minHeight: 44).accessibilityIdentifier("explore-widget-options-" + section.rawValue)
                             }
                         }
                     }.padding(.vertical, 4)
@@ -111,13 +106,33 @@ struct ExploreCustomizationView: View {
                 DiscoveryFeedPinPicker(place: .explore).environment(\.editMode, .constant(.inactive))
             }
             .navigationDestination(isPresented: $customizingShortcuts) {
-                HomeShortcutCustomizationView(savedOverride: widgetOptions).environment(\.editMode, .constant(.inactive))
+                HomeShortcutCustomizationView(savedOverride: widgetOptions)
             }
             .confirmationDialog("Restore this Explore layout?", isPresented: $confirmReset, titleVisibility: .visible) {
                 Button("Restore layout") { saved = ExplorePreferences(surface: surface).saved }
             } message: { Text("This restores the default order, visibility and widget sizes for this Explore layout.") }
     }
     private func update(_ change: (inout ExplorePreferences) -> Void) { var value = preferences; change(&value); saved = value.saved }
+}
+
+/// One widget's look on this Explore layout, separate from Home's.
+private struct ExploreWidgetOptionsPage: View {
+    let surface: ExploreSurface
+    let section: HomeSection
+    @AppStorage private var saved: String
+    init(surface: ExploreSurface, section: HomeSection) {
+        self.surface = surface; self.section = section; _saved = AppStorage(wrappedValue: "", surface.storageKey)
+    }
+    var body: some View {
+        let options = ExplorePreferences(surface: surface, saved: saved).widgetOptions.saved
+        Form {
+            Section { HomeWidgetLivePreview(slot: .section(section), saved: options).listRowBackground(Theme.background) }
+            HomeWidgetOptions(slot: .section(section), saved: Binding(get: { options }, set: { json in
+                var value = ExplorePreferences(surface: surface, saved: saved)
+                value.widgetOptions = HomePreferences(saved: json); saved = value.saved
+            }), offersWidth: false)
+        }.navigationTitle(section.title).navigationBarTitleDisplayMode(.inline)
+    }
 }
 
 private struct ExploreWidgetPicker: View {
@@ -165,6 +180,7 @@ struct ExploreRows<Content: View>: View {
     let content: (ExploreCatalogRow) -> Content
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
     @State private var editor: DiscoveryFeedEditorRequest?
+    @State private var width: CGFloat = 0
     init(surface: ExploreSurface, refreshID: Int, widgetInset: CGFloat = 0, @ViewBuilder content: @escaping (ExploreCatalogRow) -> Content) {
         self.surface = surface; self.refreshID = refreshID; self.widgetInset = widgetInset; self.content = content
         _saved = AppStorage(wrappedValue: "", surface.storageKey)
@@ -203,14 +219,17 @@ struct ExploreRows<Content: View>: View {
                     description: Text("Use Customize Explore above to show catalog rows or add Home widgets."))
                     .accessibilityIdentifier("explore-empty-layout")
             }
-        }.discoveryFeedEditor($editor)
+        }.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .discoveryFeedEditor($editor)
     }
     @ViewBuilder private func rowContent(_ row: ExploreRow, feeds: DiscoveryFeeds) -> some View {
         switch row {
         case .catalog(let row): content(row).environment(\.exploreCollectionSize, preferences.cardSize(for: row))
         case .widget(let section):
             HomeWidgetContent(section: section, saved: widgetOptions, refreshID: refreshID, activationID: activationID)
-                .environment(\.homeWidgetLayout, preferences.widgetOptions.layout(for: section))
+                // Widgets fit the width they get; artwork keeps Explore's own size.
+                .environment(\.homeVisuals, HomeVisualMetrics(availableWidth: max(0, width - widgetInset * 2)))
+                .environment(\.homeShelfInset, widgetInset)
                 .padding(.horizontal, widgetInset)
         case .feed(let id):
             if let feed = feeds[id] { DiscoveryFeedSection(feed: feed, inset: widgetInset, hostMenu: true) }

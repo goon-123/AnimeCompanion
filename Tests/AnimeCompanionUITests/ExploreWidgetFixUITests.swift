@@ -41,10 +41,10 @@ final class ExploreWidgetFixUITests: XCTestCase {
         let shortcuts = app.buttons["explore-widget-shortcuts"]
         revealInEditor(shortcuts, app)
         XCTAssertTrue(shortcuts.isEnabled); shortcuts.tap()
-        XCTAssertTrue(app.navigationBars["Customize shortcuts"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "home-shortcut-slot-0").firstMatch.exists)
+        XCTAssertTrue(app.navigationBars["Shortcuts"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "home-shortcut-calendar").firstMatch.exists)
         capture("Explore-Shortcut-Picker-Enabled")
-        app.navigationBars["Customize shortcuts"].buttons.firstMatch.tap()
+        app.navigationBars["Shortcuts"].buttons.firstMatch.tap()
         app.navigationBars["Customize Explore"].buttons["Done"].tap()
 
         app.terminate()
