@@ -120,8 +120,15 @@ final class WebtoonReaderUITests: XCTestCase {
         showControls(app)
         openReaderSettings(app)
         XCTAssertEqual(app.sliders["webtoon-hold-speed-slider"].value as? String, "3×")
-        for _ in 0..<3 where !app.switches["webtoon-hold-to-scroll"].isHittable { app.swipeDown() }
+        // In small steps: a full swipe carries the row past the screen or closes the sheet.
+        let holdSwitch = app.switches["webtoon-hold-to-scroll"], bar = app.navigationBars["Webtoon reader"]
+        for _ in 0..<6 where holdSwitch.frame.minY < bar.frame.maxY + 8 {
+            let from = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1)).withOffset(CGVector(dx: 0, dy: 120))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 90)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTAssertTrue(holdSwitch.exists, app.debugDescription)
         app.switches["webtoon-hold-to-scroll"].coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(holdSwitch.value as? String, "0")
         app.navigationBars["Webtoon reader"].buttons["Done"].tap()
         let shown = app.images.matching(NSPredicate(format: "identifier BEGINSWITH %@", "webtoon-page-image-")).firstMatch
         XCTAssertTrue(shown.waitForExistence(timeout: 10))
