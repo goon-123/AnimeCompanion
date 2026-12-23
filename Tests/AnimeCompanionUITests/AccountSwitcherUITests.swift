@@ -60,6 +60,8 @@ final class AccountSwitcherUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Sign in with MangaBaka"].waitForExistence(timeout: 10))
         app.navigationBars["MangaBaka account"].buttons["Accounts"].tap()
         app.buttons["account-app-settings"].tap()
+        XCTAssertTrue(app.buttons["settings-accounts"].waitForExistence(timeout: 10))
+        app.revealSettingsDestination("settings-account")
         XCTAssertTrue(app.buttons["settings-account"].waitForExistence(timeout: 10))
         app.buttons["settings-account-switcher"].tap()
         XCTAssertTrue(app.buttons["account-switch-anilist"].waitForExistence(timeout: 10))

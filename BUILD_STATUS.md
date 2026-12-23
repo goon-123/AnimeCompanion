@@ -1,3 +1,34 @@
+## Sources in one sheet, MangaBaka linking and searchable settings (0.62.73, build 228)
+
+IPA link: added when the build is ready. CI: running.
+
+- **Series header.** Genres wrap to two rows with "+N more". Other titles are
+  one quiet line. Status and chapter count sit level with the bottom of the
+  cover. The source is a full-width button with a line on how its linked
+  sources compare.
+- **One sources sheet.** Tapping the source opens it: comparison, then managing
+  sources, then sharing read chapters. The highest chapter, most entries, most
+  complete and newest release are separate labels. Repeated entries are
+  counted. Sources that number chapters differently show counts and dates and
+  say what can't be compared. Tapping a source reads from it. The preferred
+  source, which the series opens with, is now a separate choice.
+- **Icons.** The bookmark only means saving. Sources & tracking uses layers,
+  and a pill says how the series stands with MangaBaka: not linked, linked, its
+  list status, or a sync problem.
+- **Titles.** Release notes ("RAW", "(Official)", chapter numbers) are left out
+  of searches; the original stays an option. Other titles come out of the
+  description. The same title chips are used for finding sources and for
+  linking to MangaBaka, with "All titles" to search them together. On iOS 18, a
+  title with no English name can be translated on the device, marked Automatic.
+- **Linking to MangaBaka** ranks matches by titles, author, cover, year, type
+  and status, says why, and always shows a comparison first. Linking, saving
+  and adding to the reading list are separate. A source can be added beside
+  the one already linked.
+- **Settings** has seven categories and a search field that's always there. A
+  result opens its page at the setting and highlights it. Reader preferences
+  can be changed there too. Title placement is chosen from two sample cards,
+  Below Cover and On Cover.
+
 ## Series page, chapter list, source search and card titles (0.62.72, build 227)
 
 IPA link: https://github.com/goon-123/AnimeCompanion/actions/runs/51431131978/artifacts/17709376112

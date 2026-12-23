@@ -92,11 +92,21 @@ enum MangaReaderPreview {
     }()
     static let titles = ["The Glass Harbor", "Orbit Runner", "Lanterns After Rain", "A Map of Tomorrow", "Silent Tide", "Blue Hour"]
         .enumerated().map { index, title in
+            if detailsActive, index == 3 { return detailedTitle }
             // The last one has no author or status, like many sources' titles.
             SourceManga(url: "/series/\(index)", title: title, author: index == 5 ? "" : "AnimeCompanion Preview", description:
                 "An original preview story about a quiet harbor, a missing map, and the lights that appear after the last ferry. Artwork in this preview is drawn by the app for testing.",
                 genre: "Adventure, Fantasy, Webtoon", status: index == 5 ? 0 : 2, thumbnailURL: "https://webtoon-preview.invalid/cover/\(index)")
         }
+    /// `--ui-details-preview` gives one title what real sources often have: a
+    /// release note in its name, other titles in its description, many genres.
+    static var detailsActive: Bool { ProcessInfo.processInfo.arguments.contains("--ui-details-preview") }
+    private static var detailedTitle: SourceManga {
+        SourceManga(url: "/series/3", title: "A Map of Tomorrow (RAW)", author: "Mara Quill", description:
+            "Alternative Titles: 明日の地図, Ashita no Chizu, Mapa del Mañana\n\nAn original preview story about a mapmaker who draws streets a day before they exist.",
+            genre: "Manga, Adventure, Fantasy, Slice of Life, Supernatural, Psychological, Mystery, Drama, School Life, Historical, Time Travel, Coming of Age, Found Family, Award Winning",
+            status: 1, thumbnailURL: "https://webtoon-preview.invalid/cover/3")
+    }
     private static var failedCatalog = false
     /// An owned filter sheet covering every kind the app shows.
     static let filterSheet: [MangaSourceFilter] = [

@@ -68,7 +68,8 @@ final class MetadataTrackingUITests: XCTestCase {
     }
     @MainActor private func setAdult(_ enabled: Bool, app: XCUIApplication) {
         app.buttons["Account and settings"].firstMatch.tap()
-        let browsing = app.buttons["settings-browsing"]; app.revealInContent(browsing); browsing.tap()
+        app.revealSettingsDestination("settings-browsing")
+        let browsing = app.buttons["settings-browsing"]; XCTAssertTrue(browsing.waitForExistence(timeout: 10)); app.revealInContent(browsing); browsing.tap()
         let toggle = app.switches["settings-adult-content"]
         reveal(toggle, app: app)
         if (toggle.value as? String == "1") != enabled {

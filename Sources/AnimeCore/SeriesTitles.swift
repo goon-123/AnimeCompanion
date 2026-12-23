@@ -487,6 +487,7 @@ public struct MangaBakaMatch: Identifiable, Sendable {
     public let series: MangaBakaSeries
     public let match: SeriesMatch?
     public var id: Int { series.id }
+    public init(series: MangaBakaSeries, match: SeriesMatch?) { self.series = series; self.match = match }
 }
 
 public enum MangaBakaMatcher {

@@ -235,7 +235,7 @@ final class SeanimeTorBoxUITests: XCTestCase {
         for (id, title, control) in [
             ("settings-torbox", "TorBox", "torbox-api-key"),
             ("settings-player", "Video player", ""),
-            ("settings-browsing", "Browsing & content", "settings-adult-content"),
+            ("settings-browsing", "Content preferences", "settings-adult-content"),
             ("settings-tracking", "Watch tracking", "settings-auto-complete")
         ] {
             app.revealSettingsDestination(id)

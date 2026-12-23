@@ -1,3 +1,29 @@
+## Sources in one sheet, MangaBaka linking and searchable settings (0.62.73, build 228)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- Titles: `SeriesTitles.swift` in AnimeCore. `SeriesTitleCleaner` is for
+  searching and matching only; never store or show its result as the title.
+  `MangaReadingStore.titleOptions(for:)` builds the chips for a title, and
+  `SeriesTitleSearchField` shows them. Use both for any new search by title.
+- Matching: `MangaBakaMatcher.rank` for catalog results, `SeriesMatcher` for
+  saved series. A reason that argues against a match is a caution
+  (`isCaution`); covers alone never make a likely match.
+- Comparing sources: `MangaSourceComparison` in AnimeCore holds every label and
+  the series page's line (`hint(for:)`). Add rules there, with tests.
+- `LinkedSourcesSheet` does nothing to its page itself: it reports a
+  `SourceSheetAction`, and the page acts in `onDismiss`. Switching rebuilds the
+  page, which would tear down a sheet still on it.
+- Switching a source on the series page doesn't change the preferred one. From
+  My Library's Compare, choosing a source does set it.
+- Settings: add new settings to `SettingsIndex` (AnimeCore, tested), with
+  `.settingsAnchor` on the row, or search won't find them. Pages open through
+  `SettingsRoute`.
+- AnimeCore and its tests also compile on Linux with a Swift 6.2 toolchain
+  (`swift test`). The app itself still compiles only in CI.
+
+---
+
 ## Series page, chapter list, source search and card titles (0.62.72, build 227)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

@@ -18,7 +18,7 @@ final class SeriesPageUITests: XCTestCase {
 
         let status = app.buttons["series-status-toggle"]
         app.revealInContent(status); status.tap()
-        XCTAssertTrue(app.buttons["manga-management-search"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.descendants(matching: .any)["series-status-row"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
         capture("Sources-And-Tracking", app)
         status.tap()
 

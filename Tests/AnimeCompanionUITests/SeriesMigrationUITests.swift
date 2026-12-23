@@ -16,8 +16,8 @@ final class SeriesMigrationUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["manga-reading-progress"].waitForExistence(timeout: 10))
 
         openSourceMenu(app)
-        capture("Source-Menu", app)
-        tapMenuItem(app, id: "manga-source-migrate", label: "Migrate to another source")
+        capture("Source-Sheet-One-Source", app)
+        tapSheetRow(app, "manga-source-migrate")
         let apply = app.buttons["migration-apply"]
         XCTAssertTrue(apply.waitForExistence(timeout: 20), app.debugDescription)
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: apply)
@@ -48,7 +48,7 @@ final class SeriesMigrationUITests: XCTestCase {
         openTitle(app, source: "preview-en")
         save(app)
         openSourceMenu(app)
-        tapMenuItem(app, id: "manga-source-global-search", label: "Search all sources")
+        tapSheetRow(app, "manga-source-global-search")
         XCTAssertTrue(element(app, "manga-search-origin").waitForExistence(timeout: 15), app.debugDescription)
         let mirror = app.buttons["unified-source-title-preview-mirror-/series/0"]
         XCTAssertTrue(mirror.waitForExistence(timeout: 30), app.debugDescription)
@@ -75,12 +75,87 @@ final class SeriesMigrationUITests: XCTestCase {
         XCTAssertTrue(text(app, "Move undone").waitForExistence(timeout: 15), app.debugDescription)
     }
 
+    /// Two linked sources: compared in one sheet, switched with progress kept,
+    /// and the preferred source chosen apart from the one being read.
+    @MainActor
+    func testLinkedSourcesAreComparedSwitchedAndUnlinkedFromOneSheet() {
+        let app = launch()
+        openTitle(app, source: "preview-en")
+        save(app)
+        app.buttons["manga-read"].tap()
+        XCTAssertTrue(app.images["webtoon-page-image-0"].waitForExistence(timeout: 20))
+        if !app.buttons["webtoon-close"].exists { app.scrollViews["webtoon-canvas"].tap() }
+        XCTAssertTrue(app.buttons["webtoon-close"].waitForExistence(timeout: 5)); app.buttons["webtoon-close"].tap()
+        XCTAssertTrue(app.staticTexts["manga-reading-progress"].waitForExistence(timeout: 10))
+        let place = app.staticTexts["manga-reading-progress"].label
+
+        openSourceMenu(app); tapSheetRow(app, "manga-source-global-search")
+        let mirror = app.buttons["unified-source-title-preview-mirror-/series/0"]
+        XCTAssertTrue(mirror.waitForExistence(timeout: 30), app.debugDescription); mirror.tap()
+        let link = app.buttons["migration-link"]
+        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND isEnabled == true"), object: link)
+        XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 30), .completed, app.debugDescription)
+        for _ in 0..<4 where !link.isHittable { app.swipeUp() }
+        link.tap()
+        XCTAssertTrue(app.buttons["Link source"].waitForExistence(timeout: 10)); app.buttons["Link source"].tap()
+        XCTAssertTrue(app.buttons["migration-undo"].waitForExistence(timeout: 20), app.debugDescription)
+        app.returnToBrowsing()
+        XCTAssertTrue(element(app, "manga-search-origin").waitForExistence(timeout: 10)); app.returnToBrowsing()
+
+        let menu = app.buttons["manga-source-menu"]
+        expect(menu, "label CONTAINS 'Glass House' AND label CONTAINS '2 linked sources'", app)
+        expect(menu, "value CONTAINS 'most up-to-date'", app)
+        capture("Series-Page-Two-Sources", app)
+        openSourceMenu(app)
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'linked-source-' AND NOT identifier BEGINSWITH 'linked-source-options'"))
+        XCTAssertTrue(rows.element(boundBy: 1).waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(rows.count, 2)
+        let glass = rows.matching(NSPredicate(format: "label CONTAINS 'Glass House'")).firstMatch
+        let harbor = rows.matching(NSPredicate(format: "label CONTAINS 'Harbor Mirror'")).firstMatch
+        for text in ["Currently selected", "Preferred source", "4 chapters", "unread", "Released", "checked"] {
+            XCTAssertTrue(glass.label.contains(text), "\(text) missing: " + glass.label)
+        }
+        XCTAssertTrue(harbor.label.contains("Same latest chapter"), harbor.label)
+        capture("Source-Sheet", app)
+        app.buttons["linked-sources-refresh"].tap()
+        XCTAssertTrue(app.navigationBars["Sources"].exists, "Refreshing keeps the sheet open")
+        harbor.tap()
+        expect(menu, "label CONTAINS 'Source, Harbor Mirror'", app)
+        XCTAssertEqual(app.buttons["manga-save-title"].label, "Saved series")
+
+        openSourceMenu(app)
+        XCTAssertTrue(harbor.waitForExistence(timeout: 10))
+        XCTAssertTrue(harbor.label.contains("Currently selected"), harbor.label)
+        XCTAssertFalse(harbor.label.contains("Preferred source"), "Reading from a source doesn't change the preferred one")
+        glass.tap()
+        expect(menu, "label CONTAINS 'Source, Glass House'", app)
+        expect(app.staticTexts["manga-reading-progress"], "exists == true", app)
+        XCTAssertEqual(app.staticTexts["manga-reading-progress"].label, place, "Switching keeps where the person was")
+
+        openSourceMenu(app)
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'linked-source-options' AND label CONTAINS 'Harbor Mirror'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Unlink from series"].waitForExistence(timeout: 5), app.debugDescription)
+        capture("Source-Options", app)
+        app.buttons["Unlink from series"].tap()
+        XCTAssertTrue(app.buttons["Unlink"].waitForExistence(timeout: 5), app.debugDescription); app.buttons["Unlink"].tap()
+        let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 1"), object: rows)
+        XCTAssertEqual(XCTWaiter.wait(for: [one], timeout: 10), .completed, app.debugDescription)
+        app.buttons["linked-sources-done"].tap()
+        expect(menu, "NOT label CONTAINS 'linked sources'", app)
+    }
+
+    @MainActor private func expect(_ element: XCUIElement, _ format: String, _ app: XCUIApplication) {
+        let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: format), object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: 20), .completed,
+                       "Expected \(format), found “\(element.exists ? element.label + " / " + String(describing: element.value) : "nothing")”\n" + app.debugDescription)
+    }
+
     @MainActor
     func testOpenInWebViewHasBrowserControlsAndReturnsToTheSeries() {
         let app = launch()
         openTitle(app, source: "preview-mirror")
         openSourceMenu(app)
-        tapMenuItem(app, id: "manga-source-webview", label: "Open in WebView")
+        tapSheetRow(app, "manga-source-webview")
         let done = app.buttons["series-web-done"]
         XCTAssertTrue(done.waitForExistence(timeout: 15), app.debugDescription)
         let origin = element(app, "series-web-origin")
@@ -158,6 +233,16 @@ final class SeriesMigrationUITests: XCTestCase {
     @MainActor private func openSourceMenu(_ app: XCUIApplication) {
         let menu = app.buttons["manga-source-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 10), app.debugDescription); menu.tap()
+        XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 10), "One tap opens the sources sheet\n" + app.debugDescription)
+    }
+    /// The sheet opens half height; its lower rows are a swipe away.
+    @MainActor private func tapSheetRow(_ app: XCUIApplication, _ id: String) {
+        let row = app.buttons[id].firstMatch, sheet = app.navigationBars["Sources"]
+        for _ in 0..<6 where !(row.exists && row.isHittable) {
+            let start = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: 260))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -240)))
+        }
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Missing \(id)\n" + app.debugDescription); row.tap()
     }
     /// Menu items keep their identifier on most systems; the label is the fallback.
     @MainActor private func tapMenuItem(_ app: XCUIApplication, id: String, label: String) {

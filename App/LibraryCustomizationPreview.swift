@@ -16,6 +16,11 @@ enum LibraryCustomizationPreview {
                 "content_rating": ratings[id - 801], "rating": id == 807 ? 99 : 80, "total_chapters": 100,
                 "description": "An independently written letter exchange fixture.", "genres": [], "tags": [], "publishers": []]
         }
+        if MangaReaderPreview.detailsActive, id == 77 {
+            return ["id": id, "title": "A Map of Tomorrow", "native_title": "明日の地図", "type": "manga", "status": "releasing",
+                    "authors": ["Mara Quill"], "year": 2024, "content_rating": "safe", "rating": 81, "total_chapters": 4,
+                    "description": "An independently written story fixture.", "genres": [], "tags": [], "publishers": []]
+        }
         return ["id": id, "title": id == 73
             ? "The Archivist Who Woke Up in Another World Finds a New Beginning With the Courageous Companions of the Glass Harbor"
             : id == 74 ? "A Lantern Across the Sea" : "Echoes of the Glass Harbor",
@@ -129,7 +134,13 @@ struct LibraryCustomizationTransport: HTTPTransport {
         } else if url.path.hasPrefix("/v1/my/library/") { payload = ["data": NSNull()] }
         else if url.path.hasSuffix("/recommendations") { payload = ["results": []] }
         else if url.path.hasSuffix("/status") { payload = ["cold_start": true, "library_count": 3] }
-        else if let id = Int(url.lastPathComponent), [73, 74, 75].contains(id) || (MangaTrackingPreview.active && id == MangaTrackingPreview.notInList) {
+        else if MangaReaderPreview.detailsActive, url.path.hasSuffix("/series/search") {
+            // Finds the entry by its clean name only, like a real catalog.
+            let text = (url.query(percentEncoded: false) ?? "").replacingOccurrences(of: "+", with: " ").lowercased()
+            let found = text.contains("map of tomorrow") && !text.contains("raw") ? [75, 77] : text.contains("glass harbor") ? [73, 75] : []
+            payload = ["data": found.map(LibraryCustomizationPreview.series)]
+        }
+        else if let id = Int(url.lastPathComponent), [73, 74, 75].contains(id) || (MangaTrackingPreview.active && id == MangaTrackingPreview.notInList) || (MangaReaderPreview.detailsActive && id == 77) {
             payload = ["data": LibraryCustomizationPreview.series(id)]
         }
         else { payload = ["data": []] }
