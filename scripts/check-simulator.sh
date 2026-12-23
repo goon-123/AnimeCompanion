@@ -10,8 +10,8 @@ result_path="build/SimulatorTests.xcresult"
 screenshot_path="build/screenshots"
 test_class="AppSmokeTests"
 test_scope="${2:-full}"
-if [[ "$test_scope" != full && "$test_scope" != focused && "$test_scope" != weekly && "$test_scope" != schedule && "$test_scope" != presentation && "$test_scope" != fixes && "$test_scope" != streams && "$test_scope" != layout && "$test_scope" != reader && "$test_scope" != visuals && "$test_scope" != customization && "$test_scope" != news && "$test_scope" != explore && "$test_scope" != explore-fixes && "$test_scope" != dock-gallery && "$test_scope" != downloads && "$test_scope" != runtime ]]; then
-  echo "Expected full, focused, weekly, schedule, presentation, fixes, streams, layout, reader, runtime, visuals, customization, news, explore explore-fixes or dock-gallery test scope"
+if [[ "$test_scope" != full && "$test_scope" != focused && "$test_scope" != weekly && "$test_scope" != schedule && "$test_scope" != presentation && "$test_scope" != fixes && "$test_scope" != streams && "$test_scope" != layout && "$test_scope" != reader && "$test_scope" != visuals && "$test_scope" != customization && "$test_scope" != news && "$test_scope" != explore && "$test_scope" != explore-fixes && "$test_scope" != dock-gallery && "$test_scope" != downloads && "$test_scope" != runtime && "$test_scope" != custom ]]; then
+  echo "Expected full, focused, weekly, schedule, presentation, fixes, streams, layout, reader, runtime, visuals, customization, news, explore, explore-fixes, dock-gallery or custom test scope"
   exit 2
 fi
 if [[ "$device_family" == ipad ]]; then
@@ -66,6 +66,13 @@ if [[ "$test_scope" == explore ]]; then
   result_path="build/Explore-${device_family}.xcresult"
   screenshot_path="build/explore-${device_family}-screenshots"
   diagnostic_path="build/explore-${device_family}-diagnostics"
+fi
+
+# UI_TESTS names the tests, as Target/Class or Target/Class/test.
+if [[ "$test_scope" == custom ]]; then
+  result_path="build/Custom-${device_family}.xcresult"
+  screenshot_path="build/custom-${device_family}-screenshots"
+  diagnostic_path="build/custom-${device_family}-diagnostics"
 fi
 
 # Bound the workaround to this disposable test runner and resume paused services.
@@ -285,7 +292,14 @@ if [[ "$test_scope" == downloads ]]; then
   diagnostic_path="build/downloads-${device_family}-diagnostics"
   test_arguments=(-only-testing:MangaRuntimeTests/OfflineDownloadStoreTests)
 fi
+if [[ "$test_scope" == custom ]]; then
+  test_arguments=()
+  for name in ${UI_TESTS:?Name the tests to run in UI_TESTS}; do test_arguments+=("-only-testing:$name"); done
+fi
 test_retry_arguments=(-retry-tests-on-failure -test-iterations 2)
+if [[ "$test_scope" == custom ]]; then
+  test_retry_arguments=(-test-timeouts-enabled YES -default-test-execution-time-allowance 420 -maximum-test-execution-time-allowance 420)
+fi
 if [[ "$test_scope" == customization || "$test_scope" == news || "$test_scope" == explore || "$test_scope" == explore-fixes || "$test_scope" == dock-gallery || "$test_scope" == downloads ]]; then
   test_retry_arguments=(-test-timeouts-enabled YES -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 240)
 fi
@@ -313,6 +327,15 @@ report_stalled_tests() {
   done
 }
 run_tests() {
+# PREBUILT_TESTS=1 runs what the "Build simulator tests" job compiled.
+if [[ "${PREBUILT_TESTS:-}" == 1 ]]; then
+  local plans=(build/Simulator/Build/Products/*.xctestrun)
+  if [[ "${#plans[@]}" != 1 || ! -f "${plans[0]}" ]]; then echo "Expected one .xctestrun file"; return 1; fi
+  xcodebuild test-without-building -xctestrun "${plans[0]}" \
+    -destination "platform=iOS Simulator,id=$simulator_id" -resultBundlePath "$result_path" \
+    "${test_arguments[@]}" "${test_retry_arguments[@]}" -parallel-testing-enabled NO
+  return
+fi
 xcodebuild test -project AnimeCompanion.xcodeproj -scheme AnimeCompanion \
   -configuration Debug -destination "platform=iOS Simulator,id=$simulator_id" \
   -derivedDataPath build/Simulator -resultBundlePath "$result_path" \
@@ -320,7 +343,7 @@ xcodebuild test -project AnimeCompanion.xcodeproj -scheme AnimeCompanion \
   "${test_retry_arguments[@]}" \
   -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
 }
-if [[ "$test_scope" == fixes || "$test_scope" == streams || "$test_scope" == layout || "$test_scope" == reader || "$test_scope" == runtime || "$test_scope" == visuals || "$test_scope" == customization || "$test_scope" == news || "$test_scope" == explore || "$test_scope" == explore-fixes || "$test_scope" == dock-gallery || "$test_scope" == downloads ]]; then
+if [[ "$test_scope" == fixes || "$test_scope" == streams || "$test_scope" == layout || "$test_scope" == reader || "$test_scope" == runtime || "$test_scope" == visuals || "$test_scope" == customization || "$test_scope" == news || "$test_scope" == explore || "$test_scope" == explore-fixes || "$test_scope" == dock-gallery || "$test_scope" == downloads || "$test_scope" == custom ]]; then
   # XCTest can otherwise spend the whole job waiting for a process that aborted
   # before its first screen. Keep the actual crash, rather than masking a timeout.
   run_tests &
