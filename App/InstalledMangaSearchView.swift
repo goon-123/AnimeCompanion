@@ -180,6 +180,8 @@ struct InstalledMangaSearchView: View {
                 }
             }
         }.padding(16).background(Theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 20))
+            // Its own element, so its name doesn't replace those of what it holds.
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("unified-installed-manga-results")
             .task {
                 async let installed: Void = extensions.load(refreshCatalog: false)
