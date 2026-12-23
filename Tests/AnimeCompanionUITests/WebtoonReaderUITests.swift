@@ -42,7 +42,7 @@ final class WebtoonReaderUITests: XCTestCase {
     func testClearingHistoryRequiresConfirmationAndKeepsSavedMangaAndProgress() {
         let app = launch()
         openFirstTitle(app)
-        app.buttons["manga-save-title"].tap()
+        app.buttons["manga-save-title"].tap(); app.confirmSave()
         app.buttons["manga-read"].tap()
         XCTAssertTrue(app.images["webtoon-page-image-0"].waitForExistence(timeout: 20))
         app.scrollViews["webtoon-canvas"].swipeUp()
@@ -168,7 +168,7 @@ final class WebtoonReaderUITests: XCTestCase {
     func testCoverLibraryAndLongStripPositionSurviveRelaunch() {
         let app = launch()
         openFirstTitle(app)
-        app.buttons["manga-save-title"].tap()
+        app.buttons["manga-save-title"].tap(); app.confirmSave()
         app.buttons["manga-read"].tap()
         let image = app.images["webtoon-page-image-0"]
         XCTAssertTrue(image.waitForExistence(timeout: 20))
@@ -248,7 +248,7 @@ final class WebtoonReaderUITests: XCTestCase {
         let save = app.buttons["manga-save-title"]
         XCTAssertTrue(save.waitForExistence(timeout: 20), app.debugDescription)
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: save)
-        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 20), .completed); save.tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 20), .completed); save.tap(); app.confirmSave()
         let savedLabel = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Saved series'"), object: save)
         XCTAssertEqual(XCTWaiter.wait(for: [savedLabel], timeout: 20), .completed, app.debugDescription)
         app.terminate(); app.launch()

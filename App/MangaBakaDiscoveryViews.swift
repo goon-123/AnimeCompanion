@@ -168,7 +168,7 @@ struct MangaBakaFilterSheet: View {
                 }
                 Picker("Status", selection: $draft.status) {
                     Text("Any status").tag(String?.none)
-                    ForEach(["releasing", "completed", "hiatus", "cancelled", "upcoming"], id: \.self) { Text($0.capitalized).tag(Optional($0)) }
+                    ForEach(["releasing", "completed", "hiatus", "cancelled", "upcoming"], id: \.self) { Text(PublicationStatus(name: $0).label).tag(Optional($0)) }
                 }
             }
             Button("Reset filters", role: .destructive) { draft = .init(shelf: query.shelf.isCurated ? .popular : query.shelf, text: query.text) }
@@ -202,7 +202,7 @@ struct MangaBakaBadges: View {
     var body: some View {
         MangaBakaFlowLayout(spacing: 7) {
             badge(series.formatLabel, symbol: "book.closed")
-            if let status = series.statusLabel { badge(status, symbol: series.status == "releasing" ? "dot.radiowaves.left.and.right" : series.status == "hiatus" ? "pause.circle" : "checkmark.circle") }
+            badge(series.publicationStatus.label, symbol: series.publicationStatus.symbol)
             if let year = series.year { badge(String(year), symbol: "calendar") }
             if let rating = series.contentRating { badge(rating.capitalized, symbol: "eye") }
             if let count = series.totalChapters { badge(count.formatted() + " ch.", symbol: "list.number") }

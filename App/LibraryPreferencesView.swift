@@ -10,6 +10,7 @@ struct LibraryPreferencesView: View {
             Section {
                 Text("Each library opens on its default status. You can browse another status at any time. Sort order and direction are saved separately for Anime, MangaBaka and All stories.")
             }.font(.subheadline).foregroundStyle(.secondary)
+            SavedCategoryPreferenceSection()
         }.navigationTitle("Library defaults").navigationBarTitleDisplayMode(.inline)
     }
 }

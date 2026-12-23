@@ -92,9 +92,10 @@ enum MangaReaderPreview {
     }()
     static let titles = ["The Glass Harbor", "Orbit Runner", "Lanterns After Rain", "A Map of Tomorrow", "Silent Tide", "Blue Hour"]
         .enumerated().map { index, title in
-            SourceManga(url: "/series/\(index)", title: title, author: "AnimeCompanion Preview", description:
+            // The last one has no author or status, like many sources' titles.
+            SourceManga(url: "/series/\(index)", title: title, author: index == 5 ? "" : "AnimeCompanion Preview", description:
                 "An original preview story about a quiet harbor, a missing map, and the lights that appear after the last ferry. Artwork in this preview is drawn by the app for testing.",
-                genre: "Adventure, Fantasy, Webtoon", status: 2, thumbnailURL: "https://webtoon-preview.invalid/cover/\(index)")
+                genre: "Adventure, Fantasy, Webtoon", status: index == 5 ? 0 : 2, thumbnailURL: "https://webtoon-preview.invalid/cover/\(index)")
         }
     private static var failedCatalog = false
     /// An owned filter sheet covering every kind the app shows.

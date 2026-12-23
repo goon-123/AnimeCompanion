@@ -88,7 +88,7 @@ struct CinematicAnimeHero: View {
                 if let score = anime.averageScore {
                     Label("\(Double(score) / 10, specifier: "%.1f")", systemImage: "star.fill").foregroundStyle(Theme.highlight)
                 }
-                Text(anime.isCurrentlyAiring ? "Airing now" : anime.status?.replacingOccurrences(of: "_", with: " ").capitalized ?? "Anime")
+                Text(anime.releaseStatusLabel)
                     .foregroundStyle(anime.isCurrentlyAiring ? Color.green : Color.secondary)
                     .accessibilityIdentifier("detail-release-status")
             }.font(.caption.weight(.semibold)).fixedSize(horizontal: false, vertical: true)

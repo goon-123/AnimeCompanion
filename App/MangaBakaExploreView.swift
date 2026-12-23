@@ -287,7 +287,8 @@ struct MangaBakaCard: View {
 }
 
 /// A series' MangaBaka score and publication status, wherever it is listed.
-/// Missing values are left out rather than shown as "Unknown".
+/// Lists fill in slim records as they scroll, so a missing value is left out
+/// here; a series page, which has the full record, says "Unknown".
 struct MangaBakaSeriesFacts: View {
     let series: MangaBakaSeries
     /// Off where the cover already shows the score.
@@ -298,20 +299,10 @@ struct MangaBakaSeriesFacts: View {
                 Label(rating.formatted(.number.precision(.fractionLength(0))) + "%", systemImage: "star.fill")
                     .foregroundStyle(.yellow).monospacedDigit()
             }
-            if let status = series.statusLabel {
-                Text(status).foregroundStyle(Self.tint(series.status))
-            }
+            if series.publicationStatus.isKnown { PublicationStatusLabel(status: series.publicationStatus) }
         }
         .font(.caption).lineLimit(1)
         .accessibilityElement(children: .combine)
-    }
-    static func tint(_ status: String) -> Color {
-        switch status.lowercased() {
-        case "releasing", "ongoing", "publishing": return .mint
-        case "hiatus", "on_hiatus", "on hiatus": return .orange
-        case "cancelled", "canceled", "discontinued": return .red
-        default: return .secondary
-        }
     }
 }
 

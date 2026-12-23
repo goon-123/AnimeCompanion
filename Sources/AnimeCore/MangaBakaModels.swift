@@ -286,21 +286,11 @@ public struct MangaBakaSeries: Decodable, Hashable, Identifiable, Sendable {
     }
     public var formatLabel: String { MangaBakaFormat(rawValue: type)?.label ?? type.capitalized }
     /// Publication status for people, or nil when MangaBaka didn't send one.
-    public var statusLabel: String? {
-        switch status.lowercased() {
-        case "releasing", "ongoing", "publishing": return "Releasing"
-        case "completed", "finished": return "Completed"
-        case "hiatus", "on_hiatus", "on hiatus": return "On hiatus"
-        case "cancelled", "canceled", "discontinued": return "Cancelled"
-        case "upcoming", "not_yet_released", "announced": return "Upcoming"
-        case "", "unknown": return nil
-        default: return status.replacingOccurrences(of: "_", with: " ").capitalized
-        }
-    }
+    public var statusLabel: String? { publicationStatus.isKnown ? publicationStatus.label : nil }
     /// Recommendation and library feeds can send a slim record without the
     /// catalog status, rating or content rating. The batch lookup fills them in.
     public var isLean: Bool {
-        statusLabel == nil || rating == nil || MangaBakaContentRating(rawValue: contentRating ?? "") == nil
+        ["", "unknown"].contains(status.lowercased()) || rating == nil || MangaBakaContentRating(rawValue: contentRating ?? "") == nil
     }
     public var websiteURL: URL { URL(string: "https://mangabaka.org/\(id)")! }
     public var coverURL: URL? { [cover?.x350?.value, cover?.x250?.value, cover?.x150?.value, cover?.raw?.value, coverImage].compactMap { $0 }.compactMap(Self.publicURL).first }

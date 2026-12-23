@@ -76,4 +76,33 @@ final class SavedCategoriesTests: XCTestCase {
         XCTAssertEqual(SavedCategories.clean("a\tb\nc"), "a b c")
         XCTAssertNil(SavedCategories.clean(" \n "))
     }
+
+    func testAssignReplacesCategoriesForEverySourceAndCanLeaveNone() throws {
+        var value = SavedCategories()
+        let weekly = try XCTUnwrap(value.create("Weekly")), done = try XCTUnwrap(value.create("Done"))
+        value.set(["a"], in: done.id, included: true)
+        value.set(["other"], in: done.id, included: true)
+        value.assign(["a", "b"], to: [weekly.id])
+        XCTAssertEqual(value.categories(for: "a"), [weekly]); XCTAssertEqual(value.categories(for: "b"), [weekly])
+        XCTAssertEqual(value.categories(for: "other"), [done], "Other series keep theirs")
+        value.assign(["a", "b"], to: [])
+        XCTAssertNil(value.assignments["a"]); XCTAssertNil(value.assignments["b"])
+    }
+
+    func testNewSeriesStartWithEarlierCategoriesThenDefaults() throws {
+        var value = SavedCategories()
+        let weekly = try XCTUnwrap(value.create("Weekly")), done = try XCTUnwrap(value.create("Done"))
+        let preference = SavedCategoryPreference(defaults: [weekly.id, UUID()])
+        XCTAssertEqual(value.starting(for: ["new"], preference: preference), [weekly.id], "Deleted defaults are ignored")
+        value.set(["old"], in: done.id, included: true)
+        XCTAssertEqual(value.starting(for: ["new", "old"], preference: preference), [done.id])
+        XCTAssertEqual(value.starting(for: ["new"], preference: SavedCategoryPreference()), [])
+    }
+
+    func testSavePreferenceSurvivesStorageAndAsksByDefault() {
+        XCTAssertTrue(SavedCategoryPreference(saved: nil).asks)
+        XCTAssertTrue(SavedCategoryPreference(saved: "not json").asks)
+        let quick = SavedCategoryPreference(asks: false, defaults: [UUID()])
+        XCTAssertEqual(SavedCategoryPreference(saved: quick.saved), quick)
+    }
 }

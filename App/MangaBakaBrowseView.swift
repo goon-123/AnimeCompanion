@@ -135,7 +135,7 @@ struct MangaBakaBrowseView: View {
         }.font(.subheadline)
     }
     private var filterSummary: String {
-        var parts: [String] = [query.format?.label, query.status?.capitalized].compactMap { $0 }
+        var parts: [String] = [query.format?.label, query.status.map { PublicationStatus(name: $0).label }].compactMap { $0 }
         if let publisher = query.publisher { parts.append(publisher.name) }
         parts += query.genres.map(\.label)
         parts += query.tags.map(\.label)
@@ -159,9 +159,9 @@ struct MangaBakaBrowseView: View {
         Menu {
             Button("Any publication status") { query.status = nil; regularQuery() }
             ForEach(["releasing", "completed", "hiatus", "cancelled", "upcoming"], id: \.self) { status in
-                Button(status.capitalized) { query.status = status; regularQuery() }
+                Button(PublicationStatus(name: status).label) { query.status = status; regularQuery() }
             }
-        } label: { Label(query.status?.capitalized ?? "Any status", systemImage: "line.3.horizontal.decrease") }
+        } label: { Label(query.status.map { PublicationStatus(name: $0).label } ?? "Any status", systemImage: "line.3.horizontal.decrease") }
     }
     private func regularQuery() { if query.shelf.isCurated { query.shelf = .popular } }
     private func load(refresh: Bool = false, next: Bool = false) async { await model.load(api: account.api, key: key, refresh: refresh, next: next) }

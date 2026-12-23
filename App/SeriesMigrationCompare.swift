@@ -1,21 +1,6 @@
 import SwiftUI
 import AnimeCore
 
-extension SourceManga {
-    /// The publication status a source gives, in words.
-    var statusText: String? {
-        switch status {
-        case 1: return "Ongoing"
-        case 2: return "Completed"
-        case 3: return "Licensed"
-        case 4: return "Finished"
-        case 5: return "Cancelled"
-        case 6: return "On hiatus"
-        default: return nil
-        }
-    }
-}
-
 // MARK: Side by side
 
 /// A series on its current source and on a possible replacement, side by side:
@@ -64,7 +49,7 @@ struct MigrationSideBySide: View {
             Text(title.source.name + " · " + title.source.language.uppercased()).font(.caption.weight(.medium))
                 .foregroundStyle(Theme.accent).lineLimit(1)
             if !title.manga.author.isEmpty { Text(title.manga.author).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            if let status = title.manga.statusText { Text(status).font(.caption).foregroundStyle(.secondary) }
+            PublicationStatusLabel(status: title.manga.publicationStatus).font(.caption)
             if loading { ProgressView().controlSize(.small) }
             else if let count {
                 Text(count == 1 ? "1 chapter" : "\(count) chapters").font(.caption.weight(.semibold)).monospacedDigit()

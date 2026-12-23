@@ -56,7 +56,7 @@ struct ClassicAnimeDetailHero: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 if anime.isCurrentlyAiring { Circle().fill(.green).frame(width: 6, height: 6).accessibilityHidden(true) }
-                Text(statusLabel).font(.caption.weight(.semibold)).foregroundStyle(anime.isCurrentlyAiring ? Color.green : Color.secondary)
+                Text(anime.releaseStatusLabel).font(.caption.weight(.semibold)).foregroundStyle(anime.isCurrentlyAiring ? Color.green : Color.secondary)
                     .accessibilityIdentifier("detail-release-status")
             }
             Text(anime.displayTitle).font(sizeClass == .regular ? .title.bold() : .title2.bold())
@@ -72,16 +72,6 @@ struct ClassicAnimeDetailHero: View {
             DubStatusBadge(anime: anime, progress: dubs.progress(for: anime))
                 .accessibilityIdentifier("detail-dub-summary")
         }.frame(minWidth: 120, maxWidth: .infinity, alignment: .leading)
-    }
-    private var statusLabel: String {
-        switch anime.status {
-        case "RELEASING": return "Airing now"
-        case "FINISHED": return "Finished"
-        case "NOT_YET_RELEASED": return "Upcoming"
-        case "HIATUS": return "On hiatus"
-        case "CANCELLED": return "Cancelled"
-        default: return "Anime"
-        }
     }
 }
 

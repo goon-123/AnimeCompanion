@@ -46,7 +46,7 @@ public struct DiscoveryFeedQuery: Codable, Hashable, Sendable {
         if let format = live.format { values.append(format.label) }
         values += genres.map(\.label) + tags.map { MangaBakaTag(id: $0.id, name: $0.name).label }
         if let publisher { values.append(publisher.name) }
-        if let status = live.status { values.append(status.capitalized) }
+        if let status = live.status { values.append(PublicationStatus(name: status).label) }
         values += live.contentRatings.sorted { $0.rawValue < $1.rawValue }.map(\.label)
         if !text.isEmpty { values.append("“\(text)”") }
         values += excludedTags.map { "Not " + MangaBakaTag(id: $0.id, name: $0.name).label }

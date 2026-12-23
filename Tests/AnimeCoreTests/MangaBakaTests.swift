@@ -537,7 +537,7 @@ final class MangaBakaTests: XCTestCase {
         XCTAssertNil(kept.first?.statusLabel)
     }
     func testSeriesStatusLabels() throws {
-        XCTAssertEqual(try series(record).statusLabel, "Releasing")
+        XCTAssertEqual(try series(record).statusLabel, "Ongoing")
         XCTAssertFalse(try series(record).isLean)
         let unknown = try series(#"{"id":5,"title":"Slim"}"#)
         XCTAssertNil(unknown.statusLabel)

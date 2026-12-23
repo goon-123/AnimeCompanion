@@ -23,6 +23,8 @@ final class SavedCategoryStore: ObservableObject {
     func move(fromOffsets source: IndexSet, toOffset destination: Int) { change { $0.move(fromOffsets: source, toOffset: destination) } }
     func delete(_ id: UUID) { change { $0.delete(id) } }
     func set(_ ids: [String], in category: UUID, included: Bool) { change { $0.set(ids, in: category, included: included) } }
+    /// Puts the series in exactly these categories.
+    func assign(_ ids: [String], to chosen: Set<UUID>) { change { $0.assign(ids, to: chosen) } }
     /// Adds imported series to their backup categories; returns how many were created and assigned.
     func importBackup(_ plan: LibraryImportPlan, options: LibraryImportOptions) -> (created: Int, assigned: Int) {
         change { plan.apply(options, to: &$0) }
@@ -113,6 +115,7 @@ struct SavedCategoryEditor: View {
             } footer: {
                 if !store.categories.isEmpty { Text("Tap a category to rename it. Drag to reorder.") }
             }
+            SavedCategoryPreferenceSection()
         }
         .environment(\.editMode, .constant(store.categories.isEmpty ? .inactive : .active))
         .navigationTitle("Categories").navigationBarTitleDisplayMode(.inline)
@@ -146,59 +149,87 @@ struct SavedCategoryPicker: View {
     @Environment(\.dismiss) private var dismiss
     let seriesIDs: [String]
     var title: String = "Categories"
-    @State private var newName = ""
 
     var body: some View {
         List {
             Section {
                 ForEach(store.categories) { category in
                     let membership = store.value.membership(of: seriesIDs, in: category.id)
-                    Button {
+                    CategoryChoiceRow(name: category.name, membership: membership) {
                         withAnimation(.snappy(duration: 0.2)) {
                             store.set(seriesIDs, in: category.id, included: membership != .all)
                         }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: icon(membership)).font(.title3)
-                                .foregroundStyle(membership == .none ? Color.secondary : Theme.accent)
-                                .contentTransition(.symbolEffect(.replace))
-                            Text(category.name).foregroundStyle(.primary)
-                            Spacer()
-                        }.contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                        .accessibilityAddTraits(membership == .all ? .isSelected : [])
-                        .accessibilityValue(membership == .some ? "Some selected series" : "")
+                    }
                 }
             } footer: {
                 if seriesIDs.count > 1 { Text("Changes apply to all \(seriesIDs.count) selected series.") }
             }
             Section {
-                HStack(spacing: 12) {
-                    Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(Theme.accent)
-                    TextField("New category", text: $newName).submitLabel(.done).onSubmit(add)
-                    if !newName.isEmpty { Button("Add", action: add).fontWeight(.semibold).disabled(!canAdd) }
-                }
-            } footer: {
-                if store.value.nameTaken(newName) { Text("You already have a category with this name.") }
+                // A category made here starts with the series it was made for.
+                NewCategoryRow { category in withAnimation { store.set(seriesIDs, in: category.id, included: true) } }
             }
         }
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
     }
 
-    private func icon(_ membership: SavedCategories.Membership) -> String {
+}
+
+/// A category to tick, in every sheet that files series.
+struct CategoryChoiceRow: View {
+    let name: String
+    let membership: SavedCategories.Membership
+    var symbol: String? = nil
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.title3)
+                    .foregroundStyle(membership == .none ? Color.secondary : Theme.accent)
+                    .contentTransition(.symbolEffect(.replace))
+                Text(name).foregroundStyle(.primary)
+                Spacer()
+                if let symbol { Image(systemName: symbol).font(.subheadline).foregroundStyle(.tertiary) }
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityAddTraits(membership == .all ? .isSelected : [])
+            .accessibilityValue(membership == .some ? "Some selected series" : "")
+    }
+    private var icon: String {
         switch membership {
         case .all: return "checkmark.circle.fill"
         case .some: return "minus.circle.fill"
         case .none: return "circle"
         }
     }
-    private var canAdd: Bool { SavedCategories.clean(newName) != nil && !store.value.nameTaken(newName) }
-    /// A category made here starts with the series it was made for.
+}
+
+/// Makes a category without leaving the sheet, and hands it to the caller.
+struct NewCategoryRow: View {
+    @EnvironmentObject private var store: SavedCategoryStore
+    let created: (SavedCategory) -> Void
+    @State private var name = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(Theme.accent)
+                TextField("New category", text: $name).submitLabel(.done).onSubmit(add)
+                    .accessibilityIdentifier("category-new-name")
+                if !name.isEmpty {
+                    Button("Add", action: add).fontWeight(.semibold).buttonStyle(.borderless)
+                        .disabled(SavedCategories.clean(name) == nil || store.value.nameTaken(name))
+                        .accessibilityIdentifier("category-new-add")
+                }
+            }
+            if store.value.nameTaken(name) {
+                Text("You already have a category with this name.").font(.caption).foregroundStyle(StatusPalette.orange)
+            }
+        }
+    }
     private func add() {
-        guard canAdd, let category = store.create(newName) else { return }
-        withAnimation { store.set(seriesIDs, in: category.id, included: true) }
-        newName = ""
+        guard let category = store.create(name) else { return }
+        name = ""
+        created(category)
     }
 }
 

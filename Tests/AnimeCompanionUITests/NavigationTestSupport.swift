@@ -258,6 +258,13 @@ extension XCUIApplication {
         XCTAssertEqual(field.value as? String, expected)
     }
 
+    /// Saves from the category sheet, uncategorized unless categories were ticked.
+    @MainActor func confirmSave() {
+        let confirm = buttons["save-series-confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 15), "Saving asks for categories\n" + debugDescription)
+        confirm.tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 10))
+    }
     @MainActor func revealInContent(_ element: XCUIElement, upward: Bool = true) {
         for _ in 0..<24 {
             let surface = contentSurface

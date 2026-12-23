@@ -102,7 +102,7 @@ struct MangaSourceLinkControl: View {
     @State private var progressSettings = false
     @State private var saving = false
     @State private var removing: MangaSourceLinkTarget?
-    @State private var duplicate: DuplicateSaveRequest?
+    @State private var request: SeriesSaveRequest?
     /// Set when the library picker linked a series, to save it once the picker closes.
     @State private var savePending = false
     /// This title and the sources linked with it.
@@ -175,7 +175,7 @@ struct MangaSourceLinkControl: View {
             }) {
                 AppNavigationStack { MangaLibrarySourcePicker(title: title) { chosen = $0; savePending = true } }
             }
-            .sheet(item: $duplicate) { DuplicateSaveSheet(request: $0) }
+            .seriesSaveSheet($request)
     }
     private func linkText(_ state: MangaBakaTrackingState) -> String {
         switch state {
@@ -184,11 +184,12 @@ struct MangaSourceLinkControl: View {
         default: return "Linked to MangaBaka"
         }
     }
-    /// A source linked to MangaBaka is saved too, asking first if it looks like a saved series.
+    /// A source linked to MangaBaka is saved too, asking first if it looks like a
+    /// saved series. A new one is saved before its categories are asked for.
     private func saveLinked() async {
         let cover = await CoverFingerprints.ofShownCover(title, extensions: extensions)
-        duplicate = await reading.saveOrAsk(title, chapters: chapters, cover: cover,
-                                            showMature: contentPreferences.mangaBakaContent.allowsMatureSources)
+        request = await reading.beginSave(title, chapters: chapters, cover: cover,
+                                          showMature: contentPreferences.mangaBakaContent.allowsMatureSources, keepsSave: true)
     }
 }
 

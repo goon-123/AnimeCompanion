@@ -103,7 +103,7 @@ private struct MangaTitleDetailContent: View {
     @EnvironmentObject private var links: MangaSourceLinkStore
     @EnvironmentObject private var account: MangaBakaStore
     @State private var choosingCategories = false
-    @State private var duplicate: DuplicateSaveRequest?
+    @State private var saving: SeriesSaveRequest?
     @State private var linkingSeries = false
     @State private var web: SeriesWebPage?
     @State private var comparingSources = false
@@ -195,7 +195,7 @@ private struct MangaTitleDetailContent: View {
             .sheet(isPresented: $choosingCategories) {
                 AppNavigationStack { SavedCategoryPicker(seriesIDs: memberIDs) }.presentationDetents([.medium, .large])
             }
-            .sheet(item: $duplicate) { DuplicateSaveSheet(request: $0) }
+            .seriesSaveSheet($saving)
             .sheet(isPresented: $linkingSeries) { LinkSeriesPicker(titleID: title.id) }
             .sheet(isPresented: $comparingSources) {
                 LinkedSourcesSheet(titleID: title.id, loader: sourcesLoader) { switchSource($0) }
@@ -329,7 +329,11 @@ private struct MangaTitleDetailContent: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(model.manga.title).font(.title2.bold()).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("manga-detail-title")
                 if !model.manga.author.isEmpty { Text(model.manga.author).font(.subheadline).foregroundStyle(.secondary) }
-                Text(status).font(.caption.weight(.medium)).foregroundStyle(MangaStyle.accent)
+                // Lists rarely carry a status, so it's unknown only once the details are in.
+                if model.manga.publicationStatus.isKnown || !model.loading {
+                    PublicationStatusLabel(status: model.manga.publicationStatus).font(.caption.weight(.medium))
+                        .accessibilityIdentifier("manga-publication-status")
+                }
                 sourceMenu
                 if let link = seriesLink { linkedPill(link) }
                 Button(action: toggleSave) {
@@ -651,29 +655,18 @@ private struct MangaTitleDetailContent: View {
         jumpURL = chapter.url; jumpToken = UUID()
     }
     private func confirmRead(_ chapters: [SourceMangaChapter]) { marking = chapters; confirmMark = true }
-    /// Unsaving removes the whole series. Saving asks first when it looks like a saved series.
+    /// A saved series opens its categories, where it can also be removed. Saving
+    /// asks for categories, and first whether it's a series already saved.
     private func toggleSave() {
         if seriesSaved {
-            let id = title.id
-            Task { await reading.unsaveSeries(id) }
+            saving = .categories(SeriesCategoryRequest(title: current, saved: true))
             return
         }
         let title = current, chapters = model.chapters, mature = showMature
         Task {
             // The cover on screen counts too, so a series saved under another title is still recognized.
             let cover = await CoverFingerprints.ofShownCover(title, extensions: extensions)
-            duplicate = await reading.saveOrAsk(title, chapters: chapters, cover: cover, showMature: mature)
-        }
-    }
-    private var status: String {
-        switch model.manga.status {
-        case 1: return "Ongoing"
-        case 2: return "Completed"
-        case 3: return "Licensed"
-        case 4: return "Finished"
-        case 5: return "Cancelled"
-        case 6: return "On hiatus"
-        default: return "Manga & manhwa"
+            saving = await reading.beginSave(title, chapters: chapters, cover: cover, showMature: mature)
         }
     }
     private func open(_ chapter: SourceMangaChapter, fromBeginning: Bool = false) {

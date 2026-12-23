@@ -651,6 +651,8 @@ struct DuplicateSaveSheet: View {
     let request: DuplicateSaveRequest
     @State private var choice: String
     @State private var working = false
+    /// Set once the person keeps it as its own series: its categories come next.
+    @State private var filing: SeriesCategoryRequest?
 
     init(request: DuplicateSaveRequest) {
         self.request = request
@@ -658,9 +660,13 @@ struct DuplicateSaveSheet: View {
     }
 
     var body: some View {
+        if let filing { SaveSeriesSheet(request: filing).transition(.opacity) } else { question }
+    }
+
+    private var question: some View {
         let match = request.matches.first(where: { $0.id == choice }) ?? request.matches.first
         let savedFrom = match.map { $0.sources.map(\.title.source.name).joined(separator: ", ") }
-        AppNavigationStack {
+        return AppNavigationStack {
             ScrollView {
                 VStack(spacing: 22) {
                     VStack(spacing: 6) {
@@ -785,9 +791,15 @@ struct DuplicateSaveSheet: View {
     }
 
     private func separate() {
+        guard !reading.categoryPreference.asks else {
+            withAnimation(AppMotion.content(reduceMotion)) {
+                filing = SeriesCategoryRequest(title: request.title, chapters: request.chapters, confirmed: true)
+            }
+            return
+        }
         working = true
         Task {
-            await reading.save(request.title, saved: true, chapters: request.chapters, confirmed: true)
+            await reading.save(request.title, chapters: request.chapters, in: reading.startingCategories(for: request.title.id), confirmed: true)
             working = false
             dismiss()
         }

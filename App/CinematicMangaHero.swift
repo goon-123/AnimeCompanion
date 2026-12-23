@@ -59,7 +59,7 @@ struct CinematicMangaHero: View {
                     Label(rating.formatted(.number.precision(.fractionLength(0...1))) + "%", systemImage: "star.fill")
                         .foregroundStyle(Theme.highlight)
                 }
-                Text(series.status.replacingOccurrences(of: "_", with: " ").capitalized).foregroundStyle(.secondary)
+                PublicationStatusLabel(status: series.publicationStatus).accessibilityIdentifier("mangabaka-publication-status")
             }.font(.caption.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }

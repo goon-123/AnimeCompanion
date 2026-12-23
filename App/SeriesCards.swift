@@ -164,18 +164,6 @@ struct AnimeListRowContent: View {
 // MARK: Installed sources
 
 extension SourceManga {
-    /// The publication status an extension reported, or nil when it gave none.
-    var statusLabel: String? {
-        switch status {
-        case 1: return "Ongoing"
-        case 2: return "Completed"
-        case 3: return "Licensed"
-        case 4: return "Finished"
-        case 5: return "Cancelled"
-        case 6: return "On hiatus"
-        default: return nil
-        }
-    }
     /// The extension's genres, split from its comma-separated list.
     var genreNames: [String] {
         genre.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -197,16 +185,16 @@ struct MangaTitleCard: View {
             SeriesCardCover { GeometryReader { MangaCover(title: title, width: $0.size.width) } }
                 .overlay(alignment: .topLeading) { if saved { SavedMark().padding(7) } }
             SeriesCardInfo(title: title.manga.title) { detail in
-                Text(title.manga.creditLine ?? title.source.name).font(.caption).foregroundStyle(.secondary)
+                SourceStatusLine(source: title.source.name, status: title.manga.publicationStatus)
                 if detail.detailLines > 1 {
-                    Text(title.manga.statusLabel ?? title.source.name).font(.caption)
-                        .foregroundStyle(title.manga.statusLabel == nil ? Color.secondary : MangaBakaSeriesFacts.tint(title.manga.statusLabel ?? ""))
+                    Text(title.manga.creditLine ?? " ").font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
         .seriesCardChrome()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title.manga.title + (saved ? ", saved" : ""))
+        .accessibilityValue("\(title.source.name), publication status: \(title.manga.publicationStatus.label)")
     }
 }
 
@@ -221,15 +209,15 @@ struct MangaTitleRow: View {
                 MangaCover(title: title, width: posterWidth)
                     .overlay(alignment: .topLeading) { if saved { SavedMark().padding(6) } }
             } details: {
-                Text(title.manga.creditLine ?? title.source.name).font(.caption).foregroundStyle(.secondary)
-                Text(title.manga.statusLabel ?? " ").font(.caption)
-                    .foregroundStyle(MangaBakaSeriesFacts.tint(title.manga.statusLabel ?? ""))
+                SourceStatusLine(source: title.source.name, status: title.manga.publicationStatus)
+                Text(title.manga.creditLine ?? " ").font(.caption).foregroundStyle(.secondary)
                 Text(title.manga.genreNames.prefix(4).joined(separator: " · ").ifEmpty(" "))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title.manga.title + (saved ? ", saved" : ""))
+        .accessibilityValue("\(title.source.name), publication status: \(title.manga.publicationStatus.label)")
     }
 }
 

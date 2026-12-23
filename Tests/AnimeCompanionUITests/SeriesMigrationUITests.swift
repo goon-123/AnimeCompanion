@@ -151,7 +151,7 @@ final class SeriesMigrationUITests: XCTestCase {
     @MainActor private func save(_ app: XCUIApplication) {
         let save = app.buttons["manga-save-title"]
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: save)
-        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 20), .completed); save.tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 20), .completed); save.tap(); app.confirmSave()
         let saved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Saved series'"), object: save)
         XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 20), .completed, app.debugDescription)
     }

@@ -16,6 +16,8 @@ final class MangaReadingStore: ObservableObject {
             .appendingPathComponent("MangaReading", isDirectory: true)
         #if DEBUG
         if MangaReaderPreview.active {
+            // Every preview launch asks for categories, whatever an earlier test chose.
+            UserDefaults.standard.removeObject(forKey: SavedCategoryPreference.storageKey)
             let args = ProcessInfo.processInfo.arguments
             let index = args.firstIndex(of: "--ui-webtoon-session").map { $0 + 1 }
             let proposed = index.flatMap { $0 < args.count ? args[$0] : nil } ?? "default"
@@ -48,19 +50,6 @@ final class MangaReadingStore: ObservableObject {
             if !chapters.isEmpty { state.setChapters(chapters, for: title.id) }
             if saved, let existing { _ = state.link([existing, title.id]) }
         }
-    }
-    /// Saves `title`, unless it looks like a series already in Saved: then it
-    /// returns the matches so the person can link it, keep both or cancel.
-    /// `cover` is the fingerprint of the cover just shown, when it's on the device.
-    func saveOrAsk(_ title: MangaTitleReference, chapters: [SourceMangaChapter], cover: UInt64? = nil,
-                   showMature: Bool) async -> DuplicateSaveRequest? {
-        let found = Array(duplicates(of: title, cover: cover, showMature: showMature).prefix(6))
-        guard found.isEmpty else {
-            return DuplicateSaveRequest(title: title, chapters: chapters, matches: found.map(\.entry),
-                                        details: Dictionary(found.map { ($0.entry.id, $0.match) }, uniquingKeysWith: { first, _ in first }))
-        }
-        await save(title, saved: true, chapters: chapters)
-        return nil
     }
     /// Unsaves every source of the series `id` belongs to. Progress and links are kept.
     func unsaveSeries(_ id: String) async {
