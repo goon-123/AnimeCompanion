@@ -739,7 +739,7 @@ private struct MangaTitleDetailContent: View {
         if let latest = preferredSequence.last {
             Button("Read latest chapter", systemImage: "forward.end") { open(latest) }.accessibilityIdentifier("manga-read-latest")
         }
-        Button("Select chapters", systemImage: "checkmark.circle.badge.questionmark") { select([]) }
+        Button("Select chapters", systemImage: "checklist") { select([]) }
             .disabled(locked).accessibilityIdentifier("manga-chapter-select")
         Divider()
         Button("Mark all as read", systemImage: "checkmark.circle") { confirmRead(model.chapters) }.disabled(locked)
@@ -815,7 +815,7 @@ private struct MangaTitleDetailContent: View {
             Button(isBookmarked ? "Remove bookmark" : "Bookmark", systemImage: isBookmarked ? "bookmark.slash" : "bookmark") {
                 Task { await reading.bookmark(current, chapterURL: chapter.url, on: !isBookmarked) }
             }.disabled(reading.loading || reading.unreadable)
-            Button("Select chapters", systemImage: "checkmark.circle.badge.questionmark") { select([chapter.url]) }.disabled(locked)
+            Button("Select chapters", systemImage: "checklist") { select([chapter.url]) }.disabled(locked)
             Divider()
             Button("Read from beginning", systemImage: "backward.end") { open(chapter, fromBeginning: true) }
             if !alternates.isEmpty {
@@ -854,7 +854,7 @@ private struct MangaTitleDetailContent: View {
         guard !Task.isCancelled, sourceReady, showMature || !matureSource else { return }
         await model.load(current, extensions: extensions, reading: reading, force: force || model.error != nil)
         guard !Task.isCancelled, resumeOnOpen, !resumed, model.error == nil,
-              let chapter = MangaChapterSequence.nextToRead(model.chapters, record: record) else { return }
+              let chapter = readingAction?.chapter else { return }
         resumed = true; open(chapter)
     }
     private var unavailableSource: some View {
