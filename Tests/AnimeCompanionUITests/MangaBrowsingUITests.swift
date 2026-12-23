@@ -11,7 +11,9 @@ final class MangaBrowsingUITests: XCTestCase {
         reveal(paused, in: app)
         XCTAssertFalse(app.progressIndicators["manga-catalog-loading"].exists)
         capture("Pagination-Paused", app)
-        app.buttons["manga-catalog-next-page"].tap()
+        // Under the message, so it can still be behind the tab bar.
+        let next = app.buttons["manga-catalog-next-page"]
+        reveal(next, in: app); next.tap()
         reveal(app.buttons["manga-title-17"], in: app)
         reveal(app.staticTexts["manga-catalog-end"], in: app)
         XCTAssertFalse(paused.exists)
@@ -208,8 +210,8 @@ final class MangaBrowsingUITests: XCTestCase {
             if element.exists && element.isHittable { return }
             catalog.swipeUp()
         }
-        XCTAssertTrue(element.waitForExistence(timeout: 10))
-        XCTAssertTrue(element.isHittable)
+        XCTAssertTrue(element.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(element.isHittable, app.debugDescription)
     }
     @MainActor private func capture(_ name: String, _ app: XCUIApplication) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
