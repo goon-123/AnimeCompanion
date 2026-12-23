@@ -22,6 +22,10 @@ gh workflow run ios-build.yml --ref <branch> -R goon-123/AnimeCompanion \
   evenly over `ui_shards` Macs per device (2 by default) and stops on a name
   that doesn't exist.
 - `ui_devices`: `iphone ipad` (default), `iphone` or `ipad`.
+- `mac`: `macos-15-intel` (default) or `macos-15` (Apple silicon). On
+  23 December 2026 GitHub reported a shortage of arm64 Macs, and jobs waited
+  half an hour and were then dropped. Look at a waiting job's annotations
+  before blaming the workflow. The compiled tests only run on the same kind.
 - `make_ipa=false` when only tests changed. It runs beside an IPA run on the
   same branch instead of cancelling it.
 - `run_ui_tests=true` with no `ui_tests` runs every suite.

@@ -27,6 +27,11 @@ on:
         description: Macs per device for ui_tests
         type: string
         default: '2'
+      mac:
+        description: Mac runners (macos-15 is Apple silicon, and has been short of capacity)
+        type: choice
+        options: [macos-15-intel, macos-15]
+        default: macos-15-intel
       make_ipa:
         description: Build the IPA (turn off to rerun tests only)
         type: boolean
@@ -231,7 +236,7 @@ jobs:
         run: env -u DEVELOPER_DIR ANIMECOMPANION_LIVE_SERVICES=1 swift test -j 2 --filter LiveServiceTests.testAniListExploreShelvesAndStudio
   apple-cache-tests:
     name: Apple encrypted startup cache regressions
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac || 'macos-15-intel' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -269,7 +274,7 @@ jobs:
           key: ${{ steps.swift-cache.outputs.cache-primary-key }}
   manga-runtime:
     name: Build on-device manga runtime
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac || 'macos-15-intel' }}
     # The runtime's own tests run beside this job, in manga-runtime-tests, so the
     # app starts compiling as soon as the libraries are ready.
     timeout-minutes: 45
@@ -368,7 +373,7 @@ jobs:
           retention-days: 30
   manga-runtime-tests:
     name: Manga runtime bridge tests
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac || 'macos-15-intel' }}
     timeout-minutes: 45
     env:
       RUSTUP_TOOLCHAIN: '1.99.1'
@@ -394,7 +399,7 @@ jobs:
     # still fail the run; publish-release.yml requires each of them by name.
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.make_ipa }}
     needs: manga-runtime
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac || 'macos-15-intel' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -519,7 +524,7 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' }}
     needs: manga-runtime
     name: Build simulator tests
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac || 'macos-15-intel' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -572,7 +577,7 @@ jobs:
           xcodebuild build-for-testing -project AnimeCompanion.xcodeproj -scheme AnimeCompanion \
             -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/Simulator -parallelizeTargets -showBuildTimingSummary \
-            ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
+            ARCHS="$(uname -m)" COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
       - name: Pack the compiled tests
         run: tar -czf simulator-tests.tar.gz build/Simulator/Build/Products
       - name: Share the compiled tests
@@ -601,7 +606,7 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' }}
     needs: simulator-build
     name: Swift manga runtime tests
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac || 'macos-15-intel' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -630,7 +635,7 @@ jobs:
     if: ${{ needs['ui-plan'].outputs.any == 'true' }}
     needs: [ui-plan, simulator-build]
     name: UI tests ${{ matrix.name }}
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac || 'macos-15-intel' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
