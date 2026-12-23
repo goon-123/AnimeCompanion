@@ -394,7 +394,7 @@ final class WebtoonReaderUITests: XCTestCase {
     @MainActor private func launch(failure: Bool = false, chapterFailure: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-phase2-preview", "--ui-webtoon-preview", "--ui-webtoon-session", UUID().uuidString]
+        app.launchArguments = ["--ui-phase2-preview", "--ui-webtoon-preview", "--ui-webtoon-session", UUID().uuidString] + SavedSeriesView.everySeries + SavedSeriesView.everyCategory
         if failure { app.launchArguments.append("--ui-webtoon-failed-page") }
         if chapterFailure { app.launchArguments.append("--ui-webtoon-chapter-runtime-error") }
         app.launch()

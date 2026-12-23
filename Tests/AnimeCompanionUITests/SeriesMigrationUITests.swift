@@ -135,7 +135,7 @@ final class SeriesMigrationUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--ui-phase2-preview", "--ui-webtoon-preview", "--ui-migration-preview",
-                               "--ui-webtoon-session", UUID().uuidString]
+                               "--ui-webtoon-session", UUID().uuidString] + SavedSeriesView.everySeries + SavedSeriesView.everyCategory
         app.launch()
         XCTAssertTrue(app.waitForExplore(timeout: 15))
         app.openMangaCollection("sources")

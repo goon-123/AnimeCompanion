@@ -95,7 +95,7 @@ final class SaveSeriesUITests: XCTestCase {
     @MainActor private func launch() -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-phase2-preview", "--ui-webtoon-preview", "--ui-webtoon-session", UUID().uuidString]
+        app.launchArguments = ["--ui-phase2-preview", "--ui-webtoon-preview", "--ui-webtoon-session", UUID().uuidString] + SavedSeriesView.everySeries
         app.launch()
         XCTAssertTrue(app.waitForExplore(timeout: 15))
         return app

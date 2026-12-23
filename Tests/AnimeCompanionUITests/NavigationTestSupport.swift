@@ -1,5 +1,13 @@
 import XCTest
 
+/// Launch arguments that open Saved Series unfiltered. The filter and category a
+/// person last used are remembered, so one test's choice would otherwise hide the
+/// series the next test saved. Don't use them where a test changes that choice.
+enum SavedSeriesView {
+    static let everySeries = ["-savedSeries.filter", "All series"]
+    static let everyCategory = ["-savedSeries.category", ""]
+}
+
 extension XCUIApplication {
     @MainActor func openMangaExplore() {
         appTab("Explore").tap()

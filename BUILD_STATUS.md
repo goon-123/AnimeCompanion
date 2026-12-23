@@ -1,6 +1,9 @@
 ## Series page, chapter list, source search and card titles (0.62.72, build 227)
 
-IPA link and CI: pending.
+IPA link: https://github.com/goon-123/AnimeCompanion/actions/runs/51431131978/artifacts/17709376112
+
+CI: the IPA compiled in run 51431131978 (commit 9f36fc0). Simulator tests are
+still running.
 
 Reader fixes first:
 
