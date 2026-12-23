@@ -35,9 +35,6 @@ struct WebtoonCanvas: UIViewRepresentable {
     let onHoldChanged: (Bool) -> Void
     /// The speed while a hold is on, and once more, `settled`, when it was changed.
     var onHoldSpeed: (_ speed: Double, _ settled: Bool) -> Void = { _, _ in }
-    /// A menu is open over the reader: auto-scroll waits.
-    var menuOpen = false
-    var onTouch: () -> Void = {}
     let onAutoStop: () -> Void
     let onRetryNext: () -> Void
 
@@ -96,7 +93,7 @@ struct WebtoonCanvas: UIViewRepresentable {
         private var motion = WebtoonScrollMotion()
         private var pace = WebtoonScrollPace()
         private let touches = ReaderTouchObserver(target: nil, action: nil)
-        private var touching = false
+        private var cover = (checked: 0.0, shown: false)
         private var holdSpeed: WebtoonHoldSpeed?
         private let haptics = UISelectionFeedbackGenerator()
         private var continuation = WebtoonChapterContinuation()
@@ -122,7 +119,7 @@ struct WebtoonCanvas: UIViewRepresentable {
             scroll.addGestureRecognizer(hold); holdGesture = hold
             tap.require(toFail: hold); double.require(toFail: hold)
             touches.delegate = self
-            touches.changed = { [weak self] down in self?.touchesChanged(down) }
+            touches.changed = { [weak self] _ in self?.touchesChanged() }
             scroll.onWindowChange = { [weak self] in self?.observeTouches() }
             end.action = { [weak self] in self?.parent.onRetryNext() }
         }
@@ -227,22 +224,35 @@ struct WebtoonCanvas: UIViewRepresentable {
         private var suspended: Bool {
             guard let scroll else { return true }
             if scroll.isDragging || scroll.isDecelerating || scroll.isZooming || scroll.isZoomBouncing { return true }
-            return !holding && (touching || parent.menuOpen)
+            return !holding && (touches.isDown || covered)
+        }
+        /// Whether a menu or another popup is over the page. SwiftUI doesn't say
+        /// reliably when a menu closes, so this looks at what a tap would reach,
+        /// a few times a second. Anything unclear counts as not covered.
+        private var covered: Bool {
+            let now = CACurrentMediaTime()
+            guard now - cover.checked > 0.1 else { return cover.shown }
+            cover = (now, false)
+            guard let scroll, let window = scroll.window, let root = readerView else { return false }
+            let middle = scroll.convert(CGPoint(x: scroll.bounds.midX, y: scroll.bounds.midY), to: window)
+            if let hit = window.hitTest(middle, with: nil), !hit.isDescendant(of: root), !root.isDescendant(of: hit) { cover.shown = true }
+            return cover.shown
+        }
+        /// The view of the screen this page is on, controls included.
+        private var readerView: UIView? {
+            var responder: UIResponder? = scroll
+            while let current = responder, !(current is UIViewController) { responder = current.next }
+            return (responder as? UIViewController)?.view
         }
         private var scrollSpeed: Double { holding ? holdSpeed?.speed ?? parent.preferences.holdScrollSpeed : parent.preferences.autoScrollSpeed }
-        private func touchesChanged(_ down: Bool) {
-            touching = down
+        private func touchesChanged() {
             rest()
-            if down { parent.onTouch() }
         }
         /// Watches the whole reader, so using its controls pauses too.
         private func observeTouches() {
             touches.view?.removeGestureRecognizer(touches)
-            touching = false
             guard let scroll, scroll.window != nil else { return }
-            var responder: UIResponder? = scroll
-            while let current = responder, !(current is UIViewController) { responder = current.next }
-            ((responder as? UIViewController)?.view ?? scroll).addGestureRecognizer(touches)
+            (readerView ?? scroll).addGestureRecognizer(touches)
         }
         private func endHold() {
             guard holding else { return }

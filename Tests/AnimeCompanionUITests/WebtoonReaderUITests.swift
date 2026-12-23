@@ -113,6 +113,8 @@ final class WebtoonReaderUITests: XCTestCase {
         app.buttons["webtoon-close"].tap()
         XCTAssertTrue(app.buttons["manga-read"].waitForExistence(timeout: 10))
         app.terminate(); app.launch()
+        XCTAssertTrue(app.waitForExplore(timeout: 15))
+        app.openMangaCollection("sources")
         openFirstTitle(app); app.buttons["manga-read"].tap()
         XCTAssertTrue(canvas.waitForExistence(timeout: 20))
         showControls(app)

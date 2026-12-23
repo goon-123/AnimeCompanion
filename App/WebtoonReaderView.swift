@@ -273,7 +273,6 @@ struct WebtoonReaderView: View {
     @State private var speedIndicator = ReaderSpeedIndicator()
     /// Auto-scroll waits while one of the reader's menus is open. If a menu ever
     /// closes without saying so, the next touch on the reader clears it.
-    @State private var menuOpen = false
     @State private var chapters = false
     @State private var website = false
     @State private var autoVerified = false
@@ -360,7 +359,7 @@ struct WebtoonReaderView: View {
             }
             .onChange(of: settings || chapters || website || pageJump || restarting || progressSettings) { _, presented in
                 // Auto-scroll stays on and waits: `readerInteractionAllowed` stops the page.
-                if presented { menuOpen = false; speedIndicator.hide() }
+                if presented { speedIndicator.hide() }
             }
             .alert("Go to page", isPresented: $pageJump) {
                 TextField("Page number", text: $pageNumber).keyboardType(.numberPad)
@@ -423,7 +422,6 @@ struct WebtoonReaderView: View {
             onHoldSpeed: { speed, settled in
                 if settled { preferences.holdScrollSpeed = speed } else { speedIndicator.show(speed) }
             },
-            menuOpen: menuOpen, onTouch: { if menuOpen { menuOpen = false } },
             onAutoStop: { model.autoScroll = false; model.controls = true },
             onRetryNext: {
                 if !preferences.autoLoadNextChapter { Task { await model.move(1, extensions: extensions) } }
@@ -527,7 +525,6 @@ struct WebtoonReaderView: View {
                 ShareLink(item: url) { Label("Share chapter", systemImage: "square.and.arrow.up") }
             }
             Button("Hide controls", systemImage: "eye.slash") { model.controls = false }
-                .onAppear { menuOpen = true }.onDisappear { menuOpen = false }
         } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
             .accessibilityLabel("Reader actions").accessibilityIdentifier("webtoon-actions")
     }
@@ -550,7 +547,7 @@ struct WebtoonReaderView: View {
             Button { preferences.autoScrollSpeed = WebtoonScrollSpeed.slower(than: preferences.autoScrollSpeed) } label: { Image(systemName: "minus").frame(width: 40, height: 44) }
                 .disabled(preferences.autoScrollSpeed <= WebtoonScrollSpeed.levels[0])
                 .accessibilityLabel("Scroll slower").accessibilityIdentifier("webtoon-scroll-slower")
-            WebtoonSpeedMenu(name: "Auto-scroll speed", speed: $preferences.autoScrollSpeed, open: $menuOpen)
+            WebtoonSpeedMenu(name: "Auto-scroll speed", speed: $preferences.autoScrollSpeed)
             Button { preferences.autoScrollSpeed = WebtoonScrollSpeed.faster(than: preferences.autoScrollSpeed) } label: { Image(systemName: "plus").frame(width: 40, height: 44) }
                 .disabled(preferences.autoScrollSpeed >= WebtoonPreferences.scrollSpeedRange.upperBound)
                 .sensoryFeedback(.selection, trigger: preferences.autoScrollSpeed) { _, _ in preferences.speedHaptics }
@@ -651,12 +648,11 @@ private struct WebtoonSpeedRow: View {
 private struct WebtoonSpeedMenu: View {
     let name: String
     @Binding var speed: Double
-    @Binding var open: Bool
     var body: some View {
         Menu {
             Picker(name, selection: $speed) {
                 ForEach(WebtoonScrollSpeed.levels, id: \.self) { Text(WebtoonScrollSpeed.label($0)).tag($0) }
-            }.onAppear { open = true }.onDisappear { open = false }
+            }
         } label: {
             HStack(spacing: 4) {
                 Text(WebtoonScrollSpeed.label(speed)).monospacedDigit()

@@ -40,6 +40,8 @@ final class ReaderBackPan: UIPanGestureRecognizer {
 final class ReaderTouchObserver: UIGestureRecognizer {
     var changed: ((Bool) -> Void)?
     private var active = Set<UITouch>()
+    /// Asks the touches themselves, so one a menu took over never counts as still down.
+    var isDown: Bool { active.contains { $0.phase != .ended && $0.phase != .cancelled } }
 
     override init(target: Any?, action: Selector?) {
         super.init(target: target, action: action)

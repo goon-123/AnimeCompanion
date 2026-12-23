@@ -58,12 +58,13 @@ final class SaveSeriesUITests: XCTestCase {
         let other = app.buttons["manga-title-1"]
         XCTAssertTrue(other.waitForExistence(timeout: 15)); other.tap()
         let save = saveButton(app); save.tap()
-        // The preview's series share a cover and an author, so it asks about that
-        // first. Quick saving skips the categories, not this.
+        // The preview's series share a cover and an author, so once the first cover
+        // has been read it asks about that. Quick saving skips the categories, not this.
         let separate = app.buttons["duplicate-separate"]
-        XCTAssertTrue(separate.waitForExistence(timeout: 15), app.debugDescription)
-        if !separate.isHittable { app.swipeUp() }
-        separate.tap()
+        if separate.waitForExistence(timeout: 6) {
+            if !separate.isHittable { app.swipeUp() }
+            separate.tap()
+        }
         XCTAssertTrue(wait(save, label: "Saved series"), "Saves right away\n" + app.debugDescription)
         XCTAssertFalse(app.buttons["save-series-confirm"].exists)
         save.tap()

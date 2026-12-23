@@ -236,7 +236,8 @@ struct InstalledMangaSearchView: View {
                     posters(closest.map { top in [top.title] + titles.filter { $0.id != top.title.id } } ?? titles, best: closest)
                 }
             }
-        }.accessibilityIdentifier("manga-search-group-" + source.id)
+        }.accessibilityElement(children: .contain)
+            .accessibilityIdentifier("manga-search-group-" + source.id)
     }
     @ViewBuilder private func verificationAction(_ source: MangaSourceReference) -> some View {
         let label = "Verify " + source.name
