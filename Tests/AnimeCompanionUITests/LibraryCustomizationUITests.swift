@@ -77,7 +77,8 @@ final class LibraryCustomizationUITests: XCTestCase {
         let app = launch()
         app.appTab("My Library").tap()
         let media = app.segmentedControls["library-media-picker"]
-        XCTAssertTrue(media.waitForExistence(timeout: 15)); media.buttons.element(boundBy: 2).tap()
+        // Often the first launch on a new simulator, where a tap alone took a minute on iPad.
+        XCTAssertTrue(media.waitForExistence(timeout: 60), app.debugDescription); media.buttons.element(boundBy: 2).tap()
         let layout = app.segmentedControls["reading-library-layout"]
         XCTAssertTrue(layout.waitForExistence(timeout: 15)); layout.buttons.element(boundBy: 0).tap()
         capture("Reading-Library-Grid", app)
