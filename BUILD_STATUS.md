@@ -37,8 +37,8 @@ Then the look:
   marks, bookmarks or starts selecting; the bar then holds the bulk actions.
 - **Floating search** on installed sources, manga discovery and For You. It
   folds into an icon when scrolling down. Grid size and grid or list are in it.
-- **Card titles**: Classic or Overlay, in Display options and every grid's size
-  menu. One setting for all grids. Scores and dub badges move to the top of
+- **Card titles**: Classic or Overlay, in Settings, Appearance & layout, in each
+  tab's Display options and in every grid's size menu. One setting for all grids. Scores and dub badges move to the top of
   the cover in Overlay.
 
 Not included: AniNext doesn't save manga chapters offline yet, so there is no
@@ -46,18 +46,18 @@ download action or mark in the chapter list.
 
 Phone checks:
 
-- [ ] Hold and slide: up to 10× and back down to 0.25×, then the same with
+- [x] Hold and slide: up to 10× and back down to 0.25×, then the same with
   "Speed up by sliding" set to Up. Lift, hold again: same speed.
-- [ ] Auto-scroll: rest a finger on the page, lift. It pauses and goes on, and
+- [x] Auto-scroll: rest a finger on the page, lift. It pauses and goes on, and
   the controls stay hidden. A quick tap opens them and it waits.
-- [ ] Series pages with a bright, a dark and a black-and-white cover, in light
+- [x] Series pages with a bright, a dark and a black-and-white cover, in light
   and dark appearance: every line is easy to read.
-- [ ] A new series, a half-read one and a finished one: the button's words and
+- [x] A new series, a half-read one and a finished one: the button's words and
   the chapter it opens. Try one that starts at chapter 0.
 - [ ] Open Sources & tracking: switch source, compare, link, check the list.
-- [ ] Touch and hold a chapter: each action. Select several, mark them read.
+- [x] Touch and hold a chapter: each action. Select several, mark them read.
 - [ ] A series with hundreds of chapters scrolls smoothly.
-- [ ] Browse a source: scroll, tap the search icon, search, open a title, go
+- [x] Browse a source: scroll, tap the search icon, search, open a title, go
   back. The search and place are kept.
 - [ ] Overlay titles at 2, 3 and 5 per row in My Library, Explore, a source,
   search and Stacks. Close the app: still Overlay.

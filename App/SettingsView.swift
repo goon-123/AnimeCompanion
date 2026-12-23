@@ -90,7 +90,7 @@ struct SettingsDirectoryView: View {
                 }
             } else {
                 SourcesSettingsRows(query: query)
-                if matches("Appearance layout color theme light dark system Home navigation tabs iPad Explore") {
+                if matches("Appearance layout color theme light dark system Home navigation tabs iPad Explore card titles cover overlay grid") {
                     NavigationLink("Appearance & layout", value: SettingsRoute.appearance).accessibilityIdentifier("settings-personalization")
                 }
             }

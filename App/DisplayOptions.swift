@@ -65,7 +65,6 @@ struct PosterPreferences: DynamicProperty {
 struct DisplayOptionsView: View {
     @Environment(\.dismiss) private var dismiss
     private var preferences: PosterPreferences
-    private var titles = SeriesTitleStyle()
     init(scope: DisplayScope) { preferences = PosterPreferences(scope) }
 
     var body: some View {
@@ -88,14 +87,7 @@ struct DisplayOptionsView: View {
                 } footer: {
                     Text("Each page remembers its own choice, separately for phone-width and iPad-width windows. You can also pinch a grid, or use the grid button beside Grid and List. Narrow windows never shrink covers below a readable size.")
                 }
-                Section {
-                    Picker("Title position", selection: titles.binding) {
-                        ForEach(SeriesTitlePlacement.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }.pickerStyle(.segmented).accessibilityIdentifier("card-title-placement")
-                    SeriesTitlePlacementPreview().padding(.vertical, 6)
-                } header: { Text("Card titles in grids") } footer: {
-                    Text("Classic puts the title and details below the cover. Overlay puts the title on the lower part of the cover, for a denser grid. Used by every grid in AniNext.")
-                }
+                CardTitlesSection()
                 Section("Grid view") {
                     sizeControl("Grid cover size", value: preferences.$libraryGridMinimum, range: 100...260, key: "grid-size")
                     Text("Used by pages set to Automatic, here and in My Library. Larger sizes fit fewer titles per row.")
@@ -132,6 +124,23 @@ struct DisplayOptionsView: View {
                 .accessibilityValue("\(Int(value.wrappedValue)) points")
                 .accessibilityIdentifier("\(preferences.scope.rawValue)-\(key)")
         }.padding(.vertical, 5)
+    }
+}
+
+/// Where grids put titles, with an example. One choice for every grid, so it's in
+/// Appearance & layout as well as each tab's Display options.
+struct CardTitlesSection: View {
+    private var titles = SeriesTitleStyle()
+    init() {}
+    var body: some View {
+        Section {
+            Picker("Title position", selection: titles.binding) {
+                ForEach(SeriesTitlePlacement.allCases, id: \.self) { Text($0.title).tag($0) }
+            }.pickerStyle(.segmented).accessibilityIdentifier("card-title-placement")
+            SeriesTitlePlacementPreview().padding(.vertical, 6)
+        } header: { Text("Card titles in grids") } footer: {
+            Text("Classic puts the title and details below the cover. Overlay puts the title on the lower part of the cover, for a denser grid. Used by every grid in AniNext.")
+        }
     }
 }
 
