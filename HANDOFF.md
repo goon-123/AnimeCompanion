@@ -1,3 +1,28 @@
+## Series page, chapter list, source search and card titles (0.62.72, build 227)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- Which touches count as a tap in the reader: `ReaderTap` in
+  `WebtoonScrollSpeed.swift`. The hold direction is
+  `WebtoonPreferences.holdInverted`.
+- The main button: `SeriesReadingAction` in AnimeCore. Give it the chapters in
+  the groups being read (`preferredSequence`), not every version.
+- Header colour: `PosterAccent.dominant` and `headerTint(dark:)` (tested for
+  contrast), remembered per cover by `App/CoverPalette.swift`.
+- `SeriesStatusCard` has a `manage` part for source pages. `LinkedSourcesBar`
+  and `MangaSourceLinkControl` stay in it while the card is closed: they own
+  the background check and the sheets, so don't put them inside `if open`.
+- Chapter rows: `App/ChapterRows.swift`. The list looks up positions and
+  indexes once per update; don't search `model.chapters` per row.
+- Search over a grid: `.floatingSearch` in `App/FloatingSearchBar.swift`, with
+  a `SeriesScrollTitleObserver` in the page's content to fold it. The field is
+  a text field (`floating-search-field`), not a system search field.
+- Card titles: `SeriesTitlePlacement`. `seriesCardChrome` puts
+  `seriesTitleOverlaid` in the environment and the shared card parts follow it,
+  so a new card made from them gets both styles. It syncs between devices.
+
+---
+
 ## Reader gestures and scroll speed (0.62.71, build 226)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

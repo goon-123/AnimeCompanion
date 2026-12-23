@@ -1,3 +1,64 @@
+## Series page, chapter list, source search and card titles (0.62.72, build 227)
+
+IPA link and CI: pending.
+
+Reader fixes first:
+
+- **Hold to scroll reaches every speed.** Each hold stopped at 3×, or at the
+  speed it started from if that was higher. It now covers 0.25× to 10×, and the
+  speed shown is the speed used. "Speed up by sliding" Down or Up is in Reader
+  settings.
+- **Pausing auto-scroll doesn't open the controls.** A press of 0.2 seconds or
+  more, or a touch that moves, only pauses. A short tap still opens them.
+  Auto-scroll waits while the controls or settings are open, and goes on once
+  they are put away. This changes build 226, which kept scrolling behind the
+  controls.
+- Closing the reader before its settings had loaded could save the defaults
+  over them. It no longer saves until they have loaded.
+
+Then the look:
+
+- **Series page of an installed source.** The header takes its colour from the
+  cover and fades into the page; colours are kept, so a page opens in its own.
+  Title, other titles, credits and small genre chips sit beside the cover, with
+  status, source and chapter count on one line. The main button says Start
+  Reading, Continue Reading or Re-read, with the chapter as the smaller line.
+  Save is the round button beside it. The synopsis is three lines with Read More.
+- **Sources & tracking** is one card. Closed, it says whether the series is
+  saved, linked and tracked. Open, it has linked sources, comparing, the
+  MangaBaka link, list status and search. A linked source with newer chapters
+  still shows while it's closed.
+- **Chapter list.** One bar: total, unread, last update, search, order, sort and
+  filter, bulk actions. Rows open the chapter; circles and play buttons are
+  gone. A group is on the rows only when there is more than one. Touch and hold
+  marks, bookmarks or starts selecting; the bar then holds the bulk actions.
+- **Floating search** on installed sources, manga discovery and For You. It
+  folds into an icon when scrolling down. Grid size and grid or list are in it.
+- **Card titles**: Classic or Overlay, in Display options and every grid's size
+  menu. One setting for all grids. Scores and dub badges move to the top of
+  the cover in Overlay.
+
+Not included: AniNext doesn't save manga chapters offline yet, so there is no
+download action or mark in the chapter list.
+
+Phone checks:
+
+- [ ] Hold and slide: up to 10× and back down to 0.25×, then the same with
+  "Speed up by sliding" set to Up. Lift, hold again: same speed.
+- [ ] Auto-scroll: rest a finger on the page, lift. It pauses and goes on, and
+  the controls stay hidden. A quick tap opens them and it waits.
+- [ ] Series pages with a bright, a dark and a black-and-white cover, in light
+  and dark appearance: every line is easy to read.
+- [ ] A new series, a half-read one and a finished one: the button's words and
+  the chapter it opens. Try one that starts at chapter 0.
+- [ ] Open Sources & tracking: switch source, compare, link, check the list.
+- [ ] Touch and hold a chapter: each action. Select several, mark them read.
+- [ ] A series with hundreds of chapters scrolls smoothly.
+- [ ] Browse a source: scroll, tap the search icon, search, open a title, go
+  back. The search and place are kept.
+- [ ] Overlay titles at 2, 3 and 5 per row in My Library, Explore, a source,
+  search and Stacks. Close the app: still Overlay.
+
 ## Reader gestures and scroll speed (0.62.71, build 226)
 
 IPA link: https://github.com/goon-123/AnimeCompanion/actions/runs/51313937706/artifacts/17656823326

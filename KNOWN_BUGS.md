@@ -15,6 +15,23 @@ No other reports currently listed.
 
 ## Fixed
 
+### Build 227 (0.62.72) — awaiting phone confirmation
+
+### Hold to scroll stops at 3×
+
+- Reported: 23 December 2026, on 0.62.71 (226).
+- What happened: sliding while holding would not go faster than 3×.
+- Cause: each hold's top speed was 3×, or the speed it started from if higher.
+- Fix: every hold covers the full 0.25× to 10×.
+
+### Pausing auto-scroll opens the reader's controls
+
+- Reported: 23 December 2026, on 0.62.71 (226).
+- What happened: resting a finger on the page to pause auto-scroll opened the
+  menu when the finger was lifted.
+- Cause: any touch that didn't scroll counted as a tap, however long it was.
+- Fix: only a short touch that stays in place opens the controls.
+
 ### Build 225 (0.62.70) — awaiting phone confirmation
 
 ### Source name shown twice when there is no publication status
