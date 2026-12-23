@@ -120,15 +120,19 @@ final class WebtoonReaderUITests: XCTestCase {
         showControls(app)
         openReaderSettings(app)
         XCTAssertEqual(app.sliders["webtoon-hold-speed-slider"].value as? String, "3×")
-        // In small steps: a full swipe carries the row past the screen or closes the sheet.
+        // The sheet opens at half height, so the row can exist below the visible part or above it.
+        // In small steps: a full swipe carries it past the screen or closes the sheet.
         let holdSwitch = app.switches["webtoon-hold-to-scroll"], bar = app.navigationBars["Webtoon reader"]
-        for _ in 0..<6 where holdSwitch.frame.minY < bar.frame.maxY + 8 {
-            let from = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1)).withOffset(CGVector(dx: 0, dy: 120))
-            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 90)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        for _ in 0..<10 {
+            let row = holdSwitch.frame, tooHigh = row.minY < bar.frame.maxY + 8
+            if !tooHigh, row.maxY < app.frame.maxY - 40, holdSwitch.isHittable { break }
+            let from = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 1)).withOffset(CGVector(dx: 0, dy: 110))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: tooHigh ? 90 : -90)), withVelocity: .slow, thenHoldForDuration: 0.2)
         }
-        XCTAssertTrue(holdSwitch.exists, app.debugDescription)
-        app.switches["webtoon-hold-to-scroll"].coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        XCTAssertEqual(holdSwitch.value as? String, "0")
+        XCTAssertTrue(holdSwitch.isHittable, app.debugDescription)
+        holdSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        let off = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '0'"), object: holdSwitch)
+        XCTAssertEqual(XCTWaiter.wait(for: [off], timeout: 5), .completed, "The switch must turn off\n" + app.debugDescription)
         app.navigationBars["Webtoon reader"].buttons["Done"].tap()
         let shown = app.images.matching(NSPredicate(format: "identifier BEGINSWITH %@", "webtoon-page-image-")).firstMatch
         XCTAssertTrue(shown.waitForExistence(timeout: 10))
