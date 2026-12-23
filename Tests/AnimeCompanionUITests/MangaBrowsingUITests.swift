@@ -67,7 +67,14 @@ final class MangaBrowsingUITests: XCTestCase {
         app.openExploreSearch()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText("Glass\n")
-        app.buttons["search-scope-sources"].tap()
+        // The scopes are a scrolling row: Sources can start past its right edge.
+        let sources = app.buttons["search-scope-sources"]
+        XCTAssertTrue(sources.waitForExistence(timeout: 10))
+        for _ in 0..<4 where !sources.isHittable {
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "search-scope-"))
+                .allElementsBoundByIndex.last(where: \.isHittable)?.swipeLeft()
+        }
+        sources.tap()
         let pinned = app.switches["manga-search-pinned-only"]
         XCTAssertTrue(pinned.waitForExistence(timeout: 10))
         if pinned.value as? String == "1" { pinned.tap() }
