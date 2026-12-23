@@ -226,6 +226,23 @@ struct MangaCover: View {
     }
 }
 
+extension MangaCover {
+    /// A title's cover at a small size, from memory, the device or its source,
+    /// joining a download the page already started.
+    @MainActor static func bitmap(for title: MangaTitleReference, extensions: MangaExtensionStore, width: Int = 256) async -> MangaBitmap? {
+        let image = SourceMangaImage(index: 0, imageURL: title.coverAddress), source = title.source
+        guard !image.imageURL.isEmpty else { return nil }
+        let key = MangaImageKey(source: source.id, version: extensions.searchRevision(source), page: image)
+        if let known = MangaImagePipeline.covers.rememberedAnySize(key, width: width) { return known }
+        let cover = SourceCoverStore(source: source.id, title: title.manga.url, address: image.imageURL)
+        return try? await MangaImagePipeline.covers.image(key: key, width: width) {
+            try await cover.load(keep: false) {
+                try await MangaRuntime.$quietSourceLoad.withValue(true) { try await extensions.imageData(source, image: image) }
+            }
+        }
+    }
+}
+
 extension MangaTitleReference {
     /// The cover's full address, resolved against the source's site. Empty when there is none.
     var coverAddress: String {

@@ -63,7 +63,7 @@ public enum SeriesCollection: String, CaseIterable, Sendable {
 
     /// Grid-or-list choices travel with device sync; titles per row stay with
     /// the device whose screen they were chosen for.
-    public static var syncedKeys: [String] { allCases.map(\.layoutKey) }
+    public static var syncedKeys: [String] { allCases.map(\.layoutKey) + [SeriesTitlePlacement.storageKey] }
 
     /// Copies older settings into this version's keys without replacing anything
     /// already chosen. Safe to run on every launch.
@@ -81,6 +81,15 @@ public enum SeriesCollection: String, CaseIterable, Sendable {
             }
         }
     }
+}
+
+/// Where a grid card shows its title: under the cover, or on its lower part.
+/// One choice for every grid in the app.
+public enum SeriesTitlePlacement: String, CaseIterable, Sendable {
+    case classic, overlay
+    public static let storageKey = "cards.titlePlacement.v1"
+    public var title: String { self == .classic ? "Classic" : "Overlay" }
+    public init(saved: String?) { self = saved.flatMap(Self.init(rawValue:)) ?? .classic }
 }
 
 /// How many series fit in a row, wherever a grid is shown. A preferred count

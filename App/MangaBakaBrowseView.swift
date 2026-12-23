@@ -47,6 +47,7 @@ struct MangaBakaBrowseView: View {
     @State private var query: MangaBakaQuery
     @StateObject private var model = MangaBakaBrowseModel()
     @State private var showingFilters = false
+    @State private var searchFolded = false
     @State private var editor: DiscoveryFeedEditorRequest?
     private var layoutChoice = SeriesLayoutChoice(.mangaDiscovery)
     private var layout: String { layoutChoice.mode.rawValue }
@@ -98,11 +99,14 @@ struct MangaBakaBrowseView: View {
                         await load(next: true)
                     }.id(key)
                     MangaBakaAttribution().padding(.top, 12)
-                }.padding(20).frame(maxWidth: 1180).frame(maxWidth: .infinity)
+                }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 20).frame(maxWidth: 1180).frame(maxWidth: .infinity)
+                    .background(SeriesScrollTitleObserver { searchFolded = !$0 })
             }.refreshable { await load(refresh: true) }
+                .floatingSearch(text: $query.text, prompt: "Search titles in every format", folded: searchFolded) {
+                    SeriesCompactLayoutControl(.mangaDiscovery, identifier: "mangabaka-browse-layout", columnsIdentifier: "mangabaka-browse-columns")
+                }
         }.background(Theme.background).navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query.text, prompt: "Search titles in every format")
             .sheet(isPresented: $showingFilters) { MangaBakaFilterSheet(query: $query) }
             .discoveryFeedEditor($editor)
             .onChange(of: preferences.mangaBakaContent) { _, _ in query.contentRatings = [] }
@@ -125,8 +129,6 @@ struct MangaBakaBrowseView: View {
                 Button { showingFilters = true } label: {
                     Label(query.filterCount > 0 ? "Filters (\(query.filterCount))" : "Genres, tags & ratings", systemImage: "slider.horizontal.3")
                 }.buttonStyle(.bordered)
-                Spacer(minLength: 6)
-                SeriesLayoutControl(.mangaDiscovery, identifier: "mangabaka-browse-layout", columnsIdentifier: "mangabaka-browse-columns")
             }
             ViewThatFits(in: .horizontal) {
                 HStack { formatPicker; sortPicker; statusPicker }

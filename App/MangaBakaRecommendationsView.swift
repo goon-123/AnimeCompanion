@@ -13,6 +13,7 @@ struct MangaBakaRecommendationsView: View {
     private var layout: String { layoutChoice.mode.rawValue }
     private var posters = PosterPreferences(.library)
     @State private var search = ""
+    @State private var searchFolded = false
     private var visible: [MangaBakaSeries] {
         let text = search.trimmingCharacters(in: .whitespacesAndNewlines)
         return account.recommendationState.items.map(details.complete).filter { series in
@@ -42,10 +43,13 @@ struct MangaBakaRecommendationsView: View {
                         ContentUnavailableView("Connect MangaBaka", systemImage: "person.crop.circle",
                             description: Text("Connect your account in Settings to see your recommendations."))
                     }
-                }.padding(20).frame(maxWidth: 1180).frame(maxWidth: .infinity)
+                }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 20).frame(maxWidth: 1180).frame(maxWidth: .infinity)
+                    .background(SeriesScrollTitleObserver { searchFolded = !$0 })
             }.refreshable { await account.loadRecommendations(contentFilter: preferences.mangaBakaContent, refresh: true) }
+                .floatingSearch(text: $search, prompt: "Search your recommendations", folded: searchFolded) {
+                    SeriesCompactLayoutControl(.mangaDiscovery, identifier: "mangabaka-recommendations-layout", columnsIdentifier: "mangabaka-recommendations-columns")
+                }
         }.background(Theme.background).navigationTitle("For you").navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $search, prompt: "Search your recommendations")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { refresh() } label: { Image(systemName: "arrow.clockwise") }
@@ -63,11 +67,7 @@ struct MangaBakaRecommendationsView: View {
     }
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("\(visible.count) recommendations").font(.subheadline.weight(.semibold))
-                Spacer()
-                SeriesLayoutControl(.mangaDiscovery, identifier: "mangabaka-recommendations-layout", columnsIdentifier: "mangabaka-recommendations-columns")
-            }
+            Text("\(visible.count) recommendations").font(.subheadline.weight(.semibold))
             Text("Selected by MangaBaka from your library. Refreshes weekly, or whenever you tap Refresh.")
                 .font(.subheadline).foregroundStyle(.secondary)
             if let date = account.recommendationState.fetchedAt {

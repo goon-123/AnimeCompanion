@@ -118,22 +118,39 @@ struct MangaBakaStackCard: View {
     var saved = false
     /// A fixed width for shelves; grids size cards themselves.
     var width: CGFloat? = nil
+    private var titles = SeriesTitleStyle()
+    init(stack: MangaBakaStack, saved: Bool = false, width: CGFloat? = nil) {
+        self.stack = stack; self.saved = saved; self.width = width
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             StackCollage(stack: stack)
-                .aspectRatio(1.3, contentMode: .fit)
+                .aspectRatio(titles.overlaid ? 1 : 1.3, contentMode: .fit)
+                .overlay { if titles.overlaid { SeriesTitleScrim() } }
+                .overlay(alignment: .bottomLeading) { if titles.overlaid { overlaidTitle } }
                 .overlay(alignment: .top) { StackCardBadges(stack: stack, saved: saved) }
-            VStack(alignment: .leading, spacing: 4) {
+            if !titles.overlaid { VStack(alignment: .leading, spacing: 4) {
                 Text(stack.displayTitle).font(.subheadline.weight(.semibold))
                     .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
                 Text(stackFacts(stack)).font(.caption).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
                 Text(stackByline(stack)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(10).frame(maxWidth: .infinity, alignment: .leading) }
         }
         .frame(width: width)
         .seriesCardChrome()
         .accessibilityElement(children: .combine)
         .accessibilityLabel([stack.displayTitle, stackFacts(stack), stackByline(stack), saved ? "Saved" : nil].compactMap { $0 }.joined(separator: ", "))
+    }
+}
+
+extension MangaBakaStackCard {
+    private var overlaidTitle: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(stack.displayTitle).font(.subheadline.weight(.bold)).lineLimit(2).multilineTextAlignment(.leading)
+            Text(stackFacts(stack)).font(.caption).foregroundStyle(.white.opacity(0.8)).lineLimit(1).monospacedDigit()
+        }
+        .foregroundStyle(.white).shadow(color: .black.opacity(0.55), radius: 2, y: 1)
+        .padding(9).frame(maxWidth: .infinity, alignment: .leading).allowsHitTesting(false)
     }
 }
 

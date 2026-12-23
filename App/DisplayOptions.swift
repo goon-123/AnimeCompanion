@@ -65,6 +65,7 @@ struct PosterPreferences: DynamicProperty {
 struct DisplayOptionsView: View {
     @Environment(\.dismiss) private var dismiss
     private var preferences: PosterPreferences
+    private var titles = SeriesTitleStyle()
     init(scope: DisplayScope) { preferences = PosterPreferences(scope) }
 
     var body: some View {
@@ -86,6 +87,14 @@ struct DisplayOptionsView: View {
                     Text("Titles per row")
                 } footer: {
                     Text("Each page remembers its own choice, separately for phone-width and iPad-width windows. You can also pinch a grid, or use the grid button beside Grid and List. Narrow windows never shrink covers below a readable size.")
+                }
+                Section {
+                    Picker("Title position", selection: titles.binding) {
+                        ForEach(SeriesTitlePlacement.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }.pickerStyle(.segmented).accessibilityIdentifier("card-title-placement")
+                    SeriesTitlePlacementPreview().padding(.vertical, 6)
+                } header: { Text("Card titles in grids") } footer: {
+                    Text("Classic puts the title and details below the cover. Overlay puts the title on the lower part of the cover, for a denser grid. Used by every grid in AniNext.")
                 }
                 Section("Grid view") {
                     sizeControl("Grid cover size", value: preferences.$libraryGridMinimum, range: 100...260, key: "grid-size")
@@ -123,6 +132,30 @@ struct DisplayOptionsView: View {
                 .accessibilityValue("\(Int(value.wrappedValue)) points")
                 .accessibilityIdentifier("\(preferences.scope.rawValue)-\(key)")
         }.padding(.vertical, 5)
+    }
+}
+
+/// Two sample cards in the chosen style, drawn with the real card pieces.
+private struct SeriesTitlePlacementPreview: View {
+    private struct Sample { let title: String; let detail: String; let score: Double; let colors: [Color] }
+    private static let samples = [
+        Sample(title: "The Glass Harbor", detail: "Reading · Ch. 12", score: 82, colors: [.teal, .indigo]),
+        Sample(title: "A Long Title That Runs Onto Two Lines", detail: "Completed", score: 76, colors: [.orange, .pink])
+    ]
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            ForEach(Self.samples, id: \.title) { sample in
+                VStack(alignment: .leading, spacing: 0) {
+                    SeriesCardCover { LinearGradient(colors: sample.colors, startPoint: .topLeading, endPoint: .bottomTrailing) }
+                        .overlay { SeriesScoreBadge(score: sample.score) }
+                        .overlay { SeriesCoverProgress(value: 0.4) }
+                    SeriesCardInfo(title: sample.title) { _ in Text(sample.detail).font(.caption).foregroundStyle(.secondary) }
+                }.seriesCardChrome().frame(width: 124)
+            }
+        }
+        .environment(\.libraryCardWidth, 124)
+        .frame(maxWidth: .infinity)
+        .accessibilityHidden(true)
     }
 }
 

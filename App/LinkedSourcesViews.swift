@@ -216,6 +216,11 @@ struct LinkedSourcesBar: View {
     let titleID: String
     /// Leaves out "Reading from" on pages that already say it.
     var compact = false
+    /// Off leaves only the notice about a source with newer chapters, inside
+    /// a card that is closed. The other sources are still checked.
+    var showsSummary = true
+    /// Part of another card, so it draws no surface of its own.
+    var embedded = false
     let switchSource: (MangaTitleReference) -> Void
     @StateObject private var loader = LinkedSourcesLoader()
     @State private var comparing = false
@@ -231,17 +236,21 @@ struct LinkedSourcesBar: View {
             let comparison = MangaSourceComparison(sources: sources, syncsProgress: group.syncsProgress)
             let newer = comparison.newer(than: titleID)
             VStack(alignment: .leading, spacing: 0) {
-                Button { comparing = true } label: { summary(current, sources: sources, comparison: comparison) }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Compares sources and switches between them")
-                    .accessibilityIdentifier("linked-sources-selector")
+                if showsSummary {
+                    if embedded { Divider() }
+                    Button { comparing = true } label: { summary(current, sources: sources, comparison: comparison) }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Compares sources and switches between them")
+                        .accessibilityIdentifier("linked-sources-selector")
+                }
                 if let newer, let leader = sources.first(where: { $0.id == newer.source.id }) {
-                    Divider().padding(.leading, 14)
+                    Divider().padding(.leading, embedded ? 0 : 14)
                     notice(leader, chapters: newer.chapters)
                 }
             }
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.06)))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(embedded ? Color.clear : Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(embedded ? .clear : Color.white.opacity(0.06)))
             .animation(AppMotion.content(reduceMotion), value: newer?.source.id)
             .task(id: group.members) {
                 let others = sources.filter { $0.id != titleID }.map(\.title)
@@ -275,7 +284,7 @@ struct LinkedSourcesBar: View {
             .padding(.horizontal, 10).padding(.vertical, 6)
             .background(MangaStyle.accent.opacity(0.12), in: Capsule())
         }
-        .padding(12).contentShape(Rectangle())
+        .padding(.horizontal, embedded ? 0 : 12).padding(.vertical, 12).contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -309,7 +318,7 @@ struct LinkedSourcesBar: View {
             .accessibilityLabel("Switch to \(leader.title.source.name)")
             .accessibilityIdentifier("linked-sources-switch-newer")
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, embedded ? 0 : 14).padding(.vertical, 10)
         .transition(.opacity.combined(with: .move(edge: .top)))
     }
 }

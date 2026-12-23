@@ -38,6 +38,7 @@ struct AnimePosterBadges: View {
     var dub: LibraryDubProgress? = nil
     var identifierPrefix = "explore"
     var style: AnimePosterBadgeStyle = .compact
+    @Environment(\.seriesTitleOverlaid) private var titleOverlaid
 
     private var hasDub: Bool { (dubs.progress(for: anime) ?? dub)?.hasAvailableDub == true }
 
@@ -50,7 +51,7 @@ struct AnimePosterBadges: View {
                         symbolSize: metrics.dotSize, artworkPadding: metrics.dotPadding)
                         .padding(metrics.airingInset)
                 }
-                .overlay(alignment: .bottomTrailing) {
+                .overlay(alignment: titleOverlaid ? .topTrailing : .bottomTrailing) {
                     VStack(alignment: .trailing, spacing: metrics.spacing) {
                         if hasDub {
                             Text("DUB").font(.system(size: metrics.dubSize, weight: .heavy))

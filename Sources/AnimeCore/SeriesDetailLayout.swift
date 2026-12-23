@@ -14,7 +14,7 @@ public enum SeriesDetailPage: String, CaseIterable, Hashable, Sendable {
         switch self {
         case .anime: return "Show or hide header sections and arrange More Info. Episodes and recommendations have their own tabs."
         case .manga: return "Drag the handles to arrange all manga and novel series pages."
-        case .reader: return "Reading controls and Link to My Library stay at the top. Arrange the remaining reading-source details below them."
+        case .reader: return "The cover, reading button and sources stay at the top, with genres beside the cover. Hide genres, or arrange the synopsis and chapters below."
         }
     }
     public var sections: [SeriesDetailSection] {

@@ -123,6 +123,9 @@ final class MangaReadingStore: ObservableObject {
         await change { $0.mark(title, chapters: chapters, read: read) }
     }
     func bookmark(_ title: MangaTitleReference, chapterURL: String, on: Bool) async {
+        await bookmark(title, chapterURLs: [chapterURL], on: on)
+    }
+    func bookmark(_ title: MangaTitleReference, chapterURLs: [String], on: Bool) async {
         await change { state in
             if !state.records.contains(where: { $0.id == title.id }) {
                 guard on else { return }
@@ -130,7 +133,7 @@ final class MangaReadingStore: ObservableObject {
             }
             guard let index = state.records.firstIndex(where: { $0.id == title.id }) else { return }
             var marks = state.records[index].bookmarks ?? []
-            if on { marks.insert(chapterURL) } else { marks.remove(chapterURL) }
+            if on { marks.formUnion(chapterURLs) } else { marks.subtract(chapterURLs) }
             state.records[index].bookmarks = marks.isEmpty ? nil : marks
         }
     }

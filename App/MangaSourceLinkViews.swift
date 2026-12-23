@@ -87,7 +87,9 @@ struct MangaBakaSourceLinkSection: View {
     }
 }
 
-/// Offered both after a contextual library search and when browsing a source directly.
+/// The MangaBaka link part of a source page's Sources & tracking card. A search
+/// that started from a library entry shows its "use this source" button even
+/// while the card is closed; everything else waits until it's opened.
 struct MangaSourceLinkControl: View {
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var account: MangaBakaStore
@@ -97,8 +99,9 @@ struct MangaSourceLinkControl: View {
     let title: MangaTitleReference
     let requestedTarget: MangaSourceLinkTarget?
     var chapters: [SourceMangaChapter] = []
+    let expanded: Bool
+    @Binding var choosing: Bool
     @State private var chosen: MangaSourceLinkTarget?
-    @State private var choosing = false
     @State private var progressSettings = false
     @State private var saving = false
     @State private var removing: MangaSourceLinkTarget?
@@ -118,40 +121,14 @@ struct MangaSourceLinkControl: View {
         VStack(alignment: .leading, spacing: 10) {
             if let target {
                 let current = links.link(for: target)
-                Text(target.title).font(.subheadline.bold()).lineLimit(2)
                 if let current, memberIDs.contains(current.title.id) {
-                    // A link names the MangaBaka series; only the reading list says it's tracked.
-                    LinkedPill(text: linkText(account.trackingState([current])))
-                    if current.title.id == title.id {
-                        Button("MangaBaka progress", systemImage: "checkmark.circle") { progressSettings = true }
-                            .font(.subheadline).accessibilityIdentifier("manga-linked-progress")
-                    } else {
-                        Text("Linked through \(current.title.source.name), another source of this series. MangaBaka progress is set up there.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Button("Remove link", role: .destructive) { removing = target }.font(.caption).disabled(saving || links.unreadable)
-                        .accessibilityIdentifier("manga-source-remove-library-link")
+                    if expanded { linked(target, current: current) }
                 } else {
-                    if let current { Text("Current source: " + current.title.source.name).font(.caption).foregroundStyle(.secondary) }
-                    Button {
-                        saving = true
-                        Task {
-                            if await links.setSource(title, for: target) { await saveLinked() }
-                            saving = false
-                        }
-                    } label: { Label(saving ? "Saving link…" : current == nil ? "Use this reading source" : "Replace linked source", systemImage: "link.badge.plus") }
-                        .buttonStyle(.borderedProminent).tint(MangaStyle.accent).foregroundStyle(.black)
-                        .disabled(saving || links.loading || links.unreadable).accessibilityIdentifier("manga-link-source-to-entry")
+                    offer(target, current: current)
                 }
-                Button("Choose a different library entry") { choosing = true }.font(.caption)
-            } else {
-                Button { choosing = true } label: { Label("Link to MangaBaka", systemImage: "link.badge.plus") }
-                    .buttonStyle(.bordered).accessibilityIdentifier("manga-link-to-library")
-                Text("Find this series on MangaBaka, add it to your reading list and open this source from it.").font(.caption).foregroundStyle(.secondary)
             }
             if let error = links.error { Text(error).font(.caption).foregroundStyle(.orange) }
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
-            .background(MangaStyle.surface, in: RoundedRectangle(cornerRadius: 16))
+        }.frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("manga-library-link-control")
             .confirmationDialog("Remove this library link?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
@@ -177,11 +154,45 @@ struct MangaSourceLinkControl: View {
             }
             .seriesSaveSheet($request)
     }
-    private func linkText(_ state: MangaBakaTrackingState) -> String {
-        switch state {
-        case .tracked(let entry): return "In your MangaBaka list · " + entry.label
-        case .notInList: return "Linked · not in your list"
-        default: return "Linked to MangaBaka"
+    /// The status rows below name the entry and its list state; these are its actions.
+    @ViewBuilder private func linked(_ target: MangaSourceLinkTarget, current: MangaSourceLink) -> some View {
+        Divider()
+        if current.title.id != title.id {
+            Text("Linked through \(current.title.source.name), another source of this series. MangaBaka progress is set up there.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        HStack(spacing: 8) {
+            if current.title.id == title.id {
+                Button("MangaBaka progress", systemImage: "arrow.triangle.2.circlepath") { progressSettings = true }
+                    .accessibilityIdentifier("manga-linked-progress")
+            }
+            Spacer(minLength: 0)
+            Menu {
+                Button("Choose a different library entry", systemImage: "arrow.triangle.swap") { choosing = true }
+                Button("Remove link", systemImage: "link.badge.minus", role: .destructive) { removing = target }
+                    .disabled(saving || links.unreadable).accessibilityIdentifier("manga-source-remove-library-link")
+            } label: { Label("Link options", systemImage: "link") }
+                .accessibilityIdentifier("manga-link-options")
+        }.font(.subheadline.weight(.medium)).buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+    }
+    @ViewBuilder private func offer(_ target: MangaSourceLinkTarget, current: MangaSourceLink?) -> some View {
+        Divider()
+        Text(target.title).font(.subheadline.bold()).lineLimit(2)
+        if let current { Text("Current source: " + current.title.source.name).font(.caption).foregroundStyle(.secondary) }
+        HStack(spacing: 10) {
+            Button {
+                saving = true
+                Task {
+                    if await links.setSource(title, for: target) { await saveLinked() }
+                    saving = false
+                }
+            } label: {
+                Label(saving ? "Saving link…" : current == nil ? "Use this reading source" : "Replace linked source", systemImage: "link.badge.plus")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(MangaStyle.accent).foregroundStyle(Theme.onAccent)
+            .disabled(saving || links.loading || links.unreadable).accessibilityIdentifier("manga-link-source-to-entry")
+            Button("Other entry…") { choosing = true }.font(.caption).accessibilityLabel("Choose a different library entry")
         }
     }
     /// A source linked to MangaBaka is saved too, asking first if it looks like a

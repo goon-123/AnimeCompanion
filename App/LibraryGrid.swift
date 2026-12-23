@@ -121,6 +121,25 @@ extension EnvironmentValues {
     }
 }
 
+private struct SeriesTitleOverlaidKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Inside a grid card whose title sits on its cover. Set by `seriesCardChrome`,
+    /// so badges make room for the title and rows and shelves aren't affected.
+    var seriesTitleOverlaid: Bool {
+        get { self[SeriesTitleOverlaidKey.self] }
+        set { self[SeriesTitleOverlaidKey.self] = newValue }
+    }
+}
+
+/// The person's choice of where grid cards show their titles.
+struct SeriesTitleStyle: DynamicProperty {
+    @AppStorage(SeriesTitlePlacement.storageKey) private var saved = SeriesTitlePlacement.classic.rawValue
+    var placement: SeriesTitlePlacement { SeriesTitlePlacement(saved: saved) }
+    var overlaid: Bool { placement == .overlay }
+    var binding: Binding<SeriesTitlePlacement> { Binding(get: { placement }, set: { saved = $0.rawValue }) }
+}
+
 enum LibraryCard {
     /// Cards narrower than this show their cover and title only.
     static func isCompact(_ width: CGFloat?) -> Bool { (width ?? .infinity) < 96 }
@@ -252,6 +271,7 @@ struct SeriesGridSizeMenu: View {
     @ObservedObject private var widths = SeriesGridWidths.shared
     private let identifier: String
     private let showsTitle: Bool
+    private var titles = SeriesTitleStyle()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     init(_ collection: SeriesCollection, identifier: String, showsTitle: Bool = false) {
         density = SeriesGridDensity(collection)
@@ -269,7 +289,14 @@ struct SeriesGridSizeMenu: View {
                         .accessibilityIdentifier("\(optionPrefix)-\(count)")
                 }
             }
-            Section { Text("Pinch the grid to change this") }
+            Section("Titles, on every grid") {
+                ForEach(SeriesTitlePlacement.allCases, id: \.self) { placement in
+                    MenuChoice(title: placement == .classic ? "Below the cover" : "On the cover", selected: titles.placement == placement) {
+                        withAnimation(.snappy(duration: reduceMotion ? 0.12 : 0.28)) { titles.binding.wrappedValue = placement }
+                    }.accessibilityIdentifier("\(optionPrefix)-title-\(placement.rawValue)")
+                }
+            }
+            Section { Text("Pinch the grid to change titles per row") }
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: icon)
@@ -409,16 +436,32 @@ private struct LibraryGridSettingRow: View {
 /// A series cover at the shared portrait shape. The content fills it.
 struct SeriesCardCover<Content: View>: View {
     @ViewBuilder let content: () -> Content
+    @Environment(\.seriesTitleOverlaid) private var overlaid
+    init(@ViewBuilder content: @escaping () -> Content) { self.content = content }
     var body: some View {
         Color.clear
             .aspectRatio(SeriesCardStyle.coverRatio, contentMode: .fit)
             .overlay { content() }
+            .overlay { if overlaid { SeriesTitleScrim() } }
             .clipped()
             .contentShape(Rectangle())
     }
 }
 
-/// The title and detail lines under a grid cover. Their height depends only on
+/// Darkens the lower part of a cover so a white title on it stays readable,
+/// whatever the artwork. It sits under the progress bar and badges.
+struct SeriesTitleScrim: View {
+    @Environment(\.dynamicTypeSize) private var textSize
+    var body: some View {
+        LinearGradient(stops: [.init(color: .clear, location: textSize.isAccessibilitySize ? 0.15 : 0.35),
+                               .init(color: .black.opacity(0.62), location: textSize.isAccessibilitySize ? 0.5 : 0.68),
+                               .init(color: .black.opacity(0.88), location: 1)], startPoint: .top, endPoint: .bottom)
+            .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+/// The title and detail lines under a grid cover, or on its lower part when
+/// titles are overlaid. Under the cover, their height depends only on
 /// the card's width and the text size, so every card in a grid lines up.
 /// Each detail line is one line; longer text truncates.
 struct SeriesCardInfo<Details: View>: View {
@@ -427,6 +470,7 @@ struct SeriesCardInfo<Details: View>: View {
     /// Off keeps every card in the grid to its cover and title.
     var showsDetails = true
     @ViewBuilder let details: (SeriesCardDetail) -> Details
+    @Environment(\.seriesTitleOverlaid) private var overlaid
     private var reader = SeriesCardDetailReader()
     private var lines = SeriesCardLineMetrics()
     init(title: String, titleIdentifier: String? = nil, showsDetails: Bool = true,
@@ -437,11 +481,44 @@ struct SeriesCardInfo<Details: View>: View {
         self.details = details
     }
     var body: some View {
+        if overlaid { onCover } else { underCover }
+    }
+    /// Takes no height of its own: it follows the cover in the card, so its text
+    /// rises from the cover's bottom edge. One line of details where they fit.
+    private var onCover: some View {
+        let detail = showsDetails ? min(reader.detail, .standard) : .compact
+        let compact = reader.detail == .compact
+        return Color.clear.frame(height: 0).frame(maxWidth: .infinity)
+            .overlay(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(compact ? .caption2.weight(.bold) : .subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(SeriesCardMetrics.titleLines(accessible: reader.accessible))
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier(ifPresent: titleIdentifier)
+                    if detail.detailLines > 0 {
+                        VStack(alignment: .leading, spacing: 0) { details(detail) }
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(height: lines.detailLine, alignment: .leading)
+                            .clipped()
+                    }
+                }
+                .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
+                .padding(.horizontal, compact ? 6 : 9).padding(.bottom, compact ? 6 : 9)
+                .fixedSize(horizontal: false, vertical: true)
+                .environment(\.colorScheme, .dark)
+                .allowsHitTesting(false)
+            }
+    }
+    private var underCover: some View {
         let detail = showsDetails ? reader.detail : .compact
         let compact = detail == .compact
         let titleLines = SeriesCardMetrics.titleLines(accessible: reader.accessible)
         let titleHeight = CGFloat(titleLines) * (compact ? lines.compactTitleLine : lines.titleLine)
-        VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(compact ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
                 .lineLimit(titleLines)
@@ -467,14 +544,16 @@ struct SeriesCardInfo<Details: View>: View {
 }
 
 /// The row of genres or tags at the bottom of a full-size card. The space is
-/// kept even when a series has none. Hidden on smaller cards.
+/// kept even when a series has none. Hidden on smaller cards, and when the
+/// title is on the cover, which leaves nothing under it.
 struct SeriesCardChips<Content: View>: View {
     @ViewBuilder let content: () -> Content
+    @Environment(\.seriesTitleOverlaid) private var overlaid
     private var reader = SeriesCardDetailReader()
     private var lines = SeriesCardLineMetrics()
     init(@ViewBuilder content: @escaping () -> Content) { self.content = content }
     var body: some View {
-        if reader.detail.showsChips {
+        if reader.detail.showsChips && !overlaid {
             ZStack(alignment: .leading) {
                 Color.clear
                 content()
@@ -513,10 +592,12 @@ struct SeriesCoverProgress: View {
 struct SeriesScoreBadge: View {
     let score: Double
     var identifier: String? = nil
+    @Environment(\.seriesTitleOverlaid) private var overlaid
+    init(score: Double, identifier: String? = nil) { self.score = score; self.identifier = identifier }
     var body: some View {
         GeometryReader { geometry in
             let metrics = CoverBadgeMetrics(width: geometry.size.width, style: .tile)
-            Color.clear.overlay(alignment: .bottomTrailing) {
+            Color.clear.overlay(alignment: overlaid ? .topTrailing : .bottomTrailing) {
                 HStack(spacing: metrics.spacing) {
                     Image(systemName: "star.fill").foregroundStyle(Color.yellow)
                     Text(score / 10, format: .number.precision(.fractionLength(1))).foregroundStyle(Color.white)
@@ -526,6 +607,8 @@ struct SeriesScoreBadge: View {
                 .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: metrics.radius))
                 .fixedSize()
                 .padding(metrics.inset)
+                // On narrow covers it goes below the format badge rather than into it.
+                .padding(.top, overlaid && geometry.size.width < 115 ? metrics.dubSize + metrics.verticalPadding * 2 + metrics.inset + 3 : 0)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text("Rated \(score / 10, specifier: "%.1f") out of 10"))
                 .accessibilityIdentifier(identifier ?? "series-score")
@@ -585,10 +668,12 @@ extension View {
 private struct SeriesCardChrome: ViewModifier {
     let highlighted: Bool
     private var reader = SeriesCardDetailReader()
+    private var titles = SeriesTitleStyle()
     init(highlighted: Bool) { self.highlighted = highlighted }
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: SeriesCardStyle.cornerRadius(reader.detail), style: .continuous)
         content
+            .environment(\.seriesTitleOverlaid, titles.overlaid)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(Theme.surface, in: shape)
             .clipShape(shape)

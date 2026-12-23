@@ -61,6 +61,13 @@ struct ChapterListToolbar: View {
     let searching: Bool
     var stuck = false
     var accent: Color = MangaStyle.accent
+    /// Shown on the second line when known: unread chapters, when the newest
+    /// arrived, and the group every chapter is from.
+    var unread: Int?
+    var updated: Date?
+    var onlyGroup: String?
+    /// Bulk actions, behind a fourth button.
+    var menu: AnyView?
     let toggleSearch: () -> Void
     let flip: () -> Void
     let openFilters: () -> Void
@@ -69,23 +76,30 @@ struct ChapterListToolbar: View {
         sort?.label(descending: descending) ?? (descending ? "Newest first" : "Oldest first")
     }
 
+    private var countText: String { "\(total.formatted()) \(total == 1 ? noun.0 : noun.1)" }
+    private var facts: [String] {
+        var parts: [String] = []
+        if let unread { parts.append(unread == 0 ? "All read" : "\(unread.formatted()) unread") }
+        if groups > 1 { parts.append("\(groups) groups") }
+        if let updated { parts.append("Updated " + updated.formatted(.relative(presentation: .named))) }
+        if let onlyGroup { parts.append(onlyGroup) }
+        if parts.isEmpty, matching == nil, let sort { parts.append(sort.title) }
+        return parts
+    }
+
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: menu == nil ? 10 : 2) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(total.formatted()) \(total == 1 ? noun.0 : noun.1)")
-                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                Text(countText)
+                    .font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1)
                     .contentTransition(.numericText())
-                HStack(spacing: 8) {
-                    if let matching {
-                        Label("\(matching.formatted()) shown", systemImage: "line.3.horizontal.decrease")
-                            .foregroundStyle(accent).contentTransition(.numericText())
-                    }
-                    if groups > 1 { Label("\(groups) groups", systemImage: "person.2") }
-                    if matching == nil && groups <= 1, let sort { Text(sort.title) }
-                }.font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon).lineLimit(1)
+                (Text(matching.map { "\($0.formatted()) shown" } ?? "").foregroundStyle(accent)
+                    + Text((matching != nil && !facts.isEmpty ? " · " : "") + facts.joined(separator: " · ")).foregroundStyle(.secondary))
+                    .font(.caption).lineLimit(1).monospacedDigit()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(([countText] + (matching.map { ["\($0.formatted()) shown"] } ?? []) + facts).joined(separator: ", "))
             .accessibilityIdentifier("chapter-toolbar-counts")
             control(searching ? "xmark" : "magnifyingglass", active: searching,
                     label: searching ? "Close search" : "Search \(noun.1)", id: "chapter-search-button", action: toggleSearch)
@@ -121,16 +135,17 @@ struct ChapterListToolbar: View {
                 .accessibilityLabel("Sort and filter")
                 .accessibilityValue(filterCount > 0 ? "\(filterCount) \(filterCount == 1 ? "filter" : "filters") on" : "No filters")
                 .accessibilityIdentifier("chapter-filter-button")
-        }
-        .padding(.vertical, 6)
-        .background {
-            // Opaque once it sticks, reaching up under a see-through navigation
-            // bar, so rows don't show through.
-            if stuck {
-                Rectangle().fill(Theme.background).padding(.horizontal, -20).padding(.top, -160)
-                    .overlay(alignment: .bottom) { Divider().padding(.horizontal, -20) }
+            if let menu {
+                Menu { menu } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold))
+                        .frame(width: 40, height: 40).background(Theme.surface, in: Circle()).overlay(Circle().stroke(Theme.border))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.buttonStyle(.plain).foregroundStyle(.primary)
+                    .accessibilityLabel("Chapter actions").accessibilityIdentifier("manga-chapter-actions")
             }
         }
+        .padding(.vertical, 6)
+        .modifier(StuckBarBackground(stuck: stuck))
         .animation(.snappy(duration: 0.2), value: filterCount)
         .animation(.snappy(duration: 0.2), value: matching)
         .accessibilityElement(children: .contain)

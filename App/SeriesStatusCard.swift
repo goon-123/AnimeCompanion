@@ -5,13 +5,23 @@ import AnimeCore
 /// sources, its MangaBaka link, whether it's in the reading list, and how its
 /// last progress sync went. Open, each has its own row and the action that
 /// fixes it (check the list, add to the list, retry a sync).
-struct SeriesStatusCard: View {
+///
+/// A source's own page adds its source and link controls (`manage`) and always
+/// shows the card, so everything about where a series is saved, linked and
+/// tracked is in one place.
+struct SeriesStatusCard<Manage: View>: View {
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var links: MangaSourceLinkStore
     @EnvironmentObject private var reading: MangaReadingStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Any source of the series.
     let titleID: String
+    var title = "Status"
+    var alwaysShown = false
+    /// Offered beside the summary while the series isn't linked.
+    var link: (() -> Void)?
+    /// Kept on the page while the card is closed, told whether it's open.
+    @ViewBuilder let manage: (_ expanded: Bool) -> Manage
     @State private var expanded = false
     @State private var choosing: AddChoice?
     @State private var working = false
@@ -33,14 +43,22 @@ struct SeriesStatusCard: View {
 
     var body: some View {
         let tracking = tracking
-        if saved || tracking.state != .local {
+        if alwaysShown || saved || tracking.state != .local {
             VStack(alignment: .leading, spacing: 0) {
-                Button {
-                    withAnimation(AppMotion.content(reduceMotion)) { expanded.toggle() }
-                } label: { header(tracking) }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(expanded ? "Hides the status details" : "Shows the status details")
-                    .accessibilityIdentifier("series-status-toggle")
+                HStack(spacing: 8) {
+                    Button {
+                        withAnimation(AppMotion.content(reduceMotion)) { expanded.toggle() }
+                    } label: { header(tracking) }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(expanded ? "Hides the status details" : "Shows the status details")
+                        .accessibilityIdentifier("series-status-toggle")
+                    if let link, tracking.state == .local || tracking.state == .otherAccount {
+                        Button(action: link) { LinkedPill(text: "MangaBaka", compact: true).frame(minHeight: 44).contentShape(Rectangle()) }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Link to MangaBaka").accessibilityIdentifier("manga-link-to-library")
+                    }
+                }
+                manage(expanded)
                 if expanded {
                     VStack(alignment: .leading, spacing: 0) {
                         Divider().padding(.vertical, 12)
@@ -48,7 +66,7 @@ struct SeriesStatusCard: View {
                     }.transition(.opacity)
                 }
             }
-            .padding(14)
+            .padding(.horizontal, 14).padding(.vertical, 10)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .accessibilityElement(children: .contain).accessibilityIdentifier("series-status-card")
             .confirmationDialog("Add to your MangaBaka list?", isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } }),
@@ -71,7 +89,7 @@ struct SeriesStatusCard: View {
             Image(systemName: headerSymbol(tracking)).font(.subheadline.weight(.bold)).foregroundStyle(headerTint(tracking))
                 .frame(width: 32, height: 32).background(headerTint(tracking).opacity(0.14), in: Circle())
             VStack(alignment: .leading, spacing: 2) {
-                Text("Status").font(.subheadline.weight(.semibold))
+                Text(title).font(.subheadline.weight(.semibold))
                 summary(tracking).font(.caption).lineLimit(2)
             }
             Spacer(minLength: 0)
@@ -292,4 +310,8 @@ struct SeriesStatusCard: View {
         }
     }
     private func show(_ text: String, error: Bool = false) { message = text; messageIsError = error }
+}
+
+extension SeriesStatusCard where Manage == EmptyView {
+    init(titleID: String) { self.init(titleID: titleID, manage: { _ in EmptyView() }) }
 }

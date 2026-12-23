@@ -68,6 +68,8 @@ struct MangaSourceBrowseView: View {
     @State private var showSettings = false
     @State private var showWebsite = false
     @State private var showFilters = false
+    /// Scrolled down, so the search bar is folded into its icon.
+    @State private var searchFolded = false
     /// The source's own filter sheet, loaded once per screen (Reset reloads it).
     @State private var filterDefaults: [MangaSourceFilter]?
     /// Choices that differ from the defaults; empty means no filter.
@@ -89,12 +91,7 @@ struct MangaSourceBrowseView: View {
                 ContentUnavailableView("Source collection hidden", systemImage: "eye.slash",
                     description: Text("This collection is hidden by your Content preferences."))
             } else { catalog }
-        }.background(Theme.background).navigationTitle(source.name).navigationBarTitleDisplayMode(.large).tint(MangaStyle.accent)
-            .searchable(text: $query, prompt: "Search this source")
-            .onSubmit(of: .search) {
-                submitted = query.trimmingCharacters(in: .whitespacesAndNewlines)
-                mode = submitted.isEmpty && filters.isEmpty ? "popular" : "search"
-            }
+        }.background(Theme.background).navigationTitle(source.name).navigationBarTitleDisplayMode(.inline).tint(MangaStyle.accent)
             .onChange(of: query) { _, value in
                 guard value.isEmpty && mode == "search" else { return }
                 submitted = ""
@@ -158,16 +155,15 @@ struct MangaSourceBrowseView: View {
                         modeButton(submitted.isEmpty ? "Filtered" : "Search", icon: filters.isEmpty ? "magnifyingglass" : "line.3.horizontal.decrease", value: "search")
                     }
                     Spacer(minLength: 0)
+                    if filters.isEmpty && !model.mangas.isEmpty {
+                        Text("\(model.mangas.count) loaded").font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                            .accessibilityLabel("\(model.mangas.count) titles loaded")
+                    }
                     if !filters.isEmpty {
                         Button("Clear filters") {
                             filters = []
                             mode = submitted.isEmpty ? "popular" : "search"
                         }.font(.subheadline).accessibilityIdentifier("manga-source-clear-filters")
-                    }
-                }
-                SeriesControlsRow(.sources, identifier: "manga-source-layout", columnsIdentifier: "manga-source-columns") {
-                    if !model.mangas.isEmpty {
-                        Text("\(model.mangas.count) titles loaded").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 let items = model.mangas.enumerated().map { IndexedManga(index: $0.offset, manga: $0.element) }
@@ -181,10 +177,18 @@ struct MangaSourceBrowseView: View {
                     } }
                 }
                 paginationFooter
-            }.padding(16)
+            }.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
+                .background(SeriesScrollTitleObserver { searchFolded = !$0 })
         }.accessibilityIdentifier("manga-source-catalog")
+            .floatingSearch(text: $query, prompt: "Search this source", folded: searchFolded, submit: search) {
+                SeriesCompactLayoutControl(.sources, identifier: "manga-source-layout", columnsIdentifier: "manga-source-columns")
+            }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { catalogWidth = $0 }
             .refreshable { await model.load(source, extensions: extensions, mode: mode, query: submitted, filters: filters, reset: true) }
+    }
+    private func search() {
+        submitted = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        mode = submitted.isEmpty && filters.isEmpty ? "popular" : "search"
     }
     private struct IndexedManga: Identifiable {
         let index: Int
