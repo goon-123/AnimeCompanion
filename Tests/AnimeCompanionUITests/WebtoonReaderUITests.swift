@@ -91,7 +91,8 @@ final class WebtoonReaderUITests: XCTestCase {
         let initial = image.frame.minY
         canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).press(forDuration: 2.4)
         let slowDistance = initial - image.frame.minY
-        XCTAssertGreaterThan(slowDistance, 8, "Holding a page must scroll it")
+        if slowDistance <= 8 { capture("Hold-Did-Not-Scroll", app) }
+        XCTAssertGreaterThan(slowDistance, 8, "Holding a page must scroll it\n" + app.debugDescription)
         let released = image.frame.minY
         let stopped = expectation(description: "Releasing the hold stops motion")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
