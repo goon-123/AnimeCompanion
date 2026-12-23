@@ -129,7 +129,6 @@ final class WebtoonReaderModel: ObservableObject {
     }
     func goToPage(_ index: Int) {
         guard let segment = strip.chapter(url: chapter.url) else { return }
-        autoScroll = false
         currentPage = min(max(0, index), segment.count - 1)
         jump = WebtoonJump(page: segment.range.lowerBound + currentPage, fraction: 0)
     }
@@ -271,7 +270,10 @@ struct WebtoonReaderView: View {
     @State private var preferences = WebtoonPreferences()
     @State private var loadedPreferences = false
     @State private var settings = false
-    @State private var holdScrolling = false
+    @State private var speedIndicator = ReaderSpeedIndicator()
+    /// Auto-scroll waits while one of the reader's menus is open. If a menu ever
+    /// closes without saying so, the next touch on the reader clears it.
+    @State private var menuOpen = false
     @State private var chapters = false
     @State private var website = false
     @State private var autoVerified = false
@@ -312,12 +314,7 @@ struct WebtoonReaderView: View {
                 }.foregroundStyle(.white)
             }
             if model.controls || model.pageCount == 0 { chrome.transition(.opacity) }
-            if holdScrolling {
-                VStack { Spacer(); Label("\(Int(preferences.autoScrollSpeed)) pt/s · Lift to stop", systemImage: "hand.point.up.left.fill")
-                    .font(.caption.monospacedDigit().bold()).padding(.horizontal, 16).padding(.vertical, 10)
-                    .readerControlSurface(in: Capsule()).padding(.bottom, 24)
-                }.allowsHitTesting(false).accessibilityHidden(true)
-            }
+            ReaderSpeedIndicatorView(indicator: speedIndicator)
         }.environment(\.colorScheme, .dark).tint(MangaStyle.accent).statusBarHidden(!model.controls && model.pageCount > 0)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.controls)
             .accessibilityAction(.escape) { close() }
@@ -347,7 +344,7 @@ struct WebtoonReaderView: View {
             .onReceive(NotificationCenter.default.publisher(for: UIScene.willDeactivateNotification, object: scene)) { _ in
                 windowActive = false
                 model.autoScroll = false
-                holdScrolling = false
+                speedIndicator.hide()
                 model.cancelPrefetch()
                 UIApplication.shared.isIdleTimerDisabled = originalIdleTimer
                 Task { await model.flush(); await reading.preferences(preferences) }
@@ -362,7 +359,8 @@ struct WebtoonReaderView: View {
                 Task { await model.flush(); await reading.preferences(preferences) }
             }
             .onChange(of: settings || chapters || website || pageJump || restarting || progressSettings) { _, presented in
-                if presented { model.autoScroll = false; holdScrolling = false }
+                // Auto-scroll stays on and waits: `readerInteractionAllowed` stops the page.
+                if presented { menuOpen = false; speedIndicator.hide() }
             }
             .alert("Go to page", isPresented: $pageJump) {
                 TextField("Page number", text: $pageNumber).keyboardType(.numberPad)
@@ -418,11 +416,14 @@ struct WebtoonReaderView: View {
                 return model.appendPrepared(after: chapterURL, extensions: extensions)
             },
             onTap: { model.controls.toggle() },
-            onDrag: { model.controls = false; model.autoScroll = false },
+            onDrag: { if model.controls { model.controls = false } },
             onHoldChanged: { active in
-                holdScrolling = active
-                if active { model.autoScroll = false; model.controls = false }
+                if active { model.controls = false } else { speedIndicator.hide() }
             },
+            onHoldSpeed: { speed, settled in
+                if settled { preferences.holdScrollSpeed = speed } else { speedIndicator.show(speed) }
+            },
+            menuOpen: menuOpen, onTouch: { if menuOpen { menuOpen = false } },
             onAutoStop: { model.autoScroll = false; model.controls = true },
             onRetryNext: {
                 if !preferences.autoLoadNextChapter { Task { await model.move(1, extensions: extensions) } }
@@ -491,9 +492,7 @@ struct WebtoonReaderView: View {
             }
             Slider(value: Binding(get: { Double(model.currentPage) }, set: { value in
                 model.goToPage(Int(value.rounded()))
-            }), in: 0...Double(max(1, model.pageCount - 1)), step: 1, onEditingChanged: { editing in
-                if editing { model.autoScroll = false }
-            }).disabled(model.pageCount == 1).accessibilityLabel("Page")
+            }), in: 0...Double(max(1, model.pageCount - 1)), step: 1).disabled(model.pageCount == 1).accessibilityLabel("Page")
                 .accessibilityValue("Page \(model.currentPage + 1) of \(model.pageCount)").accessibilityIdentifier("webtoon-page-scrubber")
             Divider().overlay(.white.opacity(0.08))
             scrollControls
@@ -528,6 +527,7 @@ struct WebtoonReaderView: View {
                 ShareLink(item: url) { Label("Share chapter", systemImage: "square.and.arrow.up") }
             }
             Button("Hide controls", systemImage: "eye.slash") { model.controls = false }
+                .onAppear { menuOpen = true }.onDisappear { menuOpen = false }
         } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
             .accessibilityLabel("Reader actions").accessibilityIdentifier("webtoon-actions")
     }
@@ -547,17 +547,15 @@ struct WebtoonReaderView: View {
     }
     private var speedControls: some View {
         HStack(spacing: 6) {
-            Button { adjustSpeed(-15) } label: { Image(systemName: "minus").frame(width: 40, height: 44) }
-                .disabled(preferences.autoScrollSpeed <= WebtoonPreferences.scrollSpeedRange.lowerBound)
+            Button { preferences.autoScrollSpeed = WebtoonScrollSpeed.slower(than: preferences.autoScrollSpeed) } label: { Image(systemName: "minus").frame(width: 40, height: 44) }
+                .disabled(preferences.autoScrollSpeed <= WebtoonScrollSpeed.levels[0])
                 .accessibilityLabel("Scroll slower").accessibilityIdentifier("webtoon-scroll-slower")
-            WebtoonSpeedMenu(speed: $preferences.autoScrollSpeed)
-            Button { adjustSpeed(15) } label: { Image(systemName: "plus").frame(width: 40, height: 44) }
+            WebtoonSpeedMenu(name: "Auto-scroll speed", speed: $preferences.autoScrollSpeed, open: $menuOpen)
+            Button { preferences.autoScrollSpeed = WebtoonScrollSpeed.faster(than: preferences.autoScrollSpeed) } label: { Image(systemName: "plus").frame(width: 40, height: 44) }
                 .disabled(preferences.autoScrollSpeed >= WebtoonPreferences.scrollSpeedRange.upperBound)
+                .sensoryFeedback(.selection, trigger: preferences.autoScrollSpeed) { _, _ in preferences.speedHaptics }
                 .accessibilityLabel("Scroll faster").accessibilityIdentifier("webtoon-scroll-faster")
         }.buttonStyle(.plain)
-    }
-    private func adjustSpeed(_ delta: Double) {
-        preferences.autoScrollSpeed += delta; preferences.normalize()
     }
     private var chapterPicker: some View {
         MangaReaderChapterPicker(title: model.title.manga.title, chapters: model.chapters, current: model.chapter,
@@ -605,19 +603,25 @@ private struct WebtoonSettingsView: View {
                 Section {
                     Toggle("Automatically load next chapter", isOn: $preferences.autoLoadNextChapter)
                         .accessibilityIdentifier("webtoon-load-next-chapter")
+                } header: { Text("Chapters") }
+                Section {
                     Toggle("Hold to scroll", isOn: $preferences.holdToScroll).accessibilityIdentifier("webtoon-hold-to-scroll")
-                    Toggle("Auto-scroll", isOn: $autoScroll).accessibilityIdentifier("webtoon-auto-scroll")
-                    VStack(alignment: .leading, spacing: 10) {
-                        LabeledContent("Scroll speed") { WebtoonSpeedMenu(speed: $preferences.autoScrollSpeed) }
-                        Slider(value: $preferences.autoScrollSpeed, in: WebtoonPreferences.scrollSpeedRange, step: 5)
-                            .accessibilityLabel("Scroll speed").accessibilityIdentifier("webtoon-scroll-speed-slider")
+                    if preferences.holdToScroll {
+                        WebtoonSpeedRow(name: "Hold speed", speed: $preferences.holdScrollSpeed, identifier: "webtoon-hold-speed")
+                        Toggle("Haptic feedback", isOn: $preferences.speedHaptics).accessibilityIdentifier("webtoon-speed-haptics")
                     }
-                } header: { Text("Scrolling") }
-                footer: { Text("Hold to scroll stops when you lift your finger. Auto-scroll continues until paused. Dragging, opening a reader sheet or leaving the app pauses it.") }
+                } header: { Text("Hold to scroll") }
+                footer: { Text("Hold a finger on the page to scroll. Slide it down to go faster or up to go slower, and lift it to stop. The reader remembers the speed.") }
+                Section {
+                    Toggle("Auto-scroll", isOn: $autoScroll).accessibilityIdentifier("webtoon-auto-scroll")
+                    WebtoonSpeedRow(name: "Auto-scroll speed", speed: $preferences.autoScrollSpeed, identifier: "webtoon-auto-speed")
+                } header: { Text("Auto-scroll") }
+                footer: { Text("Touch the page to pause and move around; it carries on when you let go. It also waits while a menu or sheet is open. Leaving the app turns it off.") }
                 Section {
                     Toggle("Keep screen awake", isOn: $preferences.keepAwake)
                     Label("Tap to show or hide controls", systemImage: "hand.tap")
                     Label("Pinch or double-tap to zoom", systemImage: "arrow.up.left.and.arrow.down.right")
+                    Label("Swipe right anywhere to go back", systemImage: "arrow.right")
                 } header: { Text("Comfort & gestures") }
             }.navigationTitle("Webtoon reader").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
@@ -625,19 +629,40 @@ private struct WebtoonSettingsView: View {
     }
 }
 
-private struct WebtoonSpeedMenu: View {
+/// A speed in settings: its level, and a slider that stops at each one.
+private struct WebtoonSpeedRow: View {
+    let name: String
     @Binding var speed: Double
+    let identifier: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            LabeledContent(name) { Text(WebtoonScrollSpeed.label(speed)).monospacedDigit().accessibilityIdentifier(identifier) }
+            Slider(value: Binding(get: { Double(WebtoonScrollSpeed.nearestIndex(to: speed)) }, set: { value in
+                let level = Int(value.rounded())
+                // Opening settings doesn't move a speed set between two levels.
+                if level != WebtoonScrollSpeed.nearestIndex(to: speed) { speed = WebtoonScrollSpeed.levels[level] }
+            }), in: 0...Double(WebtoonScrollSpeed.levels.count - 1), step: 1)
+                .accessibilityLabel(name).accessibilityValue(WebtoonScrollSpeed.label(speed))
+                .accessibilityIdentifier(identifier + "-slider")
+        }
+    }
+}
+
+private struct WebtoonSpeedMenu: View {
+    let name: String
+    @Binding var speed: Double
+    @Binding var open: Bool
     var body: some View {
         Menu {
-            ForEach([45, 120, 240, 480, 720, 1200], id: \.self) { value in
-                Button("\(value) pt/s") { speed = Double(value) }
-            }
+            Picker(name, selection: $speed) {
+                ForEach(WebtoonScrollSpeed.levels, id: \.self) { Text(WebtoonScrollSpeed.label($0)).tag($0) }
+            }.onAppear { open = true }.onDisappear { open = false }
         } label: {
             HStack(spacing: 4) {
-                Text("\(Int(speed)) pt/s").monospacedDigit()
+                Text(WebtoonScrollSpeed.label(speed)).monospacedDigit()
                 Image(systemName: "chevron.down").font(.caption2)
-            }.font(.caption.bold()).frame(minHeight: 44)
-        }.accessibilityLabel("Scroll speed").accessibilityValue("\(Int(speed)) points per second")
+            }.font(.caption.bold()).frame(minWidth: 52, minHeight: 44)
+        }.accessibilityLabel(name).accessibilityValue(WebtoonScrollSpeed.label(speed))
             .accessibilityIdentifier("webtoon-scroll-speed")
     }
 }

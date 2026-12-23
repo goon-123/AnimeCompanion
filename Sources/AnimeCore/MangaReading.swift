@@ -97,21 +97,31 @@ public struct WebtoonPreferences: Codable, Equatable, Sendable {
     public static let scrollSpeedRange = 15.0...1200.0
     public var background = Background.black
     public var sidePadding = 0.0
-    public var autoScrollSpeed = 45.0
+    /// Points per second; shown as a multiple (`WebtoonScrollSpeed`).
+    public var autoScrollSpeed = WebtoonScrollSpeed.baseline
+    public var holdScrollSpeed = WebtoonScrollSpeed.baseline
+    /// A tap in the hand at each speed while sliding a held finger.
+    public var speedHaptics = true
     public var holdToScroll = true
     public var keepAwake = true
     public var autoLoadNextChapter = true
     public init() {}
     public mutating func normalize() {
         sidePadding = sidePadding.isFinite ? min(0.12, max(0, sidePadding)) : 0
-        autoScrollSpeed = autoScrollSpeed.isFinite ? min(Self.scrollSpeedRange.upperBound, max(Self.scrollSpeedRange.lowerBound, autoScrollSpeed)) : 45
+        autoScrollSpeed = Self.allowed(autoScrollSpeed); holdScrollSpeed = Self.allowed(holdScrollSpeed)
     }
-    private enum CodingKeys: String, CodingKey { case background, sidePadding, autoScrollSpeed, holdToScroll, keepAwake, autoLoadNextChapter }
+    private static func allowed(_ speed: Double) -> Double {
+        speed.isFinite ? min(scrollSpeedRange.upperBound, max(scrollSpeedRange.lowerBound, speed)) : WebtoonScrollSpeed.baseline
+    }
+    private enum CodingKeys: String, CodingKey { case background, sidePadding, autoScrollSpeed, holdScrollSpeed, speedHaptics, holdToScroll, keepAwake, autoLoadNextChapter }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         background = try c.decodeIfPresent(Background.self, forKey: .background) ?? .black
         sidePadding = try c.decodeIfPresent(Double.self, forKey: .sidePadding) ?? 0
-        autoScrollSpeed = try c.decodeIfPresent(Double.self, forKey: .autoScrollSpeed) ?? 45
+        autoScrollSpeed = try c.decodeIfPresent(Double.self, forKey: .autoScrollSpeed) ?? WebtoonScrollSpeed.baseline
+        // One speed used to serve both.
+        holdScrollSpeed = try c.decodeIfPresent(Double.self, forKey: .holdScrollSpeed) ?? autoScrollSpeed
+        speedHaptics = try c.decodeIfPresent(Bool.self, forKey: .speedHaptics) ?? true
         holdToScroll = try c.decodeIfPresent(Bool.self, forKey: .holdToScroll) ?? true
         keepAwake = try c.decodeIfPresent(Bool.self, forKey: .keepAwake) ?? true
         autoLoadNextChapter = try c.decodeIfPresent(Bool.self, forKey: .autoLoadNextChapter) ?? true

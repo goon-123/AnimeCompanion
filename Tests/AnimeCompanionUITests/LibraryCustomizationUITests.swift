@@ -174,7 +174,7 @@ final class LibraryCustomizationUITests: XCTestCase {
         app.activate()
         XCTAssertTrue(app.buttons["webtoon-scroll-speed"].waitForExistence(timeout: 20))
         app.buttons["webtoon-scroll-speed"].tap()
-        app.buttons["480 pt/s"].tap()
+        app.buttons["4×"].tap()
         let toggle = app.buttons["webtoon-auto-scroll-toggle"]
         toggle.tap()
         let enteredNext = XCTNSPredicateExpectation(

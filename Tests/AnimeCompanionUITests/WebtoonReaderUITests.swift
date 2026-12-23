@@ -83,9 +83,11 @@ final class WebtoonReaderUITests: XCTestCase {
         let image = app.images["webtoon-page-image-0"]
         XCTAssertTrue(image.waitForExistence(timeout: 20))
         let canvas = app.scrollViews["webtoon-canvas"]
+        XCTAssertEqual(app.buttons["webtoon-scroll-speed"].value as? String, "1×")
         app.buttons["webtoon-scroll-slower"].tap()
-        app.buttons["webtoon-scroll-slower"].tap()
-        XCTAssertEqual(app.buttons["webtoon-scroll-speed"].value as? String, "15 points per second")
+        XCTAssertEqual(app.buttons["webtoon-scroll-speed"].value as? String, "0.75×")
+        app.buttons["webtoon-scroll-faster"].tap(); app.buttons["webtoon-scroll-faster"].tap()
+        XCTAssertEqual(app.buttons["webtoon-scroll-speed"].value as? String, "1.25×")
         let initial = image.frame.minY
         canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).press(forDuration: 2.4)
         let slowDistance = initial - image.frame.minY
@@ -97,22 +99,105 @@ final class WebtoonReaderUITests: XCTestCase {
             stopped.fulfill()
         }
         wait(for: [stopped], timeout: 3)
+        // Sliding down while holding goes faster, without opening anything.
+        let hold = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        hold.press(forDuration: 0.8, thenDragTo: hold.withOffset(CGVector(dx: 0, dy: 220)), withVelocity: .default, thenHoldForDuration: 0.6)
+        capture("Hold-Faster", app)
         showControls(app)
-        for _ in 0..<7 { app.buttons["webtoon-scroll-faster"].tap() }
-        XCTAssertEqual(app.buttons["webtoon-scroll-speed"].value as? String, "120 points per second")
-        let beforeFast = image.frame.minY
-        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).press(forDuration: 2.4)
-        XCTAssertGreaterThan(beforeFast - image.frame.minY, slowDistance * 2)
+        openReaderSettings(app)
+        XCTAssertEqual(app.sliders["webtoon-hold-speed-slider"].value as? String, "3×", app.debugDescription)
+        capture("Reader-Speed-Settings", app)
+        // The speed is remembered in the next session.
+        app.navigationBars["Webtoon reader"].buttons["Done"].tap()
+        app.buttons["webtoon-close"].tap()
+        XCTAssertTrue(app.buttons["manga-read"].waitForExistence(timeout: 10))
+        app.terminate(); app.launch()
+        openFirstTitle(app); app.buttons["manga-read"].tap()
+        XCTAssertTrue(canvas.waitForExistence(timeout: 20))
         showControls(app)
-        app.buttons["webtoon-settings"].tap()
-        XCTAssertTrue(app.switches["webtoon-hold-to-scroll"].waitForExistence(timeout: 10))
-        if !app.switches["webtoon-hold-to-scroll"].isHittable { app.swipeUp() }
+        openReaderSettings(app)
+        XCTAssertEqual(app.sliders["webtoon-hold-speed-slider"].value as? String, "3×")
+        for _ in 0..<3 where !app.switches["webtoon-hold-to-scroll"].isHittable { app.swipeDown() }
         app.switches["webtoon-hold-to-scroll"].coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         app.navigationBars["Webtoon reader"].buttons["Done"].tap()
-        let disabled = image.frame.minY
+        let shown = app.images.matching(NSPredicate(format: "identifier BEGINSWITH %@", "webtoon-page-image-")).firstMatch
+        XCTAssertTrue(shown.waitForExistence(timeout: 10))
+        let disabled = shown.frame.minY
         canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).press(forDuration: 1.4)
-        XCTAssertEqual(image.frame.minY, disabled, accuracy: 3)
+        XCTAssertEqual(shown.frame.minY, disabled, accuracy: 3)
         capture("Hold-Scroll-Controls", app)
+    }
+    /// Back works from the middle of the page; scrolling, a slanted drag and a
+    /// short one don't close the reader.
+    @MainActor
+    func testSwipingRightAnywhereGoesBackWithoutDisturbingScrolling() {
+        let app = launch()
+        openFirstTitle(app)
+        app.buttons["manga-read"].tap()
+        let image = app.images["webtoon-page-image-0"], canvas = app.scrollViews["webtoon-canvas"]
+        XCTAssertTrue(image.waitForExistence(timeout: 20))
+        func point(_ x: Double, _ y: Double) -> XCUICoordinate { canvas.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        let top = image.frame.minY
+        point(0.4, 0.7).press(forDuration: 0.05, thenDragTo: point(0.5, 0.4), withVelocity: .default, thenHoldForDuration: 0.2)
+        XCTAssertTrue(canvas.exists)
+        XCTAssertLessThan(image.frame.minY, top - 60, "A slanted drag scrolls")
+        point(0.5, 0.5).press(forDuration: 0.05, thenDragTo: point(0.62, 0.5), withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(canvas.waitForExistence(timeout: 3), "A short swipe springs back")
+        XCTAssertEqual(canvas.frame.minX, 0, accuracy: 1)
+        // Zoomed in, the same drag moves the page.
+        point(0.5, 0.5).doubleTap()
+        point(0.4, 0.5).press(forDuration: 0.05, thenDragTo: point(0.9, 0.5), withVelocity: .default, thenHoldForDuration: 0.1)
+        XCTAssertTrue(canvas.exists, "Zoomed pages pan instead of closing")
+        point(0.5, 0.5).doubleTap()
+        let settled = expectation(description: "Zooming back out"); DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { settled.fulfill() }
+        wait(for: [settled], timeout: 3)
+        point(0.45, 0.6).press(forDuration: 0.05, thenDragTo: point(0.95, 0.6), withVelocity: .default, thenHoldForDuration: 0)
+        XCTAssertTrue(app.buttons["manga-read"].waitForExistence(timeout: 10))
+        XCTAssertTrue(canvas.waitForNonExistence(timeout: 5))
+    }
+    /// A touch, a drag and a sheet interrupt auto-scroll without turning it off.
+    @MainActor
+    func testAutoScrollWaitsForTouchesAndSheetsThenContinues() {
+        let app = launch()
+        openFirstTitle(app)
+        app.buttons["manga-read"].tap()
+        let canvas = app.scrollViews["webtoon-canvas"], toggle = app.buttons["webtoon-auto-scroll-toggle"]
+        XCTAssertTrue(app.images["webtoon-page-image-0"].waitForExistence(timeout: 20))
+        showControls(app)
+        app.buttons["webtoon-scroll-slower"].tap(); app.buttons["webtoon-scroll-slower"].tap()
+        toggle.tap()
+        XCTAssertTrue(moves(app), "Auto-scroll starts")
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            .press(forDuration: 1.2, thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(moves(app), "Letting go continues")
+        showControls(app)
+        XCTAssertEqual(toggle.value as? String, "Scrolling")
+        app.buttons["webtoon-scroll-speed"].tap()
+        XCTAssertTrue(app.buttons["0.75×"].waitForExistence(timeout: 5)); app.buttons["0.75×"].tap()
+        XCTAssertTrue(moves(app), "Closing the menu continues")
+        app.buttons["webtoon-settings"].tap()
+        XCTAssertTrue(app.navigationBars["Webtoon reader"].waitForExistence(timeout: 10))
+        app.navigationBars["Webtoon reader"].buttons["Done"].tap()
+        XCTAssertTrue(moves(app), "Closing the sheet continues")
+        XCTAssertEqual(toggle.value as? String, "Scrolling")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "Paused")
+        XCTAssertFalse(moves(app))
+    }
+    /// Whether the pages move on their own over a second and a half.
+    @MainActor private func moves(_ app: XCUIApplication) -> Bool {
+        let pages = app.images.matching(NSPredicate(format: "identifier BEGINSWITH %@", "webtoon-page-image-"))
+        guard pages.firstMatch.waitForExistence(timeout: 10) else { return false }
+        let id = pages.allElementsBoundByIndex.last?.identifier ?? "", before = app.images[id].frame.minY
+        let pause = expectation(description: "Watch the page"); DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { pause.fulfill() }
+        wait(for: [pause], timeout: 5)
+        guard app.images[id].exists else { return true }
+        return before - app.images[id].frame.minY > 8
+    }
+    @MainActor private func openReaderSettings(_ app: XCUIApplication) {
+        app.buttons["webtoon-settings"].tap()
+        XCTAssertTrue(app.navigationBars["Webtoon reader"].waitForExistence(timeout: 10))
+        for _ in 0..<4 where !(app.sliders["webtoon-hold-speed-slider"].exists && app.switches["webtoon-hold-to-scroll"].exists) { app.swipeUp(velocity: .slow) }
     }
     @MainActor
     func testChapterRuntimeErrorIdentifiesSourceAndCanRetry() {

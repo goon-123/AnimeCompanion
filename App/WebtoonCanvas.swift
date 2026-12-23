@@ -33,6 +33,11 @@ struct WebtoonCanvas: UIViewRepresentable {
     let onTap: () -> Void
     let onDrag: () -> Void
     let onHoldChanged: (Bool) -> Void
+    /// The speed while a hold is on, and once more, `settled`, when it was changed.
+    var onHoldSpeed: (_ speed: Double, _ settled: Bool) -> Void = { _, _ in }
+    /// A menu is open over the reader: auto-scroll waits.
+    var menuOpen = false
+    var onTouch: () -> Void = {}
     let onAutoStop: () -> Void
     let onRetryNext: () -> Void
 
@@ -89,6 +94,11 @@ struct WebtoonCanvas: UIViewRepresentable {
         private var lastReport = 0.0
         private var displayLink: CADisplayLink?
         private var motion = WebtoonScrollMotion()
+        private var pace = WebtoonScrollPace()
+        private let touches = ReaderTouchObserver(target: nil, action: nil)
+        private var touching = false
+        private var holdSpeed: WebtoonHoldSpeed?
+        private let haptics = UISelectionFeedbackGenerator()
         private var continuation = WebtoonChapterContinuation()
         private var continuationChapter: String?
         private var awaitingCompletion = Set<String>()
@@ -111,6 +121,9 @@ struct WebtoonCanvas: UIViewRepresentable {
             hold.delegate = self; hold.cancelsTouchesInView = false
             scroll.addGestureRecognizer(hold); holdGesture = hold
             tap.require(toFail: hold); double.require(toFail: hold)
+            touches.delegate = self
+            touches.changed = { [weak self] down in self?.touchesChanged(down) }
+            scroll.onWindowChange = { [weak self] in self?.observeTouches() }
             end.action = { [weak self] in self?.parent.onRetryNext() }
         }
         func update(_ value: WebtoonCanvas) {
@@ -119,6 +132,7 @@ struct WebtoonCanvas: UIViewRepresentable {
             let continuationChanged = parent.nextOpening != value.nextOpening || parent.nextLoad != value.nextLoad
                 || parent.preferences.autoLoadNextChapter != value.preferences.autoLoadNextChapter
             let speedChanged = parent.autoScroll != value.autoScroll || parent.preferences.autoScrollSpeed != value.preferences.autoScrollSpeed
+                || parent.preferences.holdScrollSpeed != value.preferences.holdScrollSpeed
             let breakSizeChanged = scroll.map { breakHeight != WebtoonChapterBreakView.height(for: $0.traitCollection) } ?? false
             let sourceChanged = parent.version != value.version
             let reset = layoutID != value.layoutID
@@ -173,8 +187,10 @@ struct WebtoonCanvas: UIViewRepresentable {
                 windowDirty = true
                 applyPending(); window()
             }
-            holdGesture?.isEnabled = value.scrollingAllowed && value.preferences.holdToScroll
-            if !value.scrollingAllowed || !value.preferences.holdToScroll { endHold() }
+            // While auto-scrolling, a held finger pauses instead.
+            let holds = value.scrollingAllowed && value.preferences.holdToScroll && !value.autoScroll
+            if holdGesture?.isEnabled != holds { holdGesture?.isEnabled = holds }
+            if !holds { endHold() }
             if !value.preloadingAllowed {
                 requestedTail = nil
                 continuation.clearReadingIntent()
@@ -194,7 +210,7 @@ struct WebtoonCanvas: UIViewRepresentable {
                 // A failed jump must not keep pinning the viewport after
                 // the user starts scrolling again.
                 if let pending, failures.contains(pending.0) { cancelPendingJump() }
-                motion.reset()
+                rest()
                 let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
                 let maximum = Float(scroll?.window?.screen.maximumFramesPerSecond ?? 60)
                 link.preferredFrameRateRange = CAFrameRateRange(minimum: min(30, maximum), maximum: maximum, preferred: maximum)
@@ -202,15 +218,43 @@ struct WebtoonCanvas: UIViewRepresentable {
             } else if !parent.scrollingAllowed || (!parent.autoScroll && !holding) { stopMotion() }
         }
         private func stopMotion() {
-            displayLink?.invalidate(); displayLink = nil; motion.reset()
+            displayLink?.invalidate(); displayLink = nil; rest()
+        }
+        /// The next movement starts from standing still, where the page is now.
+        private func rest() { motion.reset(); pace.reset() }
+        /// Auto-scroll waits, without being turned off, while a finger is on the
+        /// page or its controls, a menu is open, or the page moves by itself.
+        private var suspended: Bool {
+            guard let scroll else { return true }
+            if scroll.isDragging || scroll.isDecelerating || scroll.isZooming || scroll.isZoomBouncing { return true }
+            return !holding && (touching || parent.menuOpen)
+        }
+        private var scrollSpeed: Double { holding ? holdSpeed?.speed ?? parent.preferences.holdScrollSpeed : parent.preferences.autoScrollSpeed }
+        private func touchesChanged(_ down: Bool) {
+            touching = down
+            rest()
+            if down { parent.onTouch() }
+        }
+        /// Watches the whole reader, so using its controls pauses too.
+        private func observeTouches() {
+            touches.view?.removeGestureRecognizer(touches)
+            touching = false
+            guard let scroll, scroll.window != nil else { return }
+            var responder: UIResponder? = scroll
+            while let current = responder, !(current is UIViewController) { responder = current.next }
+            ((responder as? UIViewController)?.view ?? scroll).addGestureRecognizer(touches)
         }
         private func endHold() {
             guard holding else { return }
-            holding = false; stopMotion()
+            let settled = holdSpeed.flatMap { $0.changed ? WebtoonScrollSpeed.rounded($0.speed) : nil }
+            holding = false; holdSpeed = nil; stopMotion()
+            scroll?.panGestureRecognizer.isEnabled = true
             // A sheet, scene change or chapter update can cancel a recognizer
             // during updateUIView. Publish its UI state on the next run loop.
             DispatchQueue.main.async { [weak self] in
-                guard let self else { return }; self.parent.onHoldChanged(self.holding)
+                guard let self else { return }
+                if let settled { self.parent.onHoldSpeed(settled, true) }
+                self.parent.onHoldChanged(self.holding)
             }
         }
         private func columnWidth(_ scroll: UIScrollView) -> CGFloat {
@@ -351,7 +395,7 @@ struct WebtoonCanvas: UIViewRepresentable {
             for index in Array(cells.keys) where !retained.contains(index) && index != pending?.0 {
                 cells.removeValue(forKey: index)?.removeFromSuperview()
             }
-            let speed = parent.autoScroll || holding ? parent.preferences.autoScrollSpeed / Double(scale) : 0
+            let speed = parent.autoScroll || holding ? scrollSpeed / Double(scale) : 0
             let distance = WebtoonReadAhead.distance(viewport: viewport, speed: speed)
             let ahead = min(pages.count - 1, max(priority + WebtoonReadAhead.pages, index(at: top + viewport + distance)))
             let behind = max(0, min(priority - WebtoonReadAhead.pages, index(at: top - distance)))
@@ -638,10 +682,10 @@ struct WebtoonCanvas: UIViewRepresentable {
         }
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
             cancelPendingJump()
-            endHold(); stopMotion(); parent.onDrag()
+            endHold(); rest(); parent.onDrag()
         }
         func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
-            continuation.clearReadingIntent(); endHold(); stopMotion(); parent.onDrag()
+            continuation.clearReadingIntent(); endHold(); rest(); parent.onDrag()
         }
         func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
             // At a restored bottom the pan can finish without changing the offset.
@@ -652,6 +696,7 @@ struct WebtoonCanvas: UIViewRepresentable {
         }
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { report(force: true) }
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            if recognizer === touches { return true }
             var view = touch.view
             while let current = view { if current is UIControl { return false }; view = current.superview }
             return true
@@ -663,7 +708,7 @@ struct WebtoonCanvas: UIViewRepresentable {
             return true
         }
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            (recognizer === holdGesture && other === scroll?.panGestureRecognizer) || (other === holdGesture && recognizer === scroll?.panGestureRecognizer)
+            recognizer === touches || other === touches || (recognizer === holdGesture && other === scroll?.panGestureRecognizer) || (other === holdGesture && recognizer === scroll?.panGestureRecognizer)
         }
         @objc private func held(_ recognizer: UILongPressGestureRecognizer) {
             switch recognizer.state {
@@ -672,8 +717,24 @@ struct WebtoonCanvas: UIViewRepresentable {
                 scroll.setContentOffset(scroll.contentOffset, animated: false)
                 cancelPendingJump()
                 holding = true
+                // The finger sets the speed from here on, so it can't drag the page.
+                scroll.panGestureRecognizer.isEnabled = false
+                holdSpeed = WebtoonHoldSpeed(speed: parent.preferences.holdScrollSpeed, at: Double(recognizer.location(in: scroll.window).y))
+                if parent.preferences.speedHaptics { haptics.prepare() }
+                parent.onHoldSpeed(parent.preferences.holdScrollSpeed, false)
                 windowDirty = true; window()
                 parent.onHoldChanged(true); updateMotion()
+            case .changed:
+                guard holding, var speed = holdSpeed else { return }
+                let before = speed.speed
+                let reached = speed.move(to: Double(recognizer.location(in: scroll?.window).y))
+                holdSpeed = speed
+                guard speed.speed != before else { return }
+                parent.onHoldSpeed(WebtoonScrollSpeed.rounded(speed.speed), false)
+                if reached {
+                    windowDirty = true
+                    if parent.preferences.speedHaptics { haptics.selectionChanged(); haptics.prepare() }
+                }
             case .ended, .cancelled, .failed:
                 endHold()
             default: break
@@ -690,16 +751,16 @@ struct WebtoonCanvas: UIViewRepresentable {
             }
         }
         @objc private func tick(_ link: CADisplayLink) {
-            guard let scroll, parent.scrollingAllowed, parent.autoScroll || holding, !scroll.isDragging, !scroll.isDecelerating, !scroll.isZooming else { motion.reset(); return }
+            guard let scroll, parent.scrollingAllowed, parent.autoScroll || holding, !suspended else { rest(); return }
             guard !pages.isEmpty else { return }
             if let pending {
-                motion.reset()
+                rest()
                 if failures.contains(pending.0) { endHold(); stopMotion(); parent.onAutoStop() }
                 return
             }
             let page = index(at: max(0, scroll.contentOffset.y / scroll.zoomScale))
             guard cells[page]?.hasImage == true else {
-                motion.reset()
+                rest()
                 if failures.contains(page) { endHold(); stopMotion(); parent.onAutoStop() }
                 return
             }
@@ -708,7 +769,7 @@ struct WebtoonCanvas: UIViewRepresentable {
             // fractional target instead of losing small steps at slow speeds
             // or high refresh rates. Resync after an external layout/position change.
             let next = motion.next(timestamp: link.timestamp, offset: Double(scroll.contentOffset.y),
-                speed: parent.preferences.autoScrollSpeed, maximum: Double(maximum))
+                speed: pace.next(timestamp: link.timestamp, target: scrollSpeed), maximum: Double(maximum))
             if next > Double(scroll.contentOffset.y) {
                 scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: CGFloat(next)), animated: false)
                 readMovement(in: scroll)
@@ -718,7 +779,7 @@ struct WebtoonCanvas: UIViewRepresentable {
                 let visible = page...index(at: max(0, bottom - 1))
                 if parent.preferences.autoLoadNextChapter && parent.hasNext && !parent.nextLoad.failed,
                    !failures.contains(where: visible.contains) {
-                    readMovement(in: scroll); motion.reset(); report()
+                    readMovement(in: scroll); rest(); report()
                 } else { endHold(); stopMotion(); parent.onAutoStop(); report(force: true) }
             }
         }
@@ -728,13 +789,16 @@ struct WebtoonCanvas: UIViewRepresentable {
             endHold(); stopMotion(); stopLoads()
             cells.values.forEach { $0.removeFromSuperview() }; cells.removeAll()
             chapterBreaks.values.forEach { $0.removeFromSuperview() }; chapterBreaks.removeAll()
-            scroll?.delegate = nil; scroll?.onSizeChange = nil
+            touches.view?.removeGestureRecognizer(touches); touches.changed = nil
+            scroll?.delegate = nil; scroll?.onSizeChange = nil; scroll?.onWindowChange = nil
         }
     }
 }
 
 final class WebtoonScrollView: UIScrollView {
     var onSizeChange: (() -> Void)?
+    var onWindowChange: (() -> Void)?
+    override func didMoveToWindow() { super.didMoveToWindow(); onWindowChange?() }
     private var previous = CGSize.zero
     override func layoutSubviews() {
         super.layoutSubviews()
