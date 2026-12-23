@@ -245,6 +245,41 @@ test("the toolbar stream picker saves manual-only mode and site exclusions", asy
   } finally { await popupContext.close(); await t.context.close(); }
 });
 
+test("an answer asked for before a change doesn't put the switch back", async () => {
+  const t = await setup();
+  const popupContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    let hold = false; const held = [];
+    await popupContext.exposeBinding("popupSend", async (_, value) => {
+      const answer = await t.h.dispatch(value);
+      if (hold && value.type === "ac-get-state") await new Promise(release => held.push(release));
+      return answer;
+    });
+    await popupContext.exposeBinding("popupGet", (_, key) => t.h.browser.storage.local.get(key));
+    await popupContext.addInitScript({ content: `globalThis.browser={
+      runtime:{sendMessage:value=>window.popupSend(value),onMessage:{addListener(){}}},
+      tabs:{query:async()=>[{id:1,url:${JSON.stringify(origin + "/direct")}}]},
+      storage:{local:{get:key=>window.popupGet(key)}}
+    };` });
+    const popup = await popupContext.newPage();
+    await popup.goto(origin + "/popup.html");
+    await popup.waitForFunction(() => document.querySelector("#prompts").checked);
+    await popup.waitForTimeout(800); // The scan done on opening asks once more.
+    hold = true;
+    await popup.locator("#scan").click();
+    await waitFor(async () => held.length > 0, "The scan did not ask for the state");
+    await popup.locator("#prompts").uncheck();
+    await waitFor(async () => held.length > 1, "The change did not ask for the state");
+    held[0]();
+    await popup.waitForTimeout(150);
+    assert.equal(await popup.locator("#prompts").isChecked(), false);
+    hold = false; for (const release of held) release();
+    await waitFor(async () => (await t.state()).options.autoPrompt === false, "Preference did not save");
+    await popup.waitForTimeout(100);
+    assert.equal(await popup.locator("#prompts").isChecked(), false);
+  } finally { await popupContext.close(); await t.context.close(); }
+});
+
 test("both handoffs decode to a real playable stream with signed query bytes intact", async () => {
   const t = await setup();
   try {

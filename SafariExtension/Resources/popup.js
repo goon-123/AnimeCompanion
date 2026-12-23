@@ -5,6 +5,7 @@ let tabId = null;
 let current = null;
 let disposed = false;
 let layoutKey = "";
+let changes = 0;
 const send = message => browser.runtime.sendMessage({ ...message, tabId });
 function error(message) { $("error").hidden = !message; $("error").textContent = message || ""; }
 function render(state) {
@@ -64,7 +65,13 @@ function render(state) {
   }
   $("streams").replaceChildren(fragment);
 }
-async function load() { if (Number.isInteger(tabId)) render(await send({ type: "ac-get-state" })); }
+async function load() {
+  if (!Number.isInteger(tabId)) return;
+  // A state asked for before the latest change would put a switch back.
+  const asked = changes;
+  const state = await send({ type: "ac-get-state" });
+  if (asked === changes) render(state);
+}
 async function scan() {
   error(""); $("scan").disabled = true;
   try { await send({ type: "ac-scan" }); setTimeout(() => load().catch(() => {}), 450); }
@@ -72,9 +79,9 @@ async function scan() {
   finally { $("scan").disabled = !current?.enabled; }
 }
 async function update(value) {
-  error("");
+  error(""); changes += 1;
   try { await send({ type: "ac-set-options", ...value }); await load(); if (current?.enabled) await scan(); }
-  catch { error("Could not save the preference. Try reopening the extension."); }
+  catch { await load().catch(() => {}); error("Could not save the preference. Try reopening the extension."); }
 }
 $("enabled").addEventListener("change", () => update({ enabled: $("enabled").checked }));
 $("prompts").addEventListener("change", () => update({ autoPrompt: $("prompts").checked }));
