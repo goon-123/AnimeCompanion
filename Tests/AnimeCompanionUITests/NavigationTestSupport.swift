@@ -22,7 +22,10 @@ extension XCUIApplication {
     }
     /// My Library's Saved section, at its root.
     @MainActor func openSavedSeries() {
-        appTab("My Library").tap()
+        // Series pages hide the tab bar, so leave them first.
+        var tab = appTab("My Library")
+        for _ in 0..<4 where !(tab.exists && tab.isHittable) { returnToBrowsing(); tab = appTab("My Library") }
+        tab.tap()
         let picker = segmentedControls["library-media-picker"]
         for _ in 0..<8 where !picker.exists {
             let back = navigationBars.buttons.firstMatch
