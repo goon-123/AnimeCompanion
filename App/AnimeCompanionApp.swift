@@ -533,13 +533,21 @@ struct AppTabs: View {
     }
     private var sidebar: some View {
         NavigationSplitView(columnVisibility: $sidebarVisibility, preferredCompactColumn: $sidebarColumn) {
-            List(selection: Binding<AppTab?>(get: { navigation.selectedTab }, set: {
-                if let value = $0 { navigation.open(value); sidebarColumn = .detail }
-            })) {
+            // Buttons, not List(selection:): a selected row that changes makes the
+            // split view empty the stacks beside it, which closed the pages left
+            // open in the tab being left.
+            List {
                 Section("Your world") {
                     ForEach(navigation.tabPreferences.visible) { tab in
-                        Label(tab.title, systemImage: tab.symbol).tag(tab)
-                            .accessibilityIdentifier("sidebar-tab-" + tab.rawValue)
+                        let selected = navigation.selectedTab == tab
+                        Button { navigation.open(tab); sidebarColumn = .detail } label: {
+                            Label(tab.title, systemImage: tab.symbol).fontWeight(selected ? .semibold : .regular)
+                                .foregroundStyle(selected ? Theme.accent : Color.primary)
+                                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        }
+                        .listRowBackground(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? Theme.accent.opacity(0.14) : .clear))
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityIdentifier("sidebar-tab-" + tab.rawValue)
                     }
                 }
                 if !navigation.tabPreferences.hidden.isEmpty {

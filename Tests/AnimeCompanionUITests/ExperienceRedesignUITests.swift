@@ -119,7 +119,7 @@ final class ExperienceRedesignUITests: XCTestCase {
         app.appTab("My Library").tap()
         XCTAssertTrue(app.buttons["library-saved-views"].waitForExistence(timeout: 10))
         app.appTab("Home").tap()
-        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        XCTAssertTrue(search.waitForExistence(timeout: 10), "The search left open on Home must still be there\n" + app.debugDescription)
         XCTAssertTrue((search.value as? String ?? "").contains("harbor"))
         XCTAssertTrue(app.buttons["explore-story-anilist:1"].exists)
         capture("Redesign-Retained-Search")
