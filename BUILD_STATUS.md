@@ -5,7 +5,9 @@ approved. `main`'s extension tracker is merged in.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51650076764/artifacts/17796043960
 (expires Jan 23 2027)
-UI tests: running (51655308545).
+UI tests: all 20 passed on iPhone and iPad (runs 51655308545 and 51663631247). The
+full-screen cover test needed a second run: a test helper went back too early on a
+slow Mac, fixed in `NavigationTestSupport.swift`.
 
 - **Temple Scan** opens its lists, search, series and chapters. If its website
   asks for a check, AniNext opens the website's own check page behind the app, or
