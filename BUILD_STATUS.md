@@ -3,7 +3,8 @@
 Everything in builds 227 to 230, plus the fixes below. Not on main until it's
 approved.
 
-IPA: building.
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51506886024/artifacts/17737583483
+(expires Jan 23 2027)
 UI tests: running, only the ones that failed or changed since 230.
 
 - **Reset theme** (Settings, Appearance & layout) opened the "Background &
