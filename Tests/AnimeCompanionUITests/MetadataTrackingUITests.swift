@@ -67,7 +67,7 @@ final class MetadataTrackingUITests: XCTestCase {
         XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 45))
     }
     @MainActor private func setAdult(_ enabled: Bool, app: XCUIApplication) {
-        app.buttons["Account and settings"].firstMatch.tap()
+        app.openLibrarySettings()
         app.revealSettingsDestination("settings-browsing")
         let browsing = app.buttons["settings-browsing"]; XCTAssertTrue(browsing.waitForExistence(timeout: 10)); app.revealInContent(browsing); browsing.tap()
         let toggle = app.switches["settings-adult-content"]
@@ -76,8 +76,7 @@ final class MetadataTrackingUITests: XCTestCase {
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
         }
         capture(enabled ? "Adult-Setting-Enabled" : "Adult-Setting-Disabled")
-        app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["Done"].tap()
+        app.closeSettings()
     }
     @MainActor private func reveal(_ element: XCUIElement, app: XCUIApplication) {
         let scroll = app.contentSurface

@@ -245,7 +245,7 @@ final class SeanimeTorBoxUITests: XCTestCase {
             capture("Settings-\(title.replacingOccurrences(of:" ",with:"-"))")
             app.navigationBars.buttons.firstMatch.tap()
         }
-        app.buttons["Done"].tap()
+        app.closeSettings()
         XCTAssertTrue(app.waitForExplore(timeout: 10))
     }
     @MainActor private func launch(_ extra: [String] = []) -> XCUIApplication {

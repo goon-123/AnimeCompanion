@@ -215,7 +215,7 @@ final class AppSmokeTests: XCTestCase {
             let tab = app.appTab(title)
             XCTAssertTrue(tab.waitForExistence(timeout: 15), "Missing tab: \(title)")
             tab.tap()
-            let navigationTitle = title == "News" ? "Anime News" : title
+            let navigationTitle = title == "News" ? "Anime News" : title == "Schedule" ? "Weekly schedule" : title
             if title == "Explore" { XCTAssertTrue(app.waitForExplore(timeout: 10)) }
             else { XCTAssertTrue(app.navigationBars[navigationTitle].waitForExistence(timeout: 10)) }
             if title == "Explore" { waitForLoadingToFinish("Finding your season…", in: app) }
@@ -227,8 +227,7 @@ final class AppSmokeTests: XCTestCase {
         }
 
         app.appTab("My Library").tap()
-        app.buttons["Account and settings"].firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+        app.openLibrarySettings()
         XCTAssertTrue(app.buttons["settings-sources"].exists)
         app.revealSettingsDestination("settings-account")
         XCTAssertTrue(app.buttons["settings-account"].waitForExistence(timeout: 10)); app.buttons["settings-account"].tap()
@@ -236,8 +235,7 @@ final class AppSmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["Connect AniList"].exists)
         XCTAssertFalse(app.switches["settings-mature-stories"].exists)
         capture("Settings")
-        app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["Done"].tap()
+        app.closeSettings()
         XCTAssertTrue(app.navigationBars["My Library"].waitForExistence(timeout: 10))
     }
 

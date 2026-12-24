@@ -110,8 +110,8 @@ final class SeriesMigrationUITests: XCTestCase {
         let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'linked-source-' AND NOT identifier BEGINSWITH 'linked-source-options'"))
         XCTAssertTrue(rows.element(boundBy: 1).waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(rows.count, 2)
-        let glass = rows.matching(NSPredicate(format: "label CONTAINS 'Glass House'")).firstMatch
-        let harbor = rows.matching(NSPredicate(format: "label CONTAINS 'Harbor Mirror'")).firstMatch
+        let glass = rows.matching(NSPredicate(format: "label BEGINSWITH 'Glass House'")).firstMatch
+        let harbor = rows.matching(NSPredicate(format: "label BEGINSWITH 'Harbor Mirror'")).firstMatch
         for text in ["Currently selected", "Preferred source", "4 chapters", "unread", "Released", "checked"] {
             XCTAssertTrue(glass.label.contains(text), "\(text) missing: " + glass.label)
         }

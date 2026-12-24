@@ -33,7 +33,8 @@ final class SettingsAndLinkingUITests: XCTestCase {
         capture("Title-Placement-On", app)
         XCTAssertFalse(below.isSelected)
         app.navigationBars["Appearance & layout"].buttons.firstMatch.tap()
-        app.navigationBars["Settings"].buttons["Done"].tap()
+        // Search is still open on its results, as it was left.
+        app.closeSettings()
 
         app.terminate(); app.launch()
         XCTAssertTrue(app.appTab("My Library").waitForExistence(timeout: 25))

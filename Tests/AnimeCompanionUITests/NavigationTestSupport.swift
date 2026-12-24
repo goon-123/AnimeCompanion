@@ -163,6 +163,28 @@ extension XCUIApplication {
         let action = buttons[id].exists ? buttons[id].firstMatch : buttons[labels[id] ?? id].firstMatch
         XCTAssertTrue(action.waitForExistence(timeout: 10)); action.tap()
     }
+    /// Settings from My Library's options menu.
+    @MainActor func openLibrarySettings() {
+        let options = buttons["Library options"].firstMatch
+        XCTAssertTrue(options.waitForExistence(timeout: 15), debugDescription); options.tap()
+        let settings = buttons["Account & settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 5)); settings.tap()
+        XCTAssertTrue(navigationBars["Settings"].waitForExistence(timeout: 10), debugDescription)
+    }
+    /// Back through any pages and an open search, then Done, which only the
+    /// first Settings page has.
+    @MainActor func closeSettings() {
+        for _ in 0..<5 {
+            let settings = navigationBars["Settings"], done = settings.buttons["Done"]
+            if done.exists && done.isHittable { done.tap(); return }
+            let cancel = buttons["Cancel"].firstMatch
+            if settings.exists && cancel.exists && cancel.isHittable { cancel.tap() }
+            else { navigationBars.buttons.matching(NSPredicate(format: "label IN %@", ["Settings", "Back", "Sources & playback", "Appearance & layout", "Library & tracking",
+                "Discovery & Home", "Storage & performance", "Accounts & about"])).firstMatch.tap() }
+            _ = done.waitForExistence(timeout: 2)
+        }
+        XCTFail("Could not close Settings\n" + debugDescription)
+    }
     @MainActor func revealSettingsDestination(_ id: String) {
         let parents = [
             "settings-sources": ["playback-settings", "seanime-settings", "settings-torbox", "settings-player", "settings-safari-vidhub", "settings-manga-extensions"],
