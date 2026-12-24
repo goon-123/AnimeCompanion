@@ -29,6 +29,15 @@ final class HomeRedesignUITests: XCTestCase {
         app.revealInContent(element); element.tap()
     }
 
+    /// The styles are a row that scrolls sideways; a phone shows two or three.
+    @MainActor private func reveal(style: XCUIElement, in app: XCUIApplication) {
+        let styles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'home-style-'"))
+        XCTAssertTrue(styles.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        app.revealInContent(styles.firstMatch)
+        for _ in 0..<4 where !style.isHittable { styles.element(boundBy: 1).swipeLeft(velocity: .slow) }
+        XCTAssertTrue(style.isHittable, "Could not reveal \(style.identifier)")
+    }
+
     @MainActor func testWidgetSizeStyleAndRemovalSurviveARelaunch() {
         let app = launch()
         XCTAssertTrue(app.buttons["home-watch-1"].waitForExistence(timeout: 15), app.debugDescription)
@@ -41,7 +50,7 @@ final class HomeRedesignUITests: XCTestCase {
         tap(app.buttons["home-configure-watching"], in: app)
         XCTAssertTrue(app.navigationBars["Continue watching"].waitForExistence(timeout: 10), app.debugDescription)
         let list = app.buttons["home-style-list"]
-        app.revealInContent(list); list.tap()
+        reveal(style: list, in: app); list.tap()
         XCTAssertTrue(list.isSelected)
         capture("Widget-Settings")
         app.navigationBars["Continue watching"].buttons["Done"].tap()
@@ -52,16 +61,16 @@ final class HomeRedesignUITests: XCTestCase {
         app.buttons["home-customize"].tap()
         XCTAssertFalse(app.buttons["home-hide-news"].exists, "A removed widget stays removed")
         tap(app.buttons["home-configure-watching"], in: app)
-        app.revealInContent(app.buttons["home-style-list"])
+        reveal(style: app.buttons["home-style-list"], in: app)
         XCTAssertTrue(app.buttons["home-style-list"].isSelected, "The style survives a relaunch")
     }
 
     /// Day by day lists the day tapped; Classic, the first design, stays a choice.
     @MainActor func testWeeklyCalendarListsADayAndKeepsItsClassicDesign() {
         let app = launch()
-        let week = element(app, "home-airing-week"), sunday = app.buttons["home-week-1"], saturday = app.buttons["home-week-7"]
-        app.revealInContent(week)
-        XCTAssertTrue(sunday.waitForExistence(timeout: 10), app.debugDescription)
+        // A day, not the card: a card itself never counts as reachable.
+        let sunday = app.buttons["home-week-1"], saturday = app.buttons["home-week-7"]
+        app.revealInContent(sunday)
         sunday.tap(); XCTAssertTrue(sunday.isSelected)
         saturday.tap(); XCTAssertTrue(saturday.isSelected); XCTAssertFalse(sunday.isSelected)
         capture("Weekly-Day-By-Day")
@@ -74,7 +83,7 @@ final class HomeRedesignUITests: XCTestCase {
         capture("Weekly-Styles")
         settings.buttons["Done"].tap()
         app.buttons["home-finish-editing"].tap()
-        app.revealInContent(week)
+        app.revealInContent(saturday)
         capture("Weekly-Classic")
         XCTAssertTrue(saturday.exists); XCTAssertFalse(saturday.isSelected, "Classic has no chosen day")
     }

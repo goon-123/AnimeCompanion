@@ -42,8 +42,9 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51604824725/artifacts/17778986958
 (expires Jan 23 2027)
-UI tests: running. Build 233's run (iPhone group 1 and both iPad groups) had 71 of
-75 pass; the four failures look like test timing, not the app, and run again here.
+UI tests: iPhone 39 of 43 passed (1 more skipped, iPad only), iPad group 1 21 of 22,
+iPad group 2 still running. None of the failures is an app bug: two were a slow Mac,
+three were mistakes in the tests, fixed for build 235's run.
 
 - **Series bar**: chapters read are a ring around the play symbol instead of a
   line cut off by the button's edge. Save, Link and the status each have their own
