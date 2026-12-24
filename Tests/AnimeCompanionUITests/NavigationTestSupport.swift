@@ -10,13 +10,20 @@ enum SavedSeriesView {
 }
 
 extension XCUIApplication {
+    /// Goes back until a tab's first page shows `root`. A slow simulator draws
+    /// the tab late, so wait before each step; on the first page itself the
+    /// bar's first button is the account button, not a way back.
+    @MainActor private func leavePages(until root: XCUIElement) {
+        for _ in 0..<8 where !root.waitForExistence(timeout: 2) {
+            let back = navigationBars.buttons.firstMatch
+            guard back.exists, back.isHittable, back.identifier != "account-switcher" else { break }
+            back.tap()
+        }
+    }
     @MainActor func openMangaExplore() {
         appTab("Explore").tap()
         let switcher = buttons["explore-media-switch"]
-        for _ in 0..<8 where !switcher.exists {
-            let back = navigationBars.buttons.firstMatch
-            if back.exists && back.isHittable { back.tap() } else { break }
-        }
+        leavePages(until: switcher)
         XCTAssertTrue(switcher.waitForExistence(timeout: 15))
         if switcher.value as? String != "Manga & Novels" { switcher.tap() }
     }
@@ -27,10 +34,7 @@ extension XCUIApplication {
         for _ in 0..<4 where !(tab.exists && tab.isHittable) { returnToBrowsing(); tab = appTab("My Library") }
         tab.tap()
         let picker = segmentedControls["library-media-picker"]
-        for _ in 0..<8 where !picker.exists {
-            let back = navigationBars.buttons.firstMatch
-            if back.exists && back.isHittable { back.tap() } else { break }
-        }
+        leavePages(until: picker)
         XCTAssertTrue(picker.waitForExistence(timeout: 15))
         picker.buttons.element(boundBy: 3).tap()
         XCTAssertTrue(picker.buttons.element(boundBy: 3).isSelected)
