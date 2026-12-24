@@ -5,8 +5,9 @@ IPA link, CI and phone checks: see BUILD_STATUS.md.
 - A `List` or `Form` row with more than one control needs
   `.buttonStyle(.borderless)` (or `.plain`) on its buttons. A default-style button
   there acts as a tap on the whole row and fires the row's other controls.
-- The iPad sidebar uses buttons, not `List(selection:)`. Changing a selected row
-  makes `NavigationSplitView` empty the stacks in its detail column.
+- Never put a `TabView` in a `NavigationSplitView`: it empties the stack of each
+  tab being left. The iPad sidebar is a list beside the tabs in an `HStack`; it
+  folds to icons, and a compact window uses the tab bar.
 - An `.alert` on a view that is presenting a sheet closes that sheet. Hold it
   back while one is open, as `sheetOpen` does in `MangaTitleDetailView`.
 - UI tests on one simulator share saved settings. A test that launches without

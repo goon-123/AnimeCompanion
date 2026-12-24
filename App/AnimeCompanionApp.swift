@@ -436,8 +436,9 @@ struct AppTabs: View {
     @AppStorage(ExploreDesign.storageKey) private var exploreDesign = ExploreDesign.classic.rawValue
     @AppStorage("library.mediaSection") private var librarySection = "all"
     @State private var sidebarSettings = false
-    @State private var sidebarVisibility: NavigationSplitViewVisibility = .all
-    @State private var sidebarColumn: NavigationSplitViewColumn = .detail
+    /// Folded, the sidebar keeps its icons, so every area stays one tap away.
+    @AppStorage("navigation.sidebarFolded.v1") private var sidebarFolded = false
+    @Environment(\.horizontalSizeClass) private var sizeClass
     var body: some View {
         AppTabSelectionReader(selection: navigation.tabSelection) { tabs }.task {
             guard !loadedLayout else { return }
@@ -505,7 +506,7 @@ struct AppTabs: View {
         // those containers so their transitions cannot change Spotlight's height.
         GeometryReader { viewport in
             Group {
-                if UIDevice.current.userInterfaceIdiom == .pad && navigation.tabletLayout == .sidebar { sidebar }
+                if UIDevice.current.userInterfaceIdiom == .pad && navigation.tabletLayout == .sidebar && sizeClass != .compact { sidebar }
                 else { destinationTabs(showDock: true) }
             }.environment(\.animeBrowseViewportHeight, viewport.size.height + viewport.safeAreaInsets.top)
         }
@@ -518,58 +519,73 @@ struct AppTabs: View {
                 pane(tab)
             }.ignoresSafeArea()
         } else {
-            nativeTabs.toolbarBackground(.ultraThinMaterial, for: .tabBar)
+            nativeTabs(showsBar: showDock).toolbarBackground(.ultraThinMaterial, for: .tabBar)
         }
     }
-    private var nativeTabs: some View {
+    private func nativeTabs(showsBar: Bool) -> some View {
         TabView(selection: $navigation.selectedTab) {
             ForEach(navigation.tabPreferences.visible) { tab in
                 pane(tab)
                     .environment(\.companionDockTab, tab)
                     .background(CompanionDockScrollToTopBridge(reduceMotion: reduceMotion))
+                    .modifier(TabBarHidden(hidden: !showsBar))
                     .tabItem { Label(tab.title, systemImage: tab.symbol) }.tag(tab)
             }
         }
     }
+    /// The iPad sidebar beside the tabs. Not a NavigationSplitView: around a
+    /// TabView it empties the stack of each tab being left, which closed the
+    /// search or page the person had open there.
     private var sidebar: some View {
-        NavigationSplitView(columnVisibility: $sidebarVisibility, preferredCompactColumn: $sidebarColumn) {
-            // Buttons, not List(selection:): a selected row that changes makes the
-            // split view empty the stacks beside it, which closed the pages left
-            // open in the tab being left.
-            List {
-                Section("Your world") {
-                    ForEach(navigation.tabPreferences.visible) { tab in
-                        let selected = navigation.selectedTab == tab
-                        Button { navigation.open(tab); sidebarColumn = .detail } label: {
-                            Label(tab.title, systemImage: tab.symbol).fontWeight(selected ? .semibold : .regular)
-                                .foregroundStyle(selected ? Theme.accent : Color.primary)
-                                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                        }
+        HStack(spacing: 0) {
+            AppNavigationStack { sidebarList }
+                .frame(width: sidebarFolded ? 84 : 260)
+            Divider().ignoresSafeArea()
+            destinationTabs(showDock: false).frame(maxWidth: .infinity)
+        }
+        .appSettingsSheet(isPresented: $sidebarSettings)
+    }
+    private var sidebarList: some View {
+        List {
+            Section {
+                ForEach(navigation.tabPreferences.visible) { tab in
+                    let selected = navigation.selectedTab == tab
+                    sidebarRow(tab.title, tab.symbol, selected: selected) { navigation.open(tab) }
                         .listRowBackground(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? Theme.accent.opacity(0.14) : .clear))
                         .accessibilityAddTraits(selected ? .isSelected : [])
                         .accessibilityIdentifier("sidebar-tab-" + tab.rawValue)
+                }
+            } header: { if !sidebarFolded { Text("Your world") } }
+            if !navigation.tabPreferences.hidden.isEmpty && !sidebarFolded {
+                DisclosureGroup("More") {
+                    ForEach(navigation.tabPreferences.order.filter { navigation.tabPreferences.hidden.contains($0) }) { tab in
+                        Button { navigation.open(tab) } label: { Label(tab.title, systemImage: tab.symbol) }
                     }
                 }
-                if !navigation.tabPreferences.hidden.isEmpty {
-                    DisclosureGroup("More") {
-                        ForEach(navigation.tabPreferences.order.filter { navigation.tabPreferences.hidden.contains($0) }) { tab in
-                            Button { navigation.open(tab) } label: { Label(tab.title, systemImage: tab.symbol) }
-                        }
-                    }
+            }
+            Section {
+                sidebarRow("Search all stories", "magnifyingglass") { navigation.openSearch() }
+                sidebarRow("Settings", "gearshape") { sidebarSettings = true }
+            }
+        }.listStyle(.sidebar).navigationTitle(sidebarFolded ? "" : "AniNext").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { sidebarFolded.toggle() } } label: { Image(systemName: "sidebar.leading") }
+                        .accessibilityLabel(sidebarFolded ? "Show sidebar names" : "Fold sidebar").accessibilityIdentifier("ToggleSidebar")
                 }
-                Section {
-                    Button { navigation.openSearch() } label: { Label("Search all stories", systemImage: "magnifyingglass") }
-                    Button { sidebarSettings = true } label: { Label("Settings", systemImage: "gearshape") }
-                }
-            }.listStyle(.sidebar).navigationTitle("AniNext").navigationBarTitleDisplayMode(.inline)
-                .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 320)
-                .appSettingsSheet(isPresented: $sidebarSettings)
-                .accessibilityIdentifier("companion-sidebar")
-        } detail: {
-            // Keep each destination's navigation/search state alive, with the
-            // sidebar owning navigation and the phone tab bar hidden.
-            destinationTabs(showDock: false).toolbar(.hidden, for: .tabBar)
-        }.navigationSplitViewStyle(.balanced)
+            }
+            .accessibilityIdentifier("companion-sidebar")
+    }
+    private func sidebarRow(_ title: String, _ symbol: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Group {
+                if sidebarFolded { Image(systemName: symbol).frame(maxWidth: .infinity) }
+                else { Label(title, systemImage: symbol).frame(maxWidth: .infinity, alignment: .leading) }
+            }
+            .fontWeight(selected ? .semibold : .regular)
+            .foregroundStyle(selected ? Theme.accent : Color.primary)
+            .frame(minHeight: 28).contentShape(Rectangle())
+        }.accessibilityLabel(title)
     }
     private func paneLayout(_ tab: AppTab) -> TabletLayout {
         switch tab {
@@ -610,6 +626,14 @@ struct AppTabs: View {
         }
     }
 
+}
+
+/// Leaves the tab bar to each page unless the sidebar replaces it.
+private struct TabBarHidden: ViewModifier {
+    let hidden: Bool
+    func body(content: Content) -> some View {
+        if hidden { content.toolbar(.hidden, for: .tabBar) } else { content }
+    }
 }
 
 private struct AnimeTabPane<Content: View>: View {

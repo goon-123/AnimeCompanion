@@ -1,4 +1,4 @@
-## Reset theme, unlinking and iPad sidebar fixes (0.62.76, build 231)
+## Reset theme and unlinking fixes (0.62.76, build 231)
 
 Everything in builds 227 to 230, plus the fixes below. Not on main until it's
 approved.
@@ -14,8 +14,9 @@ UI tests: running, only the ones that failed or changed since 230.
 - **Unlinking a source** no longer closes the Sources sheet with a "Possible
   duplicate" alert about the series just unlinked. That alert also waits until
   any open sheet on the page is closed.
-- **iPad sidebar.** Opening another tab from the sidebar and coming back keeps
-  the page or search you left open.
+- **iPad sidebar.** Not fixed in this build: opening another tab from the sidebar
+  still closes the page or search left open. The next build replaces the sidebar's
+  container.
 
 ### Phone checklist
 
@@ -23,9 +24,7 @@ UI tests: running, only the ones that failed or changed since 230.
    Reset theme. The colors go back to the defaults and no menu opens.
 2. Save a series, link another source to it, then unlink that source. The sheet
    stays open and no "Possible duplicate" alert appears.
-3. iPad: search from Home, open My Library in the sidebar, go back to Home. The
-   search and its results are still there.
-4. The lists under builds 230 and 229 still apply.
+3. The lists under builds 230 and 229 still apply.
 
 ---
 
