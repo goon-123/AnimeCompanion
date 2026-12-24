@@ -16,6 +16,9 @@ IPA link, CI and phone checks: see BUILD_STATUS.md.
   page, which would tear down a sheet still on it.
 - Switching a source on the series page doesn't change the preferred one. From
   My Library's Compare, choosing a source does set it.
+- Never put `SeriesGrid` or `SeriesList` inside a `LazyVStack`: the page can go
+  blank after more titles load (seen on a source's page after Try next page).
+  Use a plain `VStack`; the grid is lazy already.
 - Settings: add new settings to `SettingsIndex` (AnimeCore, tested), with
   `.settingsAnchor` on the row, or search won't find them. Pages open through
   `SettingsRoute`.

@@ -31,7 +31,9 @@ struct CombinedLibraryView: View {
     var body: some View {
         let values = items
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            // Not lazy: only the grid or list inside is. A lazy grid in a lazy stack
+            // can come out blank after more titles load.
+            VStack(alignment: .leading, spacing: 16) {
                 HStack {
                     CompanionSectionHeading(title: "All your stories", subtitle: "\(values.count) titles loaded")
                     LibrarySavedViewsMenu(query: $search, status: $status, sort: $sortValue, ascending: $ascending, layout: layoutChoice.raw)
