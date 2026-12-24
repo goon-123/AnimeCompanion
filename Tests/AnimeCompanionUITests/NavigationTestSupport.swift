@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 /// Launch arguments that open Saved Series unfiltered. The filter and category a
 /// person last used are remembered, so one test's choice would otherwise hide the
@@ -229,6 +230,8 @@ extension XCUIApplication {
         let ids = ["Home": "home", "Explore": "explore", "My Library": "library", "Manga": "manga", "Schedule": "schedule", "News": "news"]
         if let id = ids[title] {
             let sidebar = descendants(matching: .any).matching(identifier: "sidebar-tab-" + id).firstMatch
+            // A sheet that is still closing hides the iPad sidebar for a moment.
+            if UIDevice.current.userInterfaceIdiom == .pad { _ = sidebar.waitForExistence(timeout: 3) }
             if sidebar.exists && sidebar.isHittable { return sidebar }
         }
         // The sidebar's row, before a page's own back button with the same name.
