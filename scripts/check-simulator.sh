@@ -326,17 +326,44 @@ report_stalled_tests() {
     echo "::endgroup::"
   done
 }
+# A tap that hangs is either a busy app or a slow simulator. Print what the app
+# was doing at that moment, so the job log can tell which.
+report_stalled_taps() {
+  local log="$1" last="" line host_pid reports=0
+  while [[ "$reports" -lt 3 ]]; do
+    sleep 6
+    line="$(tail -n 1 "$log" 2>/dev/null || true)"
+    if [[ "$line" == *"Synthesize event"* && "$line" == "$last" ]]; then
+      reports=$((reports + 1))
+      host_pid="$(pgrep -f '/AnimeCompanion\.app/AnimeCompanion( |$)' | head -1 || true)"
+      echo "::group::Stalled tap $reports: app ${host_pid:-not running}, load $(sysctl -n vm.loadavg 2>/dev/null || true)"
+      if [[ -n "$host_pid" ]]; then
+        ps -o pid,stat,etime,%cpu -p "$host_pid" 2>/dev/null || true
+        sample "$host_pid" 3 -mayDie 2>/dev/null | sed -n '1,200p' || true
+      fi
+      ps -Ao %cpu,comm -r 2>/dev/null | head -12 || true
+      echo "::endgroup::"
+      last=""
+    else
+      last="$line"
+    fi
+  done
+}
 run_tests() {
 # PREBUILT_TESTS=1 runs what the "Build simulator tests" job compiled.
 if [[ "${PREBUILT_TESTS:-}" == 1 ]]; then
   local plans=(build/Simulator/Build/Products/*.xctestrun)
   if [[ "${#plans[@]}" != 1 || ! -f "${plans[0]}" ]]; then echo "Expected one .xctestrun file"; return 1; fi
-  local attempt status log="build/test-attempt.log"
+  local attempt status tap_watcher log="build/test-attempt.log"
   for attempt in 1 2; do
     status=0
+    : > "$log"
+    report_stalled_taps "$log" &
+    tap_watcher=$!
     xcodebuild test-without-building -xctestrun "${plans[0]}" \
       -destination "platform=iOS Simulator,id=$simulator_id" -resultBundlePath "$result_path" \
       "${test_arguments[@]}" "${test_retry_arguments[@]}" -parallel-testing-enabled NO 2>&1 | tee "$log" || status=$?
+    kill "$tap_watcher" 2>/dev/null || true
     # A slow new Mac can give up before any test starts. The simulator is warm
     # by then, so try once more; a run that started a test is never repeated.
     if [[ "$status" == 0 || "$attempt" == 2 ]] || grep -q "^Test Case .* started" "$log" \
