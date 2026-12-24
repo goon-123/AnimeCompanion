@@ -386,7 +386,7 @@ private struct MangaBakaLinkConfirmation: View {
                         .disabled(joins).tint(MangaStyle.accent).accessibilityIdentifier("manga-link-save")
                 }
                 if let entry {
-                    Label("In your reading list as \(entry.label)", systemImage: "checklist").font(.subheadline).foregroundStyle(.secondary)
+                    Label(MangaBakaReadingStatus(rawValue: entry.state).map { "In your reading list as \($0.label)" } ?? "In your reading list", systemImage: "checklist").font(.subheadline).foregroundStyle(.secondary)
                 } else {
                     Picker(selection: $adds) {
                         Text("Don't add").tag(MangaBakaReadingStatus?.none)
