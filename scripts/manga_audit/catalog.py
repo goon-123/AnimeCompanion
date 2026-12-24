@@ -142,6 +142,8 @@ def catalog(ref, *, allow_moving_ref=False):
         entries.append({"package": package, "name": name,
                         "url": url, "api": entry[4][0].decode(),
                         "displayName": display_name, "version": entry[6][0].decode(),
+                        # Keiyoushi's content rating: 3 marks an adult-only extension.
+                        "adult": entry.get(7) == [3],
                         "declaredSources": public_sources})
     if len({entry["package"] for entry in entries}) != len(entries):
         raise ValueError("Duplicate catalog package")

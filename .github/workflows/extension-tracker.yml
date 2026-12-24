@@ -1,0 +1,165 @@
+name: Extension tracker
+# Runs every published extension against AniNext's runtime on made-up pages.
+# No manga website is contacted. See docs/extension-tracker/README.md.
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'Tools/MangaRuntime/**'
+      - 'scripts/extension_tracker.py'
+      - 'docs/extension-tracker/index.html'
+      - '.github/workflows/extension-tracker.yml'
+permissions:
+  contents: read
+concurrency:
+  group: extension-tracker
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  check:
+    # Runs other people's extension code in the interpreter, so this job can
+    # read the repository and nothing else.
+    name: Check every extension offline
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.app.outputs.version }}
+      build: ${{ steps.app.outputs.build }}
+    env:
+      RUST_FONTCONFIG_DLOPEN: '1'
+      MANGA_TEST_APK_DIR: ${{ github.workspace }}/Tools/MangaRuntime/target/fixtures
+      MANGA_RUNTIME_INVENTORY: ${{ github.workspace }}/build/manga-audit/runtime-inventory.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read the app version
+        id: app
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import sys
+          sys.path.insert(0, 'scripts')
+          import extension_tracker
+          print('version=%s\nbuild=%s' % extension_tracker.app_version())
+          PY
+          echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            Tools/MangaRuntime/target
+            !Tools/MangaRuntime/target/audit-apks
+          key: extension-tracker-${{ hashFiles('Tools/MangaRuntime/Cargo.lock', 'Tools/MangaRuntime/src/**', 'Tools/MangaRuntime/support/**', 'scripts/prepare-manga-interpreter.py') }}
+          restore-keys: extension-tracker-
+      # Saved once a week: each day then fetches only the packages that changed,
+      # without filling the cache the app builds share.
+      - uses: actions/cache@v4
+        with:
+          path: Tools/MangaRuntime/target/audit-apks
+          key: tracker-packages-${{ steps.app.outputs.week }}
+          restore-keys: tracker-packages-
+      - name: Build the runtime and list the APIs it registers
+        run: |
+          mkdir -p build/manga-audit "$MANGA_TEST_APK_DIR"
+          python3 scripts/prepare-manga-interpreter.py
+          cp Tools/MangaRuntime/target/patched-dexvm/fixtures/*.apk Tools/MangaRuntime/test-support/pinned-apks/*.apk "$MANGA_TEST_APK_DIR/"
+          cd Tools/MangaRuntime
+          cargo test --locked --release --lib export_registered_runtime_inventory 2>&1 | tee ../../build/manga-audit/tests.log
+          cargo build --locked --release --lib
+      - name: Run every extension on made-up pages
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          # Exit 2 means some packages could not be checked; the tracker counts them.
+          python3 scripts/audit-manga-compatibility.py --catalog-ref latest --workers 4 \
+            --probe-seconds 10 --deadline-seconds 2400 \
+            --library Tools/MangaRuntime/target/release/libanime_manga_runtime.so \
+            > build/manga-audit/audit.log || [ $? = 2 ]
+          grep -E '"packagesFinished"|"catalogRef"' build/manga-audit/audit.log | cut -c1-200 | tail -3
+          python3 scripts/extension_tracker.py summarize build/manga-audit/compatibility.json build/result.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-tracker-result
+          path: build/result.json
+          if-no-files-found: error
+          retention-days: 30
+  publish:
+    name: Update the page, history and issues
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pages: read
+    outputs:
+      pages: ${{ steps.pages.outputs.enabled }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: extension-tracker-result
+          path: build
+      - name: Fetch the history
+        run: |
+          if git fetch --depth 1 origin extension-tracker-data; then
+            git worktree add build/site FETCH_HEAD
+            git -C build/site switch -C extension-tracker-data
+          else
+            git worktree add --orphan -b extension-tracker-data build/site
+          fi
+      - name: Update the data and issues
+        env:
+          APP_BUILD: ${{ needs.check.outputs.build }}
+          APP_VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          gh label create extension-tracker --color FFCFAE \
+            --description 'Missing runtime support found by the daily extension check' 2>/dev/null || true
+          python3 scripts/extension_tracker.py update build/result.json build/site \
+            --build "$APP_BUILD" --version "$APP_VERSION" --issues "$GITHUB_REPOSITORY"
+      - name: Save the history
+        run: |
+          cd build/site
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data.json README.md index.html
+          git commit -qm "Extension check $(date -u +%F)"
+          git push origin HEAD:refs/heads/extension-tracker-data
+      - name: See whether GitHub Pages is on
+        id: pages
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pages" >/dev/null 2>&1; then
+            echo enabled=true >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::GitHub Pages is off. Set Settings > Pages > Source to "GitHub Actions" to publish the page.'
+          fi
+      - if: steps.pages.outputs.enabled == 'true'
+        run: mkdir build/pages && cp build/site/index.html build/site/data.json build/pages/
+      - if: steps.pages.outputs.enabled == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/pages
+  website:
+    name: Publish the page
+    needs: publish
+    if: needs.publish.outputs.pages == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

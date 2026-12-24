@@ -1,0 +1,34 @@
+name: Publish test build
+# Publishes the IPA named in docs/releases/test-build.json as a prerelease,
+# once its build passed and the extension check confirms its fixes. Runs after
+# each of those two, and does nothing until both are done.
+on:
+  workflow_run:
+    workflows: [AniNext iOS unsigned IPA, Extension tracker]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publish-test-build
+  cancel-in-progress: false
+jobs:
+  publish:
+    name: Publish the test build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - run: python3 scripts/publish_test_build.py

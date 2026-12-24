@@ -33,6 +33,9 @@ The essentials:
 - Swift compiles only in CI: `gh workflow run ios-build.yml --ref <branch> -R goon-123/AnimeCompanion`.
 - Changing `docs/releases/release.json` on `main` publishes a public release.
   Do it only when asked.
+- The daily extension tracker, its automatic fixes and its test builds are
+  described in `docs/extension-tracker/README.md`. Only a test build may be
+  published without being asked, and only the way that page says.
 - Each build:
   - bump `project.yml`, `SafariExtension/Resources/manifest.json` and
     `runtimeSince` in `App/MangaCatalogCheck.swift`;
