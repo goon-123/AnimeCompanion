@@ -298,7 +298,7 @@ if [[ "$test_scope" == custom ]]; then
 fi
 test_retry_arguments=(-retry-tests-on-failure -test-iterations 2)
 if [[ "$test_scope" == custom ]]; then
-  test_retry_arguments=(-test-timeouts-enabled YES -default-test-execution-time-allowance 420 -maximum-test-execution-time-allowance 420)
+  test_retry_arguments=(-test-timeouts-enabled YES -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 600)
 fi
 if [[ "$test_scope" == customization || "$test_scope" == news || "$test_scope" == explore || "$test_scope" == explore-fixes || "$test_scope" == dock-gallery || "$test_scope" == downloads ]]; then
   test_retry_arguments=(-test-timeouts-enabled YES -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 240)

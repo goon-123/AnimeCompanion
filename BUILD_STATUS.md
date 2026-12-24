@@ -1,3 +1,26 @@
+## iPad sidebar keeps open pages (0.62.77, build 232)
+
+Everything in builds 227 to 231, plus the change below, which only affects iPad.
+Not on main until it's approved.
+
+IPA: building.
+UI tests: the sidebar, Reset theme and the basic tab check passed on iPad.
+Spotlight, feeds, settings and landscape are being rerun.
+
+- **iPad sidebar.** Opening another tab and coming back keeps the page or search
+  you left open. The button above it folds the sidebar to icons instead of hiding
+  it, and that choice is remembered. In a narrow window (Split View, Slide Over)
+  the app uses the tab bar.
+
+### Checklist (iPad)
+
+1. Search from Home, open My Library in the sidebar, go back to Home. The search
+   and its results are still there.
+2. Fold and unfold the sidebar. The icons still open each area.
+3. The lists under builds 231, 230 and 229 still apply.
+
+---
+
 ## Reset theme and unlinking fixes (0.62.76, build 231)
 
 Everything in builds 227 to 230, plus the fixes below. Not on main until it's
@@ -5,7 +28,9 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51506886024/artifacts/17737583483
 (expires Jan 23 2027)
-UI tests: running, only the ones that failed or changed since 230.
+Replaced by build 232 on iPad; on iPhone the two are the same.
+UI tests: Reset theme and unlinking a source passed on iPhone, unlinking also on
+iPad. The iPad sidebar still lost open pages; fixed in 232.
 
 - **Reset theme** (Settings, Appearance & layout) opened the "Background &
   cards" menu instead of resetting. It resets now.
