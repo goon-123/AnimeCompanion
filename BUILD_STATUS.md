@@ -2,7 +2,8 @@
 
 Everything in build 229, plus the fix below. Not on main until it's approved.
 
-IPA link: added when the build is ready. CI: running.
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51492954482/artifacts/17730884425
+UI tests: running, only the ones that failed or changed since 229.
 
 - **Quick access.** On "Choose and arrange shortcuts", adding, removing or
   moving a shortcut now shows right away. In 229 the change was saved, but the
