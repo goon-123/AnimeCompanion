@@ -65,7 +65,9 @@ struct MangaBakaLibraryView: View {
     private var selectedState: String? { state == "all" ? nil : state }
     private var connectedLibrary: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            // Not lazy: only the grid or list inside is. A lazy grid in a lazy stack
+            // can come out blank after more titles load.
+            VStack(alignment: .leading, spacing: 16) {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("MangaBaka").font(.title2.bold())

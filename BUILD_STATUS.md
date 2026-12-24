@@ -73,6 +73,9 @@ IPA link: added when the build is ready. CI: running.
   and status, says why, and always shows a comparison first. Linking, saving
   and adding to the reading list are separate. A source can be added beside
   the one already linked.
+- **Blank page fixed.** A source's page could go blank after "Try next page",
+  which the build 227 iPhone tests caught. The same layout is corrected on a
+  stack's page, the MangaBaka library and My Library's All tab.
 - **Settings** has seven categories and a search field that's always there. A
   result opens its page at the setting and highlights it. Reader preferences
   can be changed there too. Title placement is chosen from two sample cards,

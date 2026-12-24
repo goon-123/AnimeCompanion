@@ -147,7 +147,9 @@ struct MangaSourceBrowseView: View {
     }
     private var catalog: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+            // Not lazy: only the grid or list inside is. A lazy grid in a lazy stack
+            // can come out blank after more titles load.
+            VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 8) {
                     modeButton("Popular", icon: "sparkles", value: "popular")
                     if latest { modeButton("Latest", icon: "clock", value: "latest") }
