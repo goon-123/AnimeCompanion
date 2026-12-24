@@ -3,7 +3,8 @@
 Everything in builds 227 to 231, plus the change below, which only affects iPad.
 Not on main until it's approved.
 
-IPA: building.
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51523098316/artifacts/17742943991
+(expires Jan 23 2027)
 UI tests: the sidebar, Reset theme and the basic tab check passed on iPad.
 Spotlight, feeds, settings and landscape are being rerun.
 
