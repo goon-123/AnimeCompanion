@@ -113,7 +113,8 @@ final class ExperienceRedesignUITests: XCTestCase {
     }
     @MainActor func testSearchingLibraryDuringHomeSyncCompletesEveryPage() {
         let app = launch(extra: ["--ui-library-controls-preview", "--ui-home-library-delay", "--ui-account-hidden-library"])
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "home-reading-sync").firstMatch.waitForExistence(timeout: 15))
+        // The sync takes 15 seconds; a slow launch can outlast its notice.
+        XCTAssertTrue(app.buttons["Continue watching, see all"].firstMatch.waitForExistence(timeout: 25), app.debugDescription)
         XCTAssertFalse(app.appTab("My Library").exists)
         app.buttons["Continue watching, see all"].firstMatch.tap()
         let search = app.textFields["combined-library-search"]
