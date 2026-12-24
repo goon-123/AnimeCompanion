@@ -100,7 +100,7 @@ enum MangaReaderPreview {
         }
     /// `--ui-details-preview` gives one title what real sources often have: a
     /// release note in its name, other titles in its description, many genres.
-    static var detailsActive: Bool { ProcessInfo.processInfo.arguments.contains("--ui-details-preview") }
+    nonisolated static var detailsActive: Bool { ProcessInfo.processInfo.arguments.contains("--ui-details-preview") }
     private static var detailedTitle: SourceManga {
         SourceManga(url: "/series/3", title: "A Map of Tomorrow (RAW)", author: "Mara Quill", description:
             "Alternative Titles: 明日の地図, Ashita no Chizu, Mapa del Mañana\n\nAn original preview story about a mapmaker who draws streets a day before they exist.",
