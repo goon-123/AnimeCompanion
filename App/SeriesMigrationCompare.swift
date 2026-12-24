@@ -220,6 +220,7 @@ struct MigrationCompareView: View {
         .sheet(isPresented: $verifying) {
             MangaSourceSessionView(source: to.source, verifying: true) { Task { await load(force: true) } }
         }
+        .verifiesWebsite(to.source, needed: needsVerification, allowed: { !verifying }, ask: { verifying = true }) { await load(force: true) }
         .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
                             titleVisibility: .visible, presenting: confirming) { mode in
             Button(mode == .replace ? "Replace source" : "Link source") { migrate(mode) }
@@ -270,6 +271,9 @@ struct MigrationCompareView: View {
     }
 
     private func failure(_ message: String) -> some View {
+        WebsiteCheckStatus(source: to.source) { failureCard(message) }
+    }
+    private func failureCard(_ message: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Label(needsVerification ? "\(to.source.name) wants a website check" : "Couldn't load \(to.source.name)",
                   systemImage: needsVerification ? "checkmark.shield" : "exclamationmark.triangle.fill")

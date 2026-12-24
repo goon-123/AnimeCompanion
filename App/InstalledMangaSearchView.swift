@@ -160,6 +160,7 @@ struct InstalledMangaSearchView: View {
     @EnvironmentObject private var catalog: SavedCatalog
     @AppStorage(MangaBulkSearch.pinnedOnlyKey) private var pinnedOnly = false
     @StateObject private var model = InstalledMangaSearchModel()
+    @ObservedObject private var verifier = MangaAutoVerifier.shared
     @State private var managing = false
     @State private var verifying: MangaSourceReference?
     @State private var localRefresh = 0
@@ -197,6 +198,11 @@ struct InstalledMangaSearchView: View {
         .init(query: search, otherQueries: otherQueries, versions: sources.map { $0.id + ":" + extensions.searchRevision($0) }.sorted(), refresh: refresh, localRefresh: localRefresh)
     }
     private var pending: Int { model.loading.count + model.queued.count }
+    /// Sources a website check stopped, once the search is through: verifying
+    /// one searches it again, which would cut the others short.
+    private var stopped: [MangaSourceReference] {
+        pending == 0 ? sources.filter { model.verificationRequired.contains($0.id) } : []
+    }
     private var preview: [MangaTitleReference] {
         var titles: [MangaTitleReference] = []
         for index in 0..<8 {
@@ -259,12 +265,13 @@ struct InstalledMangaSearchView: View {
             }
             .task(id: key) { await model.search(all: search.isEmpty ? [] : [search] + otherQueries, sources: sources, extensions: extensions, refresh: "\(refresh):\(localRefresh)") }
             .task(id: bestTitles.map(\.id)) { await countChapters(bestTitles) }
+            .onChange(of: stopped.map(\.id), initial: true) { _, _ in verifier.start(stopped, extensions: extensions) }
             .onDisappear { model.stop() }
             .sheet(isPresented: $managing) { MangaExtensionSheet() }
             .sheet(item: $verifying) { source in
                 // Saving the session changes the source's revision, which retries
                 // its search. Other successful pages use the cache.
-                MangaSourceSessionView(source: source, verifying: true, continuesWhenPassed: true, onContinue: {})
+                MangaSourceSessionView(source: source, verifying: true, onContinue: {})
             }
     }
     private var summary: some View {
@@ -311,7 +318,12 @@ struct InstalledMangaSearchView: View {
     }
     @ViewBuilder private func verificationAction(_ source: MangaSourceReference) -> some View {
         let label = "Verify " + source.name
-        if let digest = extensions.installed(source.extensionID)?.descriptor.sha256,
+        if verifier.isChecking(source) {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Verifying \(source.name)…").font(.caption).foregroundStyle(.secondary)
+            }.accessibilityElement(children: .combine).accessibilityIdentifier("website-checking-\(source.sourceID)")
+        } else if let digest = extensions.installed(source.extensionID)?.descriptor.sha256,
            MangaRuntime.challengedPage(source: MangaRuntime.sessionKey(apkSHA256: digest, sourceID: source.sourceID)) != nil {
             Button(label, systemImage: "checkmark.shield") { verifying = source }
                 .font(.caption).buttonStyle(.bordered)

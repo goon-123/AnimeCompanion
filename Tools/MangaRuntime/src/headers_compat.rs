@@ -124,6 +124,80 @@ fn header_values(vm: &mut Vm, args: &[JValue]) -> R {
     vm.alloc_native("Ljava/util/ArrayList;", Native::List(values))
         .map_err(NatErr::Fatal)
 }
+/// OkHttp's `toHttpDateOrNull`: the HTTP date form, then the older forms
+/// websites still send (RFC 850, asctime, dashes). Milliseconds since 1970.
+fn http_date(text: &str) -> Option<i64> {
+    use chrono::NaiveDateTime;
+    let text = text.trim();
+    let bare = ["GMT", "UTC"]
+        .iter()
+        .find_map(|zone| text.strip_suffix(zone))
+        .unwrap_or(text)
+        .trim_end();
+    // The weekday repeats the date and some websites get it wrong.
+    let undated = bare.split_once(',').map_or(bare, |(_, rest)| rest).trim();
+    let (undated, asctime) = match bare.split_once(' ') {
+        Some((day, rest)) if !bare.contains(',') && day.len() == 3 => (rest.trim(), true),
+        _ => (undated, false),
+    };
+    let formats: &[&str] = if asctime {
+        &["%b %e %H:%M:%S %Y"]
+    } else {
+        // A two-digit year first: `%Y` would read `94` as the year 94.
+        &[
+            "%d-%b-%y %H:%M:%S",
+            "%d %b %Y %H:%M:%S",
+            "%d-%b-%Y %H:%M:%S",
+        ]
+    };
+    formats
+        .iter()
+        .find_map(|format| NaiveDateTime::parse_from_str(undated, format).ok())
+        .map(|value| value.and_utc().timestamp_millis())
+        .or_else(|| {
+            chrono::DateTime::parse_from_rfc2822(text)
+                .ok()
+                .map(|value| value.timestamp_millis())
+        })
+}
+/// The last value of a header read as a date, as OkHttp's `Headers.get` does.
+fn dated(vm: &mut Vm, args: &[JValue]) -> Result<Option<i64>, NatErr> {
+    let name = string(vm, args[1])?;
+    match vm.payload_of(args[0]) {
+        Some(Native::Headers(pairs)) => Ok(pairs
+            .iter()
+            .rev()
+            .find(|(key, _)| key.eq_ignore_ascii_case(&name))
+            .and_then(|(_, value)| http_date(value))),
+        _ => Err(NatErr::Throw(vm.err_npe())),
+    }
+}
+/// `Headers.getDate(name)`: null when the header is missing or no date.
+fn header_date(vm: &mut Vm, args: &[JValue]) -> R {
+    match dated(vm, args)? {
+        Some(millis) => vm
+            .alloc_native("Ljava/util/Date;", Native::Date(millis))
+            .map_err(NatErr::Fatal),
+        None => Ok(JValue::Null),
+    }
+}
+/// `Headers.getInstant(name)`, the same for java.time.
+fn header_instant(vm: &mut Vm, args: &[JValue]) -> R {
+    match dated(vm, args)? {
+        Some(millis) => vm
+            .invoke_static(
+                "Ljava/time/Instant;",
+                "ofEpochMilli",
+                "(J)Ljava/time/Instant;",
+                vec![JValue::Long(millis)],
+            )
+            .map_err(|e| match e {
+                JvmError::Uncaught(o) => NatErr::Throw(o),
+                e => NatErr::Fatal(e),
+            }),
+        None => Ok(JValue::Null),
+    }
+}
 /// Client timeouts and pings are owned by the host's URLSession; builders keep chaining.
 fn builder_self(_vm: &mut Vm, args: &[JValue]) -> R {
     Ok(args[0])
@@ -193,6 +267,26 @@ pub(super) fn install(vm: &mut Vm, user_agent: &str) -> Result<(), JvmError> {
         instance: true,
         f: header_values,
     })?;
+    for (name, sig, f) in [
+        (
+            "getDate",
+            "(Ljava/lang/String;)Ljava/util/Date;",
+            header_date as dexvm::vm::NativeFn,
+        ),
+        (
+            "getInstant",
+            "(Ljava/lang/String;)Ljava/time/Instant;",
+            header_instant,
+        ),
+    ] {
+        vm.register_native(NativeEntry {
+            class: "Lokhttp3/Headers;",
+            name,
+            sig,
+            instance: true,
+            f,
+        })?;
+    }
     vm.register_native(NativeEntry {
         class: "Lokhttp3/Headers$Builder;",
         name: "get",
@@ -353,6 +447,54 @@ mod tests {
             .map(|v| vm.str_of_jvalue(*v).unwrap())
             .collect();
         assert_eq!(items, ["a=1", "b=2"]);
+    }
+    #[test]
+    fn http_dates_read_every_form_websites_send() {
+        // RFC 9110's own example, in its three forms, and Netscape's dashes.
+        for text in [
+            "Sun, 06 Nov 1994 08:49:37 GMT",
+            "Sunday, 06-Nov-94 08:49:37 GMT",
+            "Sun Nov  6 08:49:37 1994",
+            "Sun, 06-Nov-1994 08:49:37 GMT",
+            "Sun, 06 Nov 1994 09:49:37 +0100",
+        ] {
+            assert_eq!(http_date(text), Some(784_111_777_000), "{text}");
+        }
+        for text in ["", "0", "-1", "soon", "Sun, 99 Nov 1994 08:49:37 GMT"] {
+            assert_eq!(http_date(text), None, "{text}");
+        }
+    }
+    #[test]
+    fn get_date_answers_a_date_or_null() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        install(&mut vm, "Owned runtime").unwrap();
+        let headers = vm
+            .alloc_native(
+                "Lokhttp3/Headers;",
+                Native::Headers(vec![
+                    ("Date".into(), "Sun, 06 Nov 1994 08:49:37 GMT".into()),
+                    ("Expires".into(), "0".into()),
+                ]),
+            )
+            .unwrap();
+        for (name, expected) in [("date", true), ("Expires", false), ("Age", false)] {
+            let key = vm.alloc_string(name);
+            let date = vm
+                .invoke_virtual_args(
+                    headers,
+                    "getDate",
+                    "(Ljava/lang/String;)Ljava/util/Date;",
+                    vec![key],
+                )
+                .unwrap();
+            assert_eq!(
+                matches!(vm.payload_of(date), Some(Native::Date(784_111_777_000))),
+                expected,
+                "{name}"
+            );
+            assert_eq!(date == JValue::Null, !expected, "{name}");
+        }
     }
     #[test]
     fn headers_iterate_as_name_value_pairs() {

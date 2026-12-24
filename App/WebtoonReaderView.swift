@@ -273,7 +273,6 @@ struct WebtoonReaderView: View {
     @State private var speedIndicator = ReaderSpeedIndicator()
     @State private var chapters = false
     @State private var website = false
-    @State private var autoVerified = false
     @State private var closing = false
     @State private var pageJump = false
     @State private var pageNumber = ""
@@ -312,6 +311,7 @@ struct WebtoonReaderView: View {
             }
             if model.controls || model.pageCount == 0 { chrome.transition(.opacity) }
             ReaderSpeedIndicatorView(indicator: speedIndicator)
+            WebsiteCheckPill().padding(.bottom, 110).frame(maxHeight: .infinity, alignment: .bottom)
         }.environment(\.colorScheme, .dark).tint(MangaStyle.accent).statusBarHidden(!model.controls && model.pageCount > 0)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.controls)
             .accessibilityAction(.escape) { close() }
@@ -387,10 +387,9 @@ struct WebtoonReaderView: View {
                     else { Task { await model.load(extensions: extensions, reading: reading) } }
                 }
             }
-            .onChange(of: model.needsVerification) { _, needed in
-                guard needed, !autoVerified, !settings, !chapters, !progressSettings else { return }
-                autoVerified = true
-                website = true
+            .verifiesWebsite(model.title.source, needed: model.needsVerification,
+                             allowed: { !settings && !chapters && !progressSettings && !website }, ask: { website = true }) {
+                await model.load(extensions: extensions, reading: reading)
             }
     }
     private var canvas: some View {

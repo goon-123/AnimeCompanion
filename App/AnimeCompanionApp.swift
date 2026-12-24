@@ -118,6 +118,8 @@ struct AppSessionView: View {
         ZStack {
             root.opacity(launchRevealing || launchFinished ? 1 : 0)
                 .allowsHitTesting(launchFinished).accessibilityHidden(!launchFinished)
+            // Clear of the tab bar and the series pages' own bar.
+            if launchFinished { WebsiteCheckPill().padding(.bottom, 74).frame(maxHeight: .infinity, alignment: .bottom).zIndex(1) }
             if !launchFinished { LaunchLoadingView().opacity(launchRevealing ? 0 : 1).zIndex(1) }
         }.background(Theme.background.ignoresSafeArea())
             .environment(\.browseInteractionReady, launchFinished)

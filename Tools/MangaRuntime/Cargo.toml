@@ -18,6 +18,8 @@ serde_json = "1"
 time = "=0.3.55"
 chrono = { version = "=0.4.45", default-features = false, features = ["std", "unstable-locales"] }
 chrono-tz = { version = "=0.10.4", default-features = false, features = ["std"] }
+# SystemClock.elapsedRealtime, which keeps counting while the phone sleeps.
+libc = "=0.2.191"
 getrandom = { version = "=0.4.3", features = ["sys_rng"] }
 zip = { version = "8.6", default-features = false, features = ["deflate"] }
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }

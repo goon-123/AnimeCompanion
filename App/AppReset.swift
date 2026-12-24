@@ -52,6 +52,7 @@ final class AppResetCoordinator: ObservableObject {
             await AppNetworkSessions.shared.cancelAndClear()
             LiveChartPageTransport.cancelAllForReset()
             await MangaRuntimeBrowser.closeAllForReset()
+            MangaAutoVerifier.shared.stopAll()
             MangaRuntime.releaseKeptSources()
             let profiles = Array(MangaWebsiteProfiles.stores.values) + [WKWebsiteDataStore.default()]
             MangaWebsiteProfiles.stores.removeAll()

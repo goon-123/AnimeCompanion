@@ -115,7 +115,6 @@ private struct MangaTitleDetailContent: View {
     @State private var jumpToken = UUID()
     @State private var reader: MangaReaderRoute?
     @State private var showWebsite = false
-    @State private var autoVerified = false
     @State private var manageExtensions = false
     @State private var resumed = false
     @EnvironmentObject private var catalog: SavedCatalog
@@ -272,11 +271,8 @@ private struct MangaTitleDetailContent: View {
                 }
             }
             // The page's bar may have loaded the chapters before this appeared.
-            .onChange(of: model.needsVerification, initial: true) { _, needed in
-                guard needed, !autoVerified, reader == nil, !manageExtensions else { return }
-                autoVerified = true
-                showWebsite = true
-            }
+            .verifiesWebsite(source, needed: model.needsVerification, allowed: { reader == nil && !manageExtensions && !showWebsite },
+                             ask: { showWebsite = true }) { await loadChapters(force: true) }
             .sheet(isPresented: $manageExtensions) { MangaExtensionSheet() }
     }
     private var presentation: some View {
@@ -453,13 +449,15 @@ private struct MangaTitleDetailContent: View {
         if model.error != nil || reading.error != nil {
             VStack(alignment: .leading, spacing: 10) {
                 if let error = model.error {
-                    Text(error).font(.subheadline).foregroundStyle(.secondary)
-                    MangaSourceUpdateButton(source: title.source) { await loadChapters(force: true) }
-                    HStack(spacing: 10) {
-                        Button("Try again") { Task { await loadChapters(force: true) } }
-                        Button(model.needsVerification ? "Verify on website" : "Open source website / verify") { showWebsite = true }
-                            .accessibilityIdentifier("manga-book-verify")
-                    }.font(.subheadline).buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    WebsiteCheckStatus(source: source) {
+                        Text(error).font(.subheadline).foregroundStyle(.secondary)
+                        MangaSourceUpdateButton(source: title.source) { await loadChapters(force: true) }
+                        HStack(spacing: 10) {
+                            Button("Try again") { Task { await loadChapters(force: true) } }
+                            Button(model.needsVerification ? "Verify on website" : "Open source website / verify") { showWebsite = true }
+                                .accessibilityIdentifier("manga-book-verify")
+                        }.font(.subheadline).buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    }
                 }
                 if let error = reading.error { Text(error).font(.caption).foregroundStyle(.orange) }
             }.padding(.horizontal, 20)
@@ -494,9 +492,11 @@ private struct MangaTitleDetailContent: View {
                 ProgressView("Loading chapters…")
             }
             if let error = model.error {
-                NoticeView(message: error) { Task { await loadChapters(force: true) } }
-                MangaSourceUpdateButton(source: source) { await loadChapters(force: true) }
-                Button(model.needsVerification ? "Verify on website" : "Open source website") { showWebsite = true }
+                WebsiteCheckStatus(source: source) {
+                    NoticeView(message: error) { Task { await loadChapters(force: true) } }
+                    MangaSourceUpdateButton(source: source) { await loadChapters(force: true) }
+                    Button(model.needsVerification ? "Verify on website" : "Open source website") { showWebsite = true }
+                }
             }
             if sourceReady && !extensions.loading && (!model.loading || !model.chapters.isEmpty) { chapterSection }
         }.accessibilityElement(children: .contain).accessibilityIdentifier("mangabaka-linked-chapters")

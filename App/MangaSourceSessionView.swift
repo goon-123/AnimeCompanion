@@ -24,11 +24,6 @@ struct MangaWebsiteSite: Equatable, Sendable {
     var sharing: [String] = []
 }
 
-/// What the website page shows, glanced at while the person verifies.
-enum MangaWebsiteCheckState: Equatable {
-    case loading, challenge, blocked, clear
-}
-
 struct MangaSourceSessionView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var extensions: MangaExtensionStore
@@ -37,9 +32,9 @@ struct MangaSourceSessionView: View {
     var verifying = false
     /// Used in place of the installed package's key and front page.
     var site: MangaWebsiteSite? = nil
-    /// Goes on by itself once a check the person completed is gone (it
-    /// never answers one), for runs through many websites.
-    var continuesWhenPassed = false
+    /// Goes on and closes by itself once the check is gone (it never
+    /// answers one).
+    var continuesWhenPassed = true
     /// Where this website is in a run through several, such as "2 of 7".
     var progress: String? = nil
     /// Moves on to the next website without a session.
@@ -88,7 +83,7 @@ struct MangaSourceSessionView: View {
                 } else if verifying {
                     Label {
                         Text(continuesWhenPassed
-                             ? "\(source.name) wants a quick security check. Complete it below; AniNext notices when it is done and goes on by itself. If no check appears, open any title on the site, then tap Use session."
+                             ? "\(source.name) wants a quick security check. Complete it below; AniNext notices when it's done and closes this by itself. If no check appears, open any title on the site, then tap Use session."
                              : "\(source.name) wants a quick security check. Complete it below. If no check appears, open any title on the site. Then tap Use session and AniNext will try again.")
                     } icon: { Image(systemName: "checkmark.shield").foregroundStyle(Theme.accent) }
                         .font(.footnote).padding()
@@ -130,6 +125,8 @@ struct MangaSourceSessionView: View {
                     }
                 }
         }.interactiveDismissDisabled(saving)
+            // The person has it open; it needn't run behind the app as well.
+            .onAppear { MangaAutoVerifier.shared.stop(source) }
             .onChange(of: passed) { _, done in
                 if done && verifying && continuesWhenPassed && !saving { save() }
             }
@@ -145,13 +142,8 @@ struct MangaSourceSessionView: View {
     private func save() {
         guard let key else { return }
         saving = true
-        if let agent { MangaSourceCookieJar.adoptBrowserUserAgent(agent) }
-        MangaRuntime.clearChallengedPage(source: key)
-        let sharing = site?.sharing ?? []
-        for other in sharing { MangaRuntime.clearChallengedPage(source: other) }
-        MangaWebsiteProfiles.store(key).httpCookieStore.getAllCookies { cookies in
-            MangaSourceCookieJar.shared.replace(source: key, cookies: cookies)
-            for other in sharing { MangaSourceCookieJar.shared.replace(source: other, cookies: cookies) }
+        Task {
+            await MangaWebsiteSession.keep(key: key, sharing: Set(site?.sharing ?? []), agent: agent)
             extensions.sourceSessionChanged(source)
             saving = false
             // In a run through several websites, the run shows the next one.
@@ -201,13 +193,20 @@ struct MangaWebsiteBrowser: UIViewRepresentable {
     """
     func makeCoordinator() -> Coordinator { Coordinator(agent: $agent, state: $state, passed: $passed) }
     func makeUIView(context: Context) -> WKWebView {
+        let web = Self.open(key: key, page: home, coordinator: context.coordinator)
+        context.coordinator.watch(web)
+        return web
+    }
+    /// The source's own private browser, opened on a page with the cookies
+    /// its requests have.
+    static func open(key: String, page: URL, coordinator: Coordinator) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = MangaWebsiteProfiles.store(key)
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
-        configuration.applicationNameForUserAgent = Self.applicationName
+        configuration.applicationNameForUserAgent = applicationName
         let web = WKWebView(frame: .zero, configuration: configuration)
-        web.navigationDelegate = context.coordinator
-        let agent = $agent
+        web.navigationDelegate = coordinator
+        let agent = coordinator.agent
         web.evaluateJavaScript("navigator.userAgent") { value, _ in
             if let value = value as? String { agent.wrappedValue = value }
         }
@@ -218,9 +217,11 @@ struct MangaWebsiteBrowser: UIViewRepresentable {
                     configuration.websiteDataStore.httpCookieStore.setCookie(cookie) { continuation.resume() }
                 }
             }
-            web.load(URLRequest(url: home))
+            #if DEBUG
+            if await MangaReaderPreview.showsCheck(in: web, page: page) { return }
+            #endif
+            web.load(URLRequest(url: page))
         }
-        context.coordinator.watch(web)
         return web
     }
     func updateUIView(_ view: WKWebView, context: Context) {}

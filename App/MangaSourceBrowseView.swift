@@ -60,6 +60,7 @@ struct MangaSourceBrowseView: View {
     let source: MangaSourceReference
     let linkingTo: MangaSourceLinkTarget?
     @StateObject private var model = MangaBrowseModel()
+    @ObservedObject private var verifier = MangaAutoVerifier.shared
     private var layout = SeriesLayoutChoice(.sources)
     private var posters = PosterPreferences(.library)
     @Environment(\.dynamicTypeSize) private var textSize
@@ -76,8 +77,6 @@ struct MangaSourceBrowseView: View {
     @State private var filterDefaults: [MangaSourceFilter]?
     /// Choices that differ from the defaults; empty means no filter.
     @State private var filters: [MangaSourceFilter] = []
-    /// Opens the website on its own once per screen, so cancelling it does not loop.
-    @State private var autoVerified = false
     init(source: MangaSourceReference, initialQuery: String = "", linkingTo: MangaSourceLinkTarget? = nil) {
         self.source = source; self.linkingTo = linkingTo
         let text = initialQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -135,10 +134,8 @@ struct MangaSourceBrowseView: View {
                     Task { await model.load(source, extensions: extensions, mode: mode, query: submitted, filters: filters, reset: true) }
                 }
             }
-            .onChange(of: model.needsVerification) { _, needed in
-                guard needed, !autoVerified, !showSettings else { return }
-                autoVerified = true
-                showWebsite = true
+            .verifiesWebsite(source, needed: model.needsVerification, allowed: { !showSettings && !showWebsite }, ask: { showWebsite = true }) {
+                await model.load(source, extensions: extensions, mode: mode, query: submitted, filters: filters, reset: true)
             }
             .task { await links.load() }
             .task(id: key) {
@@ -217,6 +214,8 @@ struct MangaSourceBrowseView: View {
             if model.loading {
                 ProgressView(model.mangas.isEmpty ? "Loading titles…" : "Loading more titles…")
                     .accessibilityIdentifier("manga-catalog-loading")
+            } else if model.needsVerification && verifier.isChecking(source) {
+                WebsiteCheckStatus(source: source) { EmptyView() }
             } else if let error = model.error {
                 Text(error).font(.subheadline).foregroundStyle(.secondary)
                 MangaSourceUpdateButton(source: source) { await model.load(source, extensions: extensions, mode: mode, query: submitted, filters: filters, reset: model.pagination.page == 0) }

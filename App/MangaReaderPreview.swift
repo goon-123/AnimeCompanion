@@ -1,6 +1,7 @@
 #if DEBUG
 import UIKit
 import SwiftUI
+import WebKit
 import AnimeCore
 
 struct ReaderLaunchPreview: View {
@@ -106,6 +107,30 @@ enum MangaReaderPreview {
             "Alternative Titles: 明日の地図, Ashita no Chizu, Mapa del Mañana\n\nAn original preview story about a mapmaker who draws streets a day before they exist.",
             genre: "Manga, Adventure, Fantasy, Slice of Life, Supernatural, Psychological, Mystery, Drama, School Life, Historical, Time Travel, Coming of Age, Found Family, Award Winning",
             status: 1, thumbnailURL: "https://webtoon-preview.invalid/cover/3")
+    }
+    /// `--ui-check-passes` puts a security check in front of Harbor Mirror that
+    /// clears by itself, `--ui-check-waits` one that waits for the person. Both
+    /// are owned pages; nothing is loaded from the network.
+    private static var check: String? {
+        let args = ProcessInfo.processInfo.arguments
+        return ["--ui-check-passes", "--ui-check-waits"].first { args.contains($0) }
+    }
+    private static let checkCookie = "owned_check"
+    static func requireCheck(sourceID: String) throws {
+        guard check != nil, sourceID == mirrorSource.id, let page = URL(string: mirrorSource.homeURL + "/search") else { return }
+        let key = MangaRuntime.sessionKey(apkSHA256: String(repeating: "a", count: 64), sourceID: sourceID)
+        guard !MangaSourceCookieJar.shared.cookies(source: key).contains(where: { $0.name == checkCookie }) else { return }
+        MangaWebsiteCheck.noteChallenge(source: key, url: page)
+        throw MangaExtensionError.websiteVerification
+    }
+    static func showsCheck(in web: WKWebView, page: URL) async -> Bool {
+        guard active, let check, let host = page.host,
+              let cookie = HTTPCookie(properties: [.name: checkCookie, .value: "1", .domain: host, .path: "/", .secure: true]) else { return false }
+        await web.configuration.websiteDataStore.httpCookieStore.setCookie(cookie)
+        let clears = check == "--ui-check-passes"
+            ? "<script>setTimeout(() => { document.title = 'Harbor Mirror'; document.getElementById('challenge-stage').remove() }, 3000)</script>" : ""
+        web.loadHTMLString("<!doctype html><title>Just a moment...</title><meta name=viewport content='width=device-width'><h1>Harbor Mirror</h1><p id='challenge-stage'>Checking your browser</p>" + clears, baseURL: page)
+        return true
     }
     private static var failedCatalog = false
     /// An owned filter sheet covering every kind the app shows.

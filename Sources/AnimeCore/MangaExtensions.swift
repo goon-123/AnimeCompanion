@@ -30,7 +30,7 @@ public enum MangaExtensionError: LocalizedError, Equatable {
         case .sourceUnavailable: return "This source is unavailable or has been removed. Refresh the extension catalog."
         case .runtimeUnavailable: return "The on-device manga runtime is missing from this build. Install a build that includes it."
         case .runtimeFailure: return "This source could not run on this device. It may need a runtime update or the website may be unavailable."
-        case .websiteVerification: return "This website wants a quick security check. Finish it on the website, then tap Use session to try again."
+        case .websiteVerification: return "This website wants a quick security check. Finish it on the website and AniNext tries again."
         case .requestLimit: return "This extension sent more website requests in one step than AniNext allows (\(Self.maxRequestsPerStep)). Try again, or open a smaller part of the series."
         case .timeLimit: return "This extension took longer than AniNext allows for one step (\(Int(Self.stepSeconds)) seconds). Try again; slow or rate-limited websites can need several tries."
         case .privateAddress: return "This source points at a local or private server address, which AniNext does not connect to. If it is your own server, set its public https address in the extension settings."

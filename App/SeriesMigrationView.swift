@@ -41,6 +41,15 @@ final class SeriesMigrationModel: ObservableObject {
         let message: String
     }
 
+    /// A source whose website wants a check before it answers, and the session
+    /// it had then: once that changes, it's asked again.
+    struct Blocked: Identifiable, Equatable {
+        let source: MangaSourceReference
+        let revision: String
+        var id: String { source.id }
+        static func == (left: Self, right: Self) -> Bool { left.id == right.id && left.revision == right.revision }
+    }
+
     @Published var step = Step.choose
     @Published var selection = Set<String>()
     @Published var items: [Item] = []
@@ -56,15 +65,73 @@ final class SeriesMigrationModel: ObservableObject {
     @Published private(set) var failures: [Failure] = []
     @Published private(set) var undone = false
     @Published private(set) var undoing = false
+    /// Sources left out so far because of a website check.
+    @Published private(set) var blocked: [Blocked] = []
+    /// Sources being asked again after their check, by name.
+    @Published private(set) var askingAgain: [String] = []
     /// The source to move from, by library entry, where the person chose it (a series page).
     var chosenSources: [String: String] = [:]
     private var checking: Task<Void, Never>?
     private var searching: Task<Void, Never>?
+    private var retries: [Task<Void, Never>] = []
+    private var checkedRecords: [MangaReadingRecord] = []
 
     var isSearching: Bool { searched < items.count && step == .review }
     var readyCount: Int { items.filter(\.ready).count }
 
-    func stop() { checking?.cancel(); searching?.cancel() }
+    func stop() { checking?.cancel(); stopSearching() }
+    private func stopSearching() {
+        searching?.cancel()
+        retries.forEach { $0.cancel() }
+        retries = []; askingAgain = []
+    }
+
+    // MARK: Website checks
+
+    private func note(_ sources: [MangaSourceReference], extensions: MangaExtensionStore) {
+        for source in sources where !blocked.contains(where: { $0.id == source.id }) {
+            blocked.append(Blocked(source: source, revision: extensions.searchRevision(source)))
+        }
+    }
+
+    /// Asks the sources again whose website was verified since they were stopped.
+    func sessionsChanged(extensions: MangaExtensionStore, reading: MangaReadingStore, catalog: SavedCatalog) {
+        let ready = blocked.filter { extensions.searchRevision($0.source) != $0.revision }.map(\.source)
+        if !ready.isEmpty { askAgain(ready, extensions: extensions, reading: reading, catalog: catalog) }
+    }
+
+    /// Asks only these sources, for every series on the page, after what's
+    /// already under way. What other sources found stays.
+    func askAgain(_ sources: [MangaSourceReference], extensions: MangaExtensionStore, reading: MangaReadingStore, catalog: SavedCatalog) {
+        let ids = Set(sources.map(\.id))
+        blocked.removeAll { ids.contains($0.id) }
+        let earlier = [step == .choose ? checking : searching].compactMap { $0 } + retries
+        switch step {
+        case .choose:
+            let records = checkedRecords.filter { ids.contains($0.title.source.id) }
+            retries.append(Task { [weak self] in
+                for task in earlier { await task.value }
+                guard let self, !Task.isCancelled, self.step == .choose else { return }
+                self.check(records, extensions: extensions, reading: reading, again: true)
+            })
+        case .review:
+            retries.append(Task { [weak self] in
+                for task in earlier { await task.value }
+                guard let self, !Task.isCancelled, self.step == .review else { return }
+                self.askingAgain = sources.map(\.name)
+                let search = InstalledMangaSearchModel()
+                for item in self.items where !Task.isCancelled {
+                    if let chosen = item.chosen, item.book == nil, ids.contains(chosen.source.id) {
+                        await self.choose(chosen, for: item.id, extensions: extensions, reading: reading, automatic: true, force: true)
+                    } else {
+                        await self.find(item.id, sources: sources, search: search, extensions: extensions, reading: reading, catalog: catalog, again: true)
+                    }
+                }
+                if !Task.isCancelled { self.askingAgain = [] }
+            })
+        case .applying, .done: break
+        }
+    }
 
     /// The source a series moves from: one that isn't working, else the one it opens with.
     func source(toReplace entry: MangaLibraryEntry, extensions: MangaExtensionStore) -> MangaReadingRecord {
@@ -80,7 +147,8 @@ final class SeriesMigrationModel: ObservableObject {
 
     /// Loads each series' source quietly to see which still work. It only
     /// reports what it finds: a source that's down for a while is never moved.
-    func check(_ records: [MangaReadingRecord], extensions: MangaExtensionStore, reading: MangaReadingStore) {
+    func check(_ records: [MangaReadingRecord], extensions: MangaExtensionStore, reading: MangaReadingStore, again: Bool = false) {
+        if !again { blocked = []; checkedRecords = records }
         var seen = Set<String>()
         let due = records.filter { extensions.canRead($0.title) && seen.insert($0.id).inserted }.map(\.title)
         checking?.cancel()
@@ -96,6 +164,7 @@ final class SeriesMigrationModel: ObservableObject {
                 while let (id, health) = await group.next() {
                     guard let self, !Task.isCancelled else { group.cancelAll(); return }
                     self.checked[id] = health
+                    if health == .verification, let title = due.first(where: { $0.id == id }) { self.note([title.source], extensions: extensions) }
                     self.checkDone += 1
                     if let next = queue.next() {
                         group.addTask { await Self.probe(next, extensions: extensions, reading: reading) }
@@ -123,7 +192,8 @@ final class SeriesMigrationModel: ObservableObject {
 
     func findReplacements(for entries: [MangaLibraryEntry], extensions: MangaExtensionStore, reading: MangaReadingStore,
                           catalog: SavedCatalog, allowMature: Bool) {
-        searching?.cancel()
+        stopSearching()
+        blocked = []
         items = entries.map { entry in
             Item(id: entry.id, from: source(toReplace: entry, extensions: extensions).title,
                  excluded: Set(entry.sources.map(\.title.source.id)))
@@ -147,16 +217,17 @@ final class SeriesMigrationModel: ObservableObject {
     /// looks like the same story.
     private func find(_ id: String, sources: [MangaSourceReference], search: InstalledMangaSearchModel,
                       extensions: MangaExtensionStore, reading: MangaReadingStore, catalog: SavedCatalog,
-                      extra: String? = nil) async {
+                      extra: String? = nil, again: Bool = false) async {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         let item = items[index]
         items[index].search = .searching
         let print = SeriesFingerprint(title: reading.record(item.from.id)?.title ?? item.from, identity: catalog.identities[item.from.id])
         let targets = sources.filter { !item.excluded.contains($0.id) }
         guard !targets.isEmpty else {
-            items[index].search = .failed("No other installed source is turned on.")
+            items[index].search = again ? item.search : .failed("No other installed source is turned on.")
             return
         }
+        let sessions = targets.map { extensions.searchRevision($0) }
         var queries: [String] = []
         for text in ([extra].compactMap { $0 } + print.titles) {
             let query = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
@@ -168,6 +239,7 @@ final class SeriesMigrationModel: ObservableObject {
             await search.search(query, sources: targets, extensions: extensions)
             if Task.isCancelled { return }
             failed = search.errors.count + search.verificationRequired.count
+            note(targets.filter { search.verificationRequired.contains($0.id) }, extensions: extensions)
             for source in targets {
                 if let page = search.results[source.id] {
                     found += page.mangas.prefix(10).map { MangaTitleReference(source: source, manga: $0) }
@@ -178,7 +250,11 @@ final class SeriesMigrationModel: ObservableObject {
         let ranked = MangaMigration.rank(found, for: print)
         guard let at = items.firstIndex(where: { $0.id == id }) else { return }
         items[at].candidates = ranked.prefix(12).map { Candidate(title: $0.title, match: $0.match) }
-        items[at].search = ranked.isEmpty && failed == targets.count ? .failed("Every source failed to search. Try again later.") : .done
+        if again && ranked.isEmpty { items[at].search = item.search }
+        else { items[at].search = ranked.isEmpty && failed == targets.count ? .failed("Every source failed to search. Try again later.") : .done }
+        // A website verified during the search left its answers out of it.
+        let renewed = zip(targets, sessions).filter { extensions.searchRevision($0) != $1 }.map { $0.0 }
+        if !renewed.isEmpty { askAgain(renewed, extensions: extensions, reading: reading, catalog: catalog) }
         if items[at].chosen == nil, let best = ranked.first, best.match.confidence >= .likely {
             await choose(best.title, for: id, extensions: extensions, reading: reading, automatic: true)
         }
@@ -212,7 +288,9 @@ final class SeriesMigrationModel: ObservableObject {
             guard let at = items.firstIndex(where: { $0.id == id }), items[at].chosen?.id == title.id else { return }
             items[at].loadingBook = false
             items[at].include = false
-            items[at].bookError = MangaExtensionError.needsWebsiteVerification(error)
+            let stopped = MangaExtensionError.needsWebsiteVerification(error)
+            if stopped { note([title.source], extensions: extensions) }
+            items[at].bookError = stopped
                 ? "\(title.source.name) wants a website check before its chapters load."
                 : error.localizedDescription
         }
@@ -228,7 +306,7 @@ final class SeriesMigrationModel: ObservableObject {
     func apply(reading: MangaReadingStore, links: MangaSourceLinkStore) {
         let chosen = items.filter(\.ready)
         guard !chosen.isEmpty else { return }
-        searching?.cancel()
+        stopSearching()
         applied = 0; applyTotal = chosen.count; moved = []; failures = []; undone = false
         step = .applying
         let batch = mode
@@ -287,28 +365,13 @@ struct SeriesMigrationView: View {
     @State private var query = ""
     @State private var confirming = false
     @State private var started = false
+    @State private var verifying: MangaSourceReference?
 
     private var allowMature: Bool { preferences.mangaBakaContent.allowsMatureSources }
     private var entries: [MangaLibraryEntry] { reading.libraryEntries(showMature: allowMature) }
 
     var body: some View {
-        AppNavigationStack {
-            Group {
-                switch model.step {
-                case .choose: chooseList
-                case .review: reviewList
-                case .applying, .done: resultsList
-                }
-            }
-            .navigationTitle("Migrate series").navigationBarTitleDisplayMode(.inline)
-            .scrollContentBackground(.hidden).background(Theme.background)
-            .toolbar { toolbar }
-            .safeAreaInset(edge: .bottom) { bottomBar }
-            .navigationDestination(for: MigrationReviewRoute.self) { route in
-                MigrationItemReview(model: model, id: route.id)
-            }
-        }
-        .tint(MangaStyle.accent)
+        pages
         .interactiveDismissDisabled(model.step == .applying || (model.step == .review && model.readyCount > 0))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("series-migration")
@@ -338,6 +401,37 @@ struct SeriesMigrationView: View {
             Text(model.mode == .replace
                  ? "Each series moves to the source shown, with its read chapters, bookmarks, categories and MangaBaka link. The old sources keep their progress on this device, and you can undo the whole batch right after."
                  : "Each source shown joins its series and opens first. Read chapters carry over by chapter number, and the old sources stay linked.")
+        }
+    }
+
+    private var pages: some View {
+        AppNavigationStack {
+            Group {
+                switch model.step {
+                case .choose: chooseList
+                case .review: reviewList
+                case .applying, .done: resultsList
+                }
+            }
+            .navigationTitle("Migrate series").navigationBarTitleDisplayMode(.inline)
+            .scrollContentBackground(.hidden).background(Theme.background)
+            .toolbar { toolbar }
+            .safeAreaInset(edge: .bottom) { bottomBar }
+            .navigationDestination(for: MigrationReviewRoute.self) { route in
+                MigrationItemReview(model: model, id: route.id)
+            }
+        }
+        .tint(MangaStyle.accent)
+        .overlay(alignment: .bottom) { WebsiteCheckPill().padding(.bottom, 84) }
+        .sheet(item: $verifying) { source in
+            // A new session asks the source again, as an automatic check does.
+            MangaSourceSessionView(source: source, verifying: true, onContinue: {})
+        }
+        .onChange(of: model.blocked.map(\.source.id)) { _, _ in
+            MangaAutoVerifier.shared.start(model.blocked.map(\.source), extensions: extensions)
+        }
+        .onChange(of: model.blocked.map { extensions.searchRevision($0.source) }) { _, _ in
+            model.sessionsChanged(extensions: extensions, reading: reading, catalog: catalog)
         }
     }
 
@@ -381,6 +475,7 @@ struct SeriesMigrationView: View {
                     }
                 }
             }
+            blockedSection
             ForEach(bySource, id: \.key) { group in
                 Section {
                     ForEach(group.value) { row($0) }
@@ -457,6 +552,21 @@ struct SeriesMigrationView: View {
         .accessibilityIdentifier("migration-series-\(entry.id)")
     }
 
+    /// Sources whose website wants a check, each with its way to finish it.
+    @ViewBuilder private var blockedSection: some View {
+        if !model.blocked.isEmpty {
+            Section {
+                ForEach(model.blocked) { item in
+                    MigrationBlockedRow(source: item.source, verify: { verifying = item.source }) {
+                        model.askAgain([item.source], extensions: extensions, reading: reading, catalog: catalog)
+                    }
+                }
+            } header: { Text("Websites to verify · \(model.blocked.count)") } footer: {
+                Text("These sources didn't answer because their website wants a security check. AniNext tries it by itself first; verify the ones left and they're searched again.")
+            }
+        }
+    }
+
     // MARK: Reviewing replacements
 
     private var reviewList: some View {
@@ -478,8 +588,14 @@ struct SeriesMigrationView: View {
                         ProgressView().controlSize(.small)
                         Text("Searching your sources · \(model.searched) of \(model.items.count)").font(.caption).monospacedDigit()
                     }.accessibilityElement(children: .combine).accessibilityIdentifier("migration-searching")
+                } else if !model.askingAgain.isEmpty {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text("Searching \(model.askingAgain.formatted(.list(type: .and)))").font(.caption).lineLimit(2)
+                    }.accessibilityElement(children: .combine).accessibilityIdentifier("migration-searching-again")
                 }
             }
+            blockedSection
             if !ready.isEmpty {
                 Section("Ready to move · \(ready.count)") { ForEach(ready) { reviewRow($0) } }
             }
@@ -700,6 +816,49 @@ struct SeriesMigrationView: View {
     }
 }
 
+/// A source a website check stopped: its progress while AniNext tries, then a
+/// button to finish it and one to ask the source again.
+private struct MigrationBlockedRow: View {
+    @EnvironmentObject private var extensions: MangaExtensionStore
+    @ObservedObject private var verifier = MangaAutoVerifier.shared
+    let source: MangaSourceReference
+    let verify: () -> Void
+    let again: () -> Void
+    /// The website has a page to finish. Otherwise the extension draws its own
+    /// check, which shows while browsing the source.
+    private var hasPage: Bool {
+        guard let digest = extensions.installed(source.extensionID)?.descriptor.sha256 else { return false }
+        return MangaRuntime.challengedPage(source: MangaRuntime.sessionKey(apkSHA256: digest, sourceID: source.sourceID)) != nil
+    }
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark.shield").foregroundStyle(.orange).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(source.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(verifier.isChecking(source) ? "Verifying…" : "Wants a security check").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            if verifier.isChecking(source) {
+                ProgressView().controlSize(.small).frame(height: 44)
+            } else {
+                if hasPage {
+                    Button("Verify", action: verify).font(.subheadline.weight(.semibold)).buttonStyle(.borderless).frame(minHeight: 44)
+                        .accessibilityLabel("Verify \(source.name)").accessibilityIdentifier("migration-verify-\(source.sourceID)")
+                } else {
+                    NavigationLink("Open", value: MangaSourceBrowseRoute(source: source, initialQuery: "", linkingTo: nil))
+                        .font(.subheadline.weight(.semibold)).fixedSize()
+                        .accessibilityLabel("Open \(source.name) to verify")
+                }
+                Button(action: again) { Image(systemName: "arrow.clockwise").frame(width: 40, height: 44).contentShape(Rectangle()) }
+                    .buttonStyle(.borderless).accessibilityLabel("Search \(source.name) again")
+                    .accessibilityIdentifier("migration-again-\(source.sourceID)")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("migration-blocked-\(source.sourceID)")
+    }
+}
+
 // MARK: One series
 
 /// One series' replacement: side by side, what carries over, other matches,
@@ -736,6 +895,7 @@ struct MigrationItemReview: View {
                                            mode: item.mode ?? model.mode)
                     }
                     controls(item)
+                    blockedSources
                     candidates(item)
                     searchField
                 }
@@ -746,10 +906,8 @@ struct MigrationItemReview: View {
         .navigationTitle(item?.from.manga.title ?? "Series").navigationBarTitleDisplayMode(.inline)
         .seriesWebBrowser($web)
         .sheet(item: $verifying) { source in
-            MangaSourceSessionView(source: source, verifying: true) {
-                guard let chosen = item?.chosen else { return }
-                Task { await model.choose(chosen, for: id, extensions: extensions, reading: reading, force: true) }
-            }
+            // A new session asks the source again; the page behind sees to it.
+            MangaSourceSessionView(source: source, verifying: true, onContinue: {})
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("migration-item-review")
@@ -782,6 +940,20 @@ struct MigrationItemReview: View {
             }
         }
         .padding(14).background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    @ViewBuilder private var blockedSources: some View {
+        if !model.blocked.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Websites to verify").font(.headline)
+                ForEach(model.blocked) { blocked in
+                    MigrationBlockedRow(source: blocked.source, verify: { verifying = blocked.source }) {
+                        model.askAgain([blocked.source], extensions: extensions, reading: reading, catalog: catalog)
+                    }
+                }
+            }
+            .padding(14).background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+        }
     }
 
     @ViewBuilder private func candidates(_ item: SeriesMigrationModel.Item) -> some View {

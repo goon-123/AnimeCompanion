@@ -15,6 +15,24 @@ No other reports currently listed.
 
 ## Fixed
 
+### Build 235 (0.62.80) — awaiting phone confirmation
+
+### MangaFire asks for a runtime API
+
+- Reported: 24 December 2026, on 0.62.79 (234).
+- What happened: MangaFire's search said "This extension needs a runtime API",
+  with `okhttp3.Headers.getDate` as the missing support.
+- Cause: MangaFire 1.6.45 reads the date the website sends to sign requests.
+- Fix: the runtime reads HTTP dates (`headers_compat.rs`).
+
+### Can't verify a website while migrating
+
+- Reported: 24 December 2026, on 0.62.79 (234).
+- What happened: a source stopped by a security check could only be verified from
+  Search all sources, not from Migrate series.
+- Fix: checks run by themselves, and Migrate lists the ones left with a Verify
+  button.
+
 ### Build 227 (0.62.72) — awaiting phone confirmation
 
 ### Hold to scroll stops at 3×

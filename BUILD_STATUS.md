@@ -1,3 +1,40 @@
+## Websites verify by themselves (0.62.80, build 235)
+
+Everything in builds 227 to 234, plus the changes below. Not on main until it's
+approved.
+
+IPA: building.
+UI tests: `SeriesMigrationUITests` has two new tests for this; not run yet.
+
+- **MangaFire 1.6.45** works again. It stopped with "Missing support:
+  okhttp3.Headers.getDate". Reading the date a website sends is now supported,
+  and the extension's search, details, chapters and pages pass offline.
+- **Website checks run by themselves**: when a source is stopped by a security
+  check, AniNext opens the website behind the app, lets its check finish, keeps
+  the session, closes it and asks the source again. A bar shows "Verifying
+  websites · 0 of 2 done" with a button to stop. This works in Search all sources,
+  a source's catalog, series pages, the reader, comparing sources and migrating.
+- **Verify button as the fallback**: AniNext never taps or solves anything. If a
+  check still waits after about 15 seconds, or the website asks again within 10
+  minutes, the Verify button is offered as before. That page now closes by itself
+  once the check is done.
+- **Migrate series** lists "Websites to verify" with Verify and search-again
+  buttons. Once verified, only that source is searched again, for every series.
+
+### Checklist
+
+1. MangaFire: Popular, search, open a series, read a chapter.
+2. Search all sources with a source that asks for a check: the bar appears, and
+   its results come in without a tap.
+3. A website that wants a tap or a puzzle: Verify appears after about 15 seconds.
+   Finish it, and the page closes by itself.
+4. Migrate series: a blocked source shows under Websites to verify, and is
+   searched again once verified.
+5. Open a blocked source or series directly: it tries by itself first.
+6. Tap the X on the bar: it stops, and Verify is there.
+
+---
+
 ## Bar polish, linked marks and a new weekly widget (0.62.79, build 234)
 
 Everything in builds 227 to 233, plus the changes below. Not on main until it's

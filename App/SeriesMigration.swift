@@ -15,7 +15,7 @@ struct MangaMigrationRoute: Hashable {
 
 /// Chapter lists of possible replacements, kept for ten minutes so the search,
 /// the comparison and the move share one load. Loads are quiet: a source that
-/// wants a website check reports it and never opens one by itself.
+/// wants a website check reports it and leaves verifying it to the page.
 @MainActor
 final class MigrationBookCache {
     static let shared = MigrationBookCache()

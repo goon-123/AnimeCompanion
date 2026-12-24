@@ -148,9 +148,9 @@ mod v1_6_44 {
     const SIGN_KEY: &str = "6f776e65642d7369676e2d6b6579";
     const DATA_KEY: &str = "6f776e65642d6461746100000000000000000000000000000000000000000001";
 
-    fn apk() -> Vec<u8> {
+    fn apk(version: &str) -> Vec<u8> {
         std::fs::read(format!(
-            "{}/tachiyomi-all.mangafire-v1.6.44.apk",
+            "{}/tachiyomi-all.mangafire-v{version}.apk",
             std::env::var("MANGA_TEST_APK_DIR").unwrap()
         ))
         .unwrap()
@@ -177,9 +177,18 @@ mod v1_6_44 {
         String::from_utf8(out).unwrap()
     }
 
+    /// The site's clock, `ahead` seconds before the phone's.
+    fn site_seconds(ahead: u64) -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+            + ahead
+    }
+
     /// The vrf the site expects: `prefix.period.` and the first 16 URL-safe
     /// Base64 characters of HMAC-SHA256(period + "\n" + path?query).
-    fn check_signature(url: &str) {
+    fn check_signature(url: &str, now: u64) {
         let (base, vrf) = url
             .rsplit_once("&vrf=")
             .or_else(|| url.rsplit_once("?vrf="))
@@ -188,10 +197,6 @@ mod v1_6_44 {
         let mut parts = vrf.splitn(3, '.');
         assert_eq!(parts.next(), Some("ownedprefix"), "{url}");
         let period = parts.next().unwrap();
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_secs();
         // 10 minutes, so `inWholeSeconds` must have answered 600.
         assert!(
             [base36(now / 600), base36(now / 600 - 1)].contains(&period.to_owned()),
@@ -214,7 +219,7 @@ mod v1_6_44 {
 
     /// Serves the home page, a scripted browser that posts the synthetic keys
     /// over the extension's bridge, and the owned API replies.
-    fn host() -> impl Fn(&HttpData) -> HttpResp {
+    fn host(ahead: u64) -> impl Fn(&HttpData) -> HttpResp {
         let events = Rc::new(RefCell::new(VecDeque::<Value>::new()));
         let bridges = Rc::new(RefCell::new(Vec::<String>::new()));
         let signed = Rc::new(Cell::new(0));
@@ -262,11 +267,17 @@ mod v1_6_44 {
             }
             eprintln!("mangafire: {} {}", request.method, request.url);
             if request.url == "https://mangafire.to/" {
-                return HttpResp::ok(
+                let mut home = HttpResp::ok(
                     r#"<html><script type="module" src="https://cdn.example/assets/polyfill-owned.js"></script></html>"#,
                 );
+                let now = chrono::DateTime::from_timestamp(site_seconds(ahead) as i64, 0).unwrap();
+                home.headers.push((
+                    "date".into(),
+                    now.format("%a, %d %b %Y %H:%M:%S GMT").to_string(),
+                ));
+                return home;
             }
-            check_signature(&request.url);
+            check_signature(&request.url, site_seconds(ahead));
             signed.set(signed.get() + 1);
             let path = request.url.split('?').next().unwrap();
             let json = |name: &str| HttpResp {
@@ -295,8 +306,18 @@ mod v1_6_44 {
 
     #[test]
     fn mangafire_1_6_44_owned_reading_flow() {
-        let apk = apk();
-        let catalog = run(&apk, json!({"op":"popular"}), host()).unwrap();
+        reading_flow(&apk("1.6.44"), 0);
+    }
+
+    /// 1.6.45 signs with the site's own clock, read from its `Date` header
+    /// (`Headers.getDate`), so a phone whose clock is an hour off still works.
+    #[test]
+    fn mangafire_1_6_45_owned_reading_flow() {
+        reading_flow(&apk("1.6.45"), 3_600);
+    }
+
+    fn reading_flow(apk: &[u8], ahead: u64) {
+        let catalog = run(apk, json!({"op":"popular"}), host(ahead)).unwrap();
         assert_eq!(catalog["mangas"][0]["title"], "Owned story");
         assert_eq!(catalog["mangas"][0]["url"], "/title/ownedid-owned-story");
         assert_eq!(
@@ -305,8 +326,8 @@ mod v1_6_44 {
         );
         assert_eq!(catalog["hasNext"], true);
 
-        let search = run(&apk, json!({"op":"search","query":"owned"}), {
-            let inner = host();
+        let search = run(apk, json!({"op":"search","query":"owned"}), {
+            let inner = host(ahead);
             move |r: &HttpData| {
                 if r.method != "AC_BROWSER" && r.url.contains("/api/v2/titles?") {
                     assert!(r.url.contains("keyword=owned"), "{}", r.url);
@@ -318,7 +339,7 @@ mod v1_6_44 {
         assert_eq!(search["mangas"][0]["title"], "Owned story");
 
         let title = catalog["mangas"][0].clone();
-        let book = run(&apk, json!({"op":"book","manga":title}), host()).unwrap();
+        let book = run(apk, json!({"op":"book","manga":title}), host(ahead)).unwrap();
         let manga = &book["manga"];
         assert_eq!(manga["author"], "Owned Author");
         assert_eq!(manga["artist"], "Owned Artist");
@@ -339,7 +360,12 @@ mod v1_6_44 {
         assert_eq!(chapters[0]["uploadedAt"], 1_709_210_096_000_i64);
         assert_eq!(chapters[1]["name"], "Ch. 1");
 
-        let pages = run(&apk, json!({"op":"pages","chapter":chapters[0]}), host()).unwrap();
+        let pages = run(
+            apk,
+            json!({"op":"pages","chapter":chapters[0]}),
+            host(ahead),
+        )
+        .unwrap();
         assert_eq!(
             pages[0]["imageURL"],
             "https://images.example/owned-page-1.webp"

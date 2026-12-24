@@ -19,8 +19,12 @@ The essentials:
   another branch.
 
 - Fix AniNext only. Do not patch Keiyoushi's extensions or work around websites.
-- Never bypass Cloudflare, Turnstile or captchas, and never send automated
-  requests to manga sites. Reproduce failures with saved or made-up responses.
+- Never bypass Cloudflare, Turnstile or captchas: no faked taps, no solving, no
+  solver services, no pretending to be another browser. At the user's request
+  (build 235) AniNext does open the website in a real web view and let its check
+  run by itself; one that wants a person goes to the Verify button.
+- Never send automated requests to manga sites while developing. Reproduce
+  failures with saved or made-up responses.
 - Runtime fixes go in `Tools/MangaRuntime/src/*_compat.rs`.
   - Never hand-edit `Tools/MangaRuntime/target/patched-dexvm/`, which is
     generated.

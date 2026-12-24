@@ -225,8 +225,9 @@ Bugs the user has reported, such as the reader bugs, are in
 
 ## 9. Rules
 
-- **Never bypass Cloudflare, Turnstile or captchas automatically.** Website
-  verification stays manual. Noticing that the user finished a check is fine.
+- **Never bypass Cloudflare, Turnstile or captchas.** Since build 235 a website's
+  check may run by itself in a real web view (`MangaAutoVerifier`). Never tap,
+  solve or imitate anything for the user: those checks go to the Verify button.
 - **No automated requests against manga sites.** Reproduce with saved or
   made-up responses. If the export is not enough to tell what a site sends, say
   so and ask the user to check in the app.

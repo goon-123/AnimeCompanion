@@ -1,1 +1,1 @@
-{"data":[{"id":"ownedid","slug":"owned-story","title":"Owned story","poster":{"small":"https://images.example/owned-cover-small.webp","large":"https://images.example/owned-cover.webp"}}],"meta":{"last_page":1,"has_more":true}}
+{"data":[{"id":"ownedid","slug":"owned-story","url":"/title/ownedid-owned-story","title":"Owned story","poster":{"small":"https://images.example/owned-cover-small.webp","large":"https://images.example/owned-cover.webp"}}],"meta":{"last_page":1,"has_more":true}}

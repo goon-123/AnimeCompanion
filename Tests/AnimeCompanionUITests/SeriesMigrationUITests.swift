@@ -210,11 +210,54 @@ final class SeriesMigrationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["manga-saved-title-0"].waitForExistence(timeout: 10), "Undo must keep the series saved")
     }
 
-    @MainActor private func launch() -> XCUIApplication {
+    /// Harbor Mirror's website asks for a check that clears by itself: AniNext
+    /// runs it, and migration and search go on without a tap.
+    @MainActor
+    func testAWebsiteCheckThatClearsByItselfNeedsNoTap() {
+        let app = launch(["--ui-check-passes"])
+        openTitle(app, source: "preview-en")
+        save(app)
+        openSourceMenu(app)
+        tapSheetRow(app, "manga-source-migrate")
+        let apply = app.buttons["migration-apply"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 20), app.debugDescription)
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: apply)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 90), .completed, "Harbor Mirror must be found after its check\n" + app.debugDescription)
+        XCTAssertFalse(app.buttons["migration-verify-preview-mirror"].exists)
+        XCTAssertFalse(app.buttons["manga-use-source-session"].exists, "No browser may be left open")
+        capture("Verified-By-Itself", app)
+    }
+
+    /// A check that waits for the person is offered in migration, and
+    /// finishing it searches that source again.
+    @MainActor
+    func testAWebsiteCheckThatWaitsCanBeVerifiedWhileMigrating() {
+        let app = launch(["--ui-check-waits"])
+        openTitle(app, source: "preview-en")
+        save(app)
+        openSourceMenu(app)
+        tapSheetRow(app, "manga-source-migrate")
+        XCTAssertTrue(element(app, "migration-blocked-preview-mirror").waitForExistence(timeout: 40), app.debugDescription)
+        capture("Verifying", app)
+        let verify = app.buttons["migration-verify-preview-mirror"]
+        XCTAssertTrue(verify.waitForExistence(timeout: 90), "AniNext must give up and offer it\n" + app.debugDescription)
+        capture("Needs-Person", app)
+        verify.tap()
+        let use = app.buttons["manga-use-source-session"]
+        XCTAssertTrue(use.waitForExistence(timeout: 20), app.debugDescription)
+        capture("Website", app)
+        use.tap()
+        let apply = app.buttons["migration-apply"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: apply)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 60), .completed, "The verified source must be searched again\n" + app.debugDescription)
+        XCTAssertFalse(verify.exists)
+    }
+
+    @MainActor private func launch(_ extra: [String] = []) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--ui-phase2-preview", "--ui-webtoon-preview", "--ui-migration-preview",
-                               "--ui-webtoon-session", UUID().uuidString] + SavedSeriesView.everySeries + SavedSeriesView.everyCategory
+                               "--ui-webtoon-session", UUID().uuidString] + extra + SavedSeriesView.everySeries + SavedSeriesView.everyCategory
         app.launch()
         XCTAssertTrue(app.waitForExplore(timeout: 15))
         app.openMangaCollection("sources")

@@ -21,6 +21,28 @@ fn now() -> i64 {
         .as_nanos()
         .min(i64::MAX as u128) as i64
 }
+/// Milliseconds since the device started, counting the time it was asleep.
+/// Rust's `Instant` stops while an iPhone sleeps, so a source that keeps a
+/// website's clock as an offset from this one (MangaFire) would fall behind.
+fn since_boot() -> i64 {
+    #[cfg(target_vendor = "apple")]
+    const CLOCK: libc::clockid_t = libc::CLOCK_MONOTONIC_RAW;
+    #[cfg(not(target_vendor = "apple"))]
+    const CLOCK: libc::clockid_t = libc::CLOCK_BOOTTIME;
+    let mut time = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: `time` is a valid, exclusive timespec for the call to fill in.
+    if unsafe { libc::clock_gettime(CLOCK, &mut time) } != 0 {
+        return now() / 1_000_000;
+    }
+    time.tv_sec * 1_000 + time.tv_nsec / 1_000_000
+}
+fn elapsed_realtime(vm: &mut Vm, _: &[JValue]) -> R {
+    charge(vm)?;
+    Ok(JValue::Long(since_boot()))
+}
 fn reading(vm: &mut Vm, _: &[JValue]) -> R {
     charge(vm)?;
     Ok(JValue::Long(now()))
@@ -175,6 +197,13 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
             f,
         })?;
     }
+    vm.register_native(NativeEntry {
+        class: "Landroid/os/SystemClock;",
+        name: "elapsedRealtime",
+        sig: "()J",
+        instance: false,
+        f: elapsed_realtime,
+    })?;
     let source = super::kotlin_type_compat::marker(vm, "Lkotlin/time/TimeSource;");
     let mark = super::kotlin_type_compat::marker(vm, "Lkotlin/time/TimeMark;");
     let class = vm.ensure_class_by_desc(SOURCE)?;
@@ -187,6 +216,22 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn elapsed_realtime_counts_from_boot_in_milliseconds() {
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        vm.register_natives();
+        install(&mut vm).unwrap();
+        let mut read = || {
+            vm.invoke_static("Landroid/os/SystemClock;", "elapsedRealtime", "()J", vec![])
+                .unwrap()
+                .as_long()
+        };
+        let before = read();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let passed = read() - before;
+        assert!((20..5_000).contains(&passed), "{passed}");
+        assert!((read() - since_boot()).abs() < 5_000);
+    }
     #[test]
     fn monotonic_boxed_marks_preserve_milliseconds_negative_elapsed_and_limits() {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();

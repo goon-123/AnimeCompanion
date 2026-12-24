@@ -104,6 +104,7 @@ dependencies = [
  "getrandom",
  "hmac",
  "image",
+ "libc",
  "md-5",
  "num-bigint",
  "p256",

@@ -277,7 +277,10 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
     }
     func browse(extensionID: String, sourceID: String, mode: String, query: String, page: Int, filters: [MangaSourceFilter]) async throws -> SourceMangaPage {
         #if DEBUG
-        if MangaReaderPreview.owns(extensionID) { return try await MangaReaderPreview.browse(query: query, page: page, filters: filters) }
+        if MangaReaderPreview.owns(extensionID) {
+            try MangaReaderPreview.requireCheck(sourceID: sourceID)
+            return try await MangaReaderPreview.browse(query: query, page: page, filters: filters)
+        }
         #endif
         let (entry, apk) = try await storage.package(extensionID)
         guard let source = entry.sources.first(where: { $0.id == sourceID }) else { throw MangaExtensionError.sourceUnavailable }
@@ -300,7 +303,10 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
     }
     func book(_ title: MangaTitleReference) async throws -> MangaBook {
         #if DEBUG
-        if MangaReaderPreview.owns(title.source.extensionID) { return MangaReaderPreview.book(title.manga) }
+        if MangaReaderPreview.owns(title.source.extensionID) {
+            try MangaReaderPreview.requireCheck(sourceID: title.source.sourceID)
+            return MangaReaderPreview.book(title.manga)
+        }
         #endif
         let (entry, source, apk) = try await context(title.source)
         let settings = try await sourceConfiguration(title.source)
