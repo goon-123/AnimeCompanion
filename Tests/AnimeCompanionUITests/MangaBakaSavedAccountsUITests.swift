@@ -6,7 +6,7 @@ final class MangaBakaSavedAccountsUITests: XCTestCase {
         continueAfterFailure = false; XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launchArguments = ["--ui-reset-content-preferences", "--ui-phase2-preview", "--ui-customization-preview",
-            "--ui-unified-preview", "--ui-account-switcher-preview", "--ui-mangabaka-accounts-preview"]
+            "--ui-unified-preview", "--ui-account-switcher-preview", "--ui-mangabaka-accounts-preview", "--ui-classic-explore"]
         app.launch(); XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 20))
         return app
     }

@@ -57,12 +57,12 @@ final class SettingsAndLinkingUITests: XCTestCase {
         let hold = app.switches["webtoon-hold-to-scroll"]
         XCTAssertTrue(hold.waitForExistence(timeout: 10)); XCTAssertTrue(hold.isHittable, "Search must scroll to the setting")
         capture("Reader-Settings", app)
-        hold.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        flip(hold)
         value(hold, "0")
         app.navigationBars["Reader"].buttons.firstMatch.tap()
         XCTAssertTrue(result.waitForExistence(timeout: 10), "Back returns to the results"); result.tap()
         XCTAssertTrue(hold.waitForExistence(timeout: 10)); value(hold, "0")
-        hold.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap(); value(hold, "1")
+        flip(hold); value(hold, "1")
     }
 
     @MainActor
@@ -117,6 +117,10 @@ final class SettingsAndLinkingUITests: XCTestCase {
     @MainActor private func selected(_ element: XCUIElement) {
         let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: element)
         XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: 5), .completed, element.debugDescription)
+    }
+    /// Taps the switch itself: on iPad a tap on the row's edge can be missed.
+    @MainActor private func flip(_ row: XCUIElement) {
+        (row.descendants(matching: .switch).allElementsBoundByIndex.last ?? row).tap()
     }
     @MainActor private func value(_ element: XCUIElement, _ expected: String) {
         let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expected), object: element)

@@ -73,7 +73,7 @@ final class MetadataTrackingUITests: XCTestCase {
         let toggle = app.switches["settings-adult-content"]
         reveal(toggle, app: app)
         if (toggle.value as? String == "1") != enabled {
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+            (toggle.descendants(matching: .switch).allElementsBoundByIndex.last ?? toggle).tap()
         }
         capture(enabled ? "Adult-Setting-Enabled" : "Adult-Setting-Disabled")
         app.closeSettings()
