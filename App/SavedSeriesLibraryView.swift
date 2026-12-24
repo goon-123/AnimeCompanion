@@ -124,7 +124,6 @@ struct SavedSeriesLibraryView: View {
                     if filter != .duplicates && !shown.isEmpty { layoutRow }
                     content(entries: entries, shown: shown, links: linkMap, tracking: tracking)
                 }
-                discoverCard.disabled(selecting).opacity(selecting ? 0.35 : 1)
             }
             .padding(18)
             .frame(maxWidth: 1100).frame(maxWidth: .infinity)
@@ -668,7 +667,7 @@ struct SavedSeriesLibraryView: View {
         removal.count == 1 ? "Remove “\(removal[0].primary.title.manga.title)” from saved?" : "Remove \(removal.count) series from saved?"
     }
 
-    // MARK: Continue reading and discover
+    // MARK: Continue reading
 
     private var continueReading: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -712,23 +711,6 @@ struct SavedSeriesLibraryView: View {
         .padding(12).frame(height: 132)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
         .accessibilityElement(children: .combine).accessibilityHint("Continues reading")
-    }
-
-    private var discoverCard: some View {
-        NavigationLink(value: MangaSearchRoute(titles: [])) {
-            HStack(spacing: 14) {
-                Image(systemName: "sparkle.magnifyingglass").font(.title2)
-                    .frame(width: 48, height: 48).background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Find your next story").font(.headline)
-                    Text("Search across your installed sources").font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "arrow.up.right").font(.subheadline.bold())
-            }.foregroundStyle(Theme.accent).padding(16)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.accent.opacity(0.18)))
-        }.buttonStyle(.plain).accessibilityIdentifier("manga-discover-stories")
     }
 }
 

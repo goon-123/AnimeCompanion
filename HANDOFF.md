@@ -1,3 +1,14 @@
+## Local without the search card (0.62.82, build 237)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- `SavedSeriesLibraryView` no longer ends with a card that opened
+  `MangaSearchRoute`. The one on the Sources page (`manga-discover-stories`) stays.
+- Explore and My Library are being redesigned. The user picks from mockups first;
+  every feature on both pages has to survive the redesign.
+
+---
+
 ## Temple Scan and the listed extensions (0.62.81, build 236)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

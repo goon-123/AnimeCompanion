@@ -1,3 +1,25 @@
+## Local without the search card (0.62.82, build 237)
+
+Everything in builds 227 to 236, plus the change below. Not on main until it's
+approved.
+
+IPA: building.
+UI tests: none rerun. The change only removes a card that no test uses.
+
+- **My Library, Local**: the "Find your next story" card at the bottom is gone.
+  Searching every installed source stays in Explore, Manga & Novels ("Search all
+  sources") and on the Sources page.
+- New designs for Explore and My Library are being drawn as mockups first, outside
+  the app.
+
+### Checklist
+
+1. My Library, Local: no "Find your next story" card under the series, also with an
+   empty category open.
+2. Explore, Manga & Novels: "Search all sources" still opens the search.
+
+---
+
 ## Temple Scan and the listed extensions (0.62.81, build 236)
 
 Everything in builds 227 to 235, plus the changes below. Not on main until it's
