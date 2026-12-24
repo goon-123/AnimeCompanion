@@ -3,7 +3,7 @@
 Everything in builds 227 to 236, plus the change below. Not on main until it's
 approved.
 
-IPA: building.
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51669799890/artifacts/17802149974
 UI tests: none rerun. The change only removes a card that no test uses.
 
 - **My Library, Local**: the "Find your next story" card at the bottom is gone.
