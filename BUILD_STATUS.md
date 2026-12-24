@@ -1,4 +1,4 @@
-## Reset theme and iPad sidebar fixes (0.62.76, build 231)
+## Reset theme, unlinking and iPad sidebar fixes (0.62.76, build 231)
 
 Everything in builds 227 to 230, plus the fixes below. Not on main until it's
 approved.
@@ -10,6 +10,9 @@ UI tests: running, only the ones that failed or changed since 230.
   cards" menu instead of resetting. It resets now.
 - **Customize Explore.** "Customize shortcuts" and "Style and size" on a widget's
   row each act alone. They shared a row in the same way as Reset theme.
+- **Unlinking a source** no longer closes the Sources sheet with a "Possible
+  duplicate" alert about the series just unlinked. That alert also waits until
+  any open sheet on the page is closed.
 - **iPad sidebar.** Opening another tab from the sidebar and coming back keeps
   the page or search you left open.
 
@@ -17,9 +20,11 @@ UI tests: running, only the ones that failed or changed since 230.
 
 1. Settings, Appearance & layout: pick another accent and background, then tap
    Reset theme. The colors go back to the defaults and no menu opens.
-2. iPad: search from Home, open My Library in the sidebar, go back to Home. The
+2. Save a series, link another source to it, then unlink that source. The sheet
+   stays open and no "Possible duplicate" alert appears.
+3. iPad: search from Home, open My Library in the sidebar, go back to Home. The
    search and its results are still there.
-3. The lists under builds 230 and 229 still apply.
+4. The lists under builds 230 and 229 still apply.
 
 ---
 

@@ -42,6 +42,8 @@ final class SavedCatalog: ObservableObject {
     private var matching: Task<Void, Never>?
 
     func saved(_ id: String) { pendingWarnings.insert(id) }
+    /// The person linked or unlinked these themselves, so they know what they have.
+    func settled(_ ids: [String]) { pendingWarnings.subtract(ids) }
 
     /// The fingerprint of a saved title's kept cover, when it has one.
     func cover(of id: String) -> UInt64? { covers[id] }

@@ -210,7 +210,8 @@ final class AppSmokeTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         // On a new simulator the first-launch setup would cover the tabs.
-        app.launchArguments = ["-setup.lifecycle", "completed"]
+        // Another test may have hidden a tab, so start from the default ones.
+        app.launchArguments = ["-setup.lifecycle", "finished", "-navigation.tabs.v1", "default"]
         app.launch()
 
         for title in ["Explore", "Schedule", "My Library", "News"] {

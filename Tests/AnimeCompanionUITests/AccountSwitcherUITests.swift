@@ -84,7 +84,8 @@ final class AccountSwitcherUITests: XCTestCase {
         app.buttons["account-switch-mangabaka"].tap()
         XCTAssertTrue(app.segmentedControls["library-media-picker"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["LanternReader"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.appTab("My Library").exists)
+        // The page's own title has the same name, so look only at the tabs.
+        XCTAssertFalse(app.tabBars.buttons["My Library"].exists)
         capture("Accounts-Hidden-Library")
         app.navigationBars["My Library"].buttons["Close"].tap()
         XCTAssertTrue(app.buttons["unified-explore-search"].waitForExistence(timeout: 10))

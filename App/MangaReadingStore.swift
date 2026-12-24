@@ -100,9 +100,13 @@ final class MangaReadingStore: ObservableObject {
     }
     @discardableResult
     func link(_ ids: [String], preferred: String? = nil) async -> Bool {
-        await change { state in _ = state.link(ids, preferred: preferred) }
+        catalog.settled(ids)
+        return await change { state in _ = state.link(ids, preferred: preferred) }
     }
-    func unlink(_ id: String) async { await change { $0.unlink(id) } }
+    func unlink(_ id: String) async {
+        catalog.settled(group(containing: id)?.members ?? [id])
+        await change { $0.unlink(id) }
+    }
     func setPreferred(_ id: String) async { await change { $0.setPreferred(id) } }
     func setSyncsProgress(_ on: Bool, group: String) async { await change { $0.setSyncsProgress(on, group: group) } }
     func progress(_ title: MangaTitleReference, positions: [MangaReadingPosition]) async -> Bool {

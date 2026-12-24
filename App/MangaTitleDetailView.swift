@@ -155,6 +155,11 @@ private struct MangaTitleDetailContent: View {
     private var availabilityKey: String { "\(extensions.loading)-\(sourceReady)-\(installed?.descriptor.sha256 ?? "")-\(showMature)" }
     private var current: MangaTitleReference { MangaTitleReference(source: source, manga: model.manga) }
     private var record: MangaReadingRecord? { reading.record(title.id) }
+    /// An alert here would close the page's own sheet, so it waits for it.
+    private var sheetOpen: Bool {
+        comparingSources || migrating || choosingCategories || arranging || sourceSettings || showWebsite
+            || web != nil || saving != nil || coverPreview != nil || reader != nil
+    }
     private var layout: SeriesDetailLayout { SeriesDetailLayout(page: .reader, saved: sectionOrder) }
     private var visibleSections: [SeriesDetailSection] {
         layout.visible.filter {
@@ -200,7 +205,7 @@ private struct MangaTitleDetailContent: View {
         Group {
             if chaptersOnly { presentation } else { standalone }
         }
-            .alert("Possible duplicate", isPresented: Binding(get: { catalog.warning != nil }, set: { if !$0 { catalog.warning = nil } })) {
+            .alert("Possible duplicate", isPresented: Binding(get: { catalog.warning != nil && !sheetOpen }, set: { if !$0 { catalog.warning = nil } })) {
                 Button("OK") { catalog.warning = nil }
             } message: { Text(catalog.warning ?? "") }
             .onChange(of: title.id) { _, _ in navigationTitleVisible = true }
