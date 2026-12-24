@@ -331,10 +331,21 @@ run_tests() {
 if [[ "${PREBUILT_TESTS:-}" == 1 ]]; then
   local plans=(build/Simulator/Build/Products/*.xctestrun)
   if [[ "${#plans[@]}" != 1 || ! -f "${plans[0]}" ]]; then echo "Expected one .xctestrun file"; return 1; fi
-  xcodebuild test-without-building -xctestrun "${plans[0]}" \
-    -destination "platform=iOS Simulator,id=$simulator_id" -resultBundlePath "$result_path" \
-    "${test_arguments[@]}" "${test_retry_arguments[@]}" -parallel-testing-enabled NO
-  return
+  local attempt status log="build/test-attempt.log"
+  for attempt in 1 2; do
+    status=0
+    xcodebuild test-without-building -xctestrun "${plans[0]}" \
+      -destination "platform=iOS Simulator,id=$simulator_id" -resultBundlePath "$result_path" \
+      "${test_arguments[@]}" "${test_retry_arguments[@]}" -parallel-testing-enabled NO 2>&1 | tee "$log" || status=$?
+    # A slow new Mac can give up before any test starts. The simulator is warm
+    # by then, so try once more; a run that started a test is never repeated.
+    if [[ "$status" == 0 || "$attempt" == 2 ]] || grep -q "^Test Case .* started" "$log" \
+        || ! grep -qE "Timed out while loading Accessibility|failed to initialize for UI testing|never finished bootstrapping" "$log"; then
+      return "$status"
+    fi
+    echo "No test started because the test runner didn't come up; trying once more."
+    rm -rf "$result_path"
+  done
 fi
 xcodebuild test -project AnimeCompanion.xcodeproj -scheme AnimeCompanion \
   -configuration Debug -destination "platform=iOS Simulator,id=$simulator_id" \
