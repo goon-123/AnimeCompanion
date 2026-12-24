@@ -90,7 +90,11 @@ fn members(vm: &mut Vm, owner: JValue, inherited: bool, constructors: bool) -> R
         }
         if inherited && !constructors {
             pending.extend(vm.classes[class as usize].interfaces.iter().rev().copied());
-            pending.extend(vm.classes[class as usize].superclass);
+            // A dex interface names Object as its superclass, but Java lists
+            // Object's methods only for classes.
+            if !vm.classes[class as usize].is_interface {
+                pending.extend(vm.classes[class as usize].superclass);
+            }
         }
     }
     let objects = found

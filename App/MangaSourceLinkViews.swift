@@ -86,75 +86,51 @@ struct MangaBakaSourceLinkSection: View {
     }
 }
 
-/// The source a linked series reads from: tap it to compare, switch, find or
-/// link sources; the menu changes or removes the link itself.
+/// The source a linked series reads from. The whole card opens the sources
+/// sheet, which compares, switches, opens and removes it.
 struct LinkedSourceCard: View {
-    @EnvironmentObject private var account: MangaBakaStore
-    @EnvironmentObject private var links: MangaSourceLinkStore
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var contentPreferences: AppStore
-    @Environment(\.stackNavigator) private var navigator
-    let series: MangaBakaSeries
-    let target: MangaSourceLinkTarget
     let title: MangaTitleReference
     let chapters: [SourceMangaChapter]
     @ObservedObject var loader: LinkedSourcesLoader
     let openSources: () -> Void
-    @State private var removing = false
 
     var body: some View {
         let set = SeriesSourceSet(titleID: title.id, title: title, chapters: chapters, reading: reading,
                                   showMature: contentPreferences.mangaBakaContent.allowsMatureSources)
         let hint = set.hint(for: title.id)
-        HStack(spacing: 6) {
-            Button(action: openSources) {
-                HStack(spacing: 16) {
-                    MangaCover(title: title, width: 54).frame(width: 54, height: 80)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                        .overlay(alignment: .bottomTrailing) {
-                            SourceIcon(source: title.source, size: 24)
-                                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.black.opacity(0.35))).offset(x: 7, y: 7)
-                        }.padding(.bottom, 4)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Reading from").font(.caption.weight(.semibold)).foregroundStyle(LinkStyle.tint)
-                            .textCase(.uppercase).tracking(0.5)
-                        HStack(spacing: 6) {
-                            Text(title.source.name).font(.headline).lineLimit(1)
-                            SourceCount(count: set.sources.count)
-                            if loader.busy { ProgressView().controlSize(.mini) }
-                            Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold)).foregroundStyle(.secondary)
-                        }
-                        Text(hint.notable ? hint.text : title.manga.title).font(.subheadline)
-                            .foregroundStyle(hint.notable ? MangaStyle.accent : .secondary).lineLimit(2).multilineTextAlignment(.leading)
+        Button(action: openSources) {
+            HStack(spacing: 16) {
+                MangaCover(title: title, width: 54).frame(width: 54, height: 80)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(alignment: .bottomTrailing) {
+                        SourceIcon(source: title.source, size: 24)
+                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.black.opacity(0.35))).offset(x: 7, y: 7)
+                    }.padding(.bottom, 4)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Reading from").font(.caption.weight(.semibold)).foregroundStyle(LinkStyle.tint)
+                        .textCase(.uppercase).tracking(0.5)
+                    HStack(spacing: 6) {
+                        Text(title.source.name).font(.headline).lineLimit(1)
+                        SourceCount(count: set.sources.count)
+                        if loader.busy { ProgressView().controlSize(.mini) }
                     }
-                    Spacer(minLength: 0)
-                }.foregroundStyle(.primary).contentShape(Rectangle())
-            }.buttonStyle(.plain)
-                .modifier(SourceMenuDescription(name: title.source.name, count: set.sources.count, hint: hint.text))
-            Menu {
-                Button("Compare and switch sources", systemImage: "square.3.layers.3d", action: openSources)
-                Button("Change source", systemImage: "arrow.triangle.swap") { navigator?.findReadingSource(for: series, linkingTo: target) }
-                    .accessibilityIdentifier("manga-change-source-link")
-                NavigationLink(value: MangaTitleRoute(title: title, linkingTo: target)) {
-                    Label("Open \(title.source.name) page", systemImage: "book")
+                    Text(hint.notable ? hint.text : title.manga.title).font(.subheadline)
+                        .foregroundStyle(hint.notable ? MangaStyle.accent : .secondary).lineLimit(2).multilineTextAlignment(.leading)
                 }
-                Divider()
-                Button("Remove link", systemImage: "link.badge.minus", role: .destructive) { removing = true }
-                    .accessibilityIdentifier("manga-remove-source-link")
-            } label: {
-                Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(.primary)
-                    .frame(width: 36, height: 36).background(.primary.opacity(0.08), in: Circle())
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-            }.accessibilityLabel("Linked source options").accessibilityIdentifier("manga-linked-source-options")
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+            }
+            .padding(16).foregroundStyle(.primary)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(LinkStyle.tint.opacity(0.22), lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: 20))
         }
-        .padding(16).background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(LinkStyle.tint.opacity(0.22), lineWidth: 1))
+        .buttonStyle(.plain)
+        .modifier(SourceMenuDescription(name: title.source.name, count: set.sources.count, hint: hint.text))
         .task(id: set.group?.members ?? []) { await loader.checkOthers(than: title, in: set, extensions: extensions, reading: reading) }
-        .confirmationDialog("Remove linked reading source?", isPresented: $removing, titleVisibility: .visible) {
-            Button("Remove link", role: .destructive) { Task { await links.setSource(nil, for: target) } }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("Your saved manga and chapter history are kept. You can link another source later.") }
     }
 }
 

@@ -24,7 +24,7 @@ fn now() -> i64 {
 /// Milliseconds since the device started, counting the time it was asleep.
 /// Rust's `Instant` stops while an iPhone sleeps, so a source that keeps a
 /// website's clock as an offset from this one (MangaFire) would fall behind.
-fn since_boot() -> i64 {
+pub(super) fn since_boot() -> i64 {
     #[cfg(target_vendor = "apple")]
     const CLOCK: libc::clockid_t = libc::CLOCK_MONOTONIC_RAW;
     #[cfg(not(target_vendor = "apple"))]

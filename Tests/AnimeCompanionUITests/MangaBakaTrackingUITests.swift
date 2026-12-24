@@ -80,7 +80,8 @@ final class MangaBakaTrackingUITests: XCTestCase {
         XCTAssertFalse(app.buttons["saved-series-tracking-notice"].exists, "Nothing is left to add")
     }
 
-    /// "Open [source] page" on a linked series opens the source on top, and
+    /// A linked series' source card opens the sources sheet, which has all the
+    /// card offers. "Open [source] page" there opens the source on top, and
     /// Back returns to the series page, then to Saved.
     @MainActor func testOpeningTheSourceFromALinkedSeriesKeepsBackInOrder() {
         let app = launch()
@@ -88,11 +89,14 @@ final class MangaBakaTrackingUITests: XCTestCase {
         XCTAssertTrue(harbor.waitForExistence(timeout: 20), app.debugDescription); harbor.tap()
         let series = app.scrollViews["mangabaka-detail-scroll"]
         XCTAssertTrue(series.waitForExistence(timeout: 20), app.debugDescription)
-        let options = app.buttons["manga-linked-source-options"]
-        app.revealInContent(options)
-        options.tap()
-        let open = app.buttons["Open Glass House page"]
-        XCTAssertTrue(open.waitForExistence(timeout: 10)); open.tap()
+        app.revealInContent(app.buttons["manga-source-menu"])
+        XCTAssertFalse(app.buttons["manga-linked-source-options"].exists, "The card itself is the only control")
+        capture("Source-Card", app)
+        app.openSourcesSheet()
+        let open = app.revealSourcesRow("manga-open-source-page")
+        XCTAssertTrue(open.label.hasPrefix("Open Glass House page"), open.label)
+        capture("Sources-From-MangaBaka", app)
+        open.tap()
         let title = app.staticTexts["manga-detail-title"]
         XCTAssertTrue(title.waitForExistence(timeout: 20), "The source page must open\n" + app.debugDescription)
         XCTAssertTrue(title.isHittable, "The source page must be on top, not under the series page")
@@ -110,6 +114,15 @@ final class MangaBakaTrackingUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 10), .completed, "Back must leave the source page")
         XCTAssertTrue(series.waitForExistence(timeout: 10)); XCTAssertTrue(series.isHittable, "Back must return to the series page")
         capture("Back-To-Series", app)
+
+        // Removing the link asks first, then the page offers to link again.
+        app.openSourcesSheet()
+        app.revealSourcesRow("manga-remove-source-link").tap()
+        let confirm = app.buttons["Remove link"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10), app.debugDescription)
+        capture("Remove-Source-Link", app)
+        confirm.tap()
+        XCTAssertTrue(app.buttons["manga-find-source-link"].waitForExistence(timeout: 15), "The page must offer another source\n" + app.debugDescription)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(card(app, "The Glass Harbor").waitForExistence(timeout: 10), "Back again must return to Saved")
         XCTAssertFalse(app.staticTexts["manga-detail-title"].exists, "No source page may be left underneath")

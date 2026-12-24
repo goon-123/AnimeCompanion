@@ -319,6 +319,22 @@ extension XCUIApplication {
         XCTAssertEqual(XCTWaiter.wait(for: [known], timeout: 15), .completed, "No reading place\n" + debugDescription, file: file, line: line)
         return read.value as? String ?? ""
     }
+    /// One tap on a series' source control opens the sources sheet.
+    @MainActor func openSourcesSheet() {
+        let menu = buttons["manga-source-menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), debugDescription); menu.tap()
+        XCTAssertTrue(navigationBars["Sources"].waitForExistence(timeout: 10), "One tap opens the sources sheet\n" + debugDescription)
+    }
+    /// The sources sheet opens half height; its lower rows are a swipe away.
+    @MainActor @discardableResult func revealSourcesRow(_ id: String) -> XCUIElement {
+        let row = buttons[id].firstMatch, sheet = navigationBars["Sources"]
+        for _ in 0..<6 where !(row.exists && row.isHittable) {
+            let start = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: 260))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -240)))
+        }
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Missing \(id)\n" + debugDescription)
+        return row
+    }
     @MainActor func revealInContent(_ element: XCUIElement, upward: Bool = true) {
         for _ in 0..<24 {
             let surface = contentSurface

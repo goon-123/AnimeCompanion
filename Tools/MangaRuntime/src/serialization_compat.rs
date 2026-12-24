@@ -551,6 +551,24 @@ fn recording_nullable<T>(vm: &mut Vm, run: impl FnOnce(&mut Vm) -> T) -> (T, Vec
     (result, recorded)
 }
 
+thread_local! {
+    /// The serializers `getNullable` was asked for, so that JSON `null` can
+    /// be told apart from a missing value when one of them reads a document.
+    static NULLABLE: std::cell::RefCell<std::collections::HashSet<u32>> =
+        std::cell::RefCell::new(std::collections::HashSet::new());
+}
+/// More than any extension holds; a kept session must not grow without end.
+const NULLABLE_LIMIT: usize = 4096;
+
+/// Whether a decode of `null` through this serializer answers null, as
+/// `serializer.nullable` does upstream.
+pub(super) fn reads_null(serializer: JValue) -> bool {
+    match serializer {
+        JValue::Obj(id) => NULLABLE.with(|seen| seen.borrow().contains(&id)),
+        _ => false,
+    }
+}
+
 /// `BuiltinSerializersKt.getNullable`: the runtime decodes nulls through the
 /// serializer itself, so it returns the same serializer, except while a
 /// descriptor lists its children: then a copy marks the member as nullable.
@@ -558,6 +576,13 @@ pub(super) fn nullable_serializer(vm: &mut Vm, args: &[JValue]) -> Result<JValue
     let JValue::Obj(id) = args[0] else {
         return Ok(args[0]);
     };
+    NULLABLE.with(|seen| {
+        let mut seen = seen.borrow_mut();
+        if seen.len() >= NULLABLE_LIMIT {
+            seen.clear();
+        }
+        seen.insert(id);
+    });
     if !NULLABLE_CHILDREN.with(|cell| cell.borrow().is_some()) {
         return Ok(args[0]);
     }

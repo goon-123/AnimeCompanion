@@ -36,6 +36,9 @@ final class MangaRuntimeBrowser: @unchecked Sendable {
     private let lock = NSLock()
     private var stopped = false
     private var calls = 0
+    /// Pages the website itself moved a hidden page on to, by address
+    /// without what follows a question mark.
+    @MainActor private var movedTo: [String: URL] = [:]
     @MainActor private static var sessions: [UUID: [Int: MangaBrowserSession]] = [:]
     init(sourceKey: String, documentLoader: (@MainActor (WKWebView, URL) -> Void)? = nil,
          showsChecks: Bool = false, onCheck: (@Sendable (Bool) -> Void)? = nil) {
@@ -55,8 +58,15 @@ final class MangaRuntimeBrowser: @unchecked Sendable {
         sessions.removeAll()
         for session in existing { await session.close() }
     }
+    @MainActor func moved(to url: URL) {
+        if movedTo.count < 32 { movedTo[Self.place(url)] = url }
+    }
+    private static func place(_ url: URL) -> String { (url.host?.lowercased() ?? "") + url.path }
+    /// How long one step may keep the page busy: a website that draws a
+    /// thousand covers answers late.
+    private static let patience: TimeInterval = 15
     func request(_ input: Data, remaining: TimeInterval) throws -> Data {
-        guard !Thread.isMainThread, !cancelled, input.count <= 1_000_000 else { throw MangaExtensionError.sourceUnavailable }
+        guard !Thread.isMainThread, !cancelled, input.count <= MangaBrowserLimit.command else { throw MangaExtensionError.sourceUnavailable }
         let command = try JSONDecoder().decode(MangaBrowserCommand.self, from: input)
         guard (1...8).contains(command.id) else { throw MangaExtensionError.sourceUnavailable }
         lock.lock(); calls += 1; let count = calls; lock.unlock()
@@ -68,13 +78,20 @@ final class MangaRuntimeBrowser: @unchecked Sendable {
                 if command.op == "load" {
                     guard let text = command.url, let url = URL(string: text), MangaBrowserPolicy.allowed(url),
                           Self.sessions[owner]?[command.id] == nil else { throw MangaExtensionError.sourceUnavailable }
-                    if command.check == true && !showsChecks { throw MangaExtensionError.websiteVerification }
+                    if command.check == true && !showsChecks {
+                        // The website's own check page, which it sent this
+                        // source to (Temple Scan): it can be passed there. A
+                        // check the source draws by itself can't.
+                        if let page = movedTo[Self.place(url)] { MangaWebsiteCheck.noteChallenge(source: sourceKey, url: page) }
+                        throw MangaExtensionError.websiteVerification
+                    }
                     let session = try MangaBrowserSession(sourceKey: sourceKey, command: command, url: url)
                     session.documentLoader = documentLoader
+                    session.onMove = { [weak self] in self?.moved(to: $0) }
                     if command.check == true {
                         // A page that draws a captcha only ever runs where the person sees it.
                         try session.presentCheck(onCheck: onCheck)
-                    }
+                    } else { session.runBehindApp() }
                     Self.sessions[owner, default: [:]][command.id] = session
                     result.set(.success([:]))
                 } else if command.op == "close" {
@@ -85,7 +102,7 @@ final class MangaRuntimeBrowser: @unchecked Sendable {
                     guard let session = Self.sessions[owner]?[command.id] else { throw MangaExtensionError.sourceUnavailable }
                     switch command.op {
                     case "next": result.set(.success(await session.next()))
-                    case "evaluate": result.set(.success(try await session.evaluate(command.script ?? "")))
+                    case "evaluate": result.set(.success(try await session.evaluate(command.script ?? "", atPageStart: command.start == true)))
                     case "decision": try await session.decide(command); result.set(.success([:]))
                     case "stop": session.web.stopLoading(); result.set(.success([:]))
                     default: throw MangaExtensionError.sourceUnavailable
@@ -93,8 +110,8 @@ final class MangaRuntimeBrowser: @unchecked Sendable {
                 }
             } catch { result.set(.failure(error)) }
         }
-        guard result.semaphore.wait(timeout: .now() + max(0.1, min(5, remaining))) == .success else {
-            finish(); throw remaining <= 5 ? MangaExtensionError.timeLimit : URLError(.timedOut)
+        guard result.semaphore.wait(timeout: .now() + max(0.1, min(Self.patience, remaining))) == .success else {
+            finish(); throw remaining <= Self.patience ? MangaExtensionError.timeLimit : URLError(.timedOut)
         }
         guard !cancelled else { throw CancellationError() }
         return try JSONSerialization.data(withJSONObject: result.get())
@@ -118,6 +135,15 @@ struct MangaBrowserCommand: Decodable {
     var blockImages: Bool?
     /// The page draws the source's own captcha: show it to the person.
     var check: Bool?
+    /// The source ran this script from its page-started callback.
+    var start: Bool?
+}
+
+/// Sizes agreed with the runtime (browser_compat.rs): a page's whole HTML
+/// comes back from a script, and goes in as a source's own answer.
+enum MangaBrowserLimit {
+    static let command = 8_000_000
+    static let page = 5_000_000
 }
 
 struct MangaBrowserResponse: Codable {
@@ -156,6 +182,11 @@ final class MangaBrowserSession: NSObject, WKNavigationDelegate, WKScriptMessage
     private var eventBytes = 0
     private var initialCookies: [HTTPCookie]?
     private var checkSheet: UIViewController?
+    private var holder: UIView?
+    /// Told when the website moves the page to another address.
+    var onMove: ((URL) -> Void)?
+    /// Addresses already reported as loaded by the page.
+    private var observed: Set<String> = []
     private var onCheck: (@Sendable (Bool) -> Void)?
     // Native tests may load an owned document while retaining the real source origin.
     var documentLoader: (@MainActor (WKWebView, URL) -> Void)?
@@ -163,7 +194,7 @@ final class MangaBrowserSession: NSObject, WKNavigationDelegate, WKScriptMessage
 
     init(sourceKey: String, command: MangaBrowserCommand, url: URL) throws {
         guard (command.bridges?.count ?? 0) <= 64,
-              (command.html?.utf8.count ?? 0) <= 1_000_000,
+              (command.html?.utf8.count ?? 0) <= MangaBrowserLimit.page,
               (command.bridges ?? []).allSatisfy({ !$0.isEmpty && $0.utf8.count <= 128 }) else { throw MangaExtensionError.oversized }
         self.sourceKey = sourceKey; self.command = command; self.home = url
         let configuration = WKWebViewConfiguration()
@@ -211,6 +242,24 @@ final class MangaBrowserSession: NSObject, WKNavigationDelegate, WKScriptMessage
         })();
         """
         configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        // Android tells a source about everything its page loads. WebKit has
+        // no such callback, so the page's own record of it is read instead.
+        // A script's requests by XMLHttpRequest stay out: their headers are
+        // not in the record, and a source that waits for one wants those.
+        let resources = """
+        (() => {
+          const seen = new Set(), kinds = ['script', 'img', 'image', 'link', 'css', 'beacon', 'video', 'audio', 'other'];
+          const report = entries => {
+            for (const {name, initiatorType} of entries) {
+              if (seen.size >= 200 || seen.has(name) || !kinds.includes(initiatorType) || !name.startsWith('https://')) continue;
+              seen.add(name);
+              window.webkit.messageHandlers.\(handlerName).postMessage({type: 'resource', url: name, kind: initiatorType});
+            }
+          };
+          try { new PerformanceObserver(list => report(list.getEntries())).observe({type: 'resource', buffered: true}); } catch (error) {}
+        })();
+        """
+        configuration.userContentController.addUserScript(WKUserScript(source: resources, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if command.domStorageEnabled == false {
             let disableStorage = "for(const key of ['localStorage','sessionStorage']) Object.defineProperty(window,key,{get(){throw new DOMException('Storage is disabled','SecurityError')}});"
             configuration.userContentController.addUserScript(WKUserScript(source: disableStorage, injectionTime: .atDocumentStart, forMainFrameOnly: false))
@@ -229,6 +278,33 @@ final class MangaBrowserSession: NSObject, WKNavigationDelegate, WKScriptMessage
         guard events.count < 256, eventBytes + bytes <= 4_000_000 else { overflow = true; web.stopLoading(); return }
         eventBytes += bytes
         events.append(event)
+    }
+    /// Lets the source see a request the page already sent.
+    private func observe(_ url: URL, method: String = "GET", accept: String) {
+        guard events.count < 128, observed.count < 400, MangaBrowserPolicy.allowed(url),
+              observed.insert(url.absoluteString).inserted else { return }
+        enqueue(["type": "request", "requestID": 0, "observed": true, "url": url.absoluteString, "method": method,
+                 "headers": [["Accept", accept]], "mainFrame": false])
+    }
+    /// Puts the page in the window behind the app, unseen, as Android keeps a
+    /// source's page. Outside a window WebKit neither draws nor scrolls it,
+    /// so pages that load more as they are drawn would never finish.
+    func runBehindApp() {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard holder == nil, !closed,
+              let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
+              let window = scene.windows.first(where: \.isKeyWindow) ?? scene.windows.first else { return }
+        let holder = UIView(frame: window.bounds)
+        holder.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        holder.isUserInteractionEnabled = false
+        holder.accessibilityElementsHidden = true
+        holder.clipsToBounds = true
+        let cover = UIView(frame: holder.bounds)
+        cover.backgroundColor = .black
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        holder.addSubview(web); holder.addSubview(cover)
+        window.insertSubview(holder, at: 0)
+        self.holder = holder
     }
     private func takeEvent() -> [String: Any] {
         guard !events.isEmpty else { return ["type": "idle"] }
@@ -283,7 +359,7 @@ final class MangaBrowserSession: NSObject, WKNavigationDelegate, WKScriptMessage
     func decide(_ decision: MangaBrowserCommand) async throws {
         guard !closed, currentProfile, let requestID = decision.requestID, let allow = decision.allow else { throw MangaExtensionError.sourceUnavailable }
         if let response = decision.response {
-            guard (200...599).contains(response.status), let data = Data(base64Encoded: response.bodyBase64), data.count <= 1_000_000 else { throw MangaExtensionError.oversized }
+            guard (200...599).contains(response.status), let data = Data(base64Encoded: response.bodyBase64), data.count <= MangaBrowserLimit.page else { throw MangaExtensionError.oversized }
         }
         if requestID == 1 {
             guard prepared, !navigationReady else { throw MangaExtensionError.sourceUnavailable }
@@ -301,18 +377,20 @@ final class MangaBrowserSession: NSObject, WKNavigationDelegate, WKScriptMessage
             _ = try await evaluate("window.\(handlerName)Reply(\(requestID), \(json))")
         }
     }
-    func evaluate(_ script: String) async throws -> [String: Any] {
-        guard !closed, currentProfile, script.utf8.count <= 1_000_000 else { throw MangaExtensionError.oversized }
+    func evaluate(_ script: String, atPageStart: Bool = false) async throws -> [String: Any] {
+        guard !closed, currentProfile, script.utf8.count <= MangaBrowserLimit.command else { throw MangaExtensionError.oversized }
         // Page-start hooks in Android's fallback inject before page code. Stage
         // those scripts before the first load so WebKit preserves that ordering.
+        // A script that only asks how the page is doing has no page to ask yet.
         if prepared {
+            guard atPageStart || command.html != nil else { return ["value": "null"] }
             web.configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             return ["value": "null"]
         }
         let value: Any? = try? await web.evaluateJavaScript(script)
         guard !closed, currentProfile else { throw CancellationError() }
         let encoded = try JSONSerialization.data(withJSONObject: value ?? NSNull(), options: [.fragmentsAllowed])
-        guard encoded.count <= 1_000_000 else { throw MangaExtensionError.oversized }
+        guard encoded.count <= MangaBrowserLimit.page else { throw MangaExtensionError.oversized }
         return ["value": String(decoding: encoded, as: UTF8.self)]
     }
     /// Puts this page on screen as a site check (see MangaSiteCheckSheet).
@@ -338,6 +416,8 @@ final class MangaBrowserSession: NSObject, WKNavigationDelegate, WKScriptMessage
     func close() async {
         dismissCheck()
         guard !closed else { return }; closed = true
+        holder?.removeFromSuperview(); holder = nil
+        onMove = nil
         web.stopLoading(); web.navigationDelegate = nil
         web.configuration.userContentController.removeScriptMessageHandler(forName: handlerName)
         web.configuration.userContentController.removeAllUserScripts()
@@ -364,16 +444,33 @@ final class MangaBrowserSession: NSObject, WKNavigationDelegate, WKScriptMessage
             enqueue(["type": "request", "requestID": id, "url": text, "method": method, "headers": headers, "mainFrame": false])
             return
         }
+        if payload["type"] as? String == "resource" {
+            guard message.frameInfo.isMainFrame, let text = payload["url"] as? String, text.utf8.count <= 16_384,
+                  let url = URL(string: text) else { return }
+            let kind = payload["kind"] as? String ?? ""
+            observe(url, method: kind == "beacon" ? "POST" : "GET", accept: ["img", "image"].contains(kind) ? "image/webp,image/*;q=0.8,*/*;q=0.5" : "*/*")
+            return
+        }
         guard let name = payload["name"] as? String, (command.bridges ?? []).contains(name),
               let value = payload["message"] as? String, value.utf8.count <= 1_000_000,
               let method = payload["method"] as? String, ["post", "postMessage"].contains(method) else { return }
         enqueue(["type": "message", "name": name, "method": method, "message": value])
     }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if let url = webView.url, url != home, MangaBrowserPolicy.allowed(url) { onMove?(url) }
+    }
+    /// A page that sends the browser on before it has finished loading ends
+    /// its own load; that isn't a failure.
+    private func failed(_ error: Error) {
+        let error = error as NSError
+        guard error.domain != NSURLErrorDomain || error.code != NSURLErrorCancelled else { return }
+        enqueue(["type": "error"])
+    }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         enqueue(["type": "finished", "url": webView.url?.absoluteString ?? home.absoluteString])
     }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { enqueue(["type": "error"]) }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { enqueue(["type": "error"]) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error) }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { enqueue(["type": "error"]) }
     func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
                  completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
@@ -387,6 +484,7 @@ final class MangaBrowserSession: NSObject, WKNavigationDelegate, WKScriptMessage
         // them leaves the check spinning. Top-level pages stay HTTPS-only.
         if let frame = action.targetFrame, !frame.isMainFrame {
             let scheme = url.scheme?.lowercased() ?? ""
+            observe(url, method: action.request.httpMethod ?? "GET", accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
             decisionHandler(["about", "data", "blob"].contains(scheme) || MangaBrowserPolicy.allowed(url) ? .allow : .cancel)
             return
         }

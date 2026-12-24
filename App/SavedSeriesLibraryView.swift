@@ -178,6 +178,8 @@ struct SavedSeriesLibraryView: View {
             case .search: if let title = reading.record(id)?.title { navigator?.open(MangaSearchRoute(options: reading.titleOptions(for: title), origin: title)) }
             case .migrate: migrating = MigrationRequest(ids: [id], searching: true)
             case .web(let page): web = page
+            // Offered only on a MangaBaka page.
+            case .page, .removeLink: break
             }
         }) { series in
             LinkedSourcesSheet(titleID: series.id, loader: sourcesLoader) { sourceAction = (series.id, $0) }

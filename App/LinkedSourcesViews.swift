@@ -190,6 +190,10 @@ enum SourceSheetAction {
     case search
     case migrate
     case web(SeriesWebPage)
+    /// The open source's own series page.
+    case page
+    /// Forgets which source the MangaBaka entry reads from.
+    case removeLink
 }
 
 /// The sources a series page compares: every linked one, or just the open title.
@@ -354,6 +358,8 @@ struct LinkedSourcesSheet: View {
     var chapters: [SourceMangaChapter] = []
     /// The series' entry on MangaBaka's website, when it's linked.
     var mangaBakaPage: SeriesWebPage? = nil
+    /// Opened from the series' MangaBaka page, which reads from this source.
+    var onMangaBaka = false
     @ObservedObject var loader: LinkedSourcesLoader
     /// Reloads the open title on its page, so the page and the sheet agree.
     var refreshCurrent: (() async -> Void)? = nil
@@ -362,6 +368,7 @@ struct LinkedSourcesSheet: View {
     @State private var refreshingCurrent = false
     @State private var unlinking: MangaReadingRecord?
     @State private var linking = false
+    @State private var removingLink = false
 
     private var showMature: Bool { contentPreferences.mangaBakaContent.allowsMatureSources }
 
@@ -403,6 +410,10 @@ struct LinkedSourcesSheet: View {
             } message: {
                 Text("It stays in My Library as its own series, with its reading progress, bookmarks and categories.")
             }
+            .confirmationDialog("Remove linked reading source?", isPresented: $removingLink, titleVisibility: .visible) {
+                Button("Remove link", role: .destructive) { finish(.removeLink) }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("Your saved manga and chapter history are kept. You can link another source later.") }
             .sheet(isPresented: $linking) { LinkSeriesPicker(titleID: titleID) }
         }
         .presentationDetents([.medium, .large])
@@ -581,8 +592,13 @@ struct LinkedSourcesSheet: View {
     @ViewBuilder private func management(_ set: SeriesSourceSet) -> some View {
         let saved = set.sources.contains(where: \.saved)
         Section {
-            Button { finish(.search) } label: { action("Search all sources", "sparkle.magnifyingglass") }
-                .accessibilityIdentifier("manga-source-global-search")
+            if onMangaBaka {
+                Button { finish(.page) } label: { action("Open \(set.name(titleID)) page", "book") }
+                    .accessibilityIdentifier("manga-open-source-page")
+            }
+            Button { finish(.search) } label: {
+                action("Search all sources", "sparkle.magnifyingglass", note: onMangaBaka ? "Change the source this page reads from" : nil)
+            }.accessibilityIdentifier("manga-source-global-search")
             if saved {
                 Button { linking = true } label: { action("Link another saved series", "link.badge.plus") }
                     .disabled(set.sources.count >= MangaSeriesGroup.maximumMembers).accessibilityIdentifier("manga-link-series")
@@ -606,6 +622,11 @@ struct LinkedSourcesSheet: View {
             if let mangaBakaPage {
                 Button { finish(.web(mangaBakaPage)) } label: { action("Open MangaBaka page", "books.vertical") }
                     .accessibilityIdentifier("manga-source-mangabaka-web")
+            }
+            if onMangaBaka {
+                Button(role: .destructive) { removingLink = true } label: {
+                    Label { Text("Remove link to MangaBaka") } icon: { Image(systemName: "link.badge.minus") }.foregroundStyle(.red)
+                }.accessibilityIdentifier("manga-remove-source-link")
             }
         } header: { Text("Manage sources") } footer: {
             if !saved { Text("Save this series to link it with others or move it to another source.") }

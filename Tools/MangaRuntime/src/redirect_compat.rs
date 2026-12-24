@@ -2,6 +2,11 @@
 //! reports where the chain ended; extensions such as MangaKatana read
 //! `response.request.url` to tell a single-result redirect (straight to a
 //! series page) from a result list.
+//!
+//! A client built with `followRedirects(false)` gets the redirect itself: an
+//! interceptor closest to the network marks its requests, and the host then
+//! hands back the 3xx answer. Keiyoushi's web view code needs it to send the
+//! view to the page's new address (Temple Scan's `/challenge`).
 use dexvm::vm::{error::JvmError, object::Native, NatErr, NativeEntry, Vm};
 use dexvm::JValue;
 type R = Result<JValue, NatErr>;
@@ -51,7 +56,100 @@ fn request(vm: &mut Vm, args: &[JValue]) -> R {
     Ok(landed)
 }
 
+/// Internal request header asking the host not to follow a redirect. It never
+/// leaves the device (`http_wire`).
+pub(crate) const STAY_HEADER: &str = "X-AniNext-Stay";
+const STAY: &str = "Lapp/animecompanion/runtime/StayInterceptor;";
+
+fn is_stay(vm: &Vm, value: &JValue) -> bool {
+    matches!(value, JValue::Obj(id)
+        if vm.str_of(vm.classes[vm.arena.objects[*id as usize].class as usize].descriptor) == STAY)
+}
+fn follow_redirects(vm: &mut Vm, args: &[JValue]) -> R {
+    let Some(Native::OkHttpBuilder {
+        interceptors,
+        mut network_interceptors,
+    }) = vm.payload_of(args[0])
+    else {
+        return Err(NatErr::Throw(vm.err_iae("Expected an HTTP client builder")));
+    };
+    network_interceptors.retain(|value| !is_stay(vm, value));
+    if args[1].is_zero() {
+        let stay = vm
+            .alloc_native(STAY, Native::Opaque)
+            .map_err(NatErr::Fatal)?;
+        network_interceptors.push(stay);
+    }
+    vm.arena.objects[args[0].as_obj() as usize].native = Some(Native::OkHttpBuilder {
+        interceptors,
+        network_interceptors,
+    });
+    Ok(args[0])
+}
+fn invoke(vm: &mut Vm, value: JValue, name: &str, sig: &str, args: Vec<JValue>) -> R {
+    vm.invoke_virtual_args(value, name, sig, args)
+        .map_err(|error| match error {
+            JvmError::Uncaught(id) => NatErr::Throw(id),
+            error => NatErr::Fatal(error),
+        })
+}
+fn stay(vm: &mut Vm, args: &[JValue]) -> R {
+    let asked = invoke(vm, args[1], "request", "()Lokhttp3/Request;", vec![])?;
+    let Some(Native::Request {
+        url,
+        method,
+        mut headers,
+        body,
+    }) = vm.payload_of(asked)
+    else {
+        return Err(NatErr::Throw(vm.err_npe()));
+    };
+    headers.push((STAY_HEADER.into(), "1".into()));
+    let marked = vm
+        .alloc_native(
+            "Lokhttp3/Request;",
+            Native::Request {
+                url,
+                method,
+                headers,
+                body,
+            },
+        )
+        .map_err(NatErr::Fatal)?;
+    let response = invoke(
+        vm,
+        args[1],
+        "proceed",
+        "(Lokhttp3/Request;)Lokhttp3/Response;",
+        vec![marked],
+    )?;
+    // The extension sees the request it made.
+    if let JValue::Obj(id) = response {
+        if let Some(Native::Response { request, .. }) = &mut vm.arena.objects[id as usize].native {
+            *request = asked;
+        }
+    }
+    Ok(response)
+}
+
 pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
+    vm.register_native(NativeEntry {
+        class: "Lokhttp3/OkHttpClient$Builder;",
+        name: "followRedirects",
+        sig: "(Z)Lokhttp3/OkHttpClient$Builder;",
+        instance: true,
+        f: follow_redirects,
+    })?;
+    vm.register_native(NativeEntry {
+        class: STAY,
+        name: "intercept",
+        sig: "(Lokhttp3/Interceptor$Chain;)Lokhttp3/Response;",
+        instance: true,
+        f: stay,
+    })?;
+    let class = vm.ensure_class_by_desc(STAY)?;
+    let interceptor = vm.ensure_class_by_desc("Lokhttp3/Interceptor;")?;
+    vm.classes[class as usize].interfaces.push(interceptor);
     vm.register_native(NativeEntry {
         class: "Lokhttp3/Response;",
         name: "request",

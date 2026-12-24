@@ -192,6 +192,58 @@ final class BrowserExtensionRuntimeTests: XCTestCase {
         browser.finish()
         await MainActor.run { MangaWebsiteProfiles.stores[key] = nil }
     }
+    /// A website that sends a source to its own check page is remembered, so
+    /// the check can run there. A check the source draws elsewhere isn't:
+    /// passing the website's page wouldn't help it.
+    @MainActor
+    func testTheWebsitesOwnCheckPageIsKeptForVerification() async throws {
+        let page = try XCTUnwrap(URL(string: "https://owned.example/challenge?next=/comics"))
+        for (check, kept) in [("https://owned.example/challenge", true), ("https://owned.example/reader", false)] {
+            let key = "owned-moved-" + UUID().uuidString
+            let browser = MangaRuntimeBrowser(sourceKey: key)
+            browser.moved(to: page)
+            let input = try JSONSerialization.data(withJSONObject: ["op": "load", "id": 1, "url": check, "check": true])
+            let refused = await Task.detached {
+                do { _ = try browser.request(input, remaining: 5); return false }
+                catch { return (error as? MangaExtensionError) == .websiteVerification }
+            }.value
+            XCTAssertTrue(refused)
+            XCTAssertEqual(MangaWebsiteCheck.challengedURL(source: key), kept ? page : nil, check)
+            MangaWebsiteCheck.clearChallenge(source: key)
+            browser.finish()
+        }
+    }
+    /// The page's own frames are reported once each, already sent, and a
+    /// script that asks before there is a page to ask changes nothing.
+    @MainActor
+    func testAPagesFramesAreSeenAndEarlyQuestionsAreNotKept() async throws {
+        let key = "owned-frames-" + UUID().uuidString
+        let url = try XCTUnwrap(URL(string: "https://owned.example"))
+        let frame = "https://frames.owned.example/widget/0x4AAAAAAAAAAAAAAAAAAAAA"
+        let session = try MangaBrowserSession(sourceKey: key, command: MangaBrowserCommand(op: "load", id: 1, url: url.absoluteString), url: url)
+        session.documentLoader = { web, home in
+            web.loadSimulatedRequest(URLRequest(url: home), responseHTML: "<html><body><iframe src='\(frame)'></iframe><iframe src='\(frame)'></iframe></body></html>")
+        }
+        let early = try await session.evaluate("window.asked = true")
+        XCTAssertEqual(early["value"] as? String, "null")
+        _ = try await session.evaluate("window.started = true", atPageStart: true)
+        let first = await session.next()
+        XCTAssertEqual(first["requestID"] as? Int, 1); XCTAssertNil(first["observed"])
+        try await session.decide(MangaBrowserCommand(op: "decision", id: 1, requestID: 1, allow: true))
+        var seen: [[String: Any]] = []
+        for _ in 0..<60 {
+            let event = await session.next()
+            if event["observed"] as? Bool == true { seen.append(event) }
+            XCTAssertNotEqual(event["type"] as? String, "error")
+        }
+        XCTAssertEqual(seen.compactMap { $0["url"] as? String }, [frame])
+        XCTAssertEqual(seen.first?["requestID"] as? Int, 0)
+        XCTAssertEqual(seen.first?["mainFrame"] as? Bool, false)
+        let state = try await session.evaluate("[window.started === true, window.asked === undefined]")
+        XCTAssertEqual(state["value"] as? String, "[true,true]")
+        await session.close()
+        MangaWebsiteProfiles.stores[key] = nil
+    }
     @MainActor private func waitForFinish(_ session: MangaBrowserSession) async throws {
         for _ in 0..<100 {
             let event = await session.next()

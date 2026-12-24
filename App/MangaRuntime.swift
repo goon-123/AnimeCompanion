@@ -205,13 +205,18 @@ private final class MangaCheckTimer: @unchecked Sendable {
 
 private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let lifetime = AppDataSession()
-    private struct Request: Decodable { let url: String; let method: String; let headers: [[String]]; let body: String?; let bodyBase64: String? }
+    private struct Request: Decodable { let url: String; let method: String; let headers: [[String]]; let body: String?; let bodyBase64: String?
+        /// Answer with the website's redirect instead of following it.
+        let stay: Bool?
+    }
     private let networking: Bool
     private let sourceKey: String
     private let browser: MangaRuntimeBrowser
     private let trail: MangaRequestTrail?
     private var started = Date()
-    private let stepSeconds: TimeInterval
+    /// Raised once a search opens the website itself: it draws the page.
+    private var stepSeconds: TimeInterval
+    private static let bulkPageSeconds: TimeInterval = 40
     private let bulkSearch: Bool
     private let lock = NSLock()
     /// Time the person has spent on a site check, which the limit leaves
@@ -312,6 +317,8 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
         var redirected = request
         redirected.url = safe
         saveCookies(response)
+        lock.lock(); let stays = requests[task.taskIdentifier]?.stays == true; lock.unlock()
+        if stays { completionHandler(nil); return }
         redirected.setValue(nil, forHTTPHeaderField: "Cookie")
         if request.url?.host?.lowercased() != response.url?.host?.lowercased() {
             // Never forward extension credentials across a redirect to another host.
@@ -358,11 +365,17 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
             try checkCancellation()
             guard networking else { throw MangaExtensionError.runtimeFailure }
             let request = try JSONDecoder().decode(Request.self, from: Data(bytes: input, count: strlen(input)))
-            let body = try MangaRuntimeRequestBody.decode(text: request.body, base64: request.bodyBase64)
-            if request.method == "AC_BROWSER", request.url == "ac-manga-browser://command", let body {
-                if let trail, let step = try? JSONDecoder().decode(MangaTrailBrowserStep.self, from: body) {
+            let forBrowser = request.method == "AC_BROWSER" && request.url == "ac-manga-browser://command"
+            let body = try MangaRuntimeRequestBody.decode(text: request.body, base64: request.bodyBase64,
+                                                          limit: forBrowser ? MangaBrowserLimit.command : MangaRuntimeRequestBody.limit)
+            if forBrowser, let body {
+                if trail != nil || bulkSearch && stepSeconds < Self.bulkPageSeconds,
+                   let step = try? JSONDecoder().decode(MangaTrailBrowserStep.self, from: body) {
                     asked = "Web view \(step.op)" + (step.url.map { " " + MangaRequestTrail.address($0) } ?? "")
-                    if step.op == "load" { trail.add(asked ?? "") }
+                    if step.op == "load" {
+                        trail?.add(asked ?? "")
+                        if bulkSearch { lock.lock(); stepSeconds = Self.bulkPageSeconds; lock.unlock() }
+                    }
                 }
                 let data: Data
                 do { data = try browser.request(body, remaining: deadline.timeIntervalSinceNow) }
@@ -391,6 +404,7 @@ private final class MangaRuntimeHTTP: NSObject, URLSessionDataDelegate, @uncheck
             }
             applyCookies(to: &outbound)
             let pending = MangaNetworkRequest()
+            pending.stays = request.stay == true
             let task = session.dataTask(with: outbound)
             lock.lock(); requests[task.taskIdentifier] = pending; lock.unlock()
             task.resume()
@@ -461,6 +475,8 @@ private final class MangaNetworkRequest {
     var data = Data()
     var response: HTTPURLResponse?
     var error: Error?
+    /// The source wants a redirect itself, not the page it leads to.
+    var stays = false
     let result = MangaHTTPResult()
     let semaphore = DispatchSemaphore(value: 0)
 }
@@ -482,7 +498,7 @@ private final class MangaHTTPResult: @unchecked Sendable {
 enum MangaRuntimeRequestBody {
     static let limit = 1_000_000
 
-    static func decode(text: String?, base64: String?) throws -> Data? {
+    static func decode(text: String?, base64: String?, limit: Int = limit) throws -> Data? {
         if let base64 {
             guard base64.utf8.count <= ((limit + 2) / 3) * 4,
                   let bytes = Data(base64Encoded: base64), bytes.count <= limit else {

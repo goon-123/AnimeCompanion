@@ -7,7 +7,7 @@
 //! stopping the VM.
 use dexvm::vm::{
     error::JvmError,
-    object::{ArrayData, Native},
+    object::{ArrayData, JsonVal, Native},
     NatErr, NativeEntry, NativeFn, Vm,
 };
 use dexvm::JValue;
@@ -83,7 +83,8 @@ fn register(
 
 fn properties(vm: &mut Vm, _args: &[JValue]) -> R {
     charge(vm, 1)?;
-    vm.alloc_native(PROPERTIES, Native::Map(vec![]))
+    let module = super::keiyoushi_runtime_compat::published(vm)?;
+    vm.alloc_native(PROPERTIES, Native::Map(vec![module]))
         .map_err(NatErr::Fatal)
 }
 
@@ -405,8 +406,9 @@ pub(crate) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         json,
     )?;
 
-    // System.getProperties: a private, empty map per run. Keiyoushi's
-    // activity tracker shares state through it, then finds no Activity.
+    // System.getProperties: a private map per call that holds only the
+    // Keiyoushi Runtime module's entry. Keiyoushi's activity tracker shares
+    // state through it, then finds no Activity.
     register(
         vm,
         "Ljava/lang/System;",
@@ -633,6 +635,25 @@ fn json_failure(vm: &mut Vm, result: R) -> R {
     }
 }
 
+/// Whether a decoder's input is the JSON literal `null` and nothing else.
+fn is_json_null(vm: &Vm, input: JValue) -> bool {
+    fn null(bytes: &[u8]) -> bool {
+        // Only a short input can be it; a page is not copied to find out.
+        bytes.len() <= 64 && bytes.trim_ascii() == b"null"
+    }
+    let JValue::Obj(id) = input else {
+        return false;
+    };
+    match &vm.arena.objects[id as usize].native {
+        Some(Native::Json(value)) => matches!(value, JsonVal::Null),
+        Some(Native::OkioBuf { bytes, pos } | Native::ByteArrayInputStream { bytes, pos }) => {
+            bytes.get(*pos..).is_some_and(null)
+        }
+        Some(Native::Str(text)) => null(text.as_bytes()),
+        _ => false,
+    }
+}
+
 /// Wraps the runtime's JSON decoders: each guard keeps the decoder it
 /// replaced and converts its parse failure into a thrown exception.
 macro_rules! json_guards {
@@ -645,6 +666,14 @@ macro_rules! json_guards {
                     let Some(original) = ORIGINAL.get().copied() else {
                         return Err(NatErr::Fatal(JvmError::Resolution(format!("no method {}.{}{}", $class, $method, $sig))));
                     };
+                    // `"null".parseAs<T?>()`: a script in a web page answers
+                    // that while the page is still loading (Temple Scan).
+                    if args.len() >= 2
+                        && super::super::serialization_compat::reads_null(args[args.len() - 2])
+                        && is_json_null(vm, args[args.len() - 1])
+                    {
+                        return Ok(JValue::Null);
+                    }
                     let result = original(vm, args);
                     let value = json_failure(vm, result)?;
                     // The result is an Object, and collections hold objects:
@@ -752,6 +781,7 @@ mod tests {
     fn properties_remove_pairs_only_when_the_value_matches() {
         let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
         install(&mut vm).unwrap();
+        super::super::keiyoushi_runtime_compat::install(&mut vm).unwrap();
         let map = properties(&mut vm, &[]).unwrap();
         let key = vm.alloc_string("k");
         let value = vm.alloc_string("v");

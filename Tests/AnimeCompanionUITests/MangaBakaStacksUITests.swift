@@ -134,10 +134,9 @@ final class MangaBakaStacksUITests: XCTestCase {
         close.tap()
         XCTAssertTrue(cover.waitForExistence(timeout: 10), "Closing returns to the same series page")
 
-        let options = app.buttons["manga-linked-source-options"]
-        app.revealInContent(options); options.tap()
-        let open = app.buttons["Open Glass House page"]
-        XCTAssertTrue(open.waitForExistence(timeout: 10)); open.tap()
+        app.revealInContent(app.buttons["manga-source-menu"])
+        app.openSourcesSheet()
+        app.revealSourcesRow("manga-open-source-page").tap()
         XCTAssertTrue(app.staticTexts["manga-detail-title"].waitForExistence(timeout: 20), app.debugDescription)
         let sourceCover = app.buttons["manga-series-cover"]
         XCTAssertTrue(sourceCover.waitForExistence(timeout: 10), app.debugDescription)

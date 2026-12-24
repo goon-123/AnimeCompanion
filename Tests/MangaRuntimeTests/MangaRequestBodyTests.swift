@@ -21,6 +21,8 @@ final class MangaRequestBodyTests: XCTestCase {
         let maximum = Data(repeating: 255, count: MangaRuntimeRequestBody.limit)
         XCTAssertEqual(try MangaRuntimeRequestBody.decode(text: nil, base64: maximum.base64EncodedString()), maximum)
         let oversized = Data(repeating: 255, count: MangaRuntimeRequestBody.limit + 1)
+        // A command to the browser carries a page's whole HTML.
+        XCTAssertEqual(try MangaRuntimeRequestBody.decode(text: nil, base64: oversized.base64EncodedString(), limit: MangaBrowserLimit.command), oversized)
         XCTAssertThrowsError(try MangaRuntimeRequestBody.decode(text: "fallback", base64: oversized.base64EncodedString()))
         XCTAssertThrowsError(try MangaRuntimeRequestBody.decode(text: String(repeating: "a", count: MangaRuntimeRequestBody.limit + 1), base64: nil))
     }

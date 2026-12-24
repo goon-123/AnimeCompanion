@@ -14,7 +14,7 @@ use dexvm::vm::{
 use dexvm::JValue;
 type R = Result<JValue, NatErr>;
 
-const TRUST: &str = "Lapp/animecompanion/runtime/SystemTrustManager;";
+pub(super) const TRUST: &str = "Lapp/animecompanion/runtime/SystemTrustManager;";
 const BYTE_STRING: &str = "Lokio/ByteString;";
 const YEAR: &str = "Ljava/time/Year;";
 const LOCALE_LIST: &str = "Landroid/os/LocaleList;";

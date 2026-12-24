@@ -20,6 +20,8 @@ final class MangaAutoVerifier: ObservableObject {
     }
     @Published private(set) var total = 0
     @Published private(set) var done = 0
+    /// Sources whose websites are open right now, in the order they started.
+    @Published private(set) var checking: [String] = []
     /// How the last run ended, shown for a moment.
     @Published private(set) var summary: String?
     /// The last run left a website to the person.
@@ -109,6 +111,8 @@ final class MangaAutoVerifier: ObservableObject {
         while tasks.count < Self.atOnce, let host = order.first(where: { tasks[$0] == nil }) {
             tasks[host] = Task { await self.visit(host) }
         }
+        // One name for each website, however many languages it covers.
+        checking = order.filter { tasks[$0] != nil }.compactMap { visits[$0]?.references.first?.name }
     }
     private func visit(_ host: String) async {
         guard let first = visits[host]?.sources.first, let page = MangaBackgroundPage(key: first.key, url: first.page, host: host) else {
@@ -254,10 +258,14 @@ private final class MangaBackgroundPage {
 
 // MARK: On screen
 
-/// Says that websites are being verified, with a way to stop it.
+/// Names the sources whose websites are being verified, with a way to stop it.
 struct WebsiteCheckPill: View {
     @ObservedObject private var verifier = MangaAutoVerifier.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// "Verifying Hiperdex and HotComics": the sources being checked now.
+    private var name: String {
+        verifier.checking.isEmpty ? "Verifying websites" : "Verifying " + verifier.checking.formatted(.list(type: .and))
+    }
     var body: some View {
         ZStack {
             if verifier.running || verifier.summary != nil {
@@ -267,7 +275,8 @@ struct WebsiteCheckPill: View {
                             .foregroundStyle(verifier.leftSome ? Color.orange : Theme.accent) }
                     if verifier.running {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(verifier.total == 1 ? "Verifying website" : "Verifying websites").font(.subheadline.weight(.semibold))
+                            Text(name).font(.subheadline.weight(.semibold)).lineLimit(2)
+                                .accessibilityIdentifier("website-check-names")
                             Text("\(verifier.done) of \(verifier.total) done").font(.caption).monospacedDigit().foregroundStyle(.secondary)
                         }
                     } else {

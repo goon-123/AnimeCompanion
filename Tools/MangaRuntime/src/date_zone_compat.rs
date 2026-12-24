@@ -431,6 +431,12 @@ fn truncated(vm: &mut Vm, args: &[JValue]) -> R {
     zoned(vm, instant, zone)
 }
 pub(super) fn install(vm: &mut Vm, default_id: &str) -> Result<(), JvmError> {
+    // Extensions keep units in a map and cast what they read back (Sakura).
+    let unit = vm.ensure_class_by_desc("Ljava/time/temporal/TemporalUnit;")?;
+    let chrono = vm.ensure_class_by_desc("Ljava/time/temporal/ChronoUnit;")?;
+    if !vm.classes[chrono as usize].interfaces.contains(&unit) {
+        vm.classes[chrono as usize].interfaces.push(unit);
+    }
     for (name, f) in [
         ("minus", minus_unit as dexvm::vm::NativeFn),
         ("plus", plus_unit),

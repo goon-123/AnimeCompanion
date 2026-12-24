@@ -1,12 +1,13 @@
 //! Android browser contracts backed by the host's private WebKit session.
 //! Keep callbacks as guest objects: R8 may rename the extension's entire DSL.
 use base64::{engine::general_purpose::STANDARD, Engine};
-use dexvm::keiyoushi::HttpData;
+use dexvm::keiyoushi::{HttpData, HttpResp};
 use dexvm::vm::error::JvmError;
 use dexvm::vm::object::Native;
 use dexvm::vm::{NatErr, NativeEntry, Vm};
 use dexvm::JValue;
 use serde_json::{json, Value};
+use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 type R = Result<JValue, NatErr>;
@@ -103,13 +104,23 @@ fn invoke(vm: &mut Vm, receiver: JValue, name: &str, sig: &str, args: Vec<JValue
         })
 }
 
+/// One command or answer. A site's page handed over by an extension that
+/// loaded it itself is 1 to 3 MB of HTML on Next.js sites, and base64 adds a
+/// third.
+const COMMAND_LIMIT: usize = 8_000_000;
+/// The longest page or response an extension hands the browser.
+const RESPONSE_LIMIT: usize = 5_000_000;
+/// The longest one operation waits for web pages. Extensions give a page two
+/// minutes; the app stops an operation at that point.
+const OPERATION_LIMIT: i64 = 110_000;
+
 /// Internal messages use the existing owned C callback, never a socket or URLSession URL.
 fn host(vm: &mut Vm, input: Value) -> Result<Value, NatErr> {
     let Some(callback) = vm.http.clone() else {
         return Err(err(vm, "Browser host unavailable"));
     };
     let input = input.to_string();
-    if input.len() > 1_000_000 {
+    if input.len() > COMMAND_LIMIT {
         return Err(err(vm, "Browser command is too large"));
     }
     let response = callback(&HttpData {
@@ -120,7 +131,7 @@ fn host(vm: &mut Vm, input: Value) -> Result<Value, NatErr> {
         body_bytes: None,
     });
     let bytes = response.body.unwrap_or_default();
-    if response.code != 200 || bytes.len() > 2_000_000 {
+    if response.code != 200 || bytes.len() > COMMAND_LIMIT {
         return Err(err(vm, "Browser operation failed"));
     }
     let value: Value =
@@ -160,6 +171,8 @@ fn web_init(vm: &mut Vm, args: &[JValue]) -> R {
         JValue::Int(0),
         JValue::Int(0),
         // A site check the person sees (set by `load`).
+        JValue::Int(0),
+        // The guest is hearing that the page started (`dispatch`).
         JValue::Int(0),
     ];
     append(vm, webs, args[0])?;
@@ -248,6 +261,14 @@ fn resource_response(vm: &mut Vm, args: &[JValue]) -> R {
 fn resource_status(vm: &mut Vm, args: &[JValue]) -> R {
     Ok(field(vm, args[0], 2))
 }
+fn unanswered() -> HttpResp {
+    HttpResp {
+        code: 599,
+        message: "Already sent by the browser".into(),
+        headers: vec![],
+        body: None,
+    }
+}
 fn intercept(vm: &mut Vm, web: JValue, event: &Value) -> Result<(), NatErr> {
     let uri = vm
         .alloc_native(
@@ -275,11 +296,24 @@ fn intercept(vm: &mut Vm, web: JValue, event: &Value) -> Result<(), NatErr> {
         JValue::Int(i32::from(event["mainFrame"].as_bool().unwrap_or(false))),
     ];
     let client = field(vm, web, 1);
-    let response = if client.is_null_ref() {
-        JValue::Null
+    // A request WebKit already sent by itself, which the extension only gets
+    // to see. What it would answer goes nowhere, so it can't use the network
+    // for it: an extension that sends pages' requests through its own client
+    // would download every script a second time.
+    let observed = event["observed"].as_bool().unwrap_or(false);
+    let network = observed.then(|| vm.http.replace(Rc::new(|_: &HttpData| unanswered())));
+    let answer = if client.is_null_ref() {
+        Ok(JValue::Null)
     } else {
-        invoke(vm,client,"shouldInterceptRequest","(Landroid/webkit/WebView;Landroid/webkit/WebResourceRequest;)Landroid/webkit/WebResourceResponse;",vec![web,request])?
+        invoke(vm,client,"shouldInterceptRequest","(Landroid/webkit/WebView;Landroid/webkit/WebResourceRequest;)Landroid/webkit/WebResourceResponse;",vec![web,request])
     };
+    if let Some(network) = network {
+        vm.http = network;
+    }
+    let response = answer?;
+    if observed {
+        return Ok(());
+    }
     let mut output = json!({"op":"decision","id":field(vm,web,0).as_int(),"requestID":event["requestID"],"allow":response.is_null_ref()});
     if !response.is_null_ref() {
         let data = field(vm, response, 4);
@@ -291,7 +325,7 @@ fn intercept(vm: &mut Vm, web: JValue, event: &Value) -> Result<(), NatErr> {
             _ if data.is_null() => vec![],
             _ => return Err(err(vm, "Unsupported browser response stream")),
         };
-        if bytes.len() > 1_000_000 {
+        if bytes.len() > RESPONSE_LIMIT {
             return Err(err(vm, "Browser response is too large"));
         }
         let headers = match vm.payload_of(field(vm, response, 3)) {
@@ -481,7 +515,7 @@ fn end_check(vm: &mut Vm, web: JValue) -> Result<(), NatErr> {
 fn web_eval(vm: &mut Vm, args: &[JValue]) -> R {
     let result = host(
         vm,
-        json!({"op":"evaluate", "id":field(vm,args[0],0).as_int(), "script":text(vm,args[1])}),
+        json!({"op":"evaluate", "id":field(vm,args[0],0).as_int(), "script":text(vm,args[1]), "start":!field(vm,args[0],8).is_zero()}),
     )?;
     if args.len() > 2 && !args[2].is_null() {
         let value = vm.alloc_string(result["value"].as_str().unwrap_or("null"));
@@ -612,7 +646,7 @@ fn timed_block(vm: &mut Vm, args: &[JValue], or_null: bool) -> R {
         )));
     }
     // The pinned Kotlin host represents Duration values as milliseconds.
-    let millis = raw.clamp(0, 60_000);
+    let millis = raw.clamp(0, 120_000);
     let deadline = previous
         .as_long()
         .min(deadline_now(vm, state).saturating_add(millis));
@@ -869,13 +903,17 @@ fn dispatch(vm: &mut Vm, web: JValue, event: &Value) -> Result<(), NatErr> {
     let client = field(vm, web, 1);
     match event["type"].as_str().unwrap_or("idle") {
         "started" if !client.is_null() => {
-            invoke(
+            // What it evaluates now runs before the page's own scripts.
+            set(vm, web, 8, JValue::Int(1));
+            let heard = invoke(
                 vm,
                 client,
                 "onPageStarted",
                 "(Landroid/webkit/WebView;Ljava/lang/String;Landroid/graphics/Bitmap;)V",
                 vec![web, url, JValue::Null],
-            )?;
+            );
+            set(vm, web, 8, JValue::Int(0));
+            heard?;
         }
         "finished" if !client.is_null() => {
             invoke(
@@ -1097,7 +1135,7 @@ pub fn install(vm: &mut Vm) -> Result<(), JvmError> {
     vm.arena.objects[state.as_obj() as usize].fields = vec![
         webs,
         queue,
-        JValue::Long(now() + 60_000),
+        JValue::Long(now() + OPERATION_LIMIT),
         JValue::Int(0),
         main,
         worker,
@@ -1123,7 +1161,7 @@ pub(crate) fn begin_call(vm: &mut Vm) -> Result<(), NatErr> {
         let collection = field(vm, state, index);
         vm.arena.objects[collection.as_obj() as usize].native = Some(Native::List(vec![]));
     }
-    set(vm, state, 2, JValue::Long(now() + 60_000));
+    set(vm, state, 2, JValue::Long(now() + OPERATION_LIMIT));
     set(vm, state, 6, JValue::Long(0));
     set(vm, state, 7, JValue::Long(0));
     Ok(())

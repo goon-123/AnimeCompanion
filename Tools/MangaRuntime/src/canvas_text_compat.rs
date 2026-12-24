@@ -1304,6 +1304,22 @@ fn canvas_scale(vm: &mut Vm, args: &[JValue]) -> R {
     scale_about(transform_mut(vm, args[0])?, sx, sy, px, py);
     Ok(JValue::Null)
 }
+/// `rotate(degrees, px, py)`: Rutoki turns its text blocks about their middle.
+fn canvas_rotate_about(vm: &mut Vm, args: &[JValue]) -> R {
+    let (sin, cos) = float(args[1]).to_radians().sin_cos();
+    let (px, py) = (float(args[2]), float(args[3]));
+    let t = transform_mut(vm, args[0])?;
+    let [a, b, c, d, tx, ty] = *t;
+    let (x, y) = (tx + a * px + c * py, ty + b * px + d * py);
+    let (a, b, c, d) = (
+        a * cos + c * sin,
+        b * cos + d * sin,
+        c * cos - a * sin,
+        d * cos - b * sin,
+    );
+    *t = [a, b, c, d, x - a * px - c * py, y - b * px - d * py];
+    Ok(JValue::Null)
+}
 fn canvas_size(vm: &mut Vm, args: &[JValue], height: bool) -> R {
     let bitmap = match vm.payload_of(args[0]) {
         Some(Native::Canvas { bitmap, .. }) => bitmap,
@@ -1746,6 +1762,7 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
     for (name, sig, f) in [
         ("scale", "(FF)V", canvas_scale as NativeFn),
         ("scale", "(FFFF)V", canvas_scale),
+        ("rotate", "(FFF)V", canvas_rotate_about),
         ("getWidth", "()I", canvas_width),
         ("getHeight", "()I", canvas_height),
         (
@@ -2091,6 +2108,15 @@ pub(super) mod tests {
         assert_eq!(pixel(&vm, large, 21, 21), 0xff00_0000);
         assert_eq!(pixel(&vm, large, 118, 158), 0xff00_0000);
         assert_eq!(pixel(&vm, large, 121, 100), 0xffff_ffff);
+        // A turn about a point leaves that point where it was.
+        let turned = new_bitmap(&mut vm, 100, 100);
+        let turning = new_canvas(&mut vm, turned);
+        let about = [90.0, 50.0, 50.0].map(JValue::Float).to_vec();
+        call(&mut vm, turning, "rotate", "(FFF)V", about);
+        call(&mut vm, turning, "drawText", draw, at(10.0, 80.0));
+        // (x, y) lands on (100 - y, x): the letter lies on its side.
+        assert_eq!(pixel(&vm, turned, 85, 30), 0xff00_0000);
+        assert_eq!(pixel(&vm, turned, 12, 50), 0xffff_ffff);
         // Centered text starts half its width to the left.
         let center = enum_value(&mut vm, ALIGN, &ALIGNS, 1).unwrap();
         call(

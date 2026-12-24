@@ -34,6 +34,12 @@ fn descriptor(vm: &mut Vm, array: JValue) -> Result<String, NatErr> {
 }
 
 fn check_elements(vm: &mut Vm, desc: &str, values: &[JValue]) -> Result<(), NatErr> {
+    // Anything is an Object, AniNext's own runtime classes included, which
+    // declare no superclass.
+    let reference = |v: &JValue| v.is_null_ref() || matches!(v, JValue::Obj(_));
+    if desc == "[Ljava/lang/Object;" && values.iter().all(reference) {
+        return Ok(());
+    }
     let target = vm.ensure_class_by_desc(&desc[1..]).map_err(NatErr::Fatal)?;
     for value in values {
         if value.is_null_ref() {
@@ -521,6 +527,20 @@ mod tests {
         install(&mut vm).unwrap();
         let a = vm.alloc_string("alpha");
         let b = vm.alloc_string("beta");
+        // An Object[] takes anything, a runtime class without a declared
+        // parent included; a String[] still refuses it.
+        vm.register_native(NativeEntry {
+            class: "Lowned/Runtime;",
+            name: "of",
+            sig: "()V",
+            instance: false,
+            f: |_, _| Ok(JValue::Null),
+        })
+        .unwrap();
+        let own = vm.alloc_native("Lowned/Runtime;", Native::Opaque).unwrap();
+        let mixed = [a, own, JValue::Null];
+        assert!(check_elements(&mut vm, "[Ljava/lang/Object;", &mixed).is_ok());
+        assert!(check_elements(&mut vm, "[Ljava/lang/String;", &mixed).is_err());
         let array = vm
             .alloc_native(
                 "[Ljava/lang/String;",

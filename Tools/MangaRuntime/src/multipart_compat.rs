@@ -474,8 +474,11 @@ pub(super) fn install(vm: &mut Vm) -> Result<(), JvmError> {
         ("Lokhttp3/FormBody;","contentType","()Lokhttp3/MediaType;",form_type),
         ("Lokhttp3/FormBody;","writeTo","(Lokio/BufferedSink;)V",form_write),
     ]{vm.register_native(NativeEntry{class:owner,name,sig,instance:true,f})?;}
-    let multipart = vm.ensure_class_by_desc(BODY)?;
-    vm.classes[multipart as usize].superclass = Some(class);
+    // Both are RequestBody, and extensions cast them to it (Rutoki).
+    for body in [BODY, "Lokhttp3/FormBody;"] {
+        let body = vm.ensure_class_by_desc(body)?;
+        vm.classes[body as usize].superclass = Some(class);
+    }
     for (name, subtype) in [
         ("MIXED", "mixed"),
         ("ALTERNATIVE", "alternative"),

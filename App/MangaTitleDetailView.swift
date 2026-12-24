@@ -41,7 +41,6 @@ struct MangaReaderRoute: Identifiable {
 /// The chapters of a source inside a MangaBaka series page, which owns the bar
 /// and the loaded chapters.
 struct EmbeddedChapters {
-    let series: MangaBakaSeries
     let model: MangaBookModel
     let switchSource: (MangaTitleReference) -> Void
 }
@@ -229,10 +228,12 @@ private struct MangaTitleDetailContent: View {
                 case .search: navigator?.open(MangaSearchRoute(options: reading.titleOptions(for: current), linkingTo: linkingTo, origin: current))
                 case .migrate: migrating = true
                 case .web(let page): web = page
+                case .page: navigator?.open(MangaTitleRoute(title: current, linkingTo: linkingTo))
+                case .removeLink: if let linkingTo { Task { await links.setSource(nil, for: linkingTo) } }
                 }
             }) {
                 LinkedSourcesSheet(titleID: title.id, title: current, chapters: model.chapters,
-                                   mangaBakaPage: seriesLink.map { .mangaBaka(id: $0.library.seriesID) }, loader: sourcesLoader,
+                                   mangaBakaPage: seriesLink.map { .mangaBaka(id: $0.library.seriesID) }, onMangaBaka: chaptersOnly && linkingTo != nil, loader: sourcesLoader,
                                    refreshCurrent: { await loadChapters(force: true) }) { sourceAction = $0 }
             }
             .sheet(isPresented: $migrating) {
@@ -483,8 +484,8 @@ private struct MangaTitleDetailContent: View {
     }
     private var embeddedChapters: some View {
         LazyVStack(alignment: .leading, spacing: 12) {
-            if let embedded, let linkingTo {
-                LinkedSourceCard(series: embedded.series, target: linkingTo, title: current, chapters: model.chapters, loader: sourcesLoader) { comparingSources = true }
+            if embedded != nil, linkingTo != nil {
+                LinkedSourceCard(title: current, chapters: model.chapters, loader: sourcesLoader) { comparingSources = true }
                     .padding(.bottom, 6)
             }
             if !sourceReady && !extensions.loading { unavailableSource }

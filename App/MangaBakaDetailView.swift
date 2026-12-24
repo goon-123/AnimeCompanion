@@ -380,7 +380,7 @@ struct MangaBakaDetailView: View {
         } else {
             if let linkedSource, let shownTitle {
                 MangaTitleDetailView(title: shownTitle, linkingTo: linkedSource.library, refreshID: refreshToken,
-                                     embedded: .init(series: series, model: books.model(shownTitle)) { switched = $0 })
+                                     embedded: .init(model: books.model(shownTitle)) { switched = $0 })
                     .id(shownTitle.id)
             } else { MangaBakaSourceLinkSection(series: series) }
         }

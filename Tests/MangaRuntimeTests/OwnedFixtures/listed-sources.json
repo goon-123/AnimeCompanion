@@ -1,0 +1,998 @@
+[
+ {
+  "apk": "tachiyomi-en.crunchyrollmanga-v1.6.0.apk",
+  "command": {
+   "op": "popular",
+   "page": 1
+  },
+  "routes": [
+   [
+    "auth/v1/token",
+    "application/json",
+    "{\"access_token\": \"eyJhbGciOiAieCJ9.eyJiZW5lZml0cyI6IFsiY3JfcHJlbWl1bV9wbHVzIl19.sig\", \"expires_in\": 300, \"token_type\": \"Bearer\"}"
+   ],
+   [
+    "get_title_list",
+    "application/json",
+    "{\"status\": \"success\", \"result\": {\"title_list_info\": {\"title_list\": [{\"title_id\": \"t1\", \"title_nm\": \"One\", \"thumbnail_url\": \"https://x.example/1.jpg\"}, {\"title_id\": \"t2\", \"title_nm\": \"Two\", \"thumbnail_url\": null}]}}}"
+   ],
+   [
+    "get_title_detail",
+    "application/json",
+    "{\"status\": \"success\", \"result\": {\"title_info\": {\"title_id\": \"t1\", \"title_nm\": \"One\", \"cp_nm\": \"Pub\", \"author_list\": [{\"author_nm\": \"A\"}, {\"author_nm\": \"B\"}], \"genre_list\": [{\"genre_nm\": \"Action\"}], \"title_introduction\": \"Intro\", \"next_release_schedule\": \"Mondays\", \"rating_type\": \"14+\", \"is_completed\": false, \"thumbnail_url\": \"https://x.example/1.jpg\", \"contents_list\": [{\"content_id\": \"c2\", \"content_nm\": \"Chapter 2\", \"chapter_no\": \"2\", \"open_dt\": \"December 1, 2026\"}, {\"content_id\": \"c1\", \"content_nm\": \"Chapter 1\", \"chapter_no\": \"1\", \"open_dt\": \"November 21, 2026\"}]}}}"
+   ],
+   [
+    "prepare_reading",
+    "application/json",
+    "{\"status\": \"success\", \"result\": {\"reading_content_info\": {\"content_url\": \"https://contents.manga.crunchyroll.com/c1/\", \"s\": \"?sig=1\", \"d\": \"abc\"}}}"
+   ],
+   [
+    "viewer-meta",
+    "application/json",
+    "{\"pages\": [{\"src\": \"1.webp\", \"key\": \"k1\"}, {\"src\": \"2.webp\", \"key\": \"k2\"}]}"
+   ]
+  ],
+  "expect": {
+   "/mangas/0/title": "One",
+   "/mangas/1/url": "t2"
+  }
+ },
+ {
+  "apk": "tachiyomi-en.crunchyrollmanga-v1.6.0.apk",
+  "command": {
+   "op": "book",
+   "manga": {
+    "url": "t1",
+    "title": "One"
+   }
+  },
+  "routes": [
+   [
+    "auth/v1/token",
+    "application/json",
+    "{\"access_token\": \"eyJhbGciOiAieCJ9.eyJiZW5lZml0cyI6IFsiY3JfcHJlbWl1bV9wbHVzIl19.sig\", \"expires_in\": 300, \"token_type\": \"Bearer\"}"
+   ],
+   [
+    "get_title_list",
+    "application/json",
+    "{\"status\": \"success\", \"result\": {\"title_list_info\": {\"title_list\": [{\"title_id\": \"t1\", \"title_nm\": \"One\", \"thumbnail_url\": \"https://x.example/1.jpg\"}, {\"title_id\": \"t2\", \"title_nm\": \"Two\", \"thumbnail_url\": null}]}}}"
+   ],
+   [
+    "get_title_detail",
+    "application/json",
+    "{\"status\": \"success\", \"result\": {\"title_info\": {\"title_id\": \"t1\", \"title_nm\": \"One\", \"cp_nm\": \"Pub\", \"author_list\": [{\"author_nm\": \"A\"}, {\"author_nm\": \"B\"}], \"genre_list\": [{\"genre_nm\": \"Action\"}], \"title_introduction\": \"Intro\", \"next_release_schedule\": \"Mondays\", \"rating_type\": \"14+\", \"is_completed\": false, \"thumbnail_url\": \"https://x.example/1.jpg\", \"contents_list\": [{\"content_id\": \"c2\", \"content_nm\": \"Chapter 2\", \"chapter_no\": \"2\", \"open_dt\": \"December 1, 2026\"}, {\"content_id\": \"c1\", \"content_nm\": \"Chapter 1\", \"chapter_no\": \"1\", \"open_dt\": \"November 21, 2026\"}]}}}"
+   ],
+   [
+    "prepare_reading",
+    "application/json",
+    "{\"status\": \"success\", \"result\": {\"reading_content_info\": {\"content_url\": \"https://contents.manga.crunchyroll.com/c1/\", \"s\": \"?sig=1\", \"d\": \"abc\"}}}"
+   ],
+   [
+    "viewer-meta",
+    "application/json",
+    "{\"pages\": [{\"src\": \"1.webp\", \"key\": \"k1\"}, {\"src\": \"2.webp\", \"key\": \"k2\"}]}"
+   ]
+  ],
+  "expect": {
+   "/manga/author": "A, B",
+   "/chapters/0/name": "Chapter 2",
+   "/chapters/1/url": "c1"
+  }
+ },
+ {
+  "apk": "tachiyomi-en.crunchyrollmanga-v1.6.0.apk",
+  "command": {
+   "op": "pages",
+   "chapter": {
+    "url": "c1",
+    "name": "1",
+    "memo": "{\"title_id\":\"t1\"}"
+   }
+  },
+  "routes": [
+   [
+    "auth/v1/token",
+    "application/json",
+    "{\"access_token\": \"eyJhbGciOiAieCJ9.eyJiZW5lZml0cyI6IFsiY3JfcHJlbWl1bV9wbHVzIl19.sig\", \"expires_in\": 300, \"token_type\": \"Bearer\"}"
+   ],
+   [
+    "get_title_list",
+    "application/json",
+    "{\"status\": \"success\", \"result\": {\"title_list_info\": {\"title_list\": [{\"title_id\": \"t1\", \"title_nm\": \"One\", \"thumbnail_url\": \"https://x.example/1.jpg\"}, {\"title_id\": \"t2\", \"title_nm\": \"Two\", \"thumbnail_url\": null}]}}}"
+   ],
+   [
+    "get_title_detail",
+    "application/json",
+    "{\"status\": \"success\", \"result\": {\"title_info\": {\"title_id\": \"t1\", \"title_nm\": \"One\", \"cp_nm\": \"Pub\", \"author_list\": [{\"author_nm\": \"A\"}, {\"author_nm\": \"B\"}], \"genre_list\": [{\"genre_nm\": \"Action\"}], \"title_introduction\": \"Intro\", \"next_release_schedule\": \"Mondays\", \"rating_type\": \"14+\", \"is_completed\": false, \"thumbnail_url\": \"https://x.example/1.jpg\", \"contents_list\": [{\"content_id\": \"c2\", \"content_nm\": \"Chapter 2\", \"chapter_no\": \"2\", \"open_dt\": \"December 1, 2026\"}, {\"content_id\": \"c1\", \"content_nm\": \"Chapter 1\", \"chapter_no\": \"1\", \"open_dt\": \"November 21, 2026\"}]}}}"
+   ],
+   [
+    "prepare_reading",
+    "application/json",
+    "{\"status\": \"success\", \"result\": {\"reading_content_info\": {\"content_url\": \"https://contents.manga.crunchyroll.com/c1/\", \"s\": \"?sig=1\", \"d\": \"abc\"}}}"
+   ],
+   [
+    "viewer-meta",
+    "application/json",
+    "{\"pages\": [{\"src\": \"1.webp\", \"key\": \"k1\"}, {\"src\": \"2.webp\", \"key\": \"k2\"}]}"
+   ]
+  ],
+  "expect": {
+   "/1/imageURL": "https://contents.manga.crunchyroll.com/c1/2.webp?sig=1#abc:k2"
+  }
+ },
+ {
+  "apk": "tachiyomi-ru.webofcomics-v1.6.0.apk",
+  "command": {
+   "op": "search",
+   "query": "one tower",
+   "page": 1
+  },
+  "routes": [
+   [
+    "filter-po",
+    "text/html; charset=utf-8",
+    "<form data-dlefilter=\"1\"><input name=\"comicsormanga\" value=\"Comics\"><select multiple name=\"genre\" data-placeholder=\"Жанр\"><option value=\"Боевик\">Боевик</option><option value=\"Эротика\">Эротика</option></select><select multiple name=\"v.genre\"><option value=\"a\">a</option></select></form>"
+   ],
+   [
+    "/f/",
+    "text/html; charset=utf-8",
+    "<html><body><div class=\"movie-item\"><div class=\"movie-img\"><img data-src=\"/uploads/thumbs/1.jpg\"></div><a class=\"movie-title\" href=\"https://webofcomics.com/comics/dc/123-one.html\">One Comic<div>Один комикс</div></a></div><div class=\"pnext\"><a href=\"#\">next</a></div></body></html>"
+   ],
+   [
+    "/search/",
+    "text/html; charset=utf-8",
+    "<html><body><div class=\"movie-item\"><div class=\"movie-img\"><img data-src=\"/uploads/thumbs/1.jpg\"></div><a class=\"movie-title\" href=\"https://webofcomics.com/comics/dc/123-one.html\">One Comic<div>Один комикс</div></a></div><div class=\"pnext\"><a href=\"#\">next</a></div></body></html>"
+   ],
+   [
+    "newsid",
+    "text/html; charset=utf-8",
+    "<html><body><h1>One Comic</h1><h2>Один комикс</h2><div class=\"m-img\"><img data-src=\"/uploads/thumbs/1.jpg\"></div>\n<div class=\"mi-item\"><span>Издательство:</span><div><a href=\"/comics/dc/\">DC</a></div></div><div class=\"mi-item\"><span>Жанр:</span><div><a href=\"/xfsearch/genre/x/\">Боевик</a><a href=\"/xfsearch/translatestatus/x/\">Продолжается</a><a href=\"/xfsearch/year/2020/\">2020</a><a href=\"/xfsearch/format/w/\">Сингл</a></div></div>\n<div class=\"mi-item\"><span>Создатели:</span><div>Stan Lee (сценарий, редактор), Jack Kirby (художник)</div></div><div class=\"mi-item\"><span>Просмотров:</span><div>12 345</div></div>\n<div class=\"m-desc\"><div class=\"slice-this\"><div><b>x</b></div>Описание.</div></div><span class=\"multirating-itog-votes\">12</span><span class=\"multirating-itog-rateval\">8.5</span><div class=\"rate3\"><span class=\"ratingtypeplusminus\">+315</span><span data-vote-num-id=\"1\">325</span></div>\n<div class=\"linkstocomics\"><a class=\"forfastnavigation\" href=\"/readcomics/501-ch.html\">1. гл. 1</a><a class=\"forfastnavigation\" href=\"/readcomics/502-ch.html\">1. гл. 2 - Перевод: Team</a></div></body></html>"
+   ]
+  ],
+  "expect": {
+   "/mangas/0/title": "One Comic",
+   "/mangas/0/url": "123"
+  }
+ },
+ {
+  "apk": "tachiyomi-ru.webofcomics-v1.6.0.apk",
+  "command": {
+   "op": "book",
+   "manga": {
+    "url": "123",
+    "title": "One"
+   }
+  },
+  "routes": [
+   [
+    "filter-po",
+    "text/html; charset=utf-8",
+    "<form data-dlefilter=\"1\"><input name=\"comicsormanga\" value=\"Comics\"><select multiple name=\"genre\" data-placeholder=\"Жанр\"><option value=\"Боевик\">Боевик</option><option value=\"Эротика\">Эротика</option></select><select multiple name=\"v.genre\"><option value=\"a\">a</option></select></form>"
+   ],
+   [
+    "/f/",
+    "text/html; charset=utf-8",
+    "<html><body><div class=\"movie-item\"><div class=\"movie-img\"><img data-src=\"/uploads/thumbs/1.jpg\"></div><a class=\"movie-title\" href=\"https://webofcomics.com/comics/dc/123-one.html\">One Comic<div>Один комикс</div></a></div><div class=\"pnext\"><a href=\"#\">next</a></div></body></html>"
+   ],
+   [
+    "/search/",
+    "text/html; charset=utf-8",
+    "<html><body><div class=\"movie-item\"><div class=\"movie-img\"><img data-src=\"/uploads/thumbs/1.jpg\"></div><a class=\"movie-title\" href=\"https://webofcomics.com/comics/dc/123-one.html\">One Comic<div>Один комикс</div></a></div><div class=\"pnext\"><a href=\"#\">next</a></div></body></html>"
+   ],
+   [
+    "newsid",
+    "text/html; charset=utf-8",
+    "<html><body><h1>One Comic</h1><h2>Один комикс</h2><div class=\"m-img\"><img data-src=\"/uploads/thumbs/1.jpg\"></div>\n<div class=\"mi-item\"><span>Издательство:</span><div><a href=\"/comics/dc/\">DC</a></div></div><div class=\"mi-item\"><span>Жанр:</span><div><a href=\"/xfsearch/genre/x/\">Боевик</a><a href=\"/xfsearch/translatestatus/x/\">Продолжается</a><a href=\"/xfsearch/year/2020/\">2020</a><a href=\"/xfsearch/format/w/\">Сингл</a></div></div>\n<div class=\"mi-item\"><span>Создатели:</span><div>Stan Lee (сценарий, редактор), Jack Kirby (художник)</div></div><div class=\"mi-item\"><span>Просмотров:</span><div>12 345</div></div>\n<div class=\"m-desc\"><div class=\"slice-this\"><div><b>x</b></div>Описание.</div></div><span class=\"multirating-itog-votes\">12</span><span class=\"multirating-itog-rateval\">8.5</span><div class=\"rate3\"><span class=\"ratingtypeplusminus\">+315</span><span data-vote-num-id=\"1\">325</span></div>\n<div class=\"linkstocomics\"><a class=\"forfastnavigation\" href=\"/readcomics/501-ch.html\">1. гл. 1</a><a class=\"forfastnavigation\" href=\"/readcomics/502-ch.html\">1. гл. 2 - Перевод: Team</a></div></body></html>"
+   ]
+  ],
+  "expect": {
+   "/manga/author": "Stan Lee",
+   "/chapters/1/url": "501"
+  }
+ },
+ {
+  "apk": "tachiyomi-ru.webofcomics-v1.6.0.apk",
+  "command": {
+   "op": "pages",
+   "chapter": {
+    "url": "501",
+    "name": "1"
+   }
+  },
+  "routes": [
+   [
+    "newsid",
+    "text/html; charset=utf-8",
+    "<html><body><div id=\"comics\"><img data-src=\"https://img.webofcomics.com/a/1.jpg\"><img data-src=\"https://img.webofcomics.com/a/2.jpg\"></div></body></html>"
+   ]
+  ],
+  "expect": {
+   "/1/imageURL": "https://img.webofcomics.com/a/2.jpg"
+  }
+ },
+ {
+  "apk": "tachiyomi-es.catharsisworld-v1.6.15.apk",
+  "command": {
+   "op": "search",
+   "query": "one tower",
+   "page": 1
+  },
+  "routes": [
+   [
+    "mangas/genres",
+    "application/json",
+    "[{\"id\": \"1\", \"nombre\": \"Acci\\u00f3n\"}]"
+   ],
+   [
+    "mangas/scans",
+    "application/json",
+    "[{\"id\": 3, \"nombre\": \"Scan\"}]"
+   ],
+   [
+    "mangas/7",
+    "application/json",
+    "{\"uuid\": \"0b0e7a52-6c1d-4f65-9b61-2f6d1a7f2f11\", \"id\": 7, \"slug\": \"uno\", \"nombre\": \"Uno \", \"portada_url\": \"/assets/abc\", \"descripcion\": \"Una torre.\", \"estado\": \"curso\", \"tipo\": \"manwha\", \"nsfw\": true, \"nombre_alt_1\": \"One\", \"nombre_alt_2\": null, \"alt_titles\": [\"Eins\"], \"alternative_names\": null, \"autor\": \"A\", \"artista\": null, \"artist\": \"B\", \"anio_lanzamiento\": 2020, \"release_year\": null, \"fk_generos\": [{\"generos_id\": {\"id\": \"1\", \"nombre\": \"Acci\\u00f3n\"}}], \"fk_scans\": {\"nombre\": \"Scan\"}, \"valoracion_promedio\": \"4.50\", \"valoracion_total\": 12, \"capitulos\": [{\"numero\": 1.0, \"titulo\": null, \"temporada\": 1, \"estado\": \"publicado\", \"fecha_publicacion\": \"2026-11-01T00:00:00.000Z\", \"date_created\": null}, {\"numero\": 2.5, \"titulo\": \"Fin\", \"temporada\": 1, \"estado\": null, \"fecha_publicacion\": null, \"date_created\": \"2026-12-01T00:00:00Z\"}]}"
+   ],
+   [
+    "/mangas",
+    "application/json",
+    "{\"data\": [{\"uuid\": \"0b0e7a52-6c1d-4f65-9b61-2f6d1a7f2f11\", \"id\": 7, \"slug\": \"uno\", \"nombre\": \"Uno \", \"portada_url\": \"/assets/abc\", \"descripcion\": \"Una torre.\", \"estado\": \"curso\", \"tipo\": \"manwha\", \"nsfw\": true, \"nombre_alt_1\": \"One\", \"nombre_alt_2\": null, \"alt_titles\": [\"Eins\"], \"alternative_names\": null, \"autor\": \"A\", \"artista\": null, \"artist\": \"B\", \"anio_lanzamiento\": 2020, \"release_year\": null, \"fk_generos\": [{\"generos_id\": {\"id\": \"1\", \"nombre\": \"Acci\\u00f3n\"}}], \"fk_scans\": {\"nombre\": \"Scan\"}, \"valoracion_promedio\": \"4.50\", \"valoracion_total\": 12}], \"total_pages\": 3}"
+   ],
+   [
+    "/comic/",
+    "text/html; charset=utf-8",
+    "<html><body><script>self.__next_f.push([1,\"7:[\\\"$\\\", \\\"div\\\", null, {\\\"info\\\": {\\\"id\\\": 7, \\\"slug\\\": \\\"0b0e7a52-6c1d-4f65-9b61-2f6d1a7f2f11\\\", \\\"nombre\\\": \\\"Uno \\\", \\\"portada_url\\\": \\\"/assets/abc\\\", \\\"descripcion\\\": \\\"Una torre.\\\", \\\"estado\\\": \\\"curso\\\", \\\"tipo\\\": \\\"manwha\\\", \\\"nsfw\\\": true, \\\"nombre_alt_1\\\": \\\"One\\\", \\\"nombre_alt_2\\\": null, \\\"alt_titles\\\": [\\\"Eins\\\"], \\\"alternative_names\\\": null, \\\"autor\\\": \\\"A\\\", \\\"artista\\\": null, \\\"artist\\\": \\\"B\\\", \\\"anio_lanzamiento\\\": 2020, \\\"release_year\\\": null, \\\"fk_generos\\\": [{\\\"generos_id\\\": {\\\"id\\\": \\\"1\\\", \\\"nombre\\\": \\\"Acci\\\\u00f3n\\\"}}], \\\"fk_scans\\\": {\\\"nombre\\\": \\\"Scan\\\"}, \\\"valoracion_promedio\\\": \\\"4.50\\\", \\\"valoracion_total\\\": 12, \\\"friendly_slug\\\": \\\"uno\\\"}, \\\"packedChapters\\\": \\\"CCY9CfbZqbxNbzbwZAf00owOcTQ0FuDilqj9JS7SnYmfGGal1zcWPUtpQN/wCy+n0xIRLtPyX+xbWSxC32fm3BppttLH0tXGLDsZnHZ5cDfZ3olsBzgpTF8oKRtLA0nd7NpM/11+1EeAwW5SPehutXr7lew1ErRfB/02IY3giGaJzFe5o52aEyFSqwyb4N73x1SdvxHDjVcC2FYM1E5aPe1dI8pqwp8DU5+cnXXFGn2GfaHdQYZUD6JztVN6lwvdIe9Au3f+D78v1xk4X1ci590+IkgFfCjFbFtdbqMr2ptsL33IpzID+3GMNNkr5hVligD6mYG9EtjqagAGX0HAFc4pfpqZhxuqh4kfITgKL1+s68+o\\\"}]\\n\"])</script></body></html>"
+   ]
+  ],
+  "expect": {
+   "/mangas/0/url": "7",
+   "/mangas/0/title": "Uno",
+   "/hasNext": true
+  }
+ },
+ {
+  "apk": "tachiyomi-es.catharsisworld-v1.6.15.apk",
+  "command": {
+   "op": "book",
+   "manga": {
+    "url": "7",
+    "title": "Uno"
+   }
+  },
+  "routes": [
+   [
+    "mangas/genres",
+    "application/json",
+    "[{\"id\": \"1\", \"nombre\": \"Acci\\u00f3n\"}]"
+   ],
+   [
+    "mangas/scans",
+    "application/json",
+    "[{\"id\": 3, \"nombre\": \"Scan\"}]"
+   ],
+   [
+    "mangas/7",
+    "application/json",
+    "{\"uuid\": \"0b0e7a52-6c1d-4f65-9b61-2f6d1a7f2f11\", \"id\": 7, \"slug\": \"uno\", \"nombre\": \"Uno \", \"portada_url\": \"/assets/abc\", \"descripcion\": \"Una torre.\", \"estado\": \"curso\", \"tipo\": \"manwha\", \"nsfw\": true, \"nombre_alt_1\": \"One\", \"nombre_alt_2\": null, \"alt_titles\": [\"Eins\"], \"alternative_names\": null, \"autor\": \"A\", \"artista\": null, \"artist\": \"B\", \"anio_lanzamiento\": 2020, \"release_year\": null, \"fk_generos\": [{\"generos_id\": {\"id\": \"1\", \"nombre\": \"Acci\\u00f3n\"}}], \"fk_scans\": {\"nombre\": \"Scan\"}, \"valoracion_promedio\": \"4.50\", \"valoracion_total\": 12, \"capitulos\": [{\"numero\": 1.0, \"titulo\": null, \"temporada\": 1, \"estado\": \"publicado\", \"fecha_publicacion\": \"2026-11-01T00:00:00.000Z\", \"date_created\": null}, {\"numero\": 2.5, \"titulo\": \"Fin\", \"temporada\": 1, \"estado\": null, \"fecha_publicacion\": null, \"date_created\": \"2026-12-01T00:00:00Z\"}]}"
+   ],
+   [
+    "/mangas",
+    "application/json",
+    "{\"data\": [{\"uuid\": \"0b0e7a52-6c1d-4f65-9b61-2f6d1a7f2f11\", \"id\": 7, \"slug\": \"uno\", \"nombre\": \"Uno \", \"portada_url\": \"/assets/abc\", \"descripcion\": \"Una torre.\", \"estado\": \"curso\", \"tipo\": \"manwha\", \"nsfw\": true, \"nombre_alt_1\": \"One\", \"nombre_alt_2\": null, \"alt_titles\": [\"Eins\"], \"alternative_names\": null, \"autor\": \"A\", \"artista\": null, \"artist\": \"B\", \"anio_lanzamiento\": 2020, \"release_year\": null, \"fk_generos\": [{\"generos_id\": {\"id\": \"1\", \"nombre\": \"Acci\\u00f3n\"}}], \"fk_scans\": {\"nombre\": \"Scan\"}, \"valoracion_promedio\": \"4.50\", \"valoracion_total\": 12}], \"total_pages\": 3}"
+   ],
+   [
+    "/comic/",
+    "text/html; charset=utf-8",
+    "<html><body><script>self.__next_f.push([1,\"7:[\\\"$\\\", \\\"div\\\", null, {\\\"info\\\": {\\\"id\\\": 7, \\\"slug\\\": \\\"0b0e7a52-6c1d-4f65-9b61-2f6d1a7f2f11\\\", \\\"nombre\\\": \\\"Uno \\\", \\\"portada_url\\\": \\\"/assets/abc\\\", \\\"descripcion\\\": \\\"Una torre.\\\", \\\"estado\\\": \\\"curso\\\", \\\"tipo\\\": \\\"manwha\\\", \\\"nsfw\\\": true, \\\"nombre_alt_1\\\": \\\"One\\\", \\\"nombre_alt_2\\\": null, \\\"alt_titles\\\": [\\\"Eins\\\"], \\\"alternative_names\\\": null, \\\"autor\\\": \\\"A\\\", \\\"artista\\\": null, \\\"artist\\\": \\\"B\\\", \\\"anio_lanzamiento\\\": 2020, \\\"release_year\\\": null, \\\"fk_generos\\\": [{\\\"generos_id\\\": {\\\"id\\\": \\\"1\\\", \\\"nombre\\\": \\\"Acci\\\\u00f3n\\\"}}], \\\"fk_scans\\\": {\\\"nombre\\\": \\\"Scan\\\"}, \\\"valoracion_promedio\\\": \\\"4.50\\\", \\\"valoracion_total\\\": 12, \\\"friendly_slug\\\": \\\"uno\\\"}, \\\"packedChapters\\\": \\\"CCY9CfbZqbxNbzbwZAf00owOcTQ0FuDilqj9JS7SnYmfGGal1zcWPUtpQN/wCy+n0xIRLtPyX+xbWSxC32fm3BppttLH0tXGLDsZnHZ5cDfZ3olsBzgpTF8oKRtLA0nd7NpM/11+1EeAwW5SPehutXr7lew1ErRfB/02IY3giGaJzFe5o52aEyFSqwyb4N73x1SdvxHDjVcC2FYM1E5aPe1dI8pqwp8DU5+cnXXFGn2GfaHdQYZUD6JztVN6lwvdIe9Au3f+D78v1xk4X1ci590+IkgFfCjFbFtdbqMr2ptsL33IpzID+3GMNNkr5hVligD6mYG9EtjqagAGX0HAFc4pfpqZhxuqh4kfITgKL1+s68+o\\\"}]\\n\"])</script></body></html>"
+   ]
+  ],
+  "expect": {
+   "/manga/title": "Uno",
+   "/manga/artist": "B",
+   "/chapters/0/url": "7/2.5"
+  }
+ },
+ {
+  "apk": "tachiyomi-es.templescanesp-v1.6.83.apk",
+  "command": {
+   "op": "search",
+   "query": "one tower",
+   "page": 1
+  },
+  "routes": [
+   [
+    "mangas/genres",
+    "application/json",
+    "[{\"id\": \"1\", \"nombre\": \"Acci\\u00f3n\"}]"
+   ],
+   [
+    "mangas/scans",
+    "application/json",
+    "[{\"id\": 3, \"nombre\": \"Scan\"}]"
+   ],
+   [
+    "mangas/7",
+    "application/json",
+    "{\"uuid\": \"0b0e7a52-6c1d-4f65-9b61-2f6d1a7f2f11\", \"id\": 7, \"slug\": \"uno\", \"nombre\": \"Uno \", \"portada_url\": \"/assets/abc\", \"descripcion\": \"Una torre.\", \"estado\": \"curso\", \"tipo\": \"manwha\", \"nsfw\": true, \"nombre_alt_1\": \"One\", \"nombre_alt_2\": null, \"alt_titles\": [\"Eins\"], \"alternative_names\": null, \"autor\": \"A\", \"artista\": null, \"artist\": \"B\", \"anio_lanzamiento\": 2020, \"release_year\": null, \"fk_generos\": [{\"generos_id\": {\"id\": \"1\", \"nombre\": \"Acci\\u00f3n\"}}], \"fk_scans\": {\"nombre\": \"Scan\"}, \"valoracion_promedio\": \"4.50\", \"valoracion_total\": 12, \"capitulos\": [{\"numero\": 1.0, \"titulo\": null, \"temporada\": 1, \"estado\": \"publicado\", \"fecha_publicacion\": \"2026-11-01T00:00:00.000Z\", \"date_created\": null}, {\"numero\": 2.5, \"titulo\": \"Fin\", \"temporada\": 1, \"estado\": null, \"fecha_publicacion\": null, \"date_created\": \"2026-12-01T00:00:00Z\"}]}"
+   ],
+   [
+    "/mangas",
+    "application/json",
+    "{\"data\": [{\"uuid\": \"0b0e7a52-6c1d-4f65-9b61-2f6d1a7f2f11\", \"id\": 7, \"slug\": \"uno\", \"nombre\": \"Uno \", \"portada_url\": \"/assets/abc\", \"descripcion\": \"Una torre.\", \"estado\": \"curso\", \"tipo\": \"manwha\", \"nsfw\": true, \"nombre_alt_1\": \"One\", \"nombre_alt_2\": null, \"alt_titles\": [\"Eins\"], \"alternative_names\": null, \"autor\": \"A\", \"artista\": null, \"artist\": \"B\", \"anio_lanzamiento\": 2020, \"release_year\": null, \"fk_generos\": [{\"generos_id\": {\"id\": \"1\", \"nombre\": \"Acci\\u00f3n\"}}], \"fk_scans\": {\"nombre\": \"Scan\"}, \"valoracion_promedio\": \"4.50\", \"valoracion_total\": 12}], \"total_pages\": 3}"
+   ],
+   [
+    "/comic/",
+    "text/html; charset=utf-8",
+    "<html><body><script>self.__next_f.push([1,\"7:[\\\"$\\\", \\\"div\\\", null, {\\\"info\\\": {\\\"id\\\": 7, \\\"slug\\\": \\\"0b0e7a52-6c1d-4f65-9b61-2f6d1a7f2f11\\\", \\\"nombre\\\": \\\"Uno \\\", \\\"portada_url\\\": \\\"/assets/abc\\\", \\\"descripcion\\\": \\\"Una torre.\\\", \\\"estado\\\": \\\"curso\\\", \\\"tipo\\\": \\\"manwha\\\", \\\"nsfw\\\": true, \\\"nombre_alt_1\\\": \\\"One\\\", \\\"nombre_alt_2\\\": null, \\\"alt_titles\\\": [\\\"Eins\\\"], \\\"alternative_names\\\": null, \\\"autor\\\": \\\"A\\\", \\\"artista\\\": null, \\\"artist\\\": \\\"B\\\", \\\"anio_lanzamiento\\\": 2020, \\\"release_year\\\": null, \\\"fk_generos\\\": [{\\\"generos_id\\\": {\\\"id\\\": \\\"1\\\", \\\"nombre\\\": \\\"Acci\\\\u00f3n\\\"}}], \\\"fk_scans\\\": {\\\"nombre\\\": \\\"Scan\\\"}, \\\"valoracion_promedio\\\": \\\"4.50\\\", \\\"valoracion_total\\\": 12, \\\"friendly_slug\\\": \\\"uno\\\"}, \\\"packedChapters\\\": \\\"CCY9CfbZqbxNbzbwZAf00owOcTQ0FuDilqj9JS7SnYmfGGal1zcWPUtpQN/wCy+n0xIRLtPyX+xbWSxC32fm3BppttLH0tXGLDsZnHZ5cDfZ3olsBzgpTF8oKRtLA0nd7NpM/11+1EeAwW5SPehutXr7lew1ErRfB/02IY3giGaJzFe5o52aEyFSqwyb4N73x1SdvxHDjVcC2FYM1E5aPe1dI8pqwp8DU5+cnXXFGn2GfaHdQYZUD6JztVN6lwvdIe9Au3f+D78v1xk4X1ci590+IkgFfCjFbFtdbqMr2ptsL33IpzID+3GMNNkr5hVligD6mYG9EtjqagAGX0HAFc4pfpqZhxuqh4kfITgKL1+s68+o\\\"}]\\n\"])</script></body></html>"
+   ]
+  ],
+  "expect": {
+   "/mangas/0/url": "uno",
+   "/mangas/0/title": "Uno",
+   "/hasNext": true
+  }
+ },
+ {
+  "apk": "tachiyomi-es.templescanesp-v1.6.83.apk",
+  "command": {
+   "op": "book",
+   "manga": {
+    "url": "uno",
+    "title": "Uno"
+   }
+  },
+  "routes": [
+   [
+    "mangas/genres",
+    "application/json",
+    "[{\"id\": \"1\", \"nombre\": \"Acci\\u00f3n\"}]"
+   ],
+   [
+    "mangas/scans",
+    "application/json",
+    "[{\"id\": 3, \"nombre\": \"Scan\"}]"
+   ],
+   [
+    "mangas/7",
+    "application/json",
+    "{\"uuid\": \"0b0e7a52-6c1d-4f65-9b61-2f6d1a7f2f11\", \"id\": 7, \"slug\": \"uno\", \"nombre\": \"Uno \", \"portada_url\": \"/assets/abc\", \"descripcion\": \"Una torre.\", \"estado\": \"curso\", \"tipo\": \"manwha\", \"nsfw\": true, \"nombre_alt_1\": \"One\", \"nombre_alt_2\": null, \"alt_titles\": [\"Eins\"], \"alternative_names\": null, \"autor\": \"A\", \"artista\": null, \"artist\": \"B\", \"anio_lanzamiento\": 2020, \"release_year\": null, \"fk_generos\": [{\"generos_id\": {\"id\": \"1\", \"nombre\": \"Acci\\u00f3n\"}}], \"fk_scans\": {\"nombre\": \"Scan\"}, \"valoracion_promedio\": \"4.50\", \"valoracion_total\": 12, \"capitulos\": [{\"numero\": 1.0, \"titulo\": null, \"temporada\": 1, \"estado\": \"publicado\", \"fecha_publicacion\": \"2026-11-01T00:00:00.000Z\", \"date_created\": null}, {\"numero\": 2.5, \"titulo\": \"Fin\", \"temporada\": 1, \"estado\": null, \"fecha_publicacion\": null, \"date_created\": \"2026-12-01T00:00:00Z\"}]}"
+   ],
+   [
+    "/mangas",
+    "application/json",
+    "{\"data\": [{\"uuid\": \"0b0e7a52-6c1d-4f65-9b61-2f6d1a7f2f11\", \"id\": 7, \"slug\": \"uno\", \"nombre\": \"Uno \", \"portada_url\": \"/assets/abc\", \"descripcion\": \"Una torre.\", \"estado\": \"curso\", \"tipo\": \"manwha\", \"nsfw\": true, \"nombre_alt_1\": \"One\", \"nombre_alt_2\": null, \"alt_titles\": [\"Eins\"], \"alternative_names\": null, \"autor\": \"A\", \"artista\": null, \"artist\": \"B\", \"anio_lanzamiento\": 2020, \"release_year\": null, \"fk_generos\": [{\"generos_id\": {\"id\": \"1\", \"nombre\": \"Acci\\u00f3n\"}}], \"fk_scans\": {\"nombre\": \"Scan\"}, \"valoracion_promedio\": \"4.50\", \"valoracion_total\": 12}], \"total_pages\": 3}"
+   ],
+   [
+    "/comic/",
+    "text/html; charset=utf-8",
+    "<html><body><script>self.__next_f.push([1,\"7:[\\\"$\\\", \\\"div\\\", null, {\\\"info\\\": {\\\"id\\\": 7, \\\"slug\\\": \\\"0b0e7a52-6c1d-4f65-9b61-2f6d1a7f2f11\\\", \\\"nombre\\\": \\\"Uno \\\", \\\"portada_url\\\": \\\"/assets/abc\\\", \\\"descripcion\\\": \\\"Una torre.\\\", \\\"estado\\\": \\\"curso\\\", \\\"tipo\\\": \\\"manwha\\\", \\\"nsfw\\\": true, \\\"nombre_alt_1\\\": \\\"One\\\", \\\"nombre_alt_2\\\": null, \\\"alt_titles\\\": [\\\"Eins\\\"], \\\"alternative_names\\\": null, \\\"autor\\\": \\\"A\\\", \\\"artista\\\": null, \\\"artist\\\": \\\"B\\\", \\\"anio_lanzamiento\\\": 2020, \\\"release_year\\\": null, \\\"fk_generos\\\": [{\\\"generos_id\\\": {\\\"id\\\": \\\"1\\\", \\\"nombre\\\": \\\"Acci\\\\u00f3n\\\"}}], \\\"fk_scans\\\": {\\\"nombre\\\": \\\"Scan\\\"}, \\\"valoracion_promedio\\\": \\\"4.50\\\", \\\"valoracion_total\\\": 12, \\\"friendly_slug\\\": \\\"uno\\\"}, \\\"packedChapters\\\": \\\"CCY9CfbZqbxNbzbwZAf00owOcTQ0FuDilqj9JS7SnYmfGGal1zcWPUtpQN/wCy+n0xIRLtPyX+xbWSxC32fm3BppttLH0tXGLDsZnHZ5cDfZ3olsBzgpTF8oKRtLA0nd7NpM/11+1EeAwW5SPehutXr7lew1ErRfB/02IY3giGaJzFe5o52aEyFSqwyb4N73x1SdvxHDjVcC2FYM1E5aPe1dI8pqwp8DU5+cnXXFGn2GfaHdQYZUD6JztVN6lwvdIe9Au3f+D78v1xk4X1ci590+IkgFfCjFbFtdbqMr2ptsL33IpzID+3GMNNkr5hVligD6mYG9EtjqagAGX0HAFc4pfpqZhxuqh4kfITgKL1+s68+o\\\"}]\\n\"])</script></body></html>"
+   ]
+  ],
+  "expect": {
+   "/manga/title": "Uno",
+   "/manga/artist": "B",
+   "/chapters/0/url": "uno/2.5"
+  }
+ },
+ {
+  "apk": "tachiyomi-ru.rutoki-v1.6.0.apk",
+  "command": {
+   "op": "popular",
+   "page": 1
+  },
+  "routes": [
+   [
+    "re/m.php",
+    "text/html; charset=utf-8",
+    "TCtxIgo6FRRdFTAwPxkkARlnb3MeaT0dU1A5L3ZzMg5YJWUiQSMoWkNDbmpoCyxISzVjcExtfAwEVWd9IA4gXAw3ICZcRDhHS1pyaVwEYUgQcB4lBiA6WXBEYCxiS05KHjJoO1dnbB5JB29od0M/FhdSQzEcOmwzClB2aCx/cRNAZTgNR3krXgl/OHowH3UgRDdrMVsXKR4HAzVnGi5/cE4="
+   ],
+   [
+    "re/s.php",
+    "text/html; charset=utf-8",
+    "fXNRLzIrcSZQZX4oPnRhMBR+b2VtOVQyHCESMgclDyJuNzZ4eTJQKGE/MXg1PWQzdycwKmg8NzIEb0ZyDm9oJywxIGMYJH8/J3MxdnJlKTMyc2JzM3stMH00MnRMdmR5YGU="
+   ],
+   [
+    "re/e.php",
+    "text/html; charset=utf-8",
+    "ZwFFS2hmQH1ueSUPI3Z0XTszR1QNdwMLNwJ5EQRvJSt7bDQIOmQNODwXBExHUU4cAzwRIjpGSEMwXWkfX1FuHTl1Qi0eZH15YyV0P01WDhkqPgpDMCwvIiMmK1QUfhxcNXhQEDNzQnsLDw5XbVtjOWh1Dx4hJEs9OxV9CkduMlExCCMLTVkMIgwVKBkHAC4hQCVCbHBpMzNQXgR5bzV6Yj5qUVEuKTx5VBs8IEhwZFUmA3BLDhoXJS48MyBFLGsKa20pJh0/VlV/MkBKVzR7NkoBcxc/dRREQggWQlNBSUUiQwUjZSEVRU9d"
+   ],
+   [
+    "manga/m12c1",
+    "text/html; charset=utf-8",
+    "<html><body><div id=\"xftgmd\" data-kyhwme=\"=EVXWx^2TUtxF\"></div></body></html>"
+   ],
+   [
+    "manga/m12",
+    "text/html; charset=utf-8",
+    "<html><body><div id=\"c-c-mm-i-l-image\"><img src=\"/p/1.jpg\"></div><div id=\"c-c-mm-i-right\"><h1 id=\"c-c-mm-i-r-name\">Один • Uno</h1><span id=\"c-c-mm-i-r-r-votes\">(1 234)</span><span id=\"c-c-mm-i-r-r-score\">8.7</span><div class=\"c-c-mm-manga-type-badge\"><span>Манхва</span></div><div class=\"c-c-m-lu-m-i-genres\"><div>Боевик</div></div><div><span>Выпуск:</span><span>2020</span></div></div><div id=\"c-c-mm-d-desc\">Башня.</div>\n<script>document.getElementById('c-c-mm-i-r-eng-name').textContent=\"One \\\"Tower\\\"\";</script><div id=\"c-c-mm-c-tabs\"><span data-tab=\"our\">Rutoki</span></div>\n<div id=\"c-c-mm-c-l-lines\"><div class=\"c-c-mm-c-l-l-line c-c-mm-c-l-l-header\"></div><div class=\"c-c-mm-c-l-l-line\"><a href=\"/manga/m12c1\"></a><span title=\"Глава\">1</span><span title=\"Загружена\">1 декабря 2026</span></div><div class=\"c-c-mm-c-l-l-line\"><a href=\"/manga/m12c2\"></a><span title=\"Глава\">2</span><span title=\"Загружена\">Сегодня</span></div></div></body></html>"
+   ],
+   [
+    "rutoki",
+    "text/html; charset=utf-8",
+    "<html><body><div id=\"jwprqzo\" data-kyhwme=\"=AUVHRlXWJEVTcQE\"></div><div id=\"c-c-m-last-first\"><a class=\"c-c-m-lp-manga\" href=\"/manga/m12-odin\"><img src=\"/p/1.jpg\"><div class=\"c-c-m-lp-m-title\" title=\"Один\"></div></a></div><label class=\"sp-m-l-c-g-g-label\" data-g=\"3\">Боевик</label></body></html>"
+   ]
+  ],
+  "expect": {
+   "/mangas/0/title": "Один"
+  }
+ },
+ {
+  "apk": "tachiyomi-ru.rutoki-v1.6.0.apk",
+  "command": {
+   "op": "latest",
+   "page": 1
+  },
+  "routes": [
+   [
+    "re/m.php",
+    "text/html; charset=utf-8",
+    "TCtxIgo6FRRdFTAwPxkkARlnb3MeaT0dU1A5L3ZzMg5YJWUiQSMoWkNDbmpoCyxISzVjcExtfAwEVWd9IA4gXAw3ICZcRDhHS1pyaVwEYUgQcB4lBiA6WXBEYCxiS05KHjJoO1dnbB5JB29od0M/FhdSQzEcOmwzClB2aCx/cRNAZTgNR3krXgl/OHowH3UgRDdrMVsXKR4HAzVnGi5/cE4="
+   ],
+   [
+    "re/s.php",
+    "text/html; charset=utf-8",
+    "fXNRLzIrcSZQZX4oPnRhMBR+b2VtOVQyHCESMgclDyJuNzZ4eTJQKGE/MXg1PWQzdycwKmg8NzIEb0ZyDm9oJywxIGMYJH8/J3MxdnJlKTMyc2JzM3stMH00MnRMdmR5YGU="
+   ],
+   [
+    "re/e.php",
+    "text/html; charset=utf-8",
+    "ZwFFS2hmQH1ueSUPI3Z0XTszR1QNdwMLNwJ5EQRvJSt7bDQIOmQNODwXBExHUU4cAzwRIjpGSEMwXWkfX1FuHTl1Qi0eZH15YyV0P01WDhkqPgpDMCwvIiMmK1QUfhxcNXhQEDNzQnsLDw5XbVtjOWh1Dx4hJEs9OxV9CkduMlExCCMLTVkMIgwVKBkHAC4hQCVCbHBpMzNQXgR5bzV6Yj5qUVEuKTx5VBs8IEhwZFUmA3BLDhoXJS48MyBFLGsKa20pJh0/VlV/MkBKVzR7NkoBcxc/dRREQggWQlNBSUUiQwUjZSEVRU9d"
+   ],
+   [
+    "manga/m12c1",
+    "text/html; charset=utf-8",
+    "<html><body><div id=\"xftgmd\" data-kyhwme=\"=EVXWx^2TUtxF\"></div></body></html>"
+   ],
+   [
+    "manga/m12",
+    "text/html; charset=utf-8",
+    "<html><body><div id=\"c-c-mm-i-l-image\"><img src=\"/p/1.jpg\"></div><div id=\"c-c-mm-i-right\"><h1 id=\"c-c-mm-i-r-name\">Один • Uno</h1><span id=\"c-c-mm-i-r-r-votes\">(1 234)</span><span id=\"c-c-mm-i-r-r-score\">8.7</span><div class=\"c-c-mm-manga-type-badge\"><span>Манхва</span></div><div class=\"c-c-m-lu-m-i-genres\"><div>Боевик</div></div><div><span>Выпуск:</span><span>2020</span></div></div><div id=\"c-c-mm-d-desc\">Башня.</div>\n<script>document.getElementById('c-c-mm-i-r-eng-name').textContent=\"One \\\"Tower\\\"\";</script><div id=\"c-c-mm-c-tabs\"><span data-tab=\"our\">Rutoki</span></div>\n<div id=\"c-c-mm-c-l-lines\"><div class=\"c-c-mm-c-l-l-line c-c-mm-c-l-l-header\"></div><div class=\"c-c-mm-c-l-l-line\"><a href=\"/manga/m12c1\"></a><span title=\"Глава\">1</span><span title=\"Загружена\">1 декабря 2026</span></div><div class=\"c-c-mm-c-l-l-line\"><a href=\"/manga/m12c2\"></a><span title=\"Глава\">2</span><span title=\"Загружена\">Сегодня</span></div></div></body></html>"
+   ],
+   [
+    "rutoki",
+    "text/html; charset=utf-8",
+    "<html><body><div id=\"jwprqzo\" data-kyhwme=\"=AUVHRlXWJEVTcQE\"></div><div id=\"c-c-m-last-first\"><a class=\"c-c-m-lp-manga\" href=\"/manga/m12-odin\"><img src=\"/p/1.jpg\"><div class=\"c-c-m-lp-m-title\" title=\"Один\"></div></a></div><label class=\"sp-m-l-c-g-g-label\" data-g=\"3\">Боевик</label></body></html>"
+   ]
+  ],
+  "expect": {
+   "/mangas/0/genre": "Боевик"
+  }
+ },
+ {
+  "apk": "tachiyomi-ru.rutoki-v1.6.0.apk",
+  "command": {
+   "op": "search",
+   "query": "one tower",
+   "page": 1
+  },
+  "routes": [
+   [
+    "re/m.php",
+    "text/html; charset=utf-8",
+    "TCtxIgo6FRRdFTAwPxkkARlnb3MeaT0dU1A5L3ZzMg5YJWUiQSMoWkNDbmpoCyxISzVjcExtfAwEVWd9IA4gXAw3ICZcRDhHS1pyaVwEYUgQcB4lBiA6WXBEYCxiS05KHjJoO1dnbB5JB29od0M/FhdSQzEcOmwzClB2aCx/cRNAZTgNR3krXgl/OHowH3UgRDdrMVsXKR4HAzVnGi5/cE4="
+   ],
+   [
+    "re/s.php",
+    "text/html; charset=utf-8",
+    "fXNRLzIrcSZQZX4oPnRhMBR+b2VtOVQyHCESMgclDyJuNzZ4eTJQKGE/MXg1PWQzdycwKmg8NzIEb0ZyDm9oJywxIGMYJH8/J3MxdnJlKTMyc2JzM3stMH00MnRMdmR5YGU="
+   ],
+   [
+    "re/e.php",
+    "text/html; charset=utf-8",
+    "ZwFFS2hmQH1ueSUPI3Z0XTszR1QNdwMLNwJ5EQRvJSt7bDQIOmQNODwXBExHUU4cAzwRIjpGSEMwXWkfX1FuHTl1Qi0eZH15YyV0P01WDhkqPgpDMCwvIiMmK1QUfhxcNXhQEDNzQnsLDw5XbVtjOWh1Dx4hJEs9OxV9CkduMlExCCMLTVkMIgwVKBkHAC4hQCVCbHBpMzNQXgR5bzV6Yj5qUVEuKTx5VBs8IEhwZFUmA3BLDhoXJS48MyBFLGsKa20pJh0/VlV/MkBKVzR7NkoBcxc/dRREQggWQlNBSUUiQwUjZSEVRU9d"
+   ],
+   [
+    "manga/m12c1",
+    "text/html; charset=utf-8",
+    "<html><body><div id=\"xftgmd\" data-kyhwme=\"=EVXWx^2TUtxF\"></div></body></html>"
+   ],
+   [
+    "manga/m12",
+    "text/html; charset=utf-8",
+    "<html><body><div id=\"c-c-mm-i-l-image\"><img src=\"/p/1.jpg\"></div><div id=\"c-c-mm-i-right\"><h1 id=\"c-c-mm-i-r-name\">Один • Uno</h1><span id=\"c-c-mm-i-r-r-votes\">(1 234)</span><span id=\"c-c-mm-i-r-r-score\">8.7</span><div class=\"c-c-mm-manga-type-badge\"><span>Манхва</span></div><div class=\"c-c-m-lu-m-i-genres\"><div>Боевик</div></div><div><span>Выпуск:</span><span>2020</span></div></div><div id=\"c-c-mm-d-desc\">Башня.</div>\n<script>document.getElementById('c-c-mm-i-r-eng-name').textContent=\"One \\\"Tower\\\"\";</script><div id=\"c-c-mm-c-tabs\"><span data-tab=\"our\">Rutoki</span></div>\n<div id=\"c-c-mm-c-l-lines\"><div class=\"c-c-mm-c-l-l-line c-c-mm-c-l-l-header\"></div><div class=\"c-c-mm-c-l-l-line\"><a href=\"/manga/m12c1\"></a><span title=\"Глава\">1</span><span title=\"Загружена\">1 декабря 2026</span></div><div class=\"c-c-mm-c-l-l-line\"><a href=\"/manga/m12c2\"></a><span title=\"Глава\">2</span><span title=\"Загружена\">Сегодня</span></div></div></body></html>"
+   ],
+   [
+    "rutoki",
+    "text/html; charset=utf-8",
+    "<html><body><div id=\"jwprqzo\" data-kyhwme=\"=AUVHRlXWJEVTcQE\"></div><div id=\"c-c-m-last-first\"><a class=\"c-c-m-lp-manga\" href=\"/manga/m12-odin\"><img src=\"/p/1.jpg\"><div class=\"c-c-m-lp-m-title\" title=\"Один\"></div></a></div><label class=\"sp-m-l-c-g-g-label\" data-g=\"3\">Боевик</label></body></html>"
+   ]
+  ],
+  "expect": {
+   "/mangas/0/url": "m12"
+  }
+ },
+ {
+  "apk": "tachiyomi-ru.rutoki-v1.6.0.apk",
+  "command": {
+   "op": "book",
+   "manga": {
+    "url": "m12",
+    "title": "Один"
+   }
+  },
+  "routes": [
+   [
+    "re/m.php",
+    "text/html; charset=utf-8",
+    "TCtxIgo6FRRdFTAwPxkkARlnb3MeaT0dU1A5L3ZzMg5YJWUiQSMoWkNDbmpoCyxISzVjcExtfAwEVWd9IA4gXAw3ICZcRDhHS1pyaVwEYUgQcB4lBiA6WXBEYCxiS05KHjJoO1dnbB5JB29od0M/FhdSQzEcOmwzClB2aCx/cRNAZTgNR3krXgl/OHowH3UgRDdrMVsXKR4HAzVnGi5/cE4="
+   ],
+   [
+    "re/s.php",
+    "text/html; charset=utf-8",
+    "fXNRLzIrcSZQZX4oPnRhMBR+b2VtOVQyHCESMgclDyJuNzZ4eTJQKGE/MXg1PWQzdycwKmg8NzIEb0ZyDm9oJywxIGMYJH8/J3MxdnJlKTMyc2JzM3stMH00MnRMdmR5YGU="
+   ],
+   [
+    "re/e.php",
+    "text/html; charset=utf-8",
+    "ZwFFS2hmQH1ueSUPI3Z0XTszR1QNdwMLNwJ5EQRvJSt7bDQIOmQNODwXBExHUU4cAzwRIjpGSEMwXWkfX1FuHTl1Qi0eZH15YyV0P01WDhkqPgpDMCwvIiMmK1QUfhxcNXhQEDNzQnsLDw5XbVtjOWh1Dx4hJEs9OxV9CkduMlExCCMLTVkMIgwVKBkHAC4hQCVCbHBpMzNQXgR5bzV6Yj5qUVEuKTx5VBs8IEhwZFUmA3BLDhoXJS48MyBFLGsKa20pJh0/VlV/MkBKVzR7NkoBcxc/dRREQggWQlNBSUUiQwUjZSEVRU9d"
+   ],
+   [
+    "manga/m12c1",
+    "text/html; charset=utf-8",
+    "<html><body><div id=\"xftgmd\" data-kyhwme=\"=EVXWx^2TUtxF\"></div></body></html>"
+   ],
+   [
+    "manga/m12",
+    "text/html; charset=utf-8",
+    "<html><body><div id=\"c-c-mm-i-l-image\"><img src=\"/p/1.jpg\"></div><div id=\"c-c-mm-i-right\"><h1 id=\"c-c-mm-i-r-name\">Один • Uno</h1><span id=\"c-c-mm-i-r-r-votes\">(1 234)</span><span id=\"c-c-mm-i-r-r-score\">8.7</span><div class=\"c-c-mm-manga-type-badge\"><span>Манхва</span></div><div class=\"c-c-m-lu-m-i-genres\"><div>Боевик</div></div><div><span>Выпуск:</span><span>2020</span></div></div><div id=\"c-c-mm-d-desc\">Башня.</div>\n<script>document.getElementById('c-c-mm-i-r-eng-name').textContent=\"One \\\"Tower\\\"\";</script><div id=\"c-c-mm-c-tabs\"><span data-tab=\"our\">Rutoki</span></div>\n<div id=\"c-c-mm-c-l-lines\"><div class=\"c-c-mm-c-l-l-line c-c-mm-c-l-l-header\"></div><div class=\"c-c-mm-c-l-l-line\"><a href=\"/manga/m12c1\"></a><span title=\"Глава\">1</span><span title=\"Загружена\">1 декабря 2026</span></div><div class=\"c-c-mm-c-l-l-line\"><a href=\"/manga/m12c2\"></a><span title=\"Глава\">2</span><span title=\"Загружена\">Сегодня</span></div></div></body></html>"
+   ],
+   [
+    "rutoki",
+    "text/html; charset=utf-8",
+    "<html><body><div id=\"jwprqzo\" data-kyhwme=\"=AUVHRlXWJEVTcQE\"></div><div id=\"c-c-m-last-first\"><a class=\"c-c-m-lp-manga\" href=\"/manga/m12-odin\"><img src=\"/p/1.jpg\"><div class=\"c-c-m-lp-m-title\" title=\"Один\"></div></a></div><label class=\"sp-m-l-c-g-g-label\" data-g=\"3\">Боевик</label></body></html>"
+   ]
+  ],
+  "expect": {
+   "/manga/genre": "Манхва, Боевик",
+   "/chapters/1/url": "m12c1"
+  }
+ },
+ {
+  "apk": "tachiyomi-ru.rutoki-v1.6.0.apk",
+  "command": {
+   "op": "pages",
+   "chapter": {
+    "url": "m12c1",
+    "name": "1"
+   }
+  },
+  "routes": [
+   [
+    "re/m.php",
+    "text/html; charset=utf-8",
+    "TCtxIgo6FRRdFTAwPxkkARlnb3MeaT0dU1A5L3ZzMg5YJWUiQSMoWkNDbmpoCyxISzVjcExtfAwEVWd9IA4gXAw3ICZcRDhHS1pyaVwEYUgQcB4lBiA6WXBEYCxiS05KHjJoO1dnbB5JB29od0M/FhdSQzEcOmwzClB2aCx/cRNAZTgNR3krXgl/OHowH3UgRDdrMVsXKR4HAzVnGi5/cE4="
+   ],
+   [
+    "re/s.php",
+    "text/html; charset=utf-8",
+    "fXNRLzIrcSZQZX4oPnRhMBR+b2VtOVQyHCESMgclDyJuNzZ4eTJQKGE/MXg1PWQzdycwKmg8NzIEb0ZyDm9oJywxIGMYJH8/J3MxdnJlKTMyc2JzM3stMH00MnRMdmR5YGU="
+   ],
+   [
+    "re/e.php",
+    "text/html; charset=utf-8",
+    "ZwFFS2hmQH1ueSUPI3Z0XTszR1QNdwMLNwJ5EQRvJSt7bDQIOmQNODwXBExHUU4cAzwRIjpGSEMwXWkfX1FuHTl1Qi0eZH15YyV0P01WDhkqPgpDMCwvIiMmK1QUfhxcNXhQEDNzQnsLDw5XbVtjOWh1Dx4hJEs9OxV9CkduMlExCCMLTVkMIgwVKBkHAC4hQCVCbHBpMzNQXgR5bzV6Yj5qUVEuKTx5VBs8IEhwZFUmA3BLDhoXJS48MyBFLGsKa20pJh0/VlV/MkBKVzR7NkoBcxc/dRREQggWQlNBSUUiQwUjZSEVRU9d"
+   ],
+   [
+    "manga/m12c1",
+    "text/html; charset=utf-8",
+    "<html><body><div id=\"xftgmd\" data-kyhwme=\"=EVXWx^2TUtxF\"></div></body></html>"
+   ],
+   [
+    "manga/m12",
+    "text/html; charset=utf-8",
+    "<html><body><div id=\"c-c-mm-i-l-image\"><img src=\"/p/1.jpg\"></div><div id=\"c-c-mm-i-right\"><h1 id=\"c-c-mm-i-r-name\">Один • Uno</h1><span id=\"c-c-mm-i-r-r-votes\">(1 234)</span><span id=\"c-c-mm-i-r-r-score\">8.7</span><div class=\"c-c-mm-manga-type-badge\"><span>Манхва</span></div><div class=\"c-c-m-lu-m-i-genres\"><div>Боевик</div></div><div><span>Выпуск:</span><span>2020</span></div></div><div id=\"c-c-mm-d-desc\">Башня.</div>\n<script>document.getElementById('c-c-mm-i-r-eng-name').textContent=\"One \\\"Tower\\\"\";</script><div id=\"c-c-mm-c-tabs\"><span data-tab=\"our\">Rutoki</span></div>\n<div id=\"c-c-mm-c-l-lines\"><div class=\"c-c-mm-c-l-l-line c-c-mm-c-l-l-header\"></div><div class=\"c-c-mm-c-l-l-line\"><a href=\"/manga/m12c1\"></a><span title=\"Глава\">1</span><span title=\"Загружена\">1 декабря 2026</span></div><div class=\"c-c-mm-c-l-l-line\"><a href=\"/manga/m12c2\"></a><span title=\"Глава\">2</span><span title=\"Загружена\">Сегодня</span></div></div></body></html>"
+   ],
+   [
+    "rutoki",
+    "text/html; charset=utf-8",
+    "<html><body><div id=\"jwprqzo\" data-kyhwme=\"=AUVHRlXWJEVTcQE\"></div><div id=\"c-c-m-last-first\"><a class=\"c-c-m-lp-manga\" href=\"/manga/m12-odin\"><img src=\"/p/1.jpg\"><div class=\"c-c-m-lp-m-title\" title=\"Один\"></div></a></div><label class=\"sp-m-l-c-g-g-label\" data-g=\"3\">Боевик</label></body></html>"
+   ]
+  ],
+  "expect": {
+   "/0/imageURL": "https://cdn2.example.com/m12/1/0.jpeg"
+  }
+ },
+ {
+  "apk": "tachiyomi-pt.sakuramangas-v1.6.6.apk",
+  "command": {
+   "op": "latest",
+   "page": 1
+  },
+  "routes": [
+   [
+    "home_ultimo",
+    "application/json",
+    "[{\"titulo\": \"Um\", \"url_manga\": \"/obras/um\"}]"
+   ],
+   [
+    "obras__buscar",
+    "application/json",
+    "{\"payload\": \"nWO6rJiu2MH4pItTgIqGhIyA1LP0262MxkVaXfGxioJ9jf+2yqdGt+N69LiPq/L3+JZlgGNZ/7mWuVLVd2Jf\"}"
+   ],
+   [
+    "/obras/",
+    "text/html; charset=utf-8",
+    "<html><head><meta name=\"csrf-token\" content=\"tok2\"></head><body><div id=\"generos-badges\"><span class=\"genre-chip\" data-value=\"Ação\"></span></div><div id=\"temas-badges\"><span class=\"genre-chip\" data-value=\"Magia\"></span></div></body></html>"
+   ],
+   [
+    "sakuramangas",
+    "text/html; charset=utf-8",
+    "<html><head><meta csrf-token=\"tok1\"></head></html>"
+   ]
+  ],
+  "expect": {
+   "/mangas/0/url": "/obras/um"
+  }
+ },
+ {
+  "apk": "tachiyomi-pt.sakuramangas-v1.6.6.apk",
+  "command": {
+   "op": "search",
+   "query": "one tower",
+   "page": 1
+  },
+  "routes": [
+   [
+    "home_ultimo",
+    "application/json",
+    "[{\"titulo\": \"Um\", \"url_manga\": \"/obras/um\"}]"
+   ],
+   [
+    "obras__buscar",
+    "application/json",
+    "{\"payload\": \"nWO6rJiu2MH4pItTgIqGhIyA1LP0262MxkVaXfGxioJ9jf+2yqdGt+N69LiPq/L3+JZlgGNZ/7mWuVLVd2Jf\"}"
+   ],
+   [
+    "/obras/",
+    "text/html; charset=utf-8",
+    "<html><head><meta name=\"csrf-token\" content=\"tok2\"></head><body><div id=\"generos-badges\"><span class=\"genre-chip\" data-value=\"Ação\"></span></div><div id=\"temas-badges\"><span class=\"genre-chip\" data-value=\"Magia\"></span></div></body></html>"
+   ],
+   [
+    "sakuramangas",
+    "text/html; charset=utf-8",
+    "<html><head><meta csrf-token=\"tok1\"></head></html>"
+   ]
+  ],
+  "expect": {
+   "/mangas/0/title": "Um",
+   "/hasNext": true
+  }
+ },
+ {
+  "apk": "tachiyomi-pt.sakuramangas-v1.6.6.apk",
+  "command": {
+   "op": "book",
+   "manga": {
+    "url": "/obras/um",
+    "title": "Um"
+   }
+  },
+  "routes": [
+   [
+    "home_ultimo",
+    "application/json",
+    "[{\"titulo\": \"Um\", \"url_manga\": \"/obras/um\"}]"
+   ],
+   [
+    "obras__buscar",
+    "application/json",
+    "{\"payload\": \"nWO6rJiu2MH4pItTgIqGhIyA1LP0262MxkVaXfGxioJ9jf+2yqdGt+N69LiPq/L3+JZlgGNZ/7mWuVLVd2Jf\"}"
+   ],
+   [
+    "/obras/",
+    "text/html; charset=utf-8",
+    "<html><head><meta name=\"csrf-token\" content=\"tok2\"></head><body><div id=\"generos-badges\"><span class=\"genre-chip\" data-value=\"Ação\"></span></div><div id=\"temas-badges\"><span class=\"genre-chip\" data-value=\"Magia\"></span></div></body></html>"
+   ],
+   [
+    "sakuramangas",
+    "text/html; charset=utf-8",
+    "<html><head><meta csrf-token=\"tok1\"></head></html>"
+   ]
+  ],
+  "expect": {
+   "/manga/author": "A",
+   "/chapters/0/name": "Capítulo 2 - Fim",
+   "/chapters/1/url": "/obras/um/1"
+  },
+  "browser": {
+   "events": [
+    {
+     "type": "request",
+     "requestID": 1,
+     "url": "$URL",
+     "method": "GET",
+     "headers": [
+      [
+       "Accept",
+       "text/html"
+      ]
+     ],
+     "mainFrame": true
+    },
+    {
+     "type": "started",
+     "url": "$URL"
+    },
+    {
+     "type": "request",
+     "requestID": 0,
+     "observed": true,
+     "url": "https://sakuramangas.org/dist/a.js",
+     "method": "GET",
+     "headers": [
+      [
+       "Accept",
+       "*/*"
+      ]
+     ],
+     "mainFrame": false
+    },
+    {
+     "type": "finished",
+     "url": "$URL"
+    }
+   ],
+   "value": "{\"html\": \"<html><body><h1 class=\\\"h1-titulo\\\">Um</h1><span class=\\\"autor\\\">A</span><span id=\\\"status\\\">Em andamento</span><span id=\\\"classificacao\\\">Sugestivo</span><span class=\\\"nota\\\">9.8 (1.6k)</span><div class=\\\"sinopse\\\">Uma torre. <a>mais</a></div><div class=\\\"generos\\\"><a>A\\u00e7\\u00e3o</a></div><span id=\\\"publisher-name\\\">Pub</span><a id=\\\"publisher-link\\\" href=\\\"https://p.example\\\"></a><span id=\\\"ano\\\">2020</span><span id=\\\"demografia\\\">Seinen</span><span class=\\\"views\\\">12k</span><span class=\\\"follows\\\">300</span><a class=\\\"related-item\\\" href=\\\"https://sakuramangas.org/obras/dois\\\">Dois</a>\\n<div class=\\\"chapter-group\\\"><span class=\\\"title-text\\\">Cap\\u00edtulo 2</span><div class=\\\"chapter-item\\\" data-url=\\\"https://sakuramangas.org/obras/um/2\\\"><span class=\\\"subtitle-text\\\">Fim</span><span class=\\\"contributors\\\"><i data-full-name=\\\"Scan\\\"></i></span><span class=\\\"meta-info\\\"><i class=\\\"bi-clock\\\"></i>H\\u00e1 3 dias</span><span class=\\\"meta-info\\\"><i class=\\\"bi-eye\\\"></i>1.2k</span></div></div>\\n<div class=\\\"chapter-group\\\"><span class=\\\"title-text\\\">Cap\\u00edtulo 1</span><div class=\\\"chapter-item\\\" data-url=\\\"https://sakuramangas.org/obras/um/1\\\"><span class=\\\"meta-info\\\"><i class=\\\"bi-clock\\\"></i>H\\u00e1 2 semanas</span></div></div></body></html>\"}"
+  }
+ },
+ {
+  "apk": "tachiyomi-en.templescan-v1.6.73.apk",
+  "command": {
+   "op": "popular",
+   "page": 1
+  },
+  "routes": [
+   [
+    "/comics",
+    "text/html",
+    "<html></html>"
+   ],
+   [
+    "/comic/",
+    "text/html",
+    "<html></html>"
+   ]
+  ],
+  "expect": {
+   "/mangas/0/title": "One Tower",
+   "/mangas/1/url": "/comic/two"
+  },
+  "browser": {
+   "events": [
+    {
+     "type": "request",
+     "requestID": 1,
+     "url": "$URL",
+     "method": "GET",
+     "headers": [
+      [
+       "Accept",
+       "text/html"
+      ]
+     ],
+     "mainFrame": true
+    },
+    {
+     "type": "started",
+     "url": "$URL"
+    },
+    {
+     "type": "request",
+     "requestID": 0,
+     "observed": true,
+     "url": "https://templecomic.com/_next/static/a.js",
+     "method": "GET",
+     "headers": [
+      [
+       "Accept",
+       "*/*"
+      ]
+     ],
+     "mainFrame": false
+    },
+    {
+     "type": "finished",
+     "url": "$URL"
+    }
+   ],
+   "value": "{\"cards\": [\"<main><div><img src=\\\"https://media.templetoons.com/covers/one.webp\\\"><span>Manhwa +18</span><a href=\\\"/comic/one\\\"><h2>One Tower</h2></a></div><div><img src=\\\"https://media.templetoons.com/covers/two.webp\\\"><span>Manga</span><a href=\\\"/comic/two\\\"><h2>Two Gates</h2></a></div></main>\"], \"results\": null}"
+  }
+ },
+ {
+  "apk": "tachiyomi-en.templescan-v1.6.73.apk",
+  "command": {
+   "op": "search",
+   "query": "one",
+   "page": 1
+  },
+  "routes": [
+   [
+    "/comics",
+    "text/html",
+    "<html></html>"
+   ],
+   [
+    "/comic/",
+    "text/html",
+    "<html></html>"
+   ]
+  ],
+  "expect": {
+   "/mangas/0/url": "/comic/one",
+   "/mangas/0/thumbnailURL": "https://media.templetoons.com/covers/one.webp",
+   "/mangas/1": null
+  },
+  "browser": {
+   "events": [
+    {
+     "type": "request",
+     "requestID": 1,
+     "url": "$URL",
+     "method": "GET",
+     "headers": [
+      [
+       "Accept",
+       "text/html"
+      ]
+     ],
+     "mainFrame": true
+    },
+    {
+     "type": "started",
+     "url": "$URL"
+    },
+    {
+     "type": "request",
+     "requestID": 0,
+     "observed": true,
+     "url": "https://templecomic.com/_next/static/a.js",
+     "method": "GET",
+     "headers": [
+      [
+       "Accept",
+       "*/*"
+      ]
+     ],
+     "mainFrame": false
+    },
+    {
+     "type": "finished",
+     "url": "$URL"
+    }
+   ],
+   "value": "{\"cards\": [\"<main><div><img src=\\\"https://media.templetoons.com/covers/one.webp\\\"><span>Manhwa +18</span><a href=\\\"/comic/one\\\"><h2>One Tower</h2></a></div><div><img src=\\\"https://media.templetoons.com/covers/two.webp\\\"><span>Manga</span><a href=\\\"/comic/two\\\"><h2>Two Gates</h2></a></div></main>\", \"<main><div><img src=\\\"https://media.templetoons.com/covers/one.webp\\\"><span>Manhwa +18</span><a href=\\\"/comic/one\\\"><h2>One Tower</h2></a></div><div><img src=\\\"https://media.templetoons.com/covers/two.webp\\\"><span>Manga</span><a href=\\\"/comic/two\\\"><h2>Two Gates</h2></a></div></main>\"], \"results\": \"<div role=\\\"listbox\\\"><a role=\\\"option\\\" href=\\\"/comic/one?x=1\\\"><img><span><span>One Tower</span><span>The One</span><span><span>Ongoing</span><span>Manhwa +18</span></span></span></a></div>\"}"
+  }
+ },
+ {
+  "apk": "tachiyomi-en.templescan-v1.6.73.apk",
+  "command": {
+   "op": "book",
+   "manga": {
+    "url": "/comic/one",
+    "title": "One"
+   }
+  },
+  "routes": [
+   [
+    "/comics",
+    "text/html",
+    "<html></html>"
+   ],
+   [
+    "/comic/",
+    "text/html",
+    "<html></html>"
+   ]
+  ],
+  "expect": {
+   "/manga/title": "One Tower",
+   "/chapters/0/name": "Chapter 2: The gate",
+   "/chapters/1/url": "/comic/one/chapter-1"
+  },
+  "browser": {
+   "events": [
+    {
+     "type": "request",
+     "requestID": 1,
+     "url": "$URL",
+     "method": "GET",
+     "headers": [
+      [
+       "Accept",
+       "text/html"
+      ]
+     ],
+     "mainFrame": true
+    },
+    {
+     "type": "started",
+     "url": "$URL"
+    },
+    {
+     "type": "request",
+     "requestID": 0,
+     "observed": true,
+     "url": "https://templecomic.com/_next/static/a.js",
+     "method": "GET",
+     "headers": [
+      [
+       "Accept",
+       "*/*"
+      ]
+     ],
+     "mainFrame": false
+    },
+    {
+     "type": "finished",
+     "url": "$URL"
+    }
+   ],
+   "value": "{\"html\": \"<html><head><script type=\\\"application/ld+json\\\">{\\\"@type\\\":\\\"WebSite\\\",\\\"name\\\":\\\"Temple\\\"}</script><script type=\\\"application/ld+json\\\">{\\\"@type\\\":\\\"ComicSeries\\\",\\\"image\\\":\\\"https://media.templetoons.com/covers/one.webp\\\",\\\"author\\\":{\\\"name\\\":\\\"A | B\\\"},\\\"alternateName\\\":\\\"Uno|Eins\\\",\\\"genre\\\":[\\\"Action\\\",\\\"+18\\\"]}</script></head><body><h1 id=\\\"series-title\\\">One Tower</h1><ul aria-label=\\\"Series stats\\\"><li>Ongoing</li><li><span title=\\\"1,234 views\\\">1.2K</span></li></ul><p id=\\\"series-synopsis-text\\\">A tower.</p><dl><dt>Author</dt><dd>A | B</dd><dt>Studio</dt><dd>S</dd><dt>Released</dt><dd>2024</dd></dl>\\n<a id=\\\"chapter-link-2\\\" href=\\\"/comic/one/chapter-2\\\"><div><span>Chapter 2</span><span>The gate</span><span><time datetime=\\\"2026-12-01T00:00:00.000Z\\\">Dec 1</time></span></div></a><a id=\\\"chapter-link-1\\\" href=\\\"/comic/one/chapter-1\\\"><div><span>Chapter 1</span><span><time datetime=\\\"2026-11-01T00:00:00.000Z\\\">Nov 1</time></span></div></a></body></html>\"}"
+  }
+ },
+ {
+  "apk": "tachiyomi-en.templescan-v1.6.73.apk",
+  "command": {
+   "op": "pages",
+   "chapter": {
+    "url": "/comic/one/chapter-1",
+    "name": "1"
+   }
+  },
+  "routes": [
+   [
+    "/comics",
+    "text/html",
+    "<html></html>"
+   ],
+   [
+    "/comic/",
+    "text/html",
+    "<html></html>"
+   ]
+  ],
+  "expect": {
+   "/1/imageURL": "https://media.templetoons.com/p/2.webp"
+  },
+  "browser": {
+   "events": [
+    {
+     "type": "request",
+     "requestID": 1,
+     "url": "$URL",
+     "method": "GET",
+     "headers": [
+      [
+       "Accept",
+       "text/html"
+      ]
+     ],
+     "mainFrame": true
+    },
+    {
+     "type": "started",
+     "url": "$URL"
+    },
+    {
+     "type": "request",
+     "requestID": 0,
+     "observed": true,
+     "url": "https://templecomic.com/_next/static/a.js",
+     "method": "GET",
+     "headers": [
+      [
+       "Accept",
+       "*/*"
+      ]
+     ],
+     "mainFrame": false
+    },
+    {
+     "type": "finished",
+     "url": "$URL"
+    }
+   ],
+   "value": "{\"pages\": [\"https://media.templetoons.com/p/1.webp\", \"https://media.templetoons.com/p/2.webp\"]}"
+  }
+ }
+]

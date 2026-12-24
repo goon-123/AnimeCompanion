@@ -61,10 +61,15 @@ mod json_compat;
 mod json_serializer_compat;
 mod jsoup_compat;
 mod jsoup_xml_compat;
+mod keiyoushi_runtime_compat;
+mod kotlin_base64_compat;
 mod kotlin_collection_compat;
 mod kotlin_runtime_compat;
 mod kotlin_text_compat;
 mod kotlin_type_compat;
+mod listed_gap_compat;
+#[cfg(test)]
+mod listed_source_tests;
 #[cfg(test)]
 mod live_probe_tests;
 mod local_date_compat;
@@ -85,6 +90,7 @@ mod platform_compat;
 mod platform_gap_compat;
 mod property_reference_compat;
 mod proto_encode_compat;
+mod proxy_compat;
 mod public_suffix_compat;
 mod quickjs_compat;
 mod redirect_compat;
@@ -1471,6 +1477,10 @@ fn prepare(apk: &[u8], command: &Command) -> Result<Keiyoushi, String> {
     lock_wait_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     extension_gap_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     shared_gap_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    proxy_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    keiyoushi_runtime_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    listed_gap_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
+    kotlin_base64_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     // Last: wraps whatever HTTP natives the modules above settled on.
     response_budget_compat::install(ext.ctx().vm()).map_err(|e| e.to_string())?;
     #[cfg(test)]

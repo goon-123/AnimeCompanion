@@ -277,20 +277,8 @@ final class SeriesMigrationUITests: XCTestCase {
         let saved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Saved series'"), object: save)
         XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 20), .completed, app.debugDescription)
     }
-    @MainActor private func openSourceMenu(_ app: XCUIApplication) {
-        let menu = app.buttons["manga-source-menu"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 10), app.debugDescription); menu.tap()
-        XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 10), "One tap opens the sources sheet\n" + app.debugDescription)
-    }
-    /// The sheet opens half height; its lower rows are a swipe away.
-    @MainActor private func tapSheetRow(_ app: XCUIApplication, _ id: String) {
-        let row = app.buttons[id].firstMatch, sheet = app.navigationBars["Sources"]
-        for _ in 0..<6 where !(row.exists && row.isHittable) {
-            let start = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: 260))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -240)))
-        }
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "Missing \(id)\n" + app.debugDescription); row.tap()
-    }
+    @MainActor private func openSourceMenu(_ app: XCUIApplication) { app.openSourcesSheet() }
+    @MainActor private func tapSheetRow(_ app: XCUIApplication, _ id: String) { app.revealSourcesRow(id).tap() }
     /// Menu items keep their identifier on most systems; the label is the fallback.
     @MainActor private func tapMenuItem(_ app: XCUIApplication, id: String, label: String) {
         let byID = app.buttons[id]

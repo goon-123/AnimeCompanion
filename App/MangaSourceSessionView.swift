@@ -187,7 +187,8 @@ struct MangaWebsiteBrowser: UIViewRepresentable {
       if (!widget && (has('#cf-error-details, .cf-error-details') || t.indexOf('you have been blocked') >= 0
           || text.indexOf('you have been blocked') >= 0 || t.indexOf('access denied') >= 0)) return 'blocked';
       if (widget || t.indexOf('just a moment') >= 0 || t.indexOf('attention required') >= 0 || t.indexOf('checking your browser') >= 0
-          || t.indexOf('ddos-guard') >= 0 || t.indexOf('un instant') >= 0) return 'challenge';
+          || t.indexOf('ddos-guard') >= 0 || t.indexOf('un instant') >= 0
+          || /^\\/challenge\\/?$/.test(location.pathname)) return 'challenge';
       return document.readyState === 'complete' ? 'clear' : 'loading';
     })()
     """

@@ -1004,6 +1004,69 @@ impl Drop for Markers {
     }
 }
 
+/// `element.select("> span")`: a leading combinator starts at the element
+/// itself, which the pinned selector engine doesn't know and answers with
+/// nothing. The receiver is marked while the rest of the selector runs.
+fn select_from(
+    vm: &mut Vm,
+    args: &[JValue],
+    entry: usize,
+    selector: &str,
+) -> Option<Result<JValue, NatErr>> {
+    let marker = format!(
+        "data-animecompanion-root-{}",
+        NEXT_MARKER.fetch_add(1, Ordering::Relaxed)
+    );
+    let anchored = anchor_leading_combinators(selector, &marker)?;
+    let (doc, roots) = match vm.payload_of(args[0])? {
+        Native::JsoupElement { doc, id } => (doc, vec![id]),
+        Native::JsoupElements { doc, ids } => (doc, ids),
+        _ => return None,
+    };
+    let mut markers = Markers {
+        doc,
+        changed: Vec::new(),
+    };
+    for id in roots {
+        NodeRef::new(id, &markers.doc.doc.tree).set_attr(&marker, "");
+        markers.changed.push((id, marker.clone()));
+    }
+    let anchored = vm.alloc_string(&anchored);
+    let result = select(vm, &[args[0], anchored], entry);
+    drop(markers);
+    Some(result)
+}
+/// Puts `[marker]` before every top-level group that starts with a
+/// combinator; none when no group does.
+fn anchor_leading_combinators(selector: &str, marker: &str) -> Option<String> {
+    let mut anchored = String::with_capacity(selector.len() + marker.len() + 4);
+    let (mut depth, mut quote, mut start, mut found) = (0i32, None, true, false);
+    let mut characters = selector.chars();
+    while let Some(c) = characters.next() {
+        if start && !c.is_whitespace() {
+            start = false;
+            if matches!(c, '>' | '+' | '~') {
+                anchored.push_str(&format!("[{marker}] "));
+                found = true;
+            }
+        }
+        anchored.push(c);
+        match (c, quote) {
+            ('\\', _) => anchored.extend(characters.next()),
+            (_, Some(open)) => {
+                if c == open {
+                    quote = None;
+                }
+            }
+            ('"' | '\'', None) => quote = Some(c),
+            ('(' | '[', None) => depth += 1,
+            (')' | ']', None) => depth -= 1,
+            (',', None) if depth == 0 => start = true,
+            _ => {}
+        }
+    }
+    found.then_some(anchored)
+}
 fn select(vm: &mut Vm, args: &[JValue], entry: usize) -> Result<JValue, NatErr> {
     let original = ORIGINALS.get().ok_or_else(|| {
         NatErr::Fatal(JvmError::Resolution(
@@ -1013,6 +1076,11 @@ fn select(vm: &mut Vm, args: &[JValue], entry: usize) -> Result<JValue, NatErr> 
     let selector = vm
         .str_of_jvalue(args[1])
         .ok_or_else(|| invalid(vm, "Invalid Jsoup selector"))?;
+    if (1..=4).contains(&entry) {
+        if let Some(result) = select_from(vm, args, entry, &selector) {
+            return result;
+        }
+    }
     if !needs_rewrite(&selector) {
         return original(vm, args);
     }
@@ -1389,6 +1457,43 @@ mod tests {
             "markers left behind"
         );
         found
+    }
+
+    /// Temple Scan reads a search result's parts by their place in it.
+    #[test]
+    fn a_leading_combinator_starts_at_the_element() {
+        let html = r#"<div id="list"><a id="row" href="/one"><img id="cover"><span id="info"><span id="name">One</span><span id="tags"><span id="status">Ongoing</span><span id="type">Manhwa</span></span></span></a></div>"#;
+        let mut vm = Vm::new(vec![], Box::new(std::io::sink())).unwrap();
+        install(&mut vm).unwrap();
+        let doc = JsoupDocRef::new(Document::from(html));
+        let root = vm
+            .alloc_native("Lorg/jsoup/nodes/Document;", Native::JsoupDoc(doc))
+            .unwrap();
+        let mut from = |start: &str, selector: &str, first: bool| {
+            let start = query(&mut vm, root, start, true);
+            let found = query(&mut vm, start, selector, first);
+            if vm.payload_of(found).is_none() {
+                return vec![];
+            }
+            ids(&vm, found)
+        };
+        assert_eq!(from("#row", "> span", true), ["info"]);
+        assert_eq!(from("#row", "> span:last-child", true), ["info"]);
+        assert_eq!(from("#info", "> span", true), ["name"]);
+        assert_eq!(
+            from("#info", "> span:last-child > span", false),
+            ["status", "type"]
+        );
+        assert_eq!(from("#list", "> a > span > span", false), ["name", "tags"]);
+        assert_eq!(from("#row", "> img, > span", false), ["cover", "info"]);
+        // Inside the element only, as in jsoup.
+        assert!(from("#name", "+ span", false).is_empty());
+        assert!(from("#row", "> #name", false).is_empty());
+        assert!(from("#row", "a:has(> img), > b", false) == ["row"]);
+        let page = vm.payload_of(root);
+        assert!(
+            matches!(page, Some(Native::JsoupDoc(doc)) if !doc.doc.html().contains("animecompanion"))
+        );
     }
 
     #[test]

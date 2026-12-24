@@ -23,6 +23,12 @@ fn debug_source_probe() {
         .unwrap()
         .entry("timeZoneID")
         .or_insert(json!("UTC"));
+    // MANGA_DEBUG_CACHE=/tmp/dir gives the source the cache folder the app
+    // does; KeiSource keeps its filters there.
+    if let Ok(cache) = std::env::var("MANGA_DEBUG_CACHE") {
+        std::fs::create_dir_all(&cache).unwrap();
+        command["cacheDirectory"] = json!(cache);
+    }
     let body = std::env::var("MANGA_DEBUG_BODY")
         .ok()
         .map(|p| std::fs::read(p).unwrap())
