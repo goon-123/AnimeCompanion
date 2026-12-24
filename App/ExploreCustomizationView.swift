@@ -81,6 +81,8 @@ struct ExploreCustomizationView: View {
                             }
                         }
                     }.padding(.vertical, 4)
+                        // Two buttons share the row; each must act alone.
+                        .buttonStyle(.borderless)
                         .accessibilityAction(named: "Move up") { update { $0.move(row, by: -1) } }
                         .accessibilityAction(named: "Move down") { update { $0.move(row, by: 1) } }
                 }.onMove { offsets, destination in

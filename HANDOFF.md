@@ -1,3 +1,17 @@
+## Reset theme and iPad sidebar fixes (0.62.76, build 231)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- A `List` or `Form` row with more than one control needs
+  `.buttonStyle(.borderless)` (or `.plain`) on its buttons. A default-style button
+  there acts as a tap on the whole row and fires the row's other controls.
+- The iPad sidebar uses buttons, not `List(selection:)`. Changing a selected row
+  makes `NavigationSplitView` empty the stacks in its detail column.
+- A `Toggle` in a UI test: tap at `dx: 0.93`, then check its value. The element
+  also covers the row's title, where a tap does nothing.
+
+---
+
 ## Shortcuts page fix (0.62.75, build 230)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

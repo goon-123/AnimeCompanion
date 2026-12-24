@@ -92,7 +92,11 @@ struct ThemeSettingsControls: View {
                 .font(.caption).foregroundStyle(.secondary)
             Button("Reset theme") { saved = AppThemePreferences().saved; appearance = AppAppearance.system.rawValue; ThemeSelection.shared.reload() }
                 .accessibilityIdentifier("theme-reset")
-        }.onChange(of: saved) { _, _ in ThemeSelection.shared.reload() }
+        }
+        // All of this is one list row. Without a style of its own, any button in
+        // it acts as a tap on the row, which opened the "Background & cards" menu.
+        .buttonStyle(.borderless)
+        .onChange(of: saved) { _, _ in ThemeSelection.shared.reload() }
     }
     private func update(_ change: (inout AppThemePreferences) -> Void) {
         var value = preferences; change(&value); saved = value.saved; ThemeSelection.shared.reload()

@@ -64,7 +64,7 @@ final class ExploreWidgetFixUITests: XCTestCase {
         capture("Explore-Spotlight-No-Top-Gap")
         openCustomizer(app)
         let spotlight = app.switches["explore-visible-catalog.spotlight"]
-        XCTAssertTrue(spotlight.waitForExistence(timeout: 10)); spotlight.tap()
+        setSpotlight(spotlight, to: "0")
         app.navigationBars["Customize Explore"].buttons["Done"].tap()
         let trending = app.buttons["explore-category-trending"]
         XCTAssertTrue(trending.waitForExistence(timeout: 10))
@@ -77,9 +77,17 @@ final class ExploreWidgetFixUITests: XCTestCase {
             "A normal first row must stay below the fixed format controls")
         capture("Explore-Hidden-Spotlight-Safe-Header")
         openCustomizer(app)
-        XCTAssertTrue(spotlight.waitForExistence(timeout: 10)); spotlight.tap()
+        setSpotlight(spotlight, to: "1")
         app.navigationBars["Customize Explore"].buttons["Done"].tap()
         assertNoSpotlightGap(app)
+    }
+    /// Taps the switch itself: its element also covers the row's title, where a
+    /// tap does nothing.
+    @MainActor private func setSpotlight(_ spotlight: XCUIElement, to value: String) {
+        XCTAssertTrue(spotlight.waitForExistence(timeout: 10))
+        spotlight.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: spotlight)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed, "Spotlight's switch must turn to \(value)")
     }
 
     @MainActor private func launch() -> XCUIApplication {

@@ -1,9 +1,35 @@
+## Reset theme and iPad sidebar fixes (0.62.76, build 231)
+
+Everything in builds 227 to 230, plus the fixes below. Not on main until it's
+approved.
+
+IPA: building.
+UI tests: running, only the ones that failed or changed since 230.
+
+- **Reset theme** (Settings, Appearance & layout) opened the "Background &
+  cards" menu instead of resetting. It resets now.
+- **Customize Explore.** "Customize shortcuts" and "Style and size" on a widget's
+  row each act alone. They shared a row in the same way as Reset theme.
+- **iPad sidebar.** Opening another tab from the sidebar and coming back keeps
+  the page or search you left open.
+
+### Phone checklist
+
+1. Settings, Appearance & layout: pick another accent and background, then tap
+   Reset theme. The colors go back to the defaults and no menu opens.
+2. iPad: search from Home, open My Library in the sidebar, go back to Home. The
+   search and its results are still there.
+3. The lists under builds 230 and 229 still apply.
+
+---
+
 ## Shortcuts page fix (0.62.75, build 230)
 
 Everything in build 229, plus the fix below. Not on main until it's approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51492954482/artifacts/17730884425
-UI tests: running, only the ones that failed or changed since 229.
+(expires Jan 23 2027). Replaced by build 231. Its UI tests found the bugs fixed
+there; the shortcuts fix below passed on iPhone.
 
 - **Quick access.** On "Choose and arrange shortcuts", adding, removing or
   moving a shortcut now shows right away. In 229 the change was saved, but the
