@@ -3,7 +3,8 @@
 Everything in builds 227 to 234, plus the changes below. Not on main until it's
 approved.
 
-IPA: building.
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51622721828/artifacts/17786519648
+(expires Jan 23 2027)
 UI tests: `SeriesMigrationUITests` has two new tests for this; not run yet.
 
 - **MangaFire 1.6.45** works again. It stopped with "Missing support:
