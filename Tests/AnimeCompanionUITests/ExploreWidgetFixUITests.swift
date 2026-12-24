@@ -68,7 +68,7 @@ final class ExploreWidgetFixUITests: XCTestCase {
         app.navigationBars["Customize Explore"].buttons["Done"].tap()
         let trending = app.buttons["explore-category-trending"]
         XCTAssertTrue(trending.waitForExistence(timeout: 10)); XCTAssertTrue(trending.isHittable)
-        let header = app.buttons["media-section-anime"]
+        let header = app.buttons["explore-media-switch"]
         XCTAssertGreaterThanOrEqual(trending.frame.minY, header.frame.maxY - 1,
             "A normal first row must stay below the fixed format controls")
         capture("Explore-Hidden-Spotlight-Safe-Header")
@@ -90,7 +90,7 @@ final class ExploreWidgetFixUITests: XCTestCase {
     }
     @MainActor private func openCustomizer(_ app: XCUIApplication) {
         app.buttons["explore-customize"].tap()
-        let action = app.buttons["Customize rows & widgets"]
+        let action = app.buttons["Customize Explore"]
         XCTAssertTrue(action.waitForExistence(timeout: 10)); action.tap()
         XCTAssertTrue(app.navigationBars["Customize Explore"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["explore-add-widgets"].exists)
@@ -98,7 +98,7 @@ final class ExploreWidgetFixUITests: XCTestCase {
     @MainActor private func assertNoSpotlightGap(_ app: XCUIApplication) {
         let poster = app.buttons["featured-poster-1"]
         XCTAssertTrue(poster.waitForExistence(timeout: 15))
-        let header = app.buttons["media-section-anime"]
+        let header = app.buttons["explore-media-switch"]
         XCTAssertGreaterThan(poster.frame.height, 300)
         XCTAssertLessThanOrEqual(poster.frame.minY, header.frame.maxY + 1,
             "Spotlight must touch or extend behind the fixed format controls")

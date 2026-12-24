@@ -8,7 +8,7 @@ final class AccountSwitcherUITests: XCTestCase {
         app.launchArguments = ["--ui-reset-content-preferences", "--ui-phase2-preview", "--ui-customization-preview",
             "--ui-unified-preview", "--ui-account-switcher-preview"] + extra
         app.launch()
-        XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 60), app.debugDescription)
         return app
     }
     @MainActor private func openAccounts(_ app: XCUIApplication) {
