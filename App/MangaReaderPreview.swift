@@ -94,7 +94,7 @@ enum MangaReaderPreview {
         .enumerated().map { index, title in
             if detailsActive, index == 3 { return detailedTitle }
             // The last one has no author or status, like many sources' titles.
-            SourceManga(url: "/series/\(index)", title: title, author: index == 5 ? "" : "AnimeCompanion Preview", description:
+            return SourceManga(url: "/series/\(index)", title: title, author: index == 5 ? "" : "AnimeCompanion Preview", description:
                 "An original preview story about a quiet harbor, a missing map, and the lights that appear after the last ferry. Artwork in this preview is drawn by the app for testing.",
                 genre: "Adventure, Fantasy, Webtoon", status: index == 5 ? 0 : 2, thumbnailURL: "https://webtoon-preview.invalid/cover/\(index)")
         }
