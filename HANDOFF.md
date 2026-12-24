@@ -12,8 +12,9 @@ IPA link, CI and phone checks: see BUILD_STATUS.md.
   back while one is open, as `sheetOpen` does in `MangaTitleDetailView`.
 - UI tests on one simulator share saved settings. A test that launches without
   `--ui-reset-content-preferences` must set what it relies on.
-- A `Toggle` in a UI test: tap at `dx: 0.93`, then check its value. The element
-  also covers the row's title, where a tap does nothing.
+- A `Toggle` in a UI test: tap its inner switch
+  (`toggle.descendants(matching: .switch).allElementsBoundByIndex.last`), then
+  check its value. The outer element covers the row, where a tap may do nothing.
 
 ---
 

@@ -81,19 +81,14 @@ final class ExploreWidgetFixUITests: XCTestCase {
         app.navigationBars["Customize Explore"].buttons["Done"].tap()
         assertNoSpotlightGap(app)
     }
-    /// The switch's element may cover its whole row, so a tap in the middle can miss it.
+    /// The outer element covers the whole row, where a tap may do nothing; the
+    /// switch itself is inside it.
     @MainActor private func setSpotlight(_ spotlight: XCUIElement, to value: String) {
         XCTAssertTrue(spotlight.waitForExistence(timeout: 10))
-        func changed() -> Bool {
-            let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: spotlight)
-            return XCTWaiter.wait(for: [done], timeout: 5) == .completed
-        }
-        spotlight.tap()
-        if changed() { return }
-        let before = spotlight.frame
-        spotlight.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        XCTAssertTrue(changed(), "Spotlight's switch must turn to \(value). Frame \(before), value \(String(describing: spotlight.value))\n"
-                      + XCUIApplication().debugDescription)
+        (spotlight.descendants(matching: .switch).allElementsBoundByIndex.last ?? spotlight).tap()
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: spotlight)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 10), .completed,
+                       "Spotlight's switch must turn to \(value). Frame \(spotlight.frame)\n" + XCUIApplication().debugDescription)
     }
 
     @MainActor private func launch() -> XCUIApplication {

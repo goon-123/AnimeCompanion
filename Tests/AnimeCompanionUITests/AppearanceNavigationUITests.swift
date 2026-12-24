@@ -51,7 +51,7 @@ final class AppearanceNavigationUITests: XCTestCase {
         app.navigationBars["Settings"].buttons["Done"].tap()
         XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 10))
         app.appTab("Explore").tap()
-        XCTAssertTrue(app.buttons["explore-media-switch"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.waitForExplore())
         app.appTab("Home").tap()
         XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 10))
     }
