@@ -22,6 +22,19 @@ final class ExperienceRedesignUITests: XCTestCase {
         app.revealInContent(element)
         XCTAssertTrue(element.isHittable); element.tap()
     }
+    /// Picks a search scope and proves it was picked. On iPhone the row runs past
+    /// the screen's edge, so bring the chip fully on screen first.
+    @MainActor private func choose(_ scope: String, in app: XCUIApplication) {
+        let chip = app.buttons["search-scope-" + scope]
+        XCTAssertTrue(chip.waitForExistence(timeout: 10))
+        for _ in 0..<4 where chip.frame.maxX > app.frame.maxX - 8 {
+            let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width * 0.7, dy: chip.frame.midY))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: -140, dy: 0)))
+        }
+        chip.tap()
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: chip)
+        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 10), .completed, "\(scope) wasn't selected at \(chip.frame)")
+    }
     @MainActor func testHomeAndScopedSearchOpenTheExistingNativeDetails() {
         let app = launch()
         XCTAssertTrue(app.buttons["home-watch-1"].waitForExistence(timeout: 15))
@@ -38,10 +51,10 @@ final class ExperienceRedesignUITests: XCTestCase {
         XCTAssertTrue(app.buttons["explore-story-anilist:1"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["explore-story-mangabaka:73"].waitForExistence(timeout: 15))
         capture("Redesign-Unified-Search")
-        tap(app.buttons["search-scope-manga"], in: app)
+        choose("manga", in: app)
         XCTAssertTrue(app.buttons["explore-story-mangabaka:73"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["explore-story-anilist:1"].waitForNonExistence(timeout: 5))
-        tap(app.buttons["search-scope-novels"], in: app)
+        choose("novels", in: app)
         let novel = app.buttons["explore-story-mangabaka:74"]
         XCTAssertTrue(novel.waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["explore-story-mangabaka:73"].waitForNonExistence(timeout: 5))
