@@ -2106,6 +2106,168 @@
           ]
         }
       ]
+    },
+    {
+      "name": "tachiyomi-all.mangafire-v1.6.45.apk",
+      "sha256": "1713917ff8b0e766e228bbe6cdfa30be386dee2939083a3a482b902425d7ee7a",
+      "url": "https://github.com/goon-123/AnimeCompanion/raw/4b764e11409601df5285e36134672469230d8528/Tools/MangaRuntime/test-support/pinned-apks/tachiyomi-all.mangafire-v1.6.45.apk",
+      "package": "eu.kanade.tachiyomi.extension.all.mangafire",
+      "cases": [
+        {
+          "test": "mangafire_tests::v1_6_44::mangafire_1_6_45_owned_reading_flow",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "popular",
+            "search",
+            "details",
+            "chapters",
+            "pages"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tachiyomi-en.templescan-v1.6.73.apk",
+      "sha256": "4c6837b625d1ef72d8c8e771d04e7219d12fa693eba92b0a1120288207a86c7c",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/216ab6d/tachiyomi-en.templescan-v1.6.73.apk",
+      "package": "eu.kanade.tachiyomi.extension.en.templescan",
+      "cases": [
+        {
+          "test": "listed_source_tests::every_listed_extension_reads_its_website",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "popular",
+            "search",
+            "details",
+            "chapters",
+            "pages"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tachiyomi-en.crunchyrollmanga-v1.6.0.apk",
+      "sha256": "188c6f80f9c013fa5aeba338dd4928645aa1b02067863a1a9de7a08327e00b19",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/0a06b5f-0/tachiyomi-en.crunchyrollmanga-v1.6.0.apk",
+      "package": "eu.kanade.tachiyomi.extension.en.crunchyrollmanga",
+      "cases": [
+        {
+          "test": "listed_source_tests::every_listed_extension_reads_its_website",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "popular",
+            "details",
+            "chapters",
+            "pages"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tachiyomi-es.catharsisworld-v1.6.15.apk",
+      "sha256": "e7596641f61b63fa6c5ead619ed52402b7a818adb0312de366f41cff7da6f90b",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/216ab6d/tachiyomi-es.catharsisworld-v1.6.15.apk",
+      "package": "eu.kanade.tachiyomi.extension.es.catharsisworld",
+      "cases": [
+        {
+          "test": "listed_source_tests::every_listed_extension_reads_its_website",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "search",
+            "details",
+            "chapters"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tachiyomi-es.templescanesp-v1.6.83.apk",
+      "sha256": "11596e79d38961d6bbd47d03c789999ef01f36dd6e878ce71023592d77e62224",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/216ab6d/tachiyomi-es.templescanesp-v1.6.83.apk",
+      "package": "eu.kanade.tachiyomi.extension.es.templescanesp",
+      "cases": [
+        {
+          "test": "listed_source_tests::every_listed_extension_reads_its_website",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "search",
+            "details",
+            "chapters"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tachiyomi-pt.sakuramangas-v1.6.6.apk",
+      "sha256": "5e8e785471ff5d266560d3ffc94876f7c31f5095f338385cbd720b918416d88b",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/216ab6d/tachiyomi-pt.sakuramangas-v1.6.6.apk",
+      "package": "eu.kanade.tachiyomi.extension.pt.sakuramangas",
+      "cases": [
+        {
+          "test": "listed_source_tests::every_listed_extension_reads_its_website",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "latest",
+            "search",
+            "details",
+            "chapters"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tachiyomi-ru.rutoki-v1.6.0.apk",
+      "sha256": "aff8a08f690ed1850c874a598de79ec5b034a60e7493a1ea9066683c7da7abf0",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/0a06b5f-3/tachiyomi-ru.rutoki-v1.6.0.apk",
+      "package": "eu.kanade.tachiyomi.extension.ru.rutoki",
+      "cases": [
+        {
+          "test": "listed_source_tests::every_listed_extension_reads_its_website",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "popular",
+            "latest",
+            "search",
+            "details",
+            "chapters",
+            "pages"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tachiyomi-ru.webofcomics-v1.6.0.apk",
+      "sha256": "555b534e10954c58d420c2828472de790bbacb19bd6b2b65515348cac1665d39",
+      "url": "https://github.com/keiyoushi/extensions/releases/download/216ab6d/tachiyomi-ru.webofcomics-v1.6.0.apk",
+      "package": "eu.kanade.tachiyomi.extension.ru.webofcomics",
+      "cases": [
+        {
+          "test": "listed_source_tests::every_listed_extension_reads_its_website",
+          "sources": [
+            0
+          ],
+          "stages": [
+            "search",
+            "details",
+            "chapters",
+            "pages"
+          ]
+        }
+      ]
     }
   ]
 }

@@ -1,3 +1,27 @@
+## Temple Scan and the listed extensions (0.62.81, build 236)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- `listed_source_tests.rs` runs seven pinned extensions on
+  `OwnedFixtures/listed-sources.json`. Add a case there before a new test file.
+- Hidden extension pages sit in the window behind the app, under a black cover: a
+  page outside any window gets no animation frames, and Temple Scan waits for them.
+- The browser reports what a page loads itself as `"observed": true` requests, with
+  no answer expected. `evaluate` with `"start": true` waits for the next page.
+- `followRedirects(false)` travels as the `stay` field; the app then returns the
+  3xx instead of following it.
+- A website that redirects to its own check page is kept through
+  `MangaWebsiteCheck.noteChallenge`, so the verifier opens that page.
+- `LinkedSourceCard` is one button (`manga-source-menu`). Its old menu actions are
+  `.page` and `.removeLink` in `LinkedSourcesSheet`. The card in
+  `MangaBakaSourceLinkSection` keeps its menu: no sheet opens from there.
+- Epsilon Scan ×2 stop at `WebView.getResources`: they need an Android virtual
+  display and simulated touches. Don't stub it.
+- `main` has a daily extension tracker (`docs/extension-tracker/README.md`) that
+  may fix gaps by itself. Fetch `main` before runtime work.
+
+---
+
 ## Websites verify by themselves (0.62.80, build 235)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

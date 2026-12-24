@@ -1,3 +1,40 @@
+## Temple Scan and the listed extensions (0.62.81, build 236)
+
+Everything in builds 227 to 235, plus the changes below. Not on main until it's
+approved. `main`'s extension tracker is merged in.
+
+IPA: building
+UI tests: not run yet.
+
+- **Temple Scan** opens its lists, search, series and chapters. If its website
+  asks for a check, AniNext opens the website's own check page behind the app, or
+  shows it with the Verify button.
+- **Six more from the extension tracker's list** open lists, search and series:
+  Crunchyroll Manga, Web of Comics, Rutoki, Catharsis World, Aedex and Sakura
+  Mangás. The first three also open chapters.
+- **Not readable**: Epsilon Scan and Soft Epsilon Scan draw their pages on a hidden
+  Android screen and touch it, which an iPhone app has no equivalent for. Sakura
+  Mangás' chapters need its web page kept open for the whole read, not supported
+  yet. Catharsis World's and Aedex's chapters are untested.
+- **Source card**: the three dots are gone and the whole card is one button. "Open
+  [source] page" and "Remove link to MangaBaka" are in the sheet it opens.
+- **The verifying bar names the source**: "Verifying Hiperdex and HotComics".
+- Tested offline on made-up pages only, never on the real websites.
+
+### Checklist
+
+1. Temple Scan: Popular, search, open a series, read a chapter.
+2. Search all sources with Temple Scan in it: results come in, or the bar says
+   "Verifying Temple Scan" first.
+3. Crunchyroll Manga, Web of Comics and Rutoki: search, open a series, read a
+   chapter. Text on Rutoki's pages is drawn.
+4. Catharsis World, Aedex and Sakura Mangás: search and open a series.
+5. MangaFire, Comix and MangaCloud still work.
+6. MangaBaka series page: no three dots. Tap the source card: "Open [source] page"
+   and "Remove link to MangaBaka" are there.
+
+---
+
 ## Websites verify by themselves (0.62.80, build 235)
 
 Everything in builds 227 to 234, plus the changes below. Not on main until it's
@@ -5,7 +42,7 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51622721828/artifacts/17786519648
 (expires Jan 23 2027)
-UI tests: running (51635368783), with two new ones in `SeriesMigrationUITests`.
+UI tests: see run 51635368783.
 
 - **MangaFire 1.6.45** works again. It stopped with "Missing support:
   okhttp3.Headers.getDate". Reading the date a website sends is now supported,

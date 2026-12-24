@@ -11,13 +11,45 @@ AniNext reads this file: it is linked from `AGENTS.md`, `HANDOFF.md` and
 
 ## Open
 
-No other reports currently listed.
+### Epsilon Scan and Soft Epsilon Scan can't read
+
+- Reported: 24 December 2026, from the extension tracker's page.
+- Lead: both draw the website on a hidden Android screen, touch it and copy the
+  picture. An iPhone app has no equivalent. Not planned.
+
+### Sakura Mangás opens series but not chapters
+
+- Reported: 24 December 2026, from the extension tracker's page.
+- Lead: its reader keeps one web page open for the whole chapter, while AniNext
+  closes an extension's pages after each request.
 
 ## Fixed
 
-### Build 235 (0.62.80) — awaiting phone confirmation
+### Build 236 (0.62.81) — awaiting phone confirmation
+
+### Temple Scan stops while reading the website
+
+- Reported: 24 December 2026, on 0.62.80 (235).
+- What happened: Search all sources said "The extension stopped while reading the
+  website (IOException in q3.c)" for Temple Scan EN.
+- Cause: it reads a web page in the background and needed several things hidden
+  pages lacked: being on screen, showing what the page loads, and redirects.
+- Fix: `MangaRuntimeBrowser.swift`, `browser_compat.rs`, `proxy_compat.rs`,
+  `redirect_compat.rs`.
+
+### Extensions on the tracker's page can't open
+
+- Reported: 24 December 2026, from the extension tracker's page.
+- What happened: Aedex, Catharsis World, Crunchyroll Manga, Rutoki, Sakura Mangás
+  and Web of Comics were listed as missing something in AniNext.
+- Fix: `listed_gap_compat.rs`, `keiyoushi_runtime_compat.rs`,
+  `kotlin_base64_compat.rs`. Chapters of Aedex and Catharsis World are untested.
+
+### Build 235 (0.62.80)
 
 ### MangaFire asks for a runtime API
+
+- Confirmed on the phone: 24 December 2026.
 
 - Reported: 24 December 2026, on 0.62.79 (234).
 - What happened: MangaFire's search said "This extension needs a runtime API",

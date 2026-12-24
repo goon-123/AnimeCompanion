@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>AniNext extension tracker</title>
+<style>
+:root{color-scheme:dark;--bg:#000;--card:#1c1c1e;--line:#38383a;--text:#fff;--muted:#a1a1a8;--accent:#ffcfae;--bad:#ff6961;--good:#63d68a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:28px 16px 64px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:34px 0 10px}
+p{margin:0 0 10px}.muted{color:var(--muted);font-size:14px}
+a{color:var(--accent)}
+.card{background:var(--card);border-radius:20px;padding:16px 18px;margin-bottom:12px}
+.total{font-size:20px;font-weight:600;margin:0}
+.api{font:600 15px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;margin:0 0 6px}
+.controls{display:grid;gap:12px;margin-bottom:12px}
+input[type=search]{width:100%;font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+label.check{display:flex;gap:10px;align-items:center;min-height:32px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+ul{list-style:none;margin:0;padding:0}
+#list{background:var(--card);border-radius:20px;overflow:hidden}
+#list li{padding:12px 18px;border-top:1px solid var(--line)}#list li:first-child{border-top:0}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.row>:first-child{overflow-wrap:anywhere;min-width:0}.state{white-space:nowrap;font-size:14px;color:var(--muted)}
+.broken .state{color:var(--bad)}.clean .state{color:var(--good)}
+button{font:inherit;color:var(--accent);background:var(--card);border:0;border-radius:14px;padding:12px 18px;margin-top:12px;width:100%}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>AniNext extension tracker</h1>
+<p class="muted" id="stamp" role="status">Loading the latest check…</p>
+<div id="content" hidden>
+<div class="card"><p class="total" id="total"></p>
+<p class="muted" style="margin:6px 0 0">Every extension runs on made-up pages. No manga website is contacted, so a website can still be down, changed or asking for verification when nothing is found here.</p></div>
+<h2>Missing in AniNext</h2>
+<div id="gaps"></div>
+<div id="fixed-section" hidden><h2>Recently fixed</h2><div class="card"><ul id="fixed"></ul></div></div>
+<h2>All extensions</h2>
+<div class="controls">
+<input type="search" id="search" placeholder="Search extensions" aria-label="Search extensions">
+<label class="check"><input type="checkbox" id="only-broken"> Only ones with a problem</label>
+<label class="check"><input type="checkbox" id="adult"> Show adult extensions</label>
+</div>
+<p class="muted" id="shown" role="status"></p>
+<ul id="list"></ul>
+<button type="button" id="more" hidden>Show more</button>
+</div>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+// Names come from the public catalog: only ever set as text.
+const make = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
+const day = iso => new Date(iso).toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'});
+const language = p => { const l = p.split('.')[4] || ''; return l === 'all' ? 'multi' : l; };
+const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+const states = {broken: 'Problem in AniNext', clean: 'No problem found', unchecked: 'Not checked'};
+// On <owner>.github.io/<repo>/ the issues live in <owner>/<repo>.
+const owner = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : 'goon-123';
+const repo = location.hostname.endsWith('.github.io') ? location.pathname.split('/')[1] : 'AnimeCompanion';
+const issueLink = number => { const a = make('a', `Issue #${number}`); a.href = `https://github.com/${owner}/${repo}/issues/${Number(number)}`; return a; };
+let data, limit = 60;
+const named = new Map();
+const names = packages => {
+  const known = packages.map(p => named.get(p)).filter(Boolean);
+  const visible = known.filter(e => $('adult').checked || !e.adult), hidden = known.length - visible.length;
+  const text = visible.map(e => `${e.name} ${e.version}`).join(', ');
+  return text + (hidden ? `${text ? ', and ' : ''}${plural(hidden, 'adult extension')}` : '');
+};
+function drawGaps() {
+  $('gaps').replaceChildren();
+  const gaps = Object.entries(data.gaps).sort((a, b) => b[1].packages.length - a[1].packages.length || a[0].localeCompare(b[0]));
+  if (!gaps.length) $('gaps').append(make('div', 'Nothing found in this check.', 'card'));
+  for (const [api, gap] of gaps) {
+    const card = make('div', null, 'card'), foot = make('p', `Since ${day(gap.since)}`, 'muted');
+    foot.style.margin = '6px 0 0';
+    if (gap.issue) foot.append(' · ', issueLink(gap.issue));
+    card.append(make('p', api, 'api'), make('div', names(gap.packages)), foot);
+    $('gaps').append(card);
+  }
+  $('fixed').replaceChildren(...data.fixed.slice(0, 10).map(f => {
+    const item = make('li'); item.append(make('span', f.api, 'api'), make('span', ` · ${day(f.at)}, build ${f.build}`, 'muted'));
+    if (f.issue) item.append(' ', issueLink(f.issue));
+    return item;
+  }));
+  $('fixed-section').hidden = !data.fixed.length;
+}
+function drawList() {
+  const words = $('search').value.trim().toLowerCase();
+  const rows = data.extensions.filter(e => (!e.adult || $('adult').checked) && (!$('only-broken').checked || e.status === 'broken')
+    && (!words || e.name.toLowerCase().includes(words) || e.package.includes(words)));
+  $('shown').textContent = plural(rows.length, 'extension');
+  $('list').replaceChildren(...rows.slice(0, limit).map(e => {
+    const item = make('li', null, e.status), row = make('div', null, 'row');
+    row.append(make('span', e.name), make('span', states[e.status], 'state'));
+    item.append(row, make('div', `${language(e.package)} · ${e.version}` + (e.status === 'broken' ? ` · missing ${Object.keys(e.missing).join(', ')}` : ''), 'muted'));
+    return item;
+  }));
+  $('more').hidden = rows.length <= limit;
+}
+$('search').oninput = $('only-broken').onchange = () => { limit = 60; drawList(); };
+$('adult').onchange = () => { drawGaps(); drawList(); };
+$('more').onclick = () => { limit += 200; drawList(); };
+fetch('data.json', {cache: 'no-cache'}).then(r => { if (!r.ok) throw Error(r.status); return r.json(); }).then(d => {
+  data = d; for (const e of d.extensions) named.set(e.package, e);
+  const late = Date.now() - new Date(d.checkedAt) > 3 * 864e5;
+  $('stamp').textContent = `Last checked ${day(d.checkedAt)} · AniNext ${d.appVersion} (build ${d.appBuild})` + (late ? ' · The daily check has not run for a while.' : '');
+  $('total').textContent = d.counts.broken ? `${d.counts.broken} of ${plural(d.counts.total, 'extension')} stop on something AniNext is missing` : `No missing support found in ${plural(d.counts.total, 'extension')}`;
+  drawGaps(); drawList(); $('content').hidden = false;
+}).catch(() => { $('stamp').textContent = 'The latest check could not be loaded. Try again in a few minutes.'; });
+</script>
+</body>
+</html>
