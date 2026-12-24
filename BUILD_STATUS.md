@@ -1,5 +1,7 @@
 ## Home redesign, edit mode and widget gallery (0.62.74, build 229)
 
+One build with everything from 227 and 228 as well.
+
 IPA link: added when the build is ready. CI: running.
 
 - **Airing this week** keeps its layout and is still the default. Small
@@ -49,7 +51,7 @@ IPA link: added when the build is ready. CI: running.
 
 ## Sources in one sheet, MangaBaka linking and searchable settings (0.62.73, build 228)
 
-IPA link: added when the build is ready. CI: running.
+No IPA of its own: this is part of build 229.
 
 - **Series header.** Genres wrap to two rows with "+N more". Other titles are
   one quiet line. Status and chapter count sit level with the bottom of the
