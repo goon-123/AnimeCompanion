@@ -56,6 +56,29 @@ final class HomeRedesignUITests: XCTestCase {
         XCTAssertTrue(app.buttons["home-style-list"].isSelected, "The style survives a relaunch")
     }
 
+    /// Day by day lists the day tapped; Classic, the first design, stays a choice.
+    @MainActor func testWeeklyCalendarListsADayAndKeepsItsClassicDesign() {
+        let app = launch()
+        let week = element(app, "home-airing-week"), sunday = app.buttons["home-week-1"], saturday = app.buttons["home-week-7"]
+        app.revealInContent(week)
+        XCTAssertTrue(sunday.waitForExistence(timeout: 10), app.debugDescription)
+        sunday.tap(); XCTAssertTrue(sunday.isSelected)
+        saturday.tap(); XCTAssertTrue(saturday.isSelected); XCTAssertFalse(sunday.isSelected)
+        capture("Weekly-Day-By-Day")
+        app.buttons["home-customize"].tap()
+        tap(app.buttons["home-configure-weekly"], in: app)
+        let classic = app.buttons["home-style-grid"], settings = app.navigationBars["Airing this week"]
+        XCTAssertTrue(classic.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(classic.label, "Classic"); XCTAssertTrue(app.buttons["home-style-featured"].isSelected)
+        classic.tap(); XCTAssertTrue(classic.isSelected)
+        capture("Weekly-Styles")
+        settings.buttons["Done"].tap()
+        app.buttons["home-finish-editing"].tap()
+        app.revealInContent(week)
+        capture("Weekly-Classic")
+        XCTAssertTrue(saturday.exists); XCTAssertFalse(saturday.isSelected, "Classic has no chosen day")
+    }
+
     @MainActor func testGalleryPreviewsAStyleBeforeAddingTheWidget() {
         let app = launch()
         app.buttons["home-customize"].tap()

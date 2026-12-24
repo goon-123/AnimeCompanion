@@ -115,6 +115,32 @@ final class MangaBakaTrackingUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["manga-detail-title"].exists, "No source page may be left underneath")
     }
 
+    /// A source's catalog marks the titles linked to MangaBaka, and a linked
+    /// title's page has a button that leads there.
+    @MainActor func testSourceCatalogMarksLinkedSeriesAndTheirPageLeadsToMangaBaka() {
+        let app = launch()
+        app.openMangaCollection("sources")
+        let first = app.buttons["manga-title-0"]
+        if !first.waitForExistence(timeout: 3) {
+            let source = app.buttons["manga-source-preview-en"]
+            XCTAssertTrue(source.waitForExistence(timeout: 20), app.debugDescription); source.tap()
+        }
+        XCTAssertTrue(first.waitForExistence(timeout: 20), app.debugDescription)
+        let title = { (name: String) in app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'manga-title-' AND label BEGINSWITH %@", name)).firstMatch }
+        waitForLabel(title("The Glass Harbor"), containing: "saved, linked to MangaBaka")
+        let other = title("A Map of Tomorrow")
+        app.revealInContent(other)
+        XCTAssertFalse(other.label.contains("linked"), other.label)
+        capture("Catalog-Marks", app)
+        app.revealInContent(first, upward: false); title("The Glass Harbor").tap()
+        let manage = app.buttons["manga-source-menu"], page = app.buttons["manga-open-mangabaka"]
+        XCTAssertTrue(page.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(manage.label.hasPrefix("Manage source"), "One source needs no name: " + manage.label)
+        capture("Linked-Source-Page", app)
+        page.tap()
+        XCTAssertTrue(app.scrollViews["mangabaka-detail-scroll"].waitForExistence(timeout: 20), app.debugDescription)
+    }
+
     /// Read and the status stay in one bar on every tab, and the source card
     /// opens the sources sheet.
     @MainActor func testLinkedSeriesKeepsOneBarForReadingAndStatus() {
