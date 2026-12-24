@@ -5,7 +5,7 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51622721828/artifacts/17786519648
 (expires Jan 23 2027)
-UI tests: `SeriesMigrationUITests` has two new tests for this; not run yet.
+UI tests: running (51635368783), with two new ones in `SeriesMigrationUITests`.
 
 - **MangaFire 1.6.45** works again. It stopped with "Missing support:
   okhttp3.Headers.getDate". Reading the date a website sends is now supported,
@@ -43,9 +43,9 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51604824725/artifacts/17778986958
 (expires Jan 23 2027)
-UI tests: iPhone 39 of 43 passed (1 more skipped, iPad only), iPad group 1 21 of 22,
-iPad group 2 still running. None of the failures is an app bug: two were a slow Mac,
-three were mistakes in the tests, fixed for build 235's run.
+UI tests: 80 of 87 passed on iPhone and iPad. None of the seven failures is an app
+bug: two were a slow Mac, five came from three mistakes in the tests, fixed for build
+235's run.
 
 - **Series bar**: chapters read are a ring around the play symbol instead of a
   line cut off by the button's edge. Save, Link and the status each have their own
