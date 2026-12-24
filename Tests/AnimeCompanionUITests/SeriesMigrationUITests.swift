@@ -112,9 +112,12 @@ final class SeriesMigrationUITests: XCTestCase {
         XCTAssertEqual(rows.count, 2)
         let glass = rows.matching(NSPredicate(format: "label BEGINSWITH 'Glass House'")).firstMatch
         let harbor = rows.matching(NSPredicate(format: "label BEGINSWITH 'Harbor Mirror'")).firstMatch
-        for text in ["Currently selected", "Preferred source", "4 chapters", "unread", "Released", "checked"] {
+        for text in ["Currently selected", "4 chapters", "unread", "Released", "checked"] {
             XCTAssertTrue(glass.label.contains(text), "\(text) missing: " + glass.label)
         }
+        // Linking says the new source opens first, so it is the preferred one.
+        XCTAssertTrue(harbor.label.contains("Preferred source"), harbor.label)
+        XCTAssertFalse(glass.label.contains("Preferred source"), glass.label)
         XCTAssertTrue(harbor.label.contains("Same latest chapter"), harbor.label)
         capture("Source-Sheet", app)
         app.buttons["linked-sources-refresh"].tap()
@@ -126,9 +129,12 @@ final class SeriesMigrationUITests: XCTestCase {
         openSourceMenu(app)
         XCTAssertTrue(harbor.waitForExistence(timeout: 10))
         XCTAssertTrue(harbor.label.contains("Currently selected"), harbor.label)
-        XCTAssertFalse(harbor.label.contains("Preferred source"), "Reading from a source doesn't change the preferred one")
         glass.tap()
         expect(menu, "label CONTAINS 'Source, Glass House'", app)
+        openSourceMenu(app)
+        XCTAssertTrue(harbor.waitForExistence(timeout: 10))
+        XCTAssertTrue(harbor.label.contains("Preferred source"), "Reading from a source doesn't change the preferred one: " + harbor.label)
+        app.buttons["linked-sources-done"].tap()
         expect(app.staticTexts["manga-reading-progress"], "exists == true", app)
         XCTAssertEqual(app.staticTexts["manga-reading-progress"].label, place, "Switching keeps where the person was")
 

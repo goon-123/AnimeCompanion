@@ -85,6 +85,9 @@ final class AppearanceNavigationUITests: XCTestCase {
         }, object: nil)
         popped.isInverted = true
         wait(for: [popped], timeout: 0.8)
-        XCTAssertTrue(bar.isHittable, "Changing a visual preference must keep the Appearance page open")
+        // The whole app redraws in its new colors, which can take a moment.
+        let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: bar)
+        XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 8), .completed,
+                       "Changing a visual preference must keep the Appearance page open. Bar \(bar.frame)\n" + app.debugDescription)
     }
 }

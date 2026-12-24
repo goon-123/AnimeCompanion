@@ -209,6 +209,8 @@ final class AppSmokeTests: XCTestCase {
     func testFourTabsAndAccountSettings() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
+        // On a new simulator the first-launch setup would cover the tabs.
+        app.launchArguments = ["-setup.lifecycle", "completed"]
         app.launch()
 
         for title in ["Explore", "Schedule", "My Library", "News"] {

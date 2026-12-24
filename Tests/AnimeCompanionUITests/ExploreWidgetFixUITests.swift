@@ -67,8 +67,12 @@ final class ExploreWidgetFixUITests: XCTestCase {
         XCTAssertTrue(spotlight.waitForExistence(timeout: 10)); spotlight.tap()
         app.navigationBars["Customize Explore"].buttons["Done"].tap()
         let trending = app.buttons["explore-category-trending"]
-        XCTAssertTrue(trending.waitForExistence(timeout: 10)); XCTAssertTrue(trending.isHittable)
+        XCTAssertTrue(trending.waitForExistence(timeout: 10))
         let header = app.buttons["explore-media-switch"]
+        // The editor may still be sliding away.
+        let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: trending)
+        XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 8), .completed,
+                       "First row \(trending.frame), header \(header.frame), page \(app.scrollViews["explore-scroll"].frame)\n" + app.debugDescription)
         XCTAssertGreaterThanOrEqual(trending.frame.minY, header.frame.maxY - 1,
             "A normal first row must stay below the fixed format controls")
         capture("Explore-Hidden-Spotlight-Safe-Header")
