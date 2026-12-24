@@ -43,7 +43,9 @@ final class MangaBrowsingUITests: XCTestCase {
         XCTAssertTrue(clear.waitForExistence(timeout: 10)); clear.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
         field.typeText("The Glass Harbor\n")
-        XCTAssertEqual(field.value as? String, "The Glass Harbor")
+        // A slow simulator is still typing when the keys have been sent.
+        let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'The Glass Harbor'"), object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 15), .completed, "\(field.value ?? "")")
         let result = app.buttons["unified-source-title-preview-en-/series/0"]
         XCTAssertTrue(result.waitForExistence(timeout: 15)); result.tap()
         XCTAssertTrue(app.buttons["manga-read"].waitForExistence(timeout: 10))
