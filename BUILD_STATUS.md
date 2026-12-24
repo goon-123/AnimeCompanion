@@ -3,7 +3,9 @@
 Everything in builds 227 to 232, plus the changes below. Not on main until it's
 approved.
 
-IPA: building. UI tests: not run yet; the design comes first.
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51594086521/artifacts/17773395693
+(expires Jan 23 2027)
+UI tests: running; the IPA went out first so the design could be checked.
 
 - **One bar at the bottom of every series page**: read, then the bookmark. On a
   series linked to MangaBaka the bookmark shows its status and changes status,
