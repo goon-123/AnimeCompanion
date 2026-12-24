@@ -5,8 +5,11 @@ Not on main until it's approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51523098316/artifacts/17742943991
 (expires Jan 23 2027)
-UI tests: the sidebar, Reset theme and the basic tab check passed on iPad.
-Spotlight, feeds, settings and landscape are being rerun.
+UI tests: every test that failed since 229 has now passed on iPhone and iPad.
+On iPad, the account button's first tap timed out in two runs, each time as the
+first test on a new simulator. It passed as the first test in a third run of the
+same app code, with four more tests, so a slow simulator is likely but not proven.
+`check-simulator.sh` now prints the app's state if a tap stalls again.
 
 - **iPad sidebar.** Opening another tab and coming back keeps the page or search
   you left open. The button above it folds the sidebar to icons instead of hiding
@@ -18,7 +21,8 @@ Spotlight, feeds, settings and landscape are being rerun.
 1. Search from Home, open My Library in the sidebar, go back to Home. The search
    and its results are still there.
 2. Fold and unfold the sidebar. The icons still open each area.
-3. The lists under builds 231, 230 and 229 still apply.
+3. Open the app fresh, go to Explore and tap the account button. It opens at once.
+4. The lists under builds 231, 230 and 229 still apply.
 
 ---
 
