@@ -73,6 +73,22 @@ extension PosterAccent {
         return result
     }
 
+    /// The colour a whole page takes from the picture on top of it: the picture's
+    /// hue, close to black in the dark appearance and close to white in the light
+    /// one, so every text colour keeps its contrast.
+    public func pageTint(dark: Bool) -> PosterAccent {
+        var result = self
+        for _ in 0..<120 {
+            let light = result.luminance
+            if dark ? light <= 0.011 : light >= 0.80 { break }
+            result = dark
+                ? PosterAccent(red: result.red * 0.95, green: result.green * 0.95, blue: result.blue * 0.95)
+                : PosterAccent(red: result.red + (1 - result.red) * 0.06, green: result.green + (1 - result.green) * 0.06,
+                               blue: result.blue + (1 - result.blue) * 0.06)
+        }
+        return result
+    }
+
     public var hex: String {
         String(format: "%02X%02X%02X", Int((red * 255).rounded()), Int((green * 255).rounded()), Int((blue * 255).rounded()))
     }

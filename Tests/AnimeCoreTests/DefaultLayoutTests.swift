@@ -7,8 +7,10 @@ import FoundationNetworking
 final class DefaultLayoutTests: XCTestCase {
     func testHomeShipsWithRequestedSectionsAndCatchUpShortcut() {
         let value = HomePreferences()
-        XCTAssertEqual(value.visible, [.greeting, .search, .featureLinks, .welcome, .syncStatus,
-            .weekly, .news, .community, .watching, .reading, .airing])
+        XCTAssertEqual(value.visible, [.greeting, .watching, .reading, .welcome, .syncStatus, .featureLinks,
+            .weekly, .nextEpisode, .newChapters, .tonightPick, .news, .community, .activity, .libraryStats])
+        XCTAssertEqual(value.pictures, [.watching, .reading])
+        XCTAssertEqual(value.style(for: .weekly), .grid); XCTAssertEqual(value.style(for: .featureLinks), .carousel)
         XCTAssertEqual(value.shortcuts, [.calendar, .catchUp, .news, .reading, .community, .sourcesPlayback, .recommendations, .settings])
         XCTAssertEqual(HomePreferences(saved: value.saved), value)
     }

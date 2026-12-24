@@ -48,6 +48,63 @@ final class HomeLayoutTests: XCTestCase {
         XCTAssertEqual(HomePreferences(saved: value.saved).count(for: .reading), 7)
     }
 
+    // MARK: The picture on top
+    private let untouched = #"{"version":7,"order":["greeting","search","featureLinks","welcome","syncStatus","weekly","news","community","watching","reading","airing"],"hidden":["today","catchUp","newChapters","activity","libraryStats","nextEpisode","tonightPick"],"actions":["news","calendar"],"shortcutLabels":false}"#
+    func testAHomeNobodyArrangedOpensInTheNewLayoutWithItsShortcutsAndFeeds() {
+        let value = HomePreferences(saved: untouched)
+        XCTAssertEqual(value.visible, HomePreferences().visible)
+        XCTAssertEqual(value.order, HomePreferences().order)
+        XCTAssertEqual(value.shortcuts, [.news, .calendar]); XCTAssertFalse(value.shortcutLabels)
+        XCTAssertEqual(HomePreferences(saved: value.saved), value, "Upgraded once")
+        let id = UUID()
+        let pinned = HomePreferences(saved: #"{"version":7,"order":["greeting"],"hidden":[],"slots":["feed.\#(id.uuidString.lowercased())","greeting"]}"#)
+        XCTAssertEqual(pinned.pageSlots(feeds: [id]).last, .feed(id), "A pinned feed ends the new Home")
+        XCTAssertEqual(HomePreferences(saved: pinned.saved), pinned)
+    }
+    func testAnArrangedHomeKeepsItsWidgetsOrderAndChoicesUnderThePicture() {
+        let old = #"{"version":7,"order":["greeting","weekly","search","watching","planned","reading","news"],"hidden":["news","airing","community","featureLinks"],"styles":{"watching":"list","weekly":"featured","planned":"grid"},"counts":{"reading":9},"widths":{"weekly":"half"},"actions":["calendar"]}"#
+        let value = HomePreferences(saved: old)
+        XCTAssertEqual(value.pictures, [.watching, .reading], "What to go on with moves into the picture")
+        XCTAssertEqual(value.pageSlots(feeds: []).compactMap(\.section), [.weekly, .planned, .welcome, .syncStatus])
+        XCTAssertEqual(value.style(for: .weekly), .featured); XCTAssertEqual(value.style(for: .planned), .grid)
+        XCTAssertEqual(value.count(for: .reading), 9); XCTAssertEqual(value.width(for: .section(.weekly)), .half)
+        XCTAssertTrue(value.hidden.contains(.search), "The header has the search button")
+        XCTAssertTrue(value.hidden.isSuperset(of: [.news, .airing, .community, .featureLinks, .nextEpisode, .newChapters, .tonightPick]))
+        XCTAssertEqual(HomePreferences(saved: value.saved), value, "Upgraded once")
+        // Widget options on Explore were never part of Home's layout.
+        let explore = HomePreferences(saved: old, mergesCompanion: false)
+        XCTAssertEqual(explore.style(for: .watching), .list); XCTAssertFalse(explore.hidden.contains(.search))
+    }
+    func testThePictureHoldsOnlyWidgetsWithThatStyleAndTheListStartsWithThem() {
+        var value = HomePreferences()
+        XCTAssertEqual(HomeSection.watching.title(of: .featured), "Picture on top")
+        value.move(.reading, after: .libraryStats)
+        XCTAssertEqual(Array(value.arrangement(feeds: []).prefix(3)), [.section(.watching), .section(.reading), .section(.welcome)])
+        XCTAssertFalse(value.pageSlots(feeds: []).contains(.section(.reading)))
+        XCTAssertFalse(value.arrangement(feeds: []).contains(.section(.greeting)), "The greeting is in the header")
+        value.setStyle(.carousel, for: .reading)
+        XCTAssertEqual(value.pictures, [.watching])
+        XCTAssertEqual(value.pageSlots(feeds: []).last, .section(.reading), "Back in its own place as a shelf")
+        value.setVisible(.watching, false)
+        XCTAssertTrue(value.pictures.isEmpty)
+    }
+    func testMovingTheListLeavesHiddenWidgetsAndThePictureWhereTheyAre() {
+        let id = UUID(); var value = HomePreferences(); value.pinFeed(id)
+        value.setVisible(.weekly, false)
+        let page = value.pageSlots(feeds: [id])
+        let last = page.count - 1
+        value.movePage(feeds: [id], fromOffsets: IndexSet(integer: last), toOffset: 0)
+        XCTAssertEqual(value.pageSlots(feeds: [id]), [.feed(id)] + page.dropLast())
+        XCTAssertEqual(value.slots.prefix(3), [.section(.greeting), .section(.watching), .section(.reading)])
+        XCTAssertTrue(value.hidden.contains(.weekly))
+        XCTAssertEqual(Set(value.order), Set(HomeSection.allCases)); XCTAssertEqual(value.slots.count, HomeSection.allCases.count + 1)
+        let before = value
+        value.movePage(feeds: [id], fromOffsets: IndexSet(integer: 99), toOffset: 0)
+        value.movePage(feeds: [id], fromOffsets: IndexSet(integer: 0), toOffset: 99)
+        XCTAssertEqual(value, before)
+        XCTAssertEqual(HomePreferences(saved: value.saved), value)
+    }
+
     // MARK: Options
     func testEveryChoiceRoundTripsAndResetsForOneWidgetOnly() {
         var value = HomePreferences()
@@ -60,24 +117,24 @@ final class HomeLayoutTests: XCTestCase {
         XCTAssertEqual(reopened.style(for: .reading), .grid); XCTAssertFalse(reopened.shortcutLabels)
         XCTAssertEqual(reopened.width(for: .feed(id)), .half)
         value.reset(.section(.reading))
-        XCTAssertEqual(value.style(for: .reading), .carousel); XCTAssertEqual(value.layout(for: .reading), .poster)
+        XCTAssertEqual(value.style(for: .reading), .featured); XCTAssertEqual(value.layout(for: .reading), .poster)
         XCTAssertEqual(value.count(for: .reading), 6); XCTAssertEqual(value.width(for: .section(.reading)), .automatic)
         XCTAssertEqual(value.style(for: .watching), .list, "Other widgets are left alone")
     }
-    func testTheWeeklyCalendarKeepsItsFirstDesignAsAStyle() {
+    func testTheWeeklyCalendarHasTwoDesignsOfItsOwn() {
         var value = HomePreferences()
-        XCTAssertEqual(value.style(for: .weekly), .featured)
-        XCTAssertEqual(HomeSection.weekly.styles.map(HomeSection.weekly.title(of:)), ["Day by day", "Classic"])
-        value.setStyle(.grid, for: .weekly)
-        XCTAssertEqual(HomePreferences(saved: value.saved).style(for: .weekly), .grid)
+        XCTAssertEqual(value.style(for: .weekly), .grid)
+        XCTAssertEqual(HomeSection.weekly.styles.map(HomeSection.weekly.title(of:)), ["Classic", "Day by day"])
+        value.setStyle(.featured, for: .weekly)
+        XCTAssertEqual(HomePreferences(saved: value.saved).style(for: .weekly), .featured)
         value.setStyle(.list, for: .weekly)
-        XCTAssertEqual(value.style(for: .weekly), .grid, "Only its own two styles")
+        XCTAssertEqual(value.style(for: .weekly), .featured, "Only its own two styles")
     }
     func testChoicesAWidgetDoesNotOfferAreIgnored() {
         var value = HomePreferences()
         value.setStyle(.grid, for: .weekly); value.setLayout(.compact, for: .weekly); value.setCount(3, for: .weekly)
         value.setStyle(.grid, for: .news); value.setCount(400, for: .reading); value.setCount(0, for: .news)
-        XCTAssertEqual(value.style(for: .news), .carousel)
+        XCTAssertEqual(value.style(for: .news), .featured)
         XCTAssertEqual(value.count(for: .reading), 20); XCTAssertEqual(value.count(for: .news), 1)
         XCTAssertEqual(HomePreferences(saved: value.saved), value)
         XCTAssertEqual(HomePreferences(saved: #"{"version":7,"order":[],"hidden":[],"counts":{"reading":-5},"styles":{"news":"grid","reading":"spiral"},"widths":{"feed.x":"half"}}"#).count(for: .reading), 1)

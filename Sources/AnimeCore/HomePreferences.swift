@@ -8,14 +8,14 @@ public enum HomeSection: String, CaseIterable, Identifiable, Sendable {
     case seasonCountdown, nextSeason, returningSeries, tonightPick, hallOfFame
     case trendingAnime, trendingAnimePlain
     case newChapters, activity
-    /// Every widget people can add. `shortcuts` ("Your companion") joined Quick
+    /// Every widget people can add, in the order Home comes in: what to go on
+    /// with, today, then the rest. `shortcuts` ("Your companion") joined Quick
     /// access; it stays readable for Explore layouts that already show it.
     public static let allCases: [HomeSection] = [
-        .greeting, .search, .featureLinks, .welcome, .syncStatus,
-        .weekly, .news, .community, .watching, .reading, .airing,
-        .today, .catchUp, .newChapters, .activity, .libraryStats, .planned, .randomPick, .savedNews,
-        .seasonSpotlight, .nextEpisode, .watchlistBanners,
-        .seasonCountdown, .nextSeason, .returningSeries, .tonightPick, .hallOfFame,
+        .greeting, .watching, .reading, .welcome, .syncStatus, .featureLinks,
+        .weekly, .nextEpisode, .newChapters, .tonightPick, .news, .community, .activity, .libraryStats,
+        .search, .airing, .today, .catchUp, .planned, .randomPick, .savedNews,
+        .seasonSpotlight, .watchlistBanners, .seasonCountdown, .nextSeason, .returningSeries, .hallOfFame,
         .trendingAnime, .trendingAnimePlain,
     ]
     public var id: String { rawValue }
@@ -35,12 +35,12 @@ public enum HomeSection: String, CaseIterable, Identifiable, Sendable {
         case .shortcuts: return "Your companion"
         case .today: return "Airing today"
         case .catchUp: return "Catch up"
-        case .libraryStats: return "Library snapshot"
+        case .libraryStats: return "Library numbers"
         case .planned: return "Plan to watch"
         case .randomPick: return "Pick something for me"
         case .savedNews: return "Saved stories"
         case .seasonSpotlight: return "Seasonal spotlight"
-        case .nextEpisode: return "Next episode countdown"
+        case .nextEpisode: return "Next episode"
         case .watchlistBanners: return "From your watchlist"
         case .seasonCountdown: return "Next season countdown"
         case .nextSeason: return "Next season premieres"
@@ -50,7 +50,7 @@ public enum HomeSection: String, CaseIterable, Identifiable, Sendable {
         case .trendingAnime: return "Top 10 trending anime"
         case .trendingAnimePlain: return "Trending anime"
         case .newChapters: return "New chapters"
-        case .activity: return "This week’s activity"
+        case .activity: return "Activity"
         }
     }
     public var symbol: String {
@@ -83,8 +83,8 @@ public enum HomeSection: String, CaseIterable, Identifiable, Sendable {
     }
     public var detail: String {
         switch self {
-        case .greeting: return "The date and a short greeting."
-        case .search: return "Jump into anime, manga and novel search."
+        case .greeting: return "A greeting and today’s date at the top of Home."
+        case .search: return "A search bar on the page. The search button at the top is always there."
         case .featureLinks: return "Your shortcuts as icons. Choose which ones and in what order."
         case .welcome: return "Account setup when no library is connected."
         case .syncStatus: return "Library loading, sync errors and retry actions."
@@ -115,26 +115,34 @@ public enum HomeSection: String, CaseIterable, Identifiable, Sendable {
         case .activity: return "Chapters and episodes you finished in the last seven days."
         }
     }
-    public static let optionalWidgets: Set<Self> = [.today, .catchUp, .libraryStats, .planned, .randomPick, .savedNews, .seasonSpotlight, .nextEpisode, .watchlistBanners, .seasonCountdown, .nextSeason, .returningSeries, .tonightPick, .hallOfFame, .trendingAnime, .trendingAnimePlain, .newChapters, .activity]
+    /// Not on Home until someone adds them.
+    public static let optionalWidgets: Set<Self> = [.search, .airing, .today, .catchUp, .planned, .randomPick, .savedNews, .seasonSpotlight, .watchlistBanners, .seasonCountdown, .nextSeason, .returningSeries, .hallOfFame, .trendingAnime, .trendingAnimePlain]
+    /// What to go on with. As "Picture on top" these two share the big picture
+    /// that opens Home; in any other style they are widgets like the rest.
+    public static let pictures: [HomeSection] = [.watching, .reading]
 
     /// Arrangements this widget can be shown in, its usual one first.
     public var styles: [HomeWidgetStyle] {
         switch self {
-        case .watching: return [.featured, .carousel, .grid, .list]
-        case .reading: return [.carousel, .featured, .grid, .list]
-        case .news: return [.carousel, .featured, .list]
+        case .watching, .reading: return [.featured, .carousel, .grid, .list]
+        case .news: return [.featured, .carousel, .list]
         case .airing, .today, .community, .savedNews: return [.list, .carousel]
         case .catchUp, .planned, .newChapters: return [.carousel, .grid, .list]
-        case .featureLinks: return [.grid, .carousel, .list]
-        case .weekly: return [.featured, .grid]
+        case .featureLinks: return [.carousel, .grid, .list]
+        case .weekly: return [.grid, .featured]
         case .seasonSpotlight, .watchlistBanners, .nextSeason, .returningSeries, .hallOfFame: return [.carousel, .list]
         default: return []
         }
     }
     /// What a style is called here. The weekly calendar's two are designs of its own.
     public func title(of style: HomeWidgetStyle) -> String {
-        guard self == .weekly else { return style.title }
-        return style == .grid ? "Classic" : "Day by day"
+        switch (self, style) {
+        case (.weekly, _): return style == .grid ? "Classic" : "Day by day"
+        case (.watching, .featured), (.reading, .featured): return "Picture on top"
+        case (.news, .featured): return "Lead story"
+        case (_, .carousel): return "Shelf"
+        default: return style.title
+        }
     }
     public func symbol(of style: HomeWidgetStyle) -> String {
         guard self == .weekly else { return style.symbol }
@@ -359,6 +367,14 @@ public struct HomePreferences: Equatable, Sendable {
         }
     }
     public private(set) var hidden: Set<HomeSection>
+    /// Home before the big picture: the order it came in, and what was on it.
+    private static let earlierOrder: [HomeSection] = [
+        .greeting, .search, .featureLinks, .welcome, .syncStatus, .weekly, .news, .community, .watching, .reading, .airing,
+        .today, .catchUp, .newChapters, .activity, .libraryStats, .planned, .randomPick, .savedNews,
+        .seasonSpotlight, .nextEpisode, .watchlistBanners, .seasonCountdown, .nextSeason, .returningSeries, .tonightPick, .hallOfFame,
+        .trendingAnime, .trendingAnimePlain,
+    ]
+    private static let earlierVisible = Array(earlierOrder.prefix(11))
     private var counts: [HomeSection: Int]
     private var layouts: [HomeSection: HomeWidgetLayout]
     private var styles: [HomeSection: HomeWidgetStyle]
@@ -376,6 +392,7 @@ public struct HomePreferences: Equatable, Sendable {
         /// Version 6: the order with pinned feeds in place. Older apps read `order`.
         var slots: [String]?
         /// Version 7: exact counts, styles, widths, and Quick access as a list.
+        /// Version 8 writes the same fields; older files open with the picture on top.
         var counts: [String: Int]?
         var styles: [String: String]?
         var widths: [String: String]?
@@ -445,6 +462,12 @@ public struct HomePreferences: Equatable, Sendable {
                 } else if companion || !quick { shortcuts += HomeShortcut.companion }
             }
         }
+        if version < 8 {
+            // Widgets the file doesn't know follow in the order Home had then, and
+            // those nobody asked for stay off.
+            hidden.formUnion(Self.earlierOrder.dropFirst(11).filter { !order.contains($0) })
+            order += Self.earlierOrder
+        }
         self.init(order: order, hidden: hidden, counts: counts, layouts: choices(value.layouts), styles: choices(value.styles),
                   shortcuts: shortcuts, shortcutLabels: value.shortcutLabels ?? true)
         for (key, raw) in value.widths ?? [:] {
@@ -464,8 +487,47 @@ public struct HomePreferences: Equatable, Sendable {
             while let section = iterator.next() { rebuilt.append(.section(section)) }
             slots = rebuilt
         }
+        if version < 8, mergesCompanion { openWithThePicture() }
+    }
+    /// Home's look from version 8. Someone who never changed Home gets the new
+    /// one, keeping shortcuts and pinned feeds. A Home that was arranged keeps
+    /// its widgets, order and choices: what to go on with moves into the picture
+    /// on top, and the search bar into the button beside it.
+    private mutating func openWithThePicture() {
+        if visible == Self.earlierVisible, styles.isEmpty, layouts.isEmpty, counts.isEmpty, widths.isEmpty {
+            let pinned = feeds
+            self = HomePreferences(shortcuts: shortcuts, shortcutLabels: shortcutLabels)
+            pinned.forEach { pinFeed($0) }
+            return
+        }
+        for section in HomeSection.pictures { styles[section] = nil }
+        hidden.insert(.search)
     }
     public var visible: [HomeSection] { order.filter { !hidden.contains($0) } }
+    /// The widgets sharing the big picture on top, in their order.
+    public var pictures: [HomeSection] { visible.filter(isPicture) }
+    public func isPicture(_ section: HomeSection) -> Bool { HomeSection.pictures.contains(section) && style(for: section) == .featured }
+    /// What Edit Home lists: the picture's widgets first, wherever they stand in
+    /// the order, then the page. The greeting is part of the header, not a row.
+    public func arrangement(feeds existing: Set<UUID>) -> [HomeSlot] {
+        pictures.map(HomeSlot.section) + pageSlots(feeds: existing)
+    }
+    /// What the page shows under the picture.
+    public func pageSlots(feeds existing: Set<UUID>) -> [HomeSlot] {
+        visibleSlots(feeds: existing).filter { slot in slot.section.map { $0 != .greeting && !isPicture($0) } ?? true }
+    }
+    /// Reorders the page as Edit Home shows it. Hidden widgets, and those in the
+    /// picture, keep their places between the ones that move.
+    public mutating func movePage(feeds existing: Set<UUID>, fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        let page = pageSlots(feeds: existing)
+        guard !offsets.isEmpty, offsets.allSatisfy(page.indices.contains), (0...page.count).contains(destination) else { return }
+        let moving = offsets.map { page[$0] }
+        var arranged = page.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
+        arranged.insert(contentsOf: moving, at: destination - offsets.filter { $0 < destination }.count)
+        let moved = Set(page)
+        var iterator = arranged.makeIterator()
+        slots = slots.map { moved.contains($0) ? iterator.next()! : $0 }
+    }
     /// What Home shows, feeds included, given which feeds still exist.
     public func visibleSlots(feeds existing: Set<UUID>) -> [HomeSlot] {
         slots.filter { slot in
@@ -481,12 +543,11 @@ public struct HomePreferences: Equatable, Sendable {
         hidden = shown ? [] : Set(HomeSection.allCases)
         if !shown { slots.removeAll { $0.feedID != nil } }
     }
-    /// Pin a feed under Continue reading, after feeds already there.
+    /// Pin a feed after the feeds already on Home, or at its end.
     public mutating func pinFeed(_ id: UUID) {
         guard !slots.contains(.feed(id)) else { return }
-        var position = slots.firstIndex(of: .section(.reading)).map { $0 + 1 } ?? slots.count
-        while position < slots.count, slots[position].feedID != nil { position += 1 }
-        slots.insert(.feed(id), at: position)
+        let last = slots.lastIndex { $0.feedID != nil } ?? slots.lastIndex { slot in slot.section.map { !hidden.contains($0) } ?? false }
+        slots.insert(.feed(id), at: last.map { $0 + 1 } ?? slots.count)
     }
     public mutating func unpinFeed(_ id: UUID) { slots.removeAll { $0 == .feed(id) }; widths[.feed(id)] = nil }
     public mutating func move(_ slot: HomeSlot, before target: HomeSlot) {
@@ -567,7 +628,7 @@ public struct HomePreferences: Equatable, Sendable {
             Dictionary(uniqueKeysWithValues: values.map { ($0.key.rawValue, $0.value.rawValue) })
         }
         let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
-        let stored = Stored(version: 7, order: order.map(\.rawValue), hidden: order.filter(hidden.contains).map(\.rawValue),
+        let stored = Stored(version: 8, order: order.map(\.rawValue), hidden: order.filter(hidden.contains).map(\.rawValue),
             sizes: strings(counts.mapValues(HomeWidgetSize.init(count:))), layouts: strings(layouts),
             // Older versions show three.
             shortcuts: Array((shortcuts.map(\.rawValue) + ["", "", ""]).prefix(3)),

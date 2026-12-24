@@ -26,7 +26,7 @@ public enum DeviceSyncPreferences {
         "explore.poster.list", "explore.poster.grid", "explore.poster.shelf", "explore.poster.featured",
         "library.poster.list", "library.poster.grid", "library.poster.shelf", "library.poster.featured",
         "mangabaka.stacks.saved.v1"
-    ]).union(SeriesCollection.syncedKeys)
+    ]).union(SeriesCollection.syncedKeys).union(CoverDetails.syncedKeys)
 }
 
 public enum DeviceSyncPreference: Codable, Equatable, Sendable {

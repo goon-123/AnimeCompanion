@@ -6,7 +6,7 @@ final class ExperiencePreferencesTests: XCTestCase {
         let repaired = HomePreferences(saved: #"{"order":["reading","reading","unknown"],"hidden":["watching","reading","airing","shortcuts","unknown"]}"#)
         let chrome: [HomeSection] = [.greeting, .search, .featureLinks, .welcome, .syncStatus]
         XCTAssertEqual(Array(repaired.order.prefix(12)), chrome + [.weekly, .news, .community, .reading, .watching, .airing, .today])
-        XCTAssertEqual(repaired.visible, chrome + [.weekly, .news, .community])
+        XCTAssertEqual(repaired.visible, chrome.filter { $0 != .search } + [.weekly, .news, .community], "Search is the header's button now")
         XCTAssertTrue(HomeSection.optionalWidgets.isSubset(of: repaired.hidden))
         XCTAssertEqual(HomePreferences(saved: repaired.saved), repaired)
         XCTAssertEqual(HomePreferences(saved: "broken"), HomePreferences())

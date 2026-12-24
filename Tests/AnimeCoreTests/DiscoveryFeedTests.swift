@@ -108,8 +108,7 @@ final class DiscoveryFeedTests: XCTestCase {
         var home = HomePreferences()
         home.pinFeed(id); home.pinFeed(second)
         let slots = home.visibleSlots(feeds: [id, second])
-        let reading = slots.firstIndex(of: .section(.reading))!
-        XCTAssertEqual(Array(slots[(reading + 1)...(reading + 2)]), [.feed(id), .feed(second)], "New pins go under Continue reading, in order")
+        XCTAssertEqual(Array(slots.suffix(3)), [.section(.libraryStats), .feed(id), .feed(second)], "New pins end Home, in order")
         home.move(.feed(second), before: .section(.greeting))
         var restored = HomePreferences(saved: home.saved)
         XCTAssertEqual(restored.visibleSlots(feeds: [id, second]).first, .feed(second))
