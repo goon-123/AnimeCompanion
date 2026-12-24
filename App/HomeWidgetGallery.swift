@@ -52,6 +52,23 @@ struct HomeWidgetMiniature: View {
                     HStack(spacing: 6) { HomeShortcutIcon(shortcut: item, size: style == .list ? 17 : 22 * min(1.1, scale)); if style == .list { line(50); Spacer(minLength: 0) } }
                 }
             }
+        case .weekly where style != .grid:
+            VStack(spacing: 7) {
+                HStack(spacing: 0) {
+                    ForEach(0..<7, id: \.self) { day in
+                        VStack(spacing: 3) {
+                            Circle().fill(day == 3 ? Theme.accent : Color.secondary.opacity(0.22)).frame(width: 12, height: 12)
+                            Circle().fill(day % 3 == 1 ? Color.clear : Color.secondary.opacity(0.6)).frame(width: 3, height: 3)
+                        }.frame(maxWidth: .infinity)
+                    }
+                }
+                ForEach(0..<2) { index in
+                    HStack(spacing: 6) {
+                        cover(index, width: 14); VStack(alignment: .leading, spacing: 3) { line(index == 0 ? 58 : 44); line(28).opacity(0.6) }
+                        Spacer(minLength: 0); Capsule().fill(Theme.accent.opacity(0.3)).frame(width: 14, height: 6)
+                    }
+                }
+            }
         case .weekly:
             HStack(alignment: .top, spacing: 4) {
                 ForEach(0..<7, id: \.self) { day in

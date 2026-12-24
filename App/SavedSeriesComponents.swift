@@ -48,6 +48,11 @@ extension MangaBakaStore {
 extension MangaSourceLinkStore {
     /// Every link by saved source id, for every account.
     var linksByTitle: [String: [MangaSourceLink]] { Dictionary(grouping: state.links.values, by: \.title.id) }
+    /// Source titles linked to this MangaBaka account.
+    func linkedTitles(for accountID: String?) -> Set<String> {
+        guard let accountID else { return [] }
+        return Set(state.links.values.lazy.filter { $0.library.accountID == accountID }.map(\.title.id))
+    }
 }
 
 /// A capsule with the link glyph and a short label, for text rows and headers.

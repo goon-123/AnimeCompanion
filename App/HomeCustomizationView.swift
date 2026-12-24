@@ -102,7 +102,7 @@ struct HomeCustomizationView: View {
     }
     /// "Carousel · Medium · up to 6", or what the widget is when it has no choices.
     private func summary(_ section: HomeSection) -> String {
-        let parts = [section.styles.isEmpty ? nil : preferences.style(for: section).title, section.supportsLayout ? preferences.layout(for: section).title : nil,
+        let parts = [section.styles.isEmpty ? nil : section.title(of: preferences.style(for: section)), section.supportsLayout ? preferences.layout(for: section).title : nil,
                      section.supportsItemLimit ? "up to \(preferences.count(for: section))" : nil].compactMap { $0 }
         return parts.isEmpty ? section.detail : parts.joined(separator: " · ")
     }

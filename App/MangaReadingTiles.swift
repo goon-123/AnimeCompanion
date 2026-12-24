@@ -4,7 +4,7 @@ import AnimeCore
 enum MangaReadingDestination: String, Hashable {
     case sources, saved, history
     var title: String {
-        switch self { case .sources: return "Installed sources"; case .saved: return "Saved series"; case .history: return "Reading history" }
+        switch self { case .sources: return "Installed sources"; case .saved: return "Local series"; case .history: return "Reading history" }
     }
 }
 

@@ -65,6 +65,28 @@ public struct ScheduleDayReleases {
             return event.anime
         }
     }
+    /// The day's tracked titles in airing order, each with everything it releases.
+    public func tracked(ids: Set<Int>) -> [ScheduleTitleReleases] {
+        let grouped = Dictionary(grouping: events.filter { ids.contains($0.anime.id) }, by: \.anime.id)
+        return trackedAnime(ids: ids).compactMap { anime in grouped[anime.id].map { ScheduleTitleReleases(anime: anime, events: $0) } }
+    }
+}
+
+/// One title's releases on one day: an episode, a batch, or its original and dub.
+public struct ScheduleTitleReleases: Identifiable, Sendable {
+    public let anime: Anime
+    public let events: [ReleaseEvent]
+    public var id: Int { anime.id }
+    /// "Ep 5", or "Ep 3–5" for a batch. A dub is named; both are when both are out.
+    public var episodes: String {
+        let numbers = events.map(\.episode), low = numbers.min() ?? 0, high = numbers.max() ?? 0
+        let kinds = Set(events.map(\.kind))
+        return "Ep \(low)" + (high > low ? "–\(high)" : "") + (kinds.count > 1 ? " · Sub & Dub" : kinds.contains(.dub) ? " · Dub" : "")
+    }
+    /// The next release still to come, or the last one out.
+    public func current(at now: Date) -> ReleaseEvent? {
+        events.first { $0.certainty == .delayed || ($0.date ?? .distantFuture) > now } ?? events.last
+    }
 }
 
 public enum ScheduleCountdown {

@@ -1,3 +1,16 @@
+## Bar polish, linked marks and a new weekly widget (0.62.79, build 234)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- `AiringThisWeekView` draws two designs from `homeWidgetStyle`: `.featured` (Day
+  by day, the default) and `.grid` (Classic, the user likes it: keep it). Use
+  `HomeSection.title(of:)` for a style's name, never `style.title`.
+- `SavedMark(saved:linked:)` marks source covers. The catalog and the source page
+  both mean "linked for the connected account, through any of the sources".
+- My Library's section is called Local on screen; the code still says `saved`.
+
+---
+
 ## Simpler series pages and automatic MangaBaka updates (0.62.78, build 233)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

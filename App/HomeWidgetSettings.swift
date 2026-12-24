@@ -72,7 +72,7 @@ struct HomeWidgetOptions: View {
                 Picker("Discussions", selection: $community) { ForEach(CommunityFilter.feedCases) { Text($0.title).tag($0.rawValue) } }
             } footer: { Text("Titles that could spoil an episode you haven't watched stay hidden.") }
         case .weekly:
-            Section { Text("Seven days side by side, with today highlighted.").foregroundStyle(.secondary) }
+            Section { Text("Day by day lists what airs on the day you tap. Classic shows a cover for each of the seven days.").foregroundStyle(.secondary) }
         default: EmptyView()
         }
     }
@@ -96,10 +96,10 @@ private struct HomeStyleChooser: View {
                         VStack(spacing: 7) {
                             HomeWidgetMiniature(section: section, style: option, layout: layout).frame(width: 128, height: 84)
                                 .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(selected ? Theme.accent : Theme.border, lineWidth: selected ? 2.5 : 1) }
-                            Label(option.title, systemImage: selected ? "checkmark.circle.fill" : option.symbol).font(.caption.weight(selected ? .bold : .medium))
+                            Label(section.title(of: option), systemImage: selected ? "checkmark.circle.fill" : section.symbol(of: option)).font(.caption.weight(selected ? .bold : .medium))
                                 .foregroundStyle(selected ? Theme.accent : Color.secondary)
                         }.contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityLabel(option.title).accessibilityAddTraits(selected ? .isSelected : [])
+                    }.buttonStyle(.plain).accessibilityLabel(section.title(of: option)).accessibilityAddTraits(selected ? .isSelected : [])
                         .accessibilityIdentifier("home-style-" + option.rawValue)
                 }
             }.padding(.vertical, 6).padding(.horizontal, 2)

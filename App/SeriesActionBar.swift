@@ -7,7 +7,7 @@ struct SeriesBarAction {
     var detail: String?
     var symbol: String
     var identifier: String
-    /// Chapters read, 0 to 1. Nil shows no line.
+    /// Chapters read, 0 to 1, drawn around the play symbol. Nil shows no ring.
     var progress: Double?
     /// Where the person stopped, for VoiceOver.
     var place = ""
@@ -49,10 +49,13 @@ private struct SeriesActionBarPlacement<Bar: View>: ViewModifier {
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 0) {
             if shown {
-                bar.frame(maxWidth: 560).padding(.horizontal, 14).padding(.top, 20).padding(.bottom, 6)
+                bar.frame(maxWidth: 560).padding(.horizontal, 14).padding(.top, 28).padding(.bottom, 4)
                     .frame(maxWidth: .infinity)
                     .background {
-                        LinearGradient(colors: [Theme.background.opacity(0), Theme.background.opacity(0.9)], startPoint: .top, endPoint: .bottom)
+                        // Solid from the middle of the bar down, so no row shows through or under it.
+                        LinearGradient(stops: [.init(color: Theme.background.opacity(0), location: 0), .init(color: Theme.background.opacity(0.75), location: 0.28),
+                                               .init(color: Theme.background, location: 0.55), .init(color: Theme.background, location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
                             .ignoresSafeArea(.container, edges: .bottom).allowsHitTesting(false)
                     }
                     .opacity(typing ? 0 : 1).allowsHitTesting(!typing).accessibilityHidden(typing)
@@ -111,17 +114,17 @@ struct SeriesActionBar: View {
         let trackedID = series?.id ?? link?.library.seriesID
         VStack(spacing: 8) {
             if let message { toast(message) }
-            HStack(spacing: 4) {
+            HStack(spacing: 6) {
                 primary
                 if !account.connected, series != nil || !tracking.isLocal {
-                    side("Connect", symbol: "person.crop.circle.badge.plus", tint: .primary) { connecting = true }
+                    side("Connect", symbol: "person.crop.circle.badge.plus", tint: .primary, narrow: title != nil) { connecting = true }
                         .accessibilityLabel("Connect MangaBaka").accessibilityIdentifier("series-connect")
-                    if title != nil { saveButton }
+                    if title != nil { saveButton(narrow: true) }
                 } else if let trackedID {
                     manage(trackedID, link: link, tracking: tracking)
                 } else {
-                    saveButton
-                    side("Link", symbol: "link.badge.plus", tint: LinkStyle.tint) { linking = true }
+                    saveButton(narrow: true)
+                    side("Link", symbol: "link.badge.plus", tint: LinkStyle.tint, narrow: true) { linking = true }
                         .accessibilityLabel("Link to MangaBaka").accessibilityIdentifier("manga-link-to-library")
                 }
             }
@@ -170,24 +173,16 @@ struct SeriesActionBar: View {
     private var primary: some View {
         Button { action.run?() } label: {
             HStack(spacing: 11) {
-                if action.loading { ProgressView().tint(Theme.onAccent) }
-                else { Image(systemName: action.symbol).font(.headline) }
+                readSymbol
                 VStack(alignment: .leading, spacing: 1) {
                     Text(action.title).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
                     if let detail = action.detail, !detail.isEmpty { Text(detail).font(.caption).opacity(0.75).lineLimit(1) }
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.leading, 20).padding(.trailing, 14).frame(maxWidth: .infinity).frame(height: 52)
+            .padding(.leading, 9).padding(.trailing, 14).frame(maxWidth: .infinity).frame(height: 52)
             .foregroundStyle(Theme.onAccent)
             .background(MangaStyle.accent.opacity(action.run == nil ? 0.55 : 1))
-            .overlay(alignment: .bottomLeading) {
-                if let progress = action.progress {
-                    GeometryReader { area in
-                        Rectangle().fill(Theme.onAccent.opacity(0.45)).frame(width: area.size.width * min(1, max(0, progress)))
-                    }.frame(height: 3).accessibilityHidden(true)
-                }
-            }
             .clipShape(Capsule()).contentShape(Capsule())
         }
         .buttonStyle(.plain).disabled(action.run == nil)
@@ -196,21 +191,37 @@ struct SeriesActionBar: View {
         .accessibilityIdentifier(action.identifier)
     }
 
+    /// The play symbol in a disc, with the chapters read drawn around it.
+    private var readSymbol: some View {
+        ZStack {
+            Circle().fill(Theme.onAccent.opacity(0.12))
+            if let progress = action.progress {
+                Circle().inset(by: 1.5).stroke(Theme.onAccent.opacity(0.16), lineWidth: 3)
+                Circle().inset(by: 1.5).trim(from: 0, to: min(1, max(0, progress)))
+                    .stroke(Theme.onAccent.opacity(0.8), style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+            }
+            if action.loading { ProgressView().controlSize(.small).tint(Theme.onAccent) }
+            else { Image(systemName: action.symbol).font(.system(size: 13, weight: .bold)).offset(x: action.symbol == "play.fill" ? 1 : 0) }
+        }.frame(width: 36, height: 36).accessibilityHidden(true)
+    }
+
     // MARK: Side buttons
 
-    private func sideLabel(_ text: String, symbol: String, tint: Color) -> some View {
-        VStack(spacing: 4) {
-            Image(systemName: symbol).font(.system(size: 19, weight: .semibold)).frame(height: 22)
+    /// Its own soft capsule beside Read. Two of them share the space of one and a half.
+    private func sideLabel(_ text: String, symbol: String, tint: Color, narrow: Bool = false) -> some View {
+        VStack(spacing: 2) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).frame(height: 20)
                 .contentTransition(.symbolEffect(.replace))
             Text(text).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
         }
-        .foregroundStyle(tint).frame(width: 66, height: 52).contentShape(Rectangle())
+        .padding(.horizontal, 7).foregroundStyle(tint).frame(width: narrow ? 58 : 80, height: 52)
+        .background(tint.opacity(0.13), in: Capsule()).contentShape(Capsule())
     }
-    private func side(_ text: String, symbol: String, tint: Color, run: @escaping () -> Void) -> some View {
-        Button(action: run) { sideLabel(text, symbol: symbol, tint: tint) }.buttonStyle(.plain)
+    private func side(_ text: String, symbol: String, tint: Color, narrow: Bool = false, run: @escaping () -> Void) -> some View {
+        Button(action: run) { sideLabel(text, symbol: symbol, tint: tint, narrow: narrow) }.buttonStyle(.plain)
     }
-    private var saveButton: some View {
-        side(saved ? "Saved" : "Save", symbol: saved ? "bookmark.fill" : "bookmark", tint: saved ? MangaStyle.accent : .primary, run: save)
+    private func saveButton(narrow: Bool) -> some View {
+        side(saved ? "Saved" : "Save", symbol: saved ? "bookmark.fill" : "bookmark", tint: saved ? MangaStyle.accent : .primary, narrow: narrow, run: save)
             .disabled(reading.loading || reading.unreadable)
             .accessibilityLabel(saved ? "Saved series" : "Save series")
             .accessibilityHint(saved ? "Changes its categories or removes it" : "Saves it to My Library and asks for categories")
@@ -225,7 +236,7 @@ struct SeriesActionBar: View {
         let look: (text: String, symbol: String, tint: Color) = {
             if tracking.syncFailed { return ("Not sent", "exclamationmark.triangle.fill", StatusPalette.orange) }
             guard let state else { return ("Track", "bookmark", .primary) }
-            return (status?.label ?? state.capitalized, "bookmark.fill", tone.color)
+            return (status == .planToRead ? "Planned" : status?.label ?? state.capitalized, "bookmark.fill", tone.color)
         }()
         return Menu {
             Section("MangaBaka status") {
@@ -268,10 +279,10 @@ struct SeriesActionBar: View {
                 }
             }
         } label: {
-            if working { ProgressView().frame(width: 66, height: 52) } else { sideLabel(look.text, symbol: look.symbol, tint: look.tint) }
+            if working { ProgressView().frame(width: 80, height: 52) } else { sideLabel(look.text, symbol: look.symbol, tint: look.tint) }
         }
         .menuOrder(.fixed).buttonStyle(.plain).disabled(working)
-        .accessibilityLabel("Linked to MangaBaka, " + (state == nil ? "not in your list" : look.text))
+        .accessibilityLabel("Linked to MangaBaka, " + (state == nil ? "not in your list" : tracking.syncFailed ? look.text : status?.label ?? look.text))
         .accessibilityHint("Changes status, progress and categories")
         .accessibilityIdentifier("series-manage")
     }

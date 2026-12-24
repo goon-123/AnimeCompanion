@@ -19,7 +19,7 @@ public enum SeriesCollection: String, CaseIterable, Sendable {
         case .libraryAll: return "All"
         case .libraryAnime: return "Anime"
         case .libraryReading: return "Manga & Novels"
-        case .saved: return "Saved series"
+        case .saved: return "Local series"
         case .animeBrowse: return "Anime Explore"
         case .mangaDiscovery: return "Manga Discovery"
         case .feeds: return "Discovery feeds"

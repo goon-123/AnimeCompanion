@@ -64,6 +64,15 @@ final class HomeLayoutTests: XCTestCase {
         XCTAssertEqual(value.count(for: .reading), 6); XCTAssertEqual(value.width(for: .section(.reading)), .automatic)
         XCTAssertEqual(value.style(for: .watching), .list, "Other widgets are left alone")
     }
+    func testTheWeeklyCalendarKeepsItsFirstDesignAsAStyle() {
+        var value = HomePreferences()
+        XCTAssertEqual(value.style(for: .weekly), .featured)
+        XCTAssertEqual(HomeSection.weekly.styles.map(HomeSection.weekly.title(of:)), ["Day by day", "Classic"])
+        value.setStyle(.grid, for: .weekly)
+        XCTAssertEqual(HomePreferences(saved: value.saved).style(for: .weekly), .grid)
+        value.setStyle(.list, for: .weekly)
+        XCTAssertEqual(value.style(for: .weekly), .grid, "Only its own two styles")
+    }
     func testChoicesAWidgetDoesNotOfferAreIgnored() {
         var value = HomePreferences()
         value.setStyle(.grid, for: .weekly); value.setLayout(.compact, for: .weekly); value.setCount(3, for: .weekly)

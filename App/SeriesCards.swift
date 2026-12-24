@@ -180,10 +180,11 @@ extension SourceManga {
 struct MangaTitleCard: View {
     let title: MangaTitleReference
     let saved: Bool
+    var linked = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SeriesCardCover { GeometryReader { MangaCover(title: title, width: $0.size.width) } }
-                .overlay(alignment: .topLeading) { if saved { SavedMark().padding(7) } }
+                .overlay(alignment: .topLeading) { SavedMark(saved: saved, linked: linked).padding(7) }
             SeriesCardInfo(title: title.manga.title) { detail in
                 SourceStatusLine(source: title.source.name, status: title.manga.publicationStatus)
                 if detail.detailLines > 1 {
@@ -193,7 +194,7 @@ struct MangaTitleCard: View {
         }
         .seriesCardChrome()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title.manga.title + (saved ? ", saved" : ""))
+        .accessibilityLabel(title.manga.title + (saved ? ", saved" : "") + (linked ? ", linked to MangaBaka" : ""))
         .accessibilityValue("\(title.source.name), publication status: \(title.manga.publicationStatus.label)")
     }
 }
@@ -202,12 +203,13 @@ struct MangaTitleCard: View {
 struct MangaTitleRow: View {
     let title: MangaTitleReference
     let saved: Bool
+    var linked = false
     var posterWidth: CGFloat = 100
     var body: some View {
         SeriesListRow(posterWidth: posterWidth) {
             SeriesRowContent(title: title.manga.title, posterWidth: posterWidth, reservesFooter: false) {
                 MangaCover(title: title, width: posterWidth)
-                    .overlay(alignment: .topLeading) { if saved { SavedMark().padding(6) } }
+                    .overlay(alignment: .topLeading) { SavedMark(saved: saved, linked: linked).padding(6) }
             } details: {
                 SourceStatusLine(source: title.source.name, status: title.manga.publicationStatus)
                 Text(title.manga.creditLine ?? " ").font(.caption).foregroundStyle(.secondary)
@@ -216,17 +218,25 @@ struct MangaTitleRow: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title.manga.title + (saved ? ", saved" : ""))
+        .accessibilityLabel(title.manga.title + (saved ? ", saved" : "") + (linked ? ", linked to MangaBaka" : ""))
         .accessibilityValue("\(title.source.name), publication status: \(title.manga.publicationStatus.label)")
     }
 }
 
-/// Marks a title saved on this device.
+/// Marks a title saved on this device, and beside it one linked to MangaBaka,
+/// in the colour every other link cue has.
 struct SavedMark: View {
+    let saved: Bool
+    var linked = false
     var body: some View {
-        Image(systemName: "bookmark.fill").font(.caption2.weight(.bold))
-            .padding(6).background(MangaStyle.accent, in: Circle()).foregroundStyle(.black)
-            .accessibilityHidden(true)
+        HStack(spacing: 4) {
+            if saved { mark("bookmark.fill", MangaStyle.accent) }
+            if linked { mark("link", LinkStyle.tint) }
+        }.accessibilityHidden(true)
+    }
+    private func mark(_ symbol: String, _ color: Color) -> some View {
+        Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(.black)
+            .frame(width: 24, height: 24).background(color, in: Circle()).shadow(color: .black.opacity(0.35), radius: 3, y: 1)
     }
 }
 

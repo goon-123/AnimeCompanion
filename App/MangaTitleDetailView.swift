@@ -143,6 +143,11 @@ private struct MangaTitleDetailContent: View {
         let all = Array(links.state.links.values), accountID = account.profile?.id
         return memberIDs.lazy.compactMap { MangaProgressPolicy.link(for: $0, accountID: accountID, links: all) }.first
     }
+    /// Nil when the series isn't linked, or the page was opened to link it.
+    private var openMangaBaka: (() -> Void)? {
+        guard linkingTo == nil, let link = seriesLink else { return nil }
+        return { navigator?.open(LinkedSeriesRoute(link: link)) }
+    }
     /// This source's cover, then the series' other linked sources and its MangaBaka cover.
     private var coverGallery: [AnimeImagePreview] {
         let others = reading.linkedSources(of: title.id).map(\.title).filter { $0.id != title.id }
@@ -398,7 +403,8 @@ private struct MangaTitleDetailContent: View {
                     metadata
                 }.frame(maxWidth: .infinity, minHeight: width * 1.45, alignment: .leading)
             }
-            SourceSelector(title: current, chapters: model.chapters, loader: sourcesLoader) { comparingSources = true }
+            SourceSelector(title: current, chapters: model.chapters, loader: sourcesLoader,
+                           openMangaBaka: openMangaBaka) { comparingSources = true }
             if !wide, !genres.isEmpty { SeriesGenreChips(names: genres, rows: 1) }
         }.padding(.horizontal, 20).padding(.top, 10).frame(maxWidth: .infinity, alignment: .leading)
     }

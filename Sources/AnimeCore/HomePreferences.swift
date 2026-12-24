@@ -126,9 +126,19 @@ public enum HomeSection: String, CaseIterable, Identifiable, Sendable {
         case .airing, .today, .community, .savedNews: return [.list, .carousel]
         case .catchUp, .planned, .newChapters: return [.carousel, .grid, .list]
         case .featureLinks: return [.grid, .carousel, .list]
+        case .weekly: return [.featured, .grid]
         case .seasonSpotlight, .watchlistBanners, .nextSeason, .returningSeries, .hallOfFame: return [.carousel, .list]
         default: return []
         }
+    }
+    /// What a style is called here. The weekly calendar's two are designs of its own.
+    public func title(of style: HomeWidgetStyle) -> String {
+        guard self == .weekly else { return style.title }
+        return style == .grid ? "Classic" : "Day by day"
+    }
+    public func symbol(of style: HomeWidgetStyle) -> String {
+        guard self == .weekly else { return style.symbol }
+        return style == .grid ? "rectangle.split.3x1" : "calendar.day.timeline.left"
     }
     /// Whether the widget comes in Small, Medium and Large.
     public var supportsLayout: Bool {
@@ -222,7 +232,7 @@ public enum HomeShortcut: String, CaseIterable, Identifiable, Sendable {
         case .recommendations: return "For you"
         case .settings: return "Settings"
         case .readingHistory: return "History"
-        case .savedSeries: return "Saved series"
+        case .savedSeries: return "Local series"
         case .feeds: return "My feeds"
         }
     }

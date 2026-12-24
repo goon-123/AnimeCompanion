@@ -102,6 +102,7 @@ final class MangaBakaTrackingUITests: XCTestCase {
         // The bookmark in the source page's bar says it's tracked too.
         waitForLabel(app.buttons["series-manage"], containing: "Reading", timeout: 10)
         XCTAssertTrue(app.buttons["manga-read"].isHittable)
+        XCTAssertTrue(app.buttons["manga-open-mangabaka"].isHittable, "A linked source page leads to MangaBaka")
         capture("Source-Bar", app)
 
         app.navigationBars.buttons.firstMatch.tap()

@@ -190,14 +190,14 @@ struct MediaExploreView: View {
 
 }
 
-/// My Library's sections. Saved holds what is saved on this device from
+/// My Library's sections. Local holds what is saved on this device from
 /// installed sources; the others follow AniList and MangaBaka.
 enum LibrarySection: String, CaseIterable, Identifiable {
     case all, anime, written, saved
     static let storageKey = "library.mediaSection"
     var id: String { rawValue }
     var title: String {
-        switch self { case .all: return "All"; case .anime: return "Anime"; case .written: return "Manga & Novels"; case .saved: return "Saved" }
+        switch self { case .all: return "All"; case .anime: return "Anime"; case .written: return "Manga & Novels"; case .saved: return "Local" }
     }
     /// For narrow screens and large text.
     var shortTitle: String { self == .written ? "Manga" : title }
@@ -236,7 +236,7 @@ struct MediaLibraryView: View {
         Picker("Library section", selection: $mode) {
             ForEach(LibrarySection.allCases) { section in
                 Text(short ? section.shortTitle : section.title).tag(section.rawValue)
-                    .accessibilityLabel(section == .saved ? "Saved series" : section.title)
+                    .accessibilityLabel(section == .saved ? "Local, saved on this device" : section.title)
             }
         }.pickerStyle(.segmented)
             .accessibilityIdentifier("library-media-picker")

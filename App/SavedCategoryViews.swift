@@ -130,7 +130,7 @@ struct SavedCategoryEditor: View {
                             titleVisibility: .visible, presenting: deleting) { category in
             Button("Delete category", role: .destructive) { withAnimation { store.delete(category.id) } }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in Text("Series in this category stay in Saved series.") }
+        } message: { _ in Text("Series in this category stay in My Library → Local.") }
         .onAppear { if store.categories.isEmpty { creating = true } }
     }
 

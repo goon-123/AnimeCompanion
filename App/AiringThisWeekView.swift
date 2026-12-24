@@ -14,10 +14,14 @@ struct AiringThisWeekView: View {
     @Environment(\.stackNavigator) private var navigator
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.homeVisuals) private var visuals
+    @Environment(\.homeWidgetStyle) private var style
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var now = ScheduleClock.now
     @State private var chosenDay: HomeDaySelection?
     @State private var pendingAnimeID: Int?
+    /// The day whose releases are listed. Nil follows today.
+    @State private var focusedDay: Date?
     private struct HomeDaySelection: Identifiable { let day: Date; let anime: [Anime]; var id: Date { day } }
     private var week: ScheduleWeek { ScheduleWeek(containing: now, firstWeekday: 1) }
     private var trackedIDs: Set<Int> { store.isSignedIn ? Set(store.visibleEntries.map(\.mediaId)) : [] }
@@ -60,7 +64,132 @@ struct AiringThisWeekView: View {
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in now = ScheduleClock.now }
     }
 
-    private var weeklyContent: some View {
+    /// Classic is the first design, a cover per day, kept as a style of the widget.
+    @ViewBuilder private var weeklyContent: some View {
+        if style == .grid { classic } else { dayByDay }
+    }
+
+    // MARK: Day by day
+
+    private struct DayReleases: Identifiable { let day: Date; let titles: [ScheduleTitleReleases]; var id: Date { day } }
+
+    private var dayByDay: some View {
+        let week = self.week, events = self.events, ids = trackedIDs, now = self.now
+        let days = week.days.map { DayReleases(day: $0, titles: ScheduleDayReleases(on: $0, events: events, now: now).tracked(ids: ids)) }
+        let shown = days.first { $0.day == focusedDay } ?? days.first { Calendar.current.isDate($0.day, inSameDayAs: now) } ?? days.first
+        let total = days.reduce(0) { $0 + $1.titles.count }
+        let tint = shown?.titles.first.flatMap { PosterAccent(hex: $0.anime.coverImage?.color)?.color }
+        return VStack(alignment: .leading, spacing: 10) {
+            HomeWidgetHeader(title: "Airing this week", detail: total > 0 ? "\(total) release\(total == 1 ? "" : "s") from your library" : nil) {
+                HomeMoreButton(label: "Open full calendar", symbol: "calendar") { navigation.openSchedule() }.accessibilityIdentifier("home-week-calendar")
+            }
+            VStack(spacing: 0) {
+                HStack(spacing: 0) { ForEach(days) { dayButton($0, selected: $0.day == shown?.day) } }
+                    .padding(.horizontal, 6).padding(.top, 12).padding(.bottom, 9)
+                Divider().padding(.horizontal, 12)
+                if let shown { releases(shown, in: days, total: total) }
+            }
+            .background {
+                RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.surface)
+                if let tint {
+                    RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
+                        .fill(LinearGradient(colors: [tint.opacity(0.03), tint.opacity(0.2)], startPoint: .top, endPoint: .bottom))
+                }
+            }
+            .overlay { RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(Theme.border, lineWidth: 1).allowsHitTesting(false) }
+            retry
+        }
+        .animation(AppMotion.content(reduceMotion), value: shown?.day)
+        .animation(AppMotion.content(reduceMotion), value: events.map(\.id))
+        .accessibilityElement(children: .contain).accessibilityIdentifier("home-airing-week")
+    }
+
+    /// The date in a disc, with a dot in each title's colour for what airs that day.
+    private func dayButton(_ item: DayReleases, selected: Bool) -> some View {
+        let isToday = Calendar.current.isDate(item.day, inSameDayAs: now), past = item.day < now && !isToday
+        let size = visuals.value(36, 46)
+        return Button { focusedDay = isToday ? nil : item.day } label: {
+            VStack(spacing: 5) {
+                Text(item.day.formatted(.dateTime.weekday(.abbreviated))).font(.caption2.weight(isToday ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.6)
+                    .foregroundStyle(isToday ? Theme.accent : Color.secondary)
+                Text(item.day.formatted(.dateTime.day())).font(.system(size: size * 0.45, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .foregroundStyle(selected ? Theme.onAccent : Color.primary).opacity(past && !selected ? 0.55 : 1)
+                    .frame(width: size, height: size)
+                    .background { if selected { Circle().fill(Theme.accent) } else if isToday { Circle().strokeBorder(Theme.accent, lineWidth: 1.5) } }
+                HStack(spacing: 3) {
+                    ForEach(item.titles.prefix(3)) { title in
+                        Circle().fill(PosterAccent(hex: title.anime.coverImage?.color)?.color ?? Theme.accent).frame(width: 6, height: 6)
+                    }
+                }.frame(height: 6).opacity(past ? 0.55 : 1)
+            }.frame(maxWidth: .infinity).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityLabel(item.day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()) + (isToday ? ", Today" : ""))
+            .accessibilityValue(item.titles.isEmpty ? "No tracked releases" : item.titles.map(\.anime.displayTitle).joined(separator: ", "))
+            .accessibilityHint("Lists this day's releases").accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("home-week-\(Calendar.current.component(.weekday, from: item.day))")
+    }
+
+    private func releases(_ shown: DayReleases, in days: [DayReleases], total: Int) -> some View {
+        let limit = shown.titles.count == 5 ? 5 : 4
+        return VStack(spacing: 0) {
+            if shown.titles.isEmpty { emptyDay(shown, in: days, total: total) }
+            ForEach(shown.titles.prefix(limit)) { title in
+                AnimeLink(id: title.id) { releaseRow(title).padding(.horizontal, 12).padding(.vertical, 9) }
+                    .buttonStyle(.plain).accessibilityIdentifier("home-week-open-\(title.id)")
+                if title.id != shown.titles.prefix(limit).last?.id { Divider().padding(.leading, 12) }
+            }
+            if shown.titles.count > limit {
+                Divider().padding(.leading, 12)
+                Button { chosenDay = HomeDaySelection(day: shown.day, anime: shown.titles.map(\.anime)) } label: {
+                    Text("Show all \(shown.titles.count)").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("home-week-show-all")
+            }
+        }.padding(.vertical, 3)
+    }
+
+    private func releaseRow(_ title: ScheduleTitleReleases) -> some View {
+        let event = title.current(at: now)
+        let aired = event.map { $0.certainty != .delayed && ($0.date ?? .distantFuture) <= now } ?? false
+        let time = event?.date?.formatted(date: .omitted, time: .shortened)
+        return HomeCompactRow(artwork: .anime(title.anime), title: title.anime.displayTitle, detail: [title.episodes, time].compactMap { $0 }.joined(separator: " · ")) {
+            if let event {
+                HomePill(text: aired ? "Aired" : ScheduleCountdown.label(for: event, at: now, compact: true),
+                         symbol: aired ? "checkmark" : "clock", color: aired ? .secondary : nil, onArtwork: false)
+            }
+        }
+    }
+
+    /// Says the day is free and offers the next one that isn't.
+    @ViewBuilder private func emptyDay(_ shown: DayReleases, in days: [DayReleases], total: Int) -> some View {
+        let next = days.first { $0.day > shown.day && !$0.titles.isEmpty }
+        HStack(spacing: 12) {
+            Image(systemName: "calendar").font(.title3).foregroundStyle(.secondary).frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(total > 0 ? "Nothing on \(shown.day.formatted(.dateTime.weekday(.wide)))" : "Nothing from your library this week")
+                    .font(.subheadline.weight(.semibold))
+                Text(next?.titles.first.map { "Next: " + $0.anime.displayTitle } ?? (total > 0 ? "No more releases this week." : "Shows in your AniList library appear here when they air."))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(textSize.isAccessibilitySize ? 3 : 2)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            if let next {
+                Button(next.day.formatted(.dateTime.weekday(.abbreviated))) { focusedDay = next.day }
+                    .font(.footnote.weight(.semibold)).buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    .accessibilityLabel("Show " + next.day.formatted(.dateTime.weekday(.wide))).accessibilityIdentifier("home-week-next")
+            }
+        }.padding(.horizontal, 12).padding(.vertical, 12)
+    }
+
+    @ViewBuilder private var retry: some View {
+        if let error = schedule.snapshot(in: week.window).error, !trackedIDs.isEmpty {
+            Button { Task { await refresh(force: true) } } label: {
+                Text("Weekly schedule unavailable · Retry").font(.caption2).foregroundStyle(.secondary)
+            }.accessibilityHint(error)
+        }
+    }
+
+    // MARK: Classic
+
+    private var classic: some View {
         let weeklyEvents = events
         let ids = trackedIDs
         return VStack(alignment: .leading, spacing: 8) {
@@ -71,11 +200,7 @@ struct AiringThisWeekView: View {
                     dayControl(day, titles: titles)
                 }
             }
-            if let error = schedule.snapshot(in: week.window).error, !trackedIDs.isEmpty {
-                Button { Task { await refresh(force: true) } } label: {
-                    Text("Weekly schedule unavailable · Retry").font(.caption2).foregroundStyle(.secondary)
-                }.accessibilityHint(error)
-            }
+            retry
         }.companionPanel(padding: visuals.value(14, 18))
             .animation(AppMotion.content(reduceMotion), value: weeklyEvents.map(\.id))
             .accessibilityElement(children: .contain).accessibilityIdentifier("home-airing-week")

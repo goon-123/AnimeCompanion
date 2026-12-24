@@ -99,6 +99,10 @@ final class ScheduleWeekTests: XCTestCase {
         let releases = ScheduleDayReleases(on: now, events: events, now: now, calendar: cal)
         XCTAssertEqual(releases.trackedAnime(ids: [1, 2]).map(\.id), [1, 2])
         XCTAssertTrue(releases.trackedAnime(ids: []).isEmpty)
+        let titles = releases.tracked(ids: [1, 2])
+        XCTAssertEqual(titles.map(\.id), [1, 2])
+        XCTAssertEqual(titles.map(\.episodes), ["Ep 1–2 · Sub & Dub", "Ep 1"])
+        XCTAssertEqual(titles.last?.current(at: now)?.date, now.addingTimeInterval(60))
     }
     func testReleaseDayUsesDeviceTimezoneAtMidnightAndExclusiveNextDayBoundary() {
         let cal = calendar(); let utc = calendar(zone: "UTC")

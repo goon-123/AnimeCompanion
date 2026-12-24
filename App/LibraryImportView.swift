@@ -410,7 +410,7 @@ private struct LibraryImportPreview: View {
                 if !plan.links.isEmpty {
                     Divider().padding(.leading, 60)
                     LibraryImportToggle(title: "Link MangaBaka entries", symbol: "link", tint: .mint,
-                                        detail: account.connected ? "Links \(plan.links.count) series to their MangaBaka page. This doesn't add them to your MangaBaka list: Saved series shows which are in it. Existing links stay."
+                                        detail: account.connected ? "Links \(plan.links.count) series to their MangaBaka page. This doesn't add them to your MangaBaka list: My Library → Local shows which are in it. Existing links stay."
                                             : "Connect MangaBaka to link \(plan.links.count) series to their MangaBaka page.",
                                         isOn: $model.options.links).disabled(!account.connected)
                 }
@@ -706,7 +706,7 @@ private struct LibraryImportDone: View {
                         .scaleEffect(appeared || reduceMotion ? 1 : 0.6).opacity(appeared ? 1 : 0)
                         .accessibilityHidden(true)
                     Text(unchanged ? "Already up to date" : "Library imported").font(.title2.bold())
-                    Text(unchanged ? "Everything in this backup was already in AniNext." : "Your Tachimanga series are in Saved series.")
+                    Text(unchanged ? "Everything in this backup was already in AniNext." : "Your Tachimanga series are in My Library → Local.")
                         .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }.padding(.top, 10)
                 .sensoryFeedback(.success, trigger: appeared)

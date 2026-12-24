@@ -1,3 +1,38 @@
+## Bar polish, linked marks and a new weekly widget (0.62.79, build 234)
+
+Everything in builds 227 to 233, plus the changes below. Not on main until it's
+approved.
+
+IPA: building.
+
+- **Series bar**: chapters read are a ring around the play symbol instead of a
+  line cut off by the button's edge. Save, Link and the status each have their own
+  soft capsule with room for the text ("Planned" for Plan to read), and chapters
+  no longer show through or under the bar.
+- **Linked or not, in a source's catalog**: a mint link circle beside the peach
+  bookmark marks series linked to MangaBaka.
+- **Source page of a linked series**: a mint "MangaBaka" button beside the source
+  control opens the MangaBaka page.
+- **Source control**: reads "Manage source" while the series has one source, and
+  the source's name with a count once it has more. Tapping it opens the same sheet.
+- **My Library → Saved is now Local**, and its heading "Local series".
+- **Airing this week** has a new design, Day by day: tap a date to list what airs
+  with times and countdowns. The earlier one is the Classic style in the widget's
+  settings.
+
+### Checklist
+
+1. Open a series: the bar's ring, the status text and nothing showing under it.
+2. Browse a source with a linked and an unlinked saved series. Only the linked
+   one has the mint link mark.
+3. Open the linked one and tap MangaBaka, then go back.
+4. Open a series with one source: "Manage source". With several: name and count.
+5. My Library shows Local.
+6. Home: tap days in Airing this week. Long-press it, Change layout, Classic, and
+   back to Day by day.
+
+---
+
 ## Simpler series pages and automatic MangaBaka updates (0.62.78, build 233)
 
 Everything in builds 227 to 232, plus the changes below. Not on main until it's
@@ -5,7 +40,7 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51594086521/artifacts/17773395693
 (expires Jan 23 2027)
-UI tests: running; the IPA went out first so the design could be checked.
+UI tests: see build 234, which includes this build.
 
 - **One bar at the bottom of every series page**: read, then the bookmark. On a
   series linked to MangaBaka the bookmark shows its status and changes status,

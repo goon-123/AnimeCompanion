@@ -54,6 +54,8 @@ struct MangaSourceBrowseView: View {
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var contentPreferences: AppStore
+    @EnvironmentObject private var links: MangaSourceLinkStore
+    @EnvironmentObject private var account: MangaBakaStore
     private var showMature: Bool { contentPreferences.mangaBakaContent.allowsMatureSources }
     let source: MangaSourceReference
     let linkingTo: MangaSourceLinkTarget?
@@ -138,6 +140,7 @@ struct MangaSourceBrowseView: View {
                 autoVerified = true
                 showWebsite = true
             }
+            .task { await links.load() }
             .task(id: key) {
                 guard showMature || !source.adult else { return }
                 await reading.load()
@@ -169,13 +172,14 @@ struct MangaSourceBrowseView: View {
                     }
                 }
                 let items = model.mangas.enumerated().map { IndexedManga(index: $0.offset, manga: $0.element) }
+                let linked = account.connected ? links.linkedTitles(for: account.profile?.id) : []
                 if layout.isGrid {
-                    SeriesGrid(items, collection: .sources, identifier: "manga-source-grid") { item in titleLink(item) { title, saved in
-                        MangaTitleCard(title: title, saved: saved)
+                    SeriesGrid(items, collection: .sources, identifier: "manga-source-grid") { item in titleLink(item, linked: linked) { title, saved, linked in
+                        MangaTitleCard(title: title, saved: saved, linked: linked)
                     } }
                 } else {
-                    SeriesList(items: items, identifier: "manga-source-list") { item in titleLink(item) { title, saved in
-                        MangaTitleRow(title: title, saved: saved, posterWidth: rowCover)
+                    SeriesList(items: items, identifier: "manga-source-list") { item in titleLink(item, linked: linked) { title, saved, linked in
+                        MangaTitleRow(title: title, saved: saved, linked: linked, posterWidth: rowCover)
                     } }
                 }
                 paginationFooter
@@ -197,9 +201,11 @@ struct MangaSourceBrowseView: View {
         let manga: SourceManga
         var id: String { manga.id }
     }
-    private func titleLink<Card: View>(_ item: IndexedManga, @ViewBuilder card: (MangaTitleReference, Bool) -> Card) -> some View {
+    private func titleLink<Card: View>(_ item: IndexedManga, linked: Set<String>, @ViewBuilder card: (MangaTitleReference, Bool, Bool) -> Card) -> some View {
         let title = MangaTitleReference(source: source, manga: item.manga)
-        let content = card(title, reading.record(title.id)?.saved == true)
+        // A series is linked through any of its sources, as on its page.
+        let isLinked = !linked.isEmpty && (linked.contains(title.id) || reading.linkedSources(of: title.id).contains { linked.contains($0.id) })
+        let content = card(title, reading.record(title.id)?.saved == true, isLinked)
         return NavigationLink(value: MangaTitleRoute(title: title, linkingTo: linkingTo)) { content }
             .buttonStyle(.plain).accessibilityIdentifier("manga-title-\(item.index)")
     }

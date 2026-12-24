@@ -125,7 +125,7 @@ struct HomeWidgetFrame<Content: View>: View {
             Menu("Change layout", systemImage: "rectangle.3.group") {
                 if !section.styles.isEmpty {
                     Picker("Style", selection: Binding(get: { preferences.style(for: section) }, set: { value in update { $0.setStyle(value, for: section) } })) {
-                        ForEach(section.styles) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                        ForEach(section.styles) { Label(section.title(of: $0), systemImage: section.symbol(of: $0)).tag($0) }
                     }
                 }
                 if section.supportsLayout {

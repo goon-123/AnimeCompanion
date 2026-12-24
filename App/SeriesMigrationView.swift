@@ -610,7 +610,7 @@ struct SeriesMigrationView: View {
                         }
                     }
                 } header: { Text("Needs manual review · \(left.count)") } footer: {
-                    Text("These weren't moved. Open them from Saved series to search with another title.")
+                    Text("These weren't moved. Open them from My Library → Local to search with another title.")
                 }
             }
         }

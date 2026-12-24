@@ -177,7 +177,7 @@ final class SavedCatalog: ObservableObject {
             guard let id = [match.first, match.second].first(where: pendingWarnings.contains) else { continue }
             pendingWarnings.remove(id)
             let name = items.first { $0.id == id }?.name ?? "This series"
-            warning = "“\(name)” looks like another saved series. Both are saved. Review them in Saved series → Possible duplicates."
+            warning = "“\(name)” looks like another saved series. Both are saved. Review them in My Library → Local → Possible duplicates."
             return
         }
     }

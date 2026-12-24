@@ -253,8 +253,10 @@ struct SourceIcon: View {
     }
 }
 
-/// The source being read, as a small pill under a source page's cover. Says how
-/// other sources compare only when one has more to read. Opens the sources sheet.
+/// Under a source page's cover: the source control, then the way to the series'
+/// MangaBaka page when it's linked. With one source there is nothing to compare,
+/// so the control is "Manage source"; with more it names the one being read and
+/// says when another has more to read. Opens the sources sheet.
 struct SourceSelector: View {
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var extensions: MangaExtensionStore
@@ -262,28 +264,50 @@ struct SourceSelector: View {
     let title: MangaTitleReference
     let chapters: [SourceMangaChapter]
     @ObservedObject var loader: LinkedSourcesLoader
+    /// Opens the linked MangaBaka series. Nil when there is none.
+    var openMangaBaka: (() -> Void)? = nil
     let open: () -> Void
 
     var body: some View {
         let set = SeriesSourceSet(titleID: title.id, title: title, chapters: chapters, reading: reading,
                                   showMature: contentPreferences.mangaBakaContent.allowsMatureSources)
-        let hint = set.hint(for: title.id)
-        Button(action: open) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 7) {
-                    SourceIcon(source: title.source, size: 22)
-                    Text(title.source.name).font(.footnote.weight(.semibold)).lineLimit(1)
-                    SourceCount(count: set.sources.count)
-                    if loader.busy { ProgressView().controlSize(.mini) }
-                    Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+        let hint = set.hint(for: title.id), several = set.sources.count > 1
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 8) {
+                Button(action: open) {
+                    HStack(spacing: 7) {
+                        SourceIcon(source: title.source, size: 22)
+                        Text(several ? title.source.name : "Manage source").font(.footnote.weight(.semibold)).lineLimit(1)
+                        SourceCount(count: set.sources.count)
+                        if loader.busy { ProgressView().controlSize(.mini) }
+                        if several { Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary) }
+                    }
+                    .padding(.leading, 6).padding(.trailing, 12).frame(minHeight: 34)
+                    .background(.primary.opacity(0.10), in: Capsule())
+                    .frame(minHeight: 44).foregroundStyle(.primary).contentShape(Rectangle())
                 }
-                .padding(.leading, 6).padding(.trailing, 11).frame(minHeight: 34)
-                .background(.primary.opacity(0.10), in: Capsule())
-                if hint.notable { Text(hint.text).font(.caption).foregroundStyle(MangaStyle.accent).multilineTextAlignment(.leading) }
-            }.frame(minHeight: 44).foregroundStyle(.primary).contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .modifier(SourceMenuDescription(name: title.source.name, count: set.sources.count, hint: hint.text, managesOne: true))
+                if let openMangaBaka {
+                    Button(action: openMangaBaka) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "link").font(.caption.weight(.bold))
+                            Text("MangaBaka").font(.footnote.weight(.semibold)).lineLimit(1)
+                            Image(systemName: "chevron.right").font(.caption2.weight(.bold)).opacity(0.7)
+                        }
+                        .padding(.horizontal, 12).frame(minHeight: 34)
+                        .background(LinkStyle.tint.opacity(0.18), in: Capsule())
+                        .frame(minHeight: 44).foregroundStyle(LinkStyle.tint).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).layoutPriority(1)
+                    .accessibilityLabel("Linked to MangaBaka").accessibilityHint("Opens the MangaBaka page of this series")
+                    .accessibilityIdentifier("manga-open-mangabaka")
+                }
+            }
+            if hint.notable {
+                Text(hint.text).font(.caption).foregroundStyle(MangaStyle.accent).onTapGesture(perform: open).accessibilityHidden(true)
+            }
         }
-        .buttonStyle(.plain)
-        .modifier(SourceMenuDescription(name: title.source.name, count: set.sources.count, hint: hint.text))
         .task(id: set.group?.members ?? []) { await loader.checkOthers(than: title, in: set, extensions: extensions, reading: reading) }
     }
 }
@@ -302,9 +326,11 @@ struct SourceCount: View {
 /// The pill and the card read the same to VoiceOver.
 struct SourceMenuDescription: ViewModifier {
     let name: String, count: Int, hint: String
+    /// The control reads "Manage source" while there is only one.
+    var managesOne = false
     func body(content: Content) -> some View {
         content.accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
-            .accessibilityLabel("Source, \(name)" + (count > 1 ? ", \(count) linked sources" : ""))
+            .accessibilityLabel((managesOne && count < 2 ? "Manage source, " : "Source, ") + name + (count > 1 ? ", \(count) linked sources" : ""))
             .accessibilityValue(hint)
             .accessibilityHint("Compares, switches and manages sources")
             .accessibilityIdentifier("manga-source-menu")

@@ -1,7 +1,7 @@
 import SwiftUI
 import AnimeCore
 
-/// The Saved series page: Continue reading, then the saved grid with the
+/// My Library's Local page: Continue reading, then the saved grid with the
 /// person's categories, filters, grid size and multi-select. A series saved
 /// from several linked sources is one entry here.
 struct SavedSeriesLibraryView: View {
@@ -259,7 +259,7 @@ struct SavedSeriesLibraryView: View {
 
     private func header(total: Int, shown: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("Saved series").font(.title3.bold())
+            Text("Local series").font(.title3.bold())
             Text("\(total)").font(.caption.weight(.semibold)).monospacedDigit()
                 .padding(.horizontal, 9).padding(.vertical, 4)
                 .background(.white.opacity(0.08), in: Capsule()).foregroundStyle(.secondary)
@@ -309,7 +309,7 @@ struct SavedSeriesLibraryView: View {
         } label: {
             controlIcon("ellipsis", active: false)
         }
-        .accessibilityLabel("Saved series options").accessibilityIdentifier("saved-series-display")
+        .accessibilityLabel("Local series options").accessibilityIdentifier("saved-series-display")
     }
 
     private func controlIcon(_ name: String, active: Bool) -> some View {
