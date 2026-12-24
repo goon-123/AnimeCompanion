@@ -1,8 +1,30 @@
+## Shortcuts page fix (0.62.75, build 230)
+
+Everything in build 229, plus the fix below. Not on main until it's approved.
+
+IPA link: added when the build is ready. CI: running.
+
+- **Quick access.** On "Choose and arrange shortcuts", adding, removing or
+  moving a shortcut now shows right away. In 229 the change was saved, but the
+  page didn't redraw until it was reopened.
+- UI tests follow the new Home, Settings and Explore layouts.
+
+### Phone checklist
+
+1. Quick access, "Choose and arrange shortcuts": add, remove and move one. The
+   page changes at once, and Home matches.
+2. The list under build 229 still applies.
+
+---
+
 ## Home redesign, edit mode and widget gallery (0.62.74, build 229)
 
 One build with everything from 227 and 228 as well.
 
-IPA link: added when the build is ready. CI: running.
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51473521497/artifacts/17724470493
+(expires Jan 23 2027). Replaced by build 230, which has the same features. Its
+UI test jobs failed: one app bug, fixed in 230, and tests written for older
+layouts.
 
 - **Airing this week** keeps its layout and is still the default. Small
   touches: a day with several titles shows a card behind the first, covers

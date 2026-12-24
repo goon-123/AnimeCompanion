@@ -1,3 +1,18 @@
+## Shortcuts page fix (0.62.75, build 230)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- Never keep a `Binding` in an optional property of a view
+  (`var saved: Binding<String>?`). SwiftUI doesn't refresh it, so the page saves
+  but draws the old value. Use `@Binding`, with a `.constant` or a second
+  initializer where there is no value.
+- UI tests run on iOS 18 simulators, where the dock's `dock-tab-…` identifiers
+  don't exist. Use `app.appTab("Home")`. Tests that measure the glass dock skip
+  themselves below iOS 26. Leave Settings with `app.closeSettings()` and open it
+  from My Library with `app.openLibrarySettings()`.
+
+---
+
 ## Home redesign, edit mode and widget gallery (0.62.74, build 229)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.
