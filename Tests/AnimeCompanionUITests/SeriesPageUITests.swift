@@ -16,11 +16,15 @@ final class SeriesPageUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["manga-chapter-count"].exists)
         capture("Series-Page", app)
 
-        let status = app.buttons["series-status-toggle"]
-        app.revealInContent(status); status.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["series-status-row"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
-        capture("Sources-And-Tracking", app)
-        status.tap()
+        // Read, Save and Link stay in the bar at the bottom, however far the page scrolls.
+        let bar = [read, app.buttons["manga-save-title"], app.buttons["manga-link-to-library"]]
+        for button in bar { XCTAssertTrue(button.isHittable, button.identifier) }
+        let y = read.frame.minY
+        XCTAssertGreaterThan(y, app.frame.height * 0.7, "The bar sits at the bottom")
+        app.swipeUp()
+        for button in bar { XCTAssertTrue(button.isHittable, button.identifier) }
+        XCTAssertEqual(read.frame.minY, y, accuracy: 2)
+        capture("Bar-After-Scrolling", app)
 
         // Touch and hold offers selecting, and the bar takes the toolbar's place.
         let counts = app.descendants(matching: .any)["chapter-toolbar-counts"].firstMatch

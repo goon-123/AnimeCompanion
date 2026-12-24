@@ -306,6 +306,13 @@ extension XCUIApplication {
         confirm.tap()
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 10))
     }
+    /// Where the person stopped, as the series bar's Read button says it.
+    @MainActor func readingPlace(file: StaticString = #filePath, line: UInt = #line) -> String {
+        let read = buttons["manga-read"]
+        let known = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND value CONTAINS 'Chapter'"), object: read)
+        XCTAssertEqual(XCTWaiter.wait(for: [known], timeout: 15), .completed, "No reading place\n" + debugDescription, file: file, line: line)
+        return read.value as? String ?? ""
+    }
     @MainActor func revealInContent(_ element: XCUIElement, upward: Bool = true) {
         for _ in 0..<24 {
             let surface = contentSurface

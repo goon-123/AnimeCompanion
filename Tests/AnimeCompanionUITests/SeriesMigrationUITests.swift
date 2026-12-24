@@ -13,7 +13,7 @@ final class SeriesMigrationUITests: XCTestCase {
         XCTAssertTrue(app.images["webtoon-page-image-0"].waitForExistence(timeout: 20))
         if !app.buttons["webtoon-close"].exists { app.scrollViews["webtoon-canvas"].tap() }
         XCTAssertTrue(app.buttons["webtoon-close"].waitForExistence(timeout: 5)); app.buttons["webtoon-close"].tap()
-        XCTAssertTrue(app.staticTexts["manga-reading-progress"].waitForExistence(timeout: 10))
+        _ = app.readingPlace()
 
         openSourceMenu(app)
         capture("Source-Sheet-One-Source", app)
@@ -37,8 +37,8 @@ final class SeriesMigrationUITests: XCTestCase {
         let followed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Harbor Mirror"), object: menu)
         XCTAssertEqual(XCTWaiter.wait(for: [followed], timeout: 15), .completed, "The page must follow the series to Harbor Mirror\n" + app.debugDescription)
         XCTAssertEqual(app.buttons["manga-save-title"].label, "Saved series")
-        XCTAssertTrue(app.staticTexts["manga-reading-progress"].waitForExistence(timeout: 10), "Where the person was reading must carry over")
-        XCTAssertFalse(app.staticTexts["manga-reading-progress"].label.contains("of 0"), app.staticTexts["manga-reading-progress"].label)
+        let place = app.readingPlace()
+        XCTAssertFalse(place.contains("of 0"), place)
         capture("Moved", app)
     }
 
@@ -86,8 +86,7 @@ final class SeriesMigrationUITests: XCTestCase {
         XCTAssertTrue(app.images["webtoon-page-image-0"].waitForExistence(timeout: 20))
         if !app.buttons["webtoon-close"].exists { app.scrollViews["webtoon-canvas"].tap() }
         XCTAssertTrue(app.buttons["webtoon-close"].waitForExistence(timeout: 5)); app.buttons["webtoon-close"].tap()
-        XCTAssertTrue(app.staticTexts["manga-reading-progress"].waitForExistence(timeout: 10))
-        let place = app.staticTexts["manga-reading-progress"].label
+        let place = app.readingPlace()
 
         openSourceMenu(app); tapSheetRow(app, "manga-source-global-search")
         let mirror = app.buttons["unified-source-title-preview-mirror-/series/0"]
@@ -135,8 +134,7 @@ final class SeriesMigrationUITests: XCTestCase {
         XCTAssertTrue(harbor.waitForExistence(timeout: 10))
         XCTAssertTrue(harbor.label.contains("Preferred source"), "Reading from a source doesn't change the preferred one: " + harbor.label)
         app.buttons["linked-sources-done"].tap()
-        expect(app.staticTexts["manga-reading-progress"], "exists == true", app)
-        XCTAssertEqual(app.staticTexts["manga-reading-progress"].label, place, "Switching keeps where the person was")
+        XCTAssertEqual(app.readingPlace(), place, "Switching keeps where the person was")
 
         openSourceMenu(app)
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'linked-source-options' AND label CONTAINS 'Harbor Mirror'")).firstMatch.tap()

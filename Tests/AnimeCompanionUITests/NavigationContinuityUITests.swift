@@ -28,8 +28,8 @@ final class NavigationContinuityUITests: XCTestCase {
         let info = app.buttons["mangabaka-tab-More Info"]
         reveal(info, in: page); info.tap()
         XCTAssertTrue(info.isSelected)
-        reveal(find, in: page)
-        let findY = find.frame.minY
+        XCTAssertTrue(find.waitForExistence(timeout: 10)); XCTAssertTrue(find.isHittable, "The bar works from every tab")
+        let infoY = info.frame.minY
         capture("Series-Before-Search")
         find.tap()
         let search = app.textFields["manga-search-title"]
@@ -48,7 +48,7 @@ final class NavigationContinuityUITests: XCTestCase {
         back(app)
         XCTAssertTrue(page.waitForExistence(timeout: 10), "Back returns to the MangaBaka series\n" + app.debugDescription)
         XCTAssertTrue(info.waitForExistence(timeout: 5)); XCTAssertTrue(info.isSelected, "The series keeps its tab")
-        XCTAssertEqual(find.frame.minY, findY, accuracy: 4, "The series keeps its scroll position")
+        XCTAssertEqual(info.frame.minY, infoY, accuracy: 4, "The series keeps its scroll position")
         capture("Series-After-Search")
         back(app)
         XCTAssertTrue(app.scrollViews["anime-detail-scroll"].waitForExistence(timeout: 10))

@@ -104,7 +104,7 @@ final class SettingsAndLinkingUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 10), "Linking is confirmed on a comparison\n" + app.debugDescription)
         capture("Link-Compare", app)
         confirm.tap()
-        let state = app.buttons["manga-mangabaka-state"]
+        let state = app.buttons["series-manage"]
         XCTAssertTrue(state.waitForExistence(timeout: 25) || app.navigationBars.firstMatch.exists)
         if !state.exists { app.confirmSave() }
         XCTAssertTrue(state.waitForExistence(timeout: 15), app.debugDescription)

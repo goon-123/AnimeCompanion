@@ -47,9 +47,7 @@ final class WebtoonReaderUITests: XCTestCase {
         XCTAssertTrue(app.images["webtoon-page-image-0"].waitForExistence(timeout: 20))
         app.scrollViews["webtoon-canvas"].swipeUp()
         showControls(app); app.buttons["webtoon-close"].tap()
-        let progress = app.staticTexts["manga-reading-progress"]
-        XCTAssertTrue(progress.waitForExistence(timeout: 10))
-        let savedProgress = progress.label
+        let savedProgress = app.readingPlace()
         app.terminate(); app.launch(); app.openReadingHistory()
         let clear = app.buttons["manga-clear-history"]
         XCTAssertTrue(clear.waitForExistence(timeout: 10)); XCTAssertTrue(clear.isEnabled)
@@ -71,7 +69,7 @@ final class WebtoonReaderUITests: XCTestCase {
         app.openMangaCollection("saved")
         let saved = app.buttons["manga-saved-title-0"]
         XCTAssertTrue(saved.waitForExistence(timeout: 10)); saved.tap()
-        XCTAssertTrue(progress.waitForExistence(timeout: 10)); XCTAssertEqual(progress.label, savedProgress)
+        XCTAssertEqual(app.readingPlace(), savedProgress)
         XCTAssertTrue(app.buttons["manga-save-title"].label.contains("Saved series"))
         capture("Cleared-History-Keeps-Progress", app)
     }
@@ -292,7 +290,7 @@ final class WebtoonReaderUITests: XCTestCase {
         let expected = image.frame.minY
         showControls(app)
         app.buttons["webtoon-close"].tap()
-        XCTAssertTrue(app.staticTexts["manga-reading-progress"].waitForExistence(timeout: 10))
+        _ = app.readingPlace()
         app.terminate(); app.launch()
         app.openMangaCollection("saved")
         let saved = app.buttons["manga-saved-title-0"]
@@ -341,9 +339,8 @@ final class WebtoonReaderUITests: XCTestCase {
         XCTAssertTrue(app.buttons["webtoon-retry-5"].waitForExistence(timeout: 15))
         showControls(app)
         app.buttons["webtoon-close"].tap()
-        let position = app.staticTexts["manga-reading-progress"]
-        XCTAssertTrue(position.waitForExistence(timeout: 10))
-        XCTAssertTrue(position.label.contains("Page 1 of 8"))
+        let place = app.readingPlace()
+        XCTAssertTrue(place.contains("Page 1 of 8"), place)
     }
     /// Touch and hold on a saved series used to end the app. Its actions must
     /// show, Select must start selecting with the floating bar, and the link

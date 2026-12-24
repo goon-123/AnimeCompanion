@@ -99,14 +99,10 @@ final class MangaBakaTrackingUITests: XCTestCase {
         XCTAssertFalse(series.exists && series.isHittable, "The series page must not cover the source page")
         capture("Source-On-Top", app)
 
-        // The status card on the source page says it's tracked.
-        let status = app.buttons["series-status-toggle"]
-        app.revealInContent(status)
-        XCTAssertTrue(status.waitForExistence(timeout: 10)); status.tap()
-        let list = app.descendants(matching: .any)["series-status-list"]
-        XCTAssertTrue(list.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(list.label.contains("Reading"), list.label)
-        capture("Source-Status-Card", app)
+        // The bookmark in the source page's bar says it's tracked too.
+        waitForLabel(app.buttons["series-manage"], containing: "Reading", timeout: 10)
+        XCTAssertTrue(app.buttons["manga-read"].isHittable)
+        capture("Source-Bar", app)
 
         app.navigationBars.buttons.firstMatch.tap()
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: title)
@@ -116,5 +112,59 @@ final class MangaBakaTrackingUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(card(app, "The Glass Harbor").waitForExistence(timeout: 10), "Back again must return to Saved")
         XCTAssertFalse(app.staticTexts["manga-detail-title"].exists, "No source page may be left underneath")
+    }
+
+    /// Read and the status stay in one bar on every tab, and the source card
+    /// opens the sources sheet.
+    @MainActor func testLinkedSeriesKeepsOneBarForReadingAndStatus() {
+        let app = launch()
+        let harbor = card(app, "The Glass Harbor")
+        XCTAssertTrue(harbor.waitForExistence(timeout: 20), app.debugDescription); harbor.tap()
+        let read = app.buttons["manga-read"], manage = app.buttons["series-manage"]
+        XCTAssertTrue(read.waitForExistence(timeout: 20), app.debugDescription)
+        waitForLabel(manage, containing: "Reading")
+        capture("Linked-Series", app)
+        let info = app.buttons["mangabaka-tab-More Info"]
+        app.revealInContent(info); info.tap()
+        XCTAssertTrue(read.isHittable && manage.isHittable, "The bar stays on every tab")
+        manage.tap()
+        capture("Manage-Menu", app)
+        let paused = app.buttons["Paused"].firstMatch
+        XCTAssertTrue(paused.waitForExistence(timeout: 10), app.debugDescription); paused.tap()
+        waitForLabel(manage, containing: "Paused")
+
+        app.buttons["mangabaka-tab-Read"].tap()
+        let source = app.buttons["manga-source-menu"]
+        app.revealInContent(source)
+        XCTAssertEqual(app.buttons.matching(identifier: "manga-source-menu").count, 1, "One source control")
+        capture("Source-Card", app)
+        source.tap()
+        XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["linked-sources-done"].tap()
+        XCTAssertTrue(read.waitForExistence(timeout: 10)); XCTAssertTrue(read.isHittable)
+    }
+
+    /// Linking is enough: a finished chapter reaches MangaBaka with nothing to
+    /// switch on, and a series missing from the list is added as Reading.
+    @MainActor func testFinishingAChapterUpdatesMangaBakaByItself() {
+        let app = launch()
+        let lanterns = card(app, "Lanterns After Rain")
+        XCTAssertTrue(lanterns.waitForExistence(timeout: 20), app.debugDescription); lanterns.tap()
+        let read = app.buttons["manga-read"], manage = app.buttons["series-manage"]
+        XCTAssertTrue(read.waitForExistence(timeout: 20), app.debugDescription)
+        waitForLabel(manage, containing: "not in your list")
+        read.tap()
+        XCTAssertTrue(app.images["webtoon-page-image-0"].waitForExistence(timeout: 20), app.debugDescription)
+        if !app.buttons["webtoon-actions"].exists { app.scrollViews["webtoon-canvas"].tap() }
+        app.buttons["webtoon-actions"].tap()
+        let finish = app.buttons["Mark read & next chapter"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 10), app.debugDescription); finish.tap()
+        let sent = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'MangaBaka · Chapter'")).firstMatch
+        XCTAssertTrue(sent.waitForExistence(timeout: 20), app.debugDescription)
+        capture("Sent-While-Reading", app)
+        if !app.buttons["webtoon-close"].exists { app.scrollViews["webtoon-canvas"].tap() }
+        app.buttons["webtoon-close"].tap()
+        waitForLabel(manage, containing: "Reading")
+        capture("Added-By-Reading", app)
     }
 }
