@@ -3,8 +3,8 @@
 Everything in builds 227 to 235, plus the changes below. Not on main until it's
 approved. `main`'s extension tracker is merged in.
 
-IPA: building
-UI tests: not run yet.
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51650076764/artifacts/17796043960
+UI tests: running.
 
 - **Temple Scan** opens its lists, search, series and chapters. If its website
   asks for a check, AniNext opens the website's own check page behind the app, or
@@ -42,7 +42,9 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51622721828/artifacts/17786519648
 (expires Jan 23 2027)
-UI tests: see run 51635368783.
+UI tests (run 51635368783): both iPad groups and one iPhone group passed, 54 results.
+The other iPhone group had 7 failures and 2 timeouts after its simulator began
+stalling, and was cancelled at two hours. Repeated with build 236.
 
 - **MangaFire 1.6.45** works again. It stopped with "Missing support:
   okhttp3.Headers.getDate". Reading the date a website sends is now supported,
