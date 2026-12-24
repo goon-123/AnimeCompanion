@@ -32,6 +32,8 @@ final class SavedCatalog: ObservableObject {
     /// Saved series that may be one series, best first.
     @Published private(set) var matches: [SeriesMatch] = []
     @Published var warning: String?
+    /// The series bar has a sheet up, which an alert would close.
+    @Published var barSheetOpen = false
     private var ignored = Set(UserDefaults.standard.stringArray(forKey: dismissals) ?? [])
     private var pendingWarnings = Set<String>()
     /// Record ID → linked series ID. Sources of one series are never duplicates of each other.

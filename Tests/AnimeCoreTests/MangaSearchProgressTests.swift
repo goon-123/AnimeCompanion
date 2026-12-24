@@ -79,13 +79,25 @@ final class MangaSearchProgressTests: XCTestCase {
         XCTAssertEqual(prefs.sources(in: [safe, adult, disabled], allowMature: false).map(\.id), [reference(safe).id])
         XCTAssertEqual(prefs.sources(in: [safe, adult, disabled], allowMature: true).map(\.id), [reference(adult).id, reference(safe).id])
     }
-    func testAutomaticLinkRequiresExactlyOneExplicitlyEnabledTarget() {
+    func testLinkingIsEnoughForAutomaticUpdatesUnlessSwitchedOff() {
         let one = link(), otherAccount = link(account: "account-two")
         let two = MangaSourceLink(library: .init(accountID: "account-one", seriesID: 82, title: "Other edition", searchTitles: []), title: title(), updatedAt: Date(timeIntervalSince1970: 200))
-        let enabled = Set([one, otherAccount].map(MangaProgressPolicy.consentKey))
-        XCTAssertEqual(MangaProgressPolicy.automaticLink(for: title().id, accountID: "account-one", links: [one, two, otherAccount], enabledKeys: enabled), one)
-        XCTAssertNil(MangaProgressPolicy.automaticLink(for: title().id, accountID: "account-one", links: [one, two], enabledKeys: Set([one, two].map(MangaProgressPolicy.consentKey))))
-        XCTAssertNil(MangaProgressPolicy.automaticLink(for: title().id, accountID: "account-one", links: [one, two], enabledKeys: []))
+        func target(_ links: [MangaSourceLink], _ choices: [String: Bool] = [:], account: String? = "account-one") -> MangaSourceLink? {
+            MangaProgressPolicy.automaticLink(for: title().id, accountID: account, links: links) { choices[MangaProgressPolicy.consentKey(for: $0)] }
+        }
+        let first = MangaProgressPolicy.consentKey(for: one), second = MangaProgressPolicy.consentKey(for: two)
+        XCTAssertEqual(target([one, otherAccount]), one, "Nothing to switch on after linking")
+        XCTAssertNil(target([one], [first: false]))
+        XCTAssertNil(target([one], account: nil))
+        XCTAssertEqual(target([one, two]), two, "The newest link")
+        XCTAssertEqual(target([one, two], [first: true]), one, "The one switched on")
+        XCTAssertEqual(target([one, two], [second: false]), one)
+        XCTAssertEqual(target([one, two], [first: true, second: true]), two)
+    }
+    func testChapterNamesInOtherLanguagesCount() {
+        for name in ["Capítulo 12", "Chapitre 12", "Kapitel 12", "Cap. 12"] {
+            XCTAssertEqual(MangaProgressPolicy.automaticChapter(.init(url: "/x", name: name)), 12, name)
+        }
     }
     func testRevokedAuthorizationStopsProgressAtTheNetworkBoundary() async throws {
         let transport = ProgressTransport()

@@ -2,7 +2,8 @@ import Foundation
 
 public enum MangaProgressPolicy {
     public static let maximumChapter = 10000.0
-    /// A new link, replacement source or different account requires fresh consent.
+    /// Where the switch for automatic updates is kept. A new link, replacement
+    /// source or different account starts with its own.
     public static func consentKey(for link: MangaSourceLink) -> String {
         "manga.progress.automatic." + link.id + "." + link.title.id + "." + String(link.updatedAt.timeIntervalSince1970)
     }
@@ -15,7 +16,7 @@ public enum MangaProgressPolicy {
         let name = chapter.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let special = #"(?i)\b(extra|bonus|special|omake|prologue|epilogue|one[- ]?shot|volume|part|fragment)\b"#
         if name.range(of: special, options: .regularExpression) != nil { return nil }
-        let pattern = #"(?i)^(?:chapter|chap|ch\.?|episode|ep\.?)\s*#?\s*(\d+(?:\.\d+)?)(?:\s*[:\-–].*|\s*)$"#
+        let pattern = #"(?i)^(?:chapter|chap|ch\.?|cap[ií]tulo|cap\.?|chapitre|kapitel|capitolo|bölüm|episode|ep\.?)\s*#?\s*(\d+(?:\.\d+)?)(?:\s*[:\-–].*|\s*)$"#
         let regex = try? NSRegularExpression(pattern: pattern)
         let parsed: Double? = regex?.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)).flatMap {
             Range($0.range(at: 1), in: name).flatMap { Double(name[$0]) }
@@ -25,10 +26,15 @@ public enum MangaProgressPolicy {
               parsed.map({ explicit == nil || $0 == explicit }) ?? true else { return nil }
         return value
     }
-    public static func automaticLink(for titleID: String, accountID: String?, links: [MangaSourceLink], enabledKeys: Set<String>) -> MangaSourceLink? {
+    /// Where a finished chapter goes. Linking is enough: `choice` is false only for
+    /// a link the person switched off, true for one they switched on, which wins
+    /// when a title is linked to several entries. Otherwise the newest link does.
+    public static func automaticLink(for titleID: String, accountID: String?, links: [MangaSourceLink],
+                                     choice: (MangaSourceLink) -> Bool?) -> MangaSourceLink? {
         guard let accountID else { return nil }
-        let matches = links.filter { $0.library.accountID == accountID && $0.title.id == titleID && enabledKeys.contains(consentKey(for: $0)) }
-        return matches.count == 1 ? matches.first : nil
+        let matches = links.filter { $0.library.accountID == accountID && $0.title.id == titleID && choice($0) != false }
+        let chosen = matches.filter { choice($0) == true }
+        return (chosen.isEmpty ? matches : chosen).max { $0.updatedAt < $1.updatedAt }
     }
     public static func shouldAdvance(current: Double?, proposed: Double) -> Bool {
         proposed.isFinite && proposed > 0 && proposed <= maximumChapter && proposed > (current ?? 0)

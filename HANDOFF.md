@@ -1,3 +1,17 @@
+## Simpler series pages and automatic MangaBaka updates (0.62.78, build 233)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- `SeriesActionBar` is the bottom bar of both series pages. On a MangaBaka page
+  `LinkedSeriesBar` loads the chapters into a `MangaBookModel` from `SeriesBooks`,
+  which the Chapters tab shares, so Read works before that tab is ever shown.
+- Automatic updates are on unless `MangaProgressPolicy.choice(link)` is false.
+  Never read that key with `bool(forKey:)`: a missing value means on.
+- `SeriesStatusCard` is gone. `LinkedSourceCard` (MangaBaka page) and
+  `SourceSelector` (source page) share the `manga-source-menu` identifier.
+
+---
+
 ## iPad sidebar keeps open pages (0.62.77, build 232)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

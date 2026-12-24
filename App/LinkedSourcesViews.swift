@@ -212,6 +212,29 @@ struct SeriesSourceSet {
         comparison = MangaSourceComparison(sources: sources, syncsProgress: group?.syncsProgress ?? true)
     }
     func name(_ id: String) -> String { sources.first { $0.id == id }?.title.source.name ?? "Another source" }
+    /// How the other sources compare with the one being read. Notable when another has more to read.
+    func hint(for id: String) -> (text: String, notable: Bool) {
+        guard sources.count > 1 else { return ("Find, link or switch sources", false) }
+        switch comparison.hint(for: id) {
+        case .newer(let source, let chapters):
+            let count = LinkedSourceText.number(chapters)
+            return ("\(name(source)) has \(count) newer \(chapters == 1 ? "chapter" : "chapters")", true)
+        case .moreChapters(let source, let more):
+            return ("\(name(source)) lists \(more.formatted()) more \(more == 1 ? "chapter" : "chapters")", true)
+        case .upToDate: return ("Reading from the most up-to-date source", false)
+        case .differentNumbering: return ("Linked sources number chapters differently", false)
+        case nil: return ("Compare \(sources.count) linked sources", false)
+        }
+    }
+}
+
+extension LinkedSourcesLoader {
+    /// Checks the other sources quietly, each at most every six hours.
+    func checkOthers(than title: MangaTitleReference, in set: SeriesSourceSet, extensions: MangaExtensionStore, reading: MangaReadingStore) async {
+        let others = set.sources.filter { $0.id != title.id }.map(\.title)
+        guard !others.isEmpty else { return }
+        await refresh(others, extensions: extensions, reading: reading, quiet: true, olderThan: 6 * 60 * 60)
+    }
 }
 
 /// The source's own icon, or a book when it isn't installed.
@@ -230,9 +253,8 @@ struct SourceIcon: View {
     }
 }
 
-/// The source being read on a series page, with one line on how its other
-/// sources compare. Opens the sources sheet. Other sources are checked quietly
-/// when they haven't been for a while; the page never switches by itself.
+/// The source being read, as a small pill under a source page's cover. Says how
+/// other sources compare only when one has more to read. Opens the sources sheet.
 struct SourceSelector: View {
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var extensions: MangaExtensionStore
@@ -241,62 +263,51 @@ struct SourceSelector: View {
     let chapters: [SourceMangaChapter]
     @ObservedObject var loader: LinkedSourcesLoader
     let open: () -> Void
-    /// Other sources are checked in the background at most this often.
-    private static let staleAfter: TimeInterval = 6 * 60 * 60
 
     var body: some View {
         let set = SeriesSourceSet(titleID: title.id, title: title, chapters: chapters, reading: reading,
                                   showMature: contentPreferences.mangaBakaContent.allowsMatureSources)
-        let hint = line(set)
+        let hint = set.hint(for: title.id)
         Button(action: open) {
-            HStack(spacing: 11) {
-                SourceIcon(source: title.source, size: 32)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(title.source.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        if set.sources.count > 1 {
-                            Text("+\(set.sources.count - 1)").font(.caption2.weight(.bold)).monospacedDigit()
-                                .padding(.horizontal, 6).padding(.vertical, 2).background(.primary.opacity(0.12), in: Capsule())
-                        }
-                    }
-                    Text(hint.text).font(.caption).foregroundStyle(hint.notable ? MangaStyle.accent : Color.secondary)
-                        .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 7) {
+                    SourceIcon(source: title.source, size: 22)
+                    Text(title.source.name).font(.footnote.weight(.semibold)).lineLimit(1)
+                    SourceCount(count: set.sources.count)
+                    if loader.busy { ProgressView().controlSize(.mini) }
+                    Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
                 }
-                Spacer(minLength: 4)
-                if loader.busy { ProgressView().controlSize(.mini) }
-                Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold)).foregroundStyle(.secondary)
-            }
-            .foregroundStyle(.primary)
-            .padding(.leading, 10).padding(.trailing, 14).padding(.vertical, 8).frame(minHeight: 50)
-            .background(.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 16))
+                .padding(.leading, 6).padding(.trailing, 11).frame(minHeight: 34)
+                .background(.primary.opacity(0.10), in: Capsule())
+                if hint.notable { Text(hint.text).font(.caption).foregroundStyle(MangaStyle.accent).multilineTextAlignment(.leading) }
+            }.frame(minHeight: 44).foregroundStyle(.primary).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("Source, \(title.source.name)" + (set.sources.count > 1 ? ", \(set.sources.count) linked sources" : ""))
-        .accessibilityValue(hint.text)
-        .accessibilityHint("Compares, switches and manages sources")
-        .accessibilityIdentifier("manga-source-menu")
-        .task(id: set.group?.members ?? []) {
-            let others = set.sources.filter { $0.id != title.id }.map(\.title)
-            guard !others.isEmpty else { return }
-            await loader.refresh(others, extensions: extensions, reading: reading, quiet: true, olderThan: Self.staleAfter)
+        .modifier(SourceMenuDescription(name: title.source.name, count: set.sources.count, hint: hint.text))
+        .task(id: set.group?.members ?? []) { await loader.checkOthers(than: title, in: set, extensions: extensions, reading: reading) }
+    }
+}
+
+/// "+2" beside the source's name when the series has others.
+struct SourceCount: View {
+    let count: Int
+    var body: some View {
+        if count > 1 {
+            Text("+\(count - 1)").font(.caption2.weight(.bold)).monospacedDigit()
+                .padding(.horizontal, 6).padding(.vertical, 2).background(.primary.opacity(0.12), in: Capsule())
         }
     }
+}
 
-    private func line(_ set: SeriesSourceSet) -> (text: String, notable: Bool) {
-        guard set.sources.count > 1 else { return ("Find, link or switch sources", false) }
-        switch set.comparison.hint(for: title.id) {
-        case .newer(let source, let chapters):
-            let count = LinkedSourceText.number(chapters)
-            return ("\(set.name(source)) has \(count) newer \(chapters == 1 ? "chapter" : "chapters")", true)
-        case .moreChapters(let source, let more):
-            return ("\(set.name(source)) lists \(more.formatted()) more \(more == 1 ? "chapter" : "chapters")", true)
-        case .upToDate: return ("Reading from the most up-to-date source", false)
-        case .differentNumbering: return ("Linked sources number chapters differently", false)
-        case nil: return ("Compare \(set.sources.count) linked sources", false)
-        }
+/// The pill and the card read the same to VoiceOver.
+struct SourceMenuDescription: ViewModifier {
+    let name: String, count: Int, hint: String
+    func body(content: Content) -> some View {
+        content.accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
+            .accessibilityLabel("Source, \(name)" + (count > 1 ? ", \(count) linked sources" : ""))
+            .accessibilityValue(hint)
+            .accessibilityHint("Compares, switches and manages sources")
+            .accessibilityIdentifier("manga-source-menu")
     }
 }
 

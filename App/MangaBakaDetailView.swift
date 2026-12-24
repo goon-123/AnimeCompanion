@@ -66,12 +66,20 @@ struct MangaBakaDetailView: View {
     private var readingTitle: MangaTitleReference? {
         linkedSource.map { reading.preferredTitle(for: $0.title.id) ?? $0.title }
     }
-    /// Every saved source of the linked series, for categories.
+    /// Another linked source the person switched to on this page.
+    @State private var switched: MangaTitleReference?
+    @StateObject private var books = SeriesBooks()
+    private var shownTitle: MangaTitleReference? {
+        guard let readingTitle else { return nil }
+        if let switched, linkedIDs.contains(switched.id) { return switched }
+        return readingTitle
+    }
     /// The MangaBaka cover, then each linked source's cover, to swipe between.
     private var coverGallery: [AnimeImagePreview] {
         let sources = linkedSource.map { reading.linkedSources(of: $0.title.id).map(\.title) } ?? []
         return AnimeImagePreview.seriesCovers(mangaBaka: series, sources: sources)
     }
+    /// Every saved source of the linked series, for categories.
     private var linkedIDs: [String] {
         guard let linkedSource else { return [] }
         return reading.linkedSources(of: linkedSource.title.id).map(\.id)
@@ -151,6 +159,8 @@ struct MangaBakaDetailView: View {
             }
             .fullScreenCover(item: $preview) { AnimeImageViewer(preview: $0, gallery: coverGallery) }
             .onChange(of: preferences.mangaBakaContent) { _, _ in preview = nil }
+            .onChange(of: readingTitle?.id) { _, _ in switched = nil }
+            .seriesActionBar(shown: series.isVisible(contentFilter: preferences.mangaBakaContent)) { actionBar }
             .onChange(of: tabs) { _, value in if !value.contains(selectedTab) { selectedTab = .info } }
             .onChange(of: linkedSource?.title.id, initial: true) { _, linked in
                 if linked != nil, !pickedTab { selectedTab = .read }
@@ -166,12 +176,11 @@ struct MangaBakaDetailView: View {
                     introduction.padding(.horizontal, 20).padding(.bottom, 20).readableContent(width: 1060)
                     tabPicker
                     VStack(alignment: .leading, spacing: 22) {
-                        if let notice = account.notice { Text(notice).font(.caption).foregroundStyle(.mint) }
                         if let error { NoticeView(message: error) { Task { await reload(refresh: true) } } }
                         tabContent
                         MangaBakaAttribution(providers: series.providers)
                     }.id(selectedTab).transition(AppMotion.replacement(reduceMotion))
-                        .padding(20).padding(.bottom, 28).readableContent(width: 1060)
+                        .padding(20).padding(.bottom, 16).readableContent(width: 1060)
                 }.background(SeriesScrollTitleObserver { visible in
                     navigationTitleVisible = visible
                 }.id(series.id))
@@ -181,50 +190,30 @@ struct MangaBakaDetailView: View {
     }
     private var introduction: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if (hasReadingTab && linkedSource == nil) || layout.visible.contains(.watchlist) {
-                HStack(spacing: 12) {
-                    if hasReadingTab && linkedSource == nil { readAction }
-                    if layout.visible.contains(.watchlist) {
-                        Button { editEntry() } label: {
-                            Image(systemName: entry == nil ? "plus" : "checkmark").font(.title2.weight(.semibold))
-                                .frame(width: 60, height: 60).background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-                        }.buttonStyle(.plain).foregroundStyle(Theme.accent).disabled(account.connecting || !account.saving.isEmpty)
-                            .accessibilityLabel(entry == nil ? "Add to library and choose status" : "Edit reading status and progress")
-                            .accessibilityIdentifier("mangabaka-library-status")
-                    }
-                }
-            }
-            if let readingTitle {
-                Button {
-                    pickedTab = true
-                    withAnimation(AppMotion.page(reduceMotion)) { selectedTab = .read }
-                } label: { LinkedPill(text: "Reading on " + readingTitle.source.name) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Linked to \(readingTitle.source.name). Show chapters")
-                    .accessibilityIdentifier("mangabaka-linked-pill")
-            }
-            if let entry {
-                HStack(spacing: 8) {
-                    TrackingStatusBadge(tone: TrackingStatusTone(reading: entry.state),
-                        label: MangaBakaReadingStatus(rawValue: entry.state)?.label ?? entry.state.capitalized,
-                        reading: true, identifier: "mangabaka-detail-list-status")
-                    Text("Chapter " + (entry.chapter ?? 0).formatted()).font(.caption).foregroundStyle(.secondary)
-                }
-            }
             MangaBakaBadges(series: series)
             if layout.visible.contains(.synopsis) { story }
         }
     }
-    private var readAction: some View {
-        Button {
-            if series.type == "novel" { withAnimation(AppMotion.page(reduceMotion)) { selectedTab = .read } }
-            else { navigator?.findReadingSource(for: series, linkingTo: account.sourceLinkTarget(for: series)) }
-        } label: { readLabel(series.type == "novel" ? "Reading options" : "Find a reading source") }
-            .buttonStyle(.plain).accessibilityIdentifier("mangabaka-read-now")
+    /// What the bar's wide button does before a source is linked.
+    private var unlinkedAction: SeriesBarAction {
+        if series.type == "novel" {
+            return SeriesBarAction(title: "Reading options", symbol: "book.fill", identifier: "mangabaka-read-now", run: showChapters)
+        }
+        if sourceLinks.loading { return .loadingChapters }
+        return SeriesBarAction(title: "Find a reading source", symbol: "magnifyingglass", identifier: "mangabaka-read-now") {
+            navigator?.findReadingSource(for: series, linkingTo: account.sourceLinkTarget(for: series))
+        }
     }
-    private func readLabel(_ title: String) -> some View {
-        Label(title, systemImage: "book.fill").font(.headline).frame(maxWidth: .infinity, minHeight: 60)
-            .foregroundStyle(Theme.background).background(Theme.accent, in: RoundedRectangle(cornerRadius: 14))
+    @ViewBuilder private var actionBar: some View {
+        if let title = shownTitle {
+            LinkedSeriesBar(title: title, series: series, model: books.model(title), showChapters: showChapters).id(title.id)
+        } else {
+            SeriesActionBar(action: unlinkedAction, title: nil, series: series)
+        }
+    }
+    private func showChapters() {
+        pickedTab = true
+        withAnimation(AppMotion.page(reduceMotion)) { selectedTab = hasReadingTab ? .read : .info }
     }
     private var tabPicker: some View {
         HStack(spacing: 0) {
@@ -268,9 +257,9 @@ struct MangaBakaDetailView: View {
                     Label("Open MangaBaka page", systemImage: "books.vertical")
                     Text("Opens in AniNext")
                 }.accessibilityIdentifier("mangabaka-open-webview")
-                if let readingTitle, let page = SeriesWebPage.source(readingTitle, extensions: extensions) {
+                if let shownTitle, let page = SeriesWebPage.source(shownTitle, extensions: extensions) {
                     Button { web = page } label: {
-                        Label("Open \(readingTitle.source.name) website", systemImage: "globe")
+                        Label("Open \(shownTitle.source.name) website", systemImage: "globe")
                         Text("Reading source, opens in AniNext")
                     }.accessibilityIdentifier("mangabaka-open-source-webview")
                 }
@@ -303,7 +292,6 @@ struct MangaBakaDetailView: View {
     private func editEntry() { if account.connected { editing = true } else { signingIn = true } }
     @ViewBuilder private func detailSection(_ section: SeriesDetailSection) -> some View {
         switch section {
-        case .watchlist: actions
         case .reading: readingSource
         case .synopsis: story
         case .publication:
@@ -327,19 +315,6 @@ struct MangaBakaDetailView: View {
         case .links: officialLinks
         default: EmptyView()
         }
-    }
-    private var actions: some View {
-        Button { if account.connected { editing = true } else { signingIn = true } } label: {
-            HStack {
-                Image(systemName: entry == nil ? "plus" : "checkmark.circle.fill")
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(entry.map { MangaBakaReadingStatus(rawValue: $0.state)?.label ?? $0.state.capitalized } ?? "Add to My Library").font(.headline)
-                    if let entry { Text("Chapter \(entry.chapter ?? 0, specifier: "%g") · Edit progress").font(.caption) }
-                    else if !account.connected { Text("Connect your MangaBaka account").font(.caption) }
-                }
-                Spacer(); Image(systemName: "chevron.right")
-            }.padding(16).foregroundStyle(Theme.background).background(Theme.accent, in: RoundedRectangle(cornerRadius: 16))
-        }.buttonStyle(.plain)
     }
     @ViewBuilder private var story: some View {
         if !series.synopsis.isEmpty {
@@ -403,13 +378,11 @@ struct MangaBakaDetailView: View {
                     .font(.subheadline).foregroundStyle(.secondary)
             }
         } else {
-            MangaBakaSourceLinkSection(series: series, showsChapterList: true)
-            if let linkedSource { SeriesStatusCard(titleID: linkedSource.title.id) }
-            if let linkedSource, let readingTitle {
-                MangaTitleDetailView(title: readingTitle, linkingTo: linkedSource.library, chaptersOnly: true,
-                                     refreshID: refreshToken)
-                    .id(readingTitle.id)
-            }
+            if let linkedSource, let shownTitle {
+                MangaTitleDetailView(title: shownTitle, linkingTo: linkedSource.library, refreshID: refreshToken,
+                                     embedded: .init(series: series, model: books.model(shownTitle)) { switched = $0 })
+                    .id(shownTitle.id)
+            } else { MangaBakaSourceLinkSection(series: series) }
         }
     }
     @ViewBuilder private var animeCoverage: some View {

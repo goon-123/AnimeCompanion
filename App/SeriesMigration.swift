@@ -87,15 +87,15 @@ enum SeriesMigrator {
         }
 
         // MangaBaka: an entry that read from the old source reads from the new
-        // one, keeping automatic progress updates if they were on.
+        // one, keeping its choice about automatic updates.
         var relinked: [(link: MangaSourceLink, consent: Bool)] = []
         if mode == .replace, !links.unreadable {
             for link in Array(links.state.links.values) where link.title.id == from.id {
-                let consent = UserDefaults.standard.bool(forKey: MangaProgressPolicy.consentKey(for: link))
+                let consent = MangaProgressPolicy.updatesAutomatically(link)
                 guard await links.setSource(to, for: link.library) else { continue }
                 relinked.append((link, consent))
-                if consent, let updated = links.link(for: link.library) {
-                    UserDefaults.standard.set(true, forKey: MangaProgressPolicy.consentKey(for: updated))
+                if let updated = links.link(for: link.library) {
+                    MangaProgressPolicy.setUpdatesAutomatically(consent, for: updated)
                 }
             }
         }
@@ -112,8 +112,8 @@ enum SeriesMigrator {
         }
         for moved in outcome.links {
             guard await links.setSource(moved.link.title, for: moved.link.library) else { continue }
-            if moved.consent, let restored = links.link(for: moved.link.library) {
-                UserDefaults.standard.set(true, forKey: MangaProgressPolicy.consentKey(for: restored))
+            if let restored = links.link(for: moved.link.library) {
+                MangaProgressPolicy.setUpdatesAutomatically(moved.consent, for: restored)
             }
         }
         return true

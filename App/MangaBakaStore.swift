@@ -517,14 +517,22 @@ final class MangaBakaStore: ObservableObject {
         setSync(.init(outcome: .pending, chapter: chapter), for: link)
         guard let entry = try await api.entry(id: id, credential: key) else {
             try checkProgressAccount(link, connection: expectedConnection)
-            noteList([(id, nil)])
-            throw MangaBakaError.message("This title isn't in your MangaBaka reading list. Add it to the list before updating progress.")
+            guard isAllowed() else { throw CancellationError() }
+            // Reading a linked series is what puts it in the list.
+            let update = try MangaBakaLibraryUpdate(state: MangaBakaReadingStatus.reading.rawValue, chapter: chapter, volume: nil, rating: nil, note: nil, isPrivate: true)
+            return try await write(update, id: id, existing: false, credential: key, link: link, connection: expectedConnection)?.chapter ?? chapter
         }
         try checkProgressAccount(link, connection: expectedConnection)
         guard isAllowed() else { throw CancellationError() }
         guard entry.id == id else { throw MangaBakaError.invalidResponse }
         guard MangaProgressPolicy.shouldAdvance(current: entry.chapter, proposed: chapter) else {
             applyProgressEntry(entry); return entry.chapter ?? 0
+        }
+        if [MangaBakaReadingStatus.planToRead.rawValue, MangaBakaReadingStatus.considering.rawValue].contains(entry.state) {
+            // Started now. Everything else is sent back as it was just read.
+            let update = try MangaBakaLibraryUpdate(state: MangaBakaReadingStatus.reading.rawValue, chapter: chapter, volume: entry.volume,
+                                                    rating: entry.rating, note: entry.note, isPrivate: entry.isPrivate)
+            return try await write(update, id: id, existing: true, credential: key, link: link, connection: expectedConnection)?.chapter ?? chapter
         }
         let permission = MangaProgressAuthorization(isAllowed)
         try await api.updateChapterProgress(id: id, chapter: chapter, credential: key, isAllowed: { [weak self] in
@@ -545,6 +553,45 @@ final class MangaBakaStore: ObservableObject {
         libraryPage = 0; revision = UUID()
         notice = "Chapter progress saved on MangaBaka. Refresh to see the latest value."
         return chapter
+    }
+    /// Saves a whole entry for a linked series and reads it back. A confirmed
+    /// write stays saved if only the follow-up read fails.
+    private func write(_ update: MangaBakaLibraryUpdate, id: Int, existing: Bool, credential: MangaBakaCredential,
+                       link: MangaSourceLink, connection: UUID) async throws -> MangaBakaLibraryEntry? {
+        try await api.save(id: id, update: update, existing: existing, credential: credential)
+        let confirmed = try? await api.entry(id: id, credential: credential)
+        try checkProgressAccount(link, connection: connection)
+        if let confirmed { applyProgressEntry(confirmed) }
+        else { noteList([(id, MangaBakaReadingList.Entry(state: update.state, chapter: update.chapter))]); libraryPage = 0; revision = UUID() }
+        return confirmed
+    }
+    /// Changes only the reading status. A series not in the list yet is added as
+    /// a private entry, at the chapter read on this device.
+    func setStatus(_ status: MangaBakaReadingStatus, seriesID id: Int, readChapter: Double?) async throws {
+        guard connected else { throw MangaBakaError.unauthorized }
+        guard saving.insert(id).inserted else { throw MangaBakaError.message("This entry is being saved. Try again in a moment.") }
+        defer { saving.remove(id) }
+        let connection = connectionID
+        let key = try await validCredential()
+        let current = try await api.entry(id: id, credential: key)
+        guard connection == connectionID else { throw CancellationError() }
+        let started = status != .planToRead && status != .considering
+        let update = try MangaBakaLibraryUpdate(state: status.rawValue, chapter: current == nil ? (started ? readChapter : nil) : current?.chapter,
+                                                volume: current?.volume, rating: current?.rating, note: current?.note, isPrivate: current?.isPrivate ?? true)
+        try await api.save(id: id, update: update, existing: current != nil, credential: key)
+        let confirmed = try? await api.entry(id: id, credential: key)
+        guard connection == connectionID else { throw CancellationError() }
+        if let confirmed { applyProgressEntry(confirmed) }
+        else { noteList([(id, MangaBakaReadingList.Entry(state: update.state, chapter: update.chapter))]); entries[id] = nil; libraryPage = 0; revision = UUID() }
+    }
+    /// Reads one entry for a series page that shows its status. Quiet: the page works without it.
+    func loadEntryIfNeeded(_ id: Int) async {
+        guard connected, id > 0, entries[id] == nil else { return }
+        let connection = connectionID
+        guard let key = try? await validCredential(), let entry = try? await api.entry(id: id, credential: key),
+              connection == connectionID, entry.id == id, entries[id] == nil else { return }
+        entries[id] = entry
+        noteList([(id, MangaBakaReadingList.Entry(entry))])
     }
     private func checkProgressAccount(_ link: MangaSourceLink, connection: UUID) throws {
         guard !Task.isCancelled, connected, connection == connectionID, profile?.id == link.library.accountID else { throw CancellationError() }

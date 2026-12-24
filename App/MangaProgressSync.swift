@@ -18,12 +18,15 @@ final class MangaProgressSyncModel: ObservableObject {
     func completed(title: MangaTitleReference, chapter: SourceMangaChapter, sharing: [String] = [],
                    account: MangaBakaStore, links: MangaSourceLinkStore) {
         let all = Array(links.state.links.values)
-        let enabled = Set(all.filter { UserDefaults.standard.bool(forKey: MangaProgressPolicy.consentKey(for: $0)) }.map(MangaProgressPolicy.consentKey))
         guard let link = ([title.id] + sharing).lazy.compactMap({
-            MangaProgressPolicy.automaticLink(for: $0, accountID: account.profile?.id, links: all, enabledKeys: enabled)
+            MangaProgressPolicy.automaticLink(for: $0, accountID: account.profile?.id, links: all, choice: MangaProgressPolicy.choice)
         }).first else { return }
         guard let number = MangaProgressPolicy.automaticChapter(chapter) else {
-            message = "Update this chapter manually in MangaBaka progress."; failed = false; return
+            // Extras and half chapters aren't progress. Say so only when the source gives no number at all.
+            if (chapter.chapterNumber ?? 0) <= 0, !chapter.name.contains(where: \.isNumber) {
+                message = "This chapter has no number, so MangaBaka wasn't updated."; failed = false
+            }
+            return
         }
         let attempt = Attempt(link: link, chapter: number, connection: account.connectionID)
         if let pending, pending.link == link, pending.connection == attempt.connection, pending.chapter >= number { return }
@@ -43,7 +46,7 @@ final class MangaProgressSyncModel: ObservableObject {
                 do {
                     let value = try await account.advanceChapterProgress(for: attempt.link, chapter: attempt.chapter, expectedConnection: attempt.connection) {
                         links.link(for: attempt.link.library) == attempt.link &&
-                        UserDefaults.standard.bool(forKey: MangaProgressPolicy.consentKey(for: attempt.link))
+                        MangaProgressPolicy.updatesAutomatically(attempt.link)
                     }
                     message = "MangaBaka · Chapter " + String(format: "%g", value); retryAttempt = nil
                 } catch is CancellationError { message = nil; retryAttempt = nil }
@@ -71,7 +74,7 @@ struct MangaProgressSettingsView: View {
     @State private var notice: String?
     init(link: MangaSourceLink, chapters: [SourceMangaChapter]) {
         self.link = link; self.chapters = chapters
-        _automatic = AppStorage(wrappedValue: false, MangaProgressPolicy.consentKey(for: link))
+        _automatic = AppStorage(wrappedValue: true, MangaProgressPolicy.consentKey(for: link))
     }
     private var linked: Bool { links.link(for: link.library) == link }
     private var correctAccount: Bool { account.connected && account.profile?.id == link.library.accountID }
@@ -102,7 +105,7 @@ struct MangaProgressSettingsView: View {
                             }
                         }
                 } header: { Text("Automatic updates on this device") }
-                footer: { Text("Off by default. Enabling this selects this library entry for automatic updates from this source on this device. Completed, clearly numbered whole chapters update automatically; extras and ambiguous numbers use manual updates.") }
+                footer: { Text("On for linked series. A finished chapter moves your MangaBaka progress forward, never back. A series you planned to read becomes Reading, and one missing from your list is added as a private entry. Extras and half chapters are skipped.") }
                 Section {
                     TextField("Completed chapter number", text: $chapterText).keyboardType(.decimalPad)
                         .accessibilityIdentifier("manga-progress-chapter")
@@ -113,7 +116,7 @@ struct MangaProgressSettingsView: View {
                     if let error { Text(error).foregroundStyle(.orange) }
                     Button("Refresh MangaBaka progress") { Task { await load() } }.disabled(loading || saving || !correctAccount || !linked)
                 } header: { Text("Manual update") }
-                footer: { Text("Checks your current MangaBaka chapter and updates it only when the new value is higher. Only chapter progress changes; status, ratings, notes, volumes and lists stay as set. Local reading progress is kept if an update fails.") }
+                footer: { Text("Checks your current MangaBaka chapter and updates it only when the new value is higher. A planned series becomes Reading, and one missing from your list is added. Other statuses, ratings, notes and volumes stay as set. Local reading progress is kept if an update fails.") }
             }.navigationTitle("MangaBaka progress").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.disabled(saving) } }
                 .task(id: account.connectionID) { await load() }

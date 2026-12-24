@@ -1,3 +1,37 @@
+## Simpler series pages and automatic MangaBaka updates (0.62.78, build 233)
+
+Everything in builds 227 to 232, plus the changes below. Not on main until it's
+approved.
+
+IPA: building. UI tests: not run yet; the design comes first.
+
+- **One bar at the bottom of every series page**: read, then the bookmark. On a
+  series linked to MangaBaka the bookmark shows its status and changes status,
+  progress, score, automatic updates and categories. A source series that isn't
+  linked gets Save and Link instead.
+- **Linked series**: the checkmark button, the "Reading on" pill, the status row,
+  the Status card and the second source row are gone. The "Reading from" card
+  keeps its look; tapping it opens the sources sheet.
+- **Source series that aren't linked**: the large Continue button, progress bar
+  and "Sources & tracking" card are gone, the source is a small pill, and genres
+  take one row.
+- **Finishing a chapter updates MangaBaka** as soon as a series is linked. It was
+  off by default for each series. Plan to read becomes Reading, and a series that
+  isn't in the list is added as a private entry. Progress never goes back, and
+  each series has its own off switch ("Update as I read").
+
+### Checklist
+
+1. Open a linked series. Nothing sits between the header and the tabs but badges
+   and the story, and the bar stays in place on Chapters, More Info and Similar.
+2. Tap play in the bar from More Info. The right chapter opens.
+3. Tap the bookmark, change the status, and check it on MangaBaka.
+4. Tap the "Reading from" card. Switch to another source and back.
+5. Finish a chapter of a linked series. MangaBaka moves to it by itself.
+6. Open a source series that isn't linked. Save and Link are in the bar.
+
+---
+
 ## iPad sidebar keeps open pages (0.62.77, build 232)
 
 Everything in builds 227 to 231, plus the change below, which only affects iPad.

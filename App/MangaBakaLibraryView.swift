@@ -232,7 +232,7 @@ struct MangaBakaTrackingView: View {
                 Section {
                     TextField("Personal notes", text: $note, axis: .vertical).lineLimit(3...8)
                     Toggle("Private entry", isOn: $isPrivate)
-                } footer: { Text("Saved to your MangaBaka account. This is separate from local reader history; reading a chapter does not automatically change this progress.") }
+                } footer: { Text("Saved to your MangaBaka account. Finishing a chapter of a linked series here also moves this progress forward.") }
                 if existing {
                     Section { Button("Remove from My Library", role: .destructive) { removing = true } }
                 }

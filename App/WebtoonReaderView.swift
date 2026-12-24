@@ -469,8 +469,7 @@ struct WebtoonReaderView: View {
     }
     private var activeProgressLink: MangaSourceLink? {
         let all = Array(links.state.links.values)
-        let enabled = Set(all.filter { UserDefaults.standard.bool(forKey: MangaProgressPolicy.consentKey(for: $0)) }.map(MangaProgressPolicy.consentKey))
-        return MangaProgressPolicy.automaticLink(for: model.title.id, accountID: account.profile?.id, links: all, enabledKeys: enabled)
+        return MangaProgressPolicy.automaticLink(for: model.title.id, accountID: account.profile?.id, links: all, choice: MangaProgressPolicy.choice)
             ?? MangaProgressPolicy.link(for: model.title.id, accountID: account.profile?.id, links: all)
     }
     private var readerInteractionAllowed: Bool { !settings && !chapters && !website && !pageJump && !restarting && !progressSettings && !closing && windowActive }
