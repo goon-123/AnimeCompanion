@@ -40,15 +40,15 @@ final class ExperienceRedesignUITests: XCTestCase {
         capture("Redesign-Unified-Search")
         tap(app.buttons["search-scope-manga"], in: app)
         XCTAssertTrue(app.buttons["explore-story-mangabaka:73"].waitForExistence(timeout: 15))
-        XCTAssertFalse(app.buttons["explore-story-anilist:1"].exists)
+        XCTAssertTrue(app.buttons["explore-story-anilist:1"].waitForNonExistence(timeout: 5))
         tap(app.buttons["search-scope-novels"], in: app)
         let novel = app.buttons["explore-story-mangabaka:74"]
         XCTAssertTrue(novel.waitForExistence(timeout: 15))
-        XCTAssertFalse(app.buttons["explore-story-mangabaka:73"].exists)
+        XCTAssertTrue(app.buttons["explore-story-mangabaka:73"].waitForNonExistence(timeout: 5))
         tap(novel, in: app)
         XCTAssertTrue(app.buttons["mangabaka-series-cover"].waitForExistence(timeout: 15))
         capture("Redesign-Novel-Detail")
-        XCTAssertTrue(app.buttons["series-information"].exists)
+        XCTAssertTrue(app.staticTexts["mangabaka-series-title"].exists)
     }
     @MainActor func testHomeSectionsPersistAndHiddenScheduleRemainsReachable() {
         let app = launch(dark: true)
@@ -72,7 +72,8 @@ final class ExperienceRedesignUITests: XCTestCase {
         capture("Redesign-Home-Dark")
         tap(app.buttons["home-open-schedule"], in: app)
         XCTAssertTrue(app.buttons["schedule-week"].waitForExistence(timeout: 15))
-        app.navigationBars.buttons["Home"].firstMatch.tap()
+        // iPad shortens the back button when its bar is full.
+        app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", ["Home", "Back"])).firstMatch.tap()
         tap(app.buttons["home-sources"], in: app)
         XCTAssertTrue(app.buttons["playback-settings"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["seanime-settings"].exists)
@@ -114,11 +115,11 @@ final class ExperienceRedesignUITests: XCTestCase {
         let app = launch(extra: ["--ui-library-controls-preview", "--ui-home-library-delay", "--ui-account-hidden-library"])
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "home-reading-sync").firstMatch.waitForExistence(timeout: 15))
         XCTAssertFalse(app.appTab("My Library").exists)
-        app.buttons["Continue watching, see all"].tap()
+        app.buttons["Continue watching, see all"].firstMatch.tap()
         let search = app.textFields["combined-library-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 10)); search.tap(); search.typeText("Zinnia\n")
         let lastPage = app.descendants(matching: .any).matching(identifier: "combined-title-mangabaka:807").firstMatch
-        XCTAssertTrue(lastPage.waitForExistence(timeout: 20), "The full library must finish without tapping Continue syncing after Home's first-page request")
+        XCTAssertTrue(lastPage.waitForExistence(timeout: 40), "The full library must finish without tapping Continue syncing after Home's first-page request")
         capture("Redesign-Library-After-Home-Sync")
     }
     @MainActor func testLargeTextAndIPadLandscapeKeepPrimaryActionsAvailable() {

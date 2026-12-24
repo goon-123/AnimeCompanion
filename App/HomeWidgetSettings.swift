@@ -63,7 +63,7 @@ struct HomeWidgetOptions: View {
             Section {
                 Toggle("Show names", isOn: Binding(get: { preferences.shortcutLabels }, set: { value in update { $0.shortcutLabels = value } }))
                     .accessibilityIdentifier("home-shortcut-labels")
-                PageLink("Choose and arrange shortcuts") { HomeShortcutCustomizationView(savedOverride: $saved) }.accessibilityIdentifier("home-manage-shortcuts")
+                PageLink("Choose and arrange shortcuts") { HomeShortcutCustomizationView(saved: $saved) }.accessibilityIdentifier("home-manage-shortcuts")
             } header: { Text("Shortcuts") }
         case .reading:
             Section { Toggle("Show the source", isOn: $showsSource).accessibilityIdentifier("home-reading-shows-source") }
@@ -158,14 +158,14 @@ struct HomeWidgetSettingsView: View {
 
 /// Which destinations Quick access holds, and in what order.
 struct HomeShortcutCustomizationView: View {
-    var savedOverride: Binding<String>? = nil
-    @AppStorage(HomePreferences.storageKey) private var saved = ""
-    /// Redraws the page after a change made through `savedOverride`.
+    /// Home's layout, or an Explore page's own copy. A plain `@Binding`: SwiftUI
+    /// doesn't refresh one held in an optional, so changes saved but didn't show.
+    @Binding var saved: String
+    /// Redraws the page when the binding is computed, as Explore's is.
     @State private var changes = 0
-    private var preferences: HomePreferences { HomePreferences(saved: savedOverride?.wrappedValue ?? saved) }
+    private var preferences: HomePreferences { HomePreferences(saved: saved) }
     private func update(_ change: (inout HomePreferences) -> Void) {
-        var value = preferences; change(&value)
-        if let savedOverride { savedOverride.wrappedValue = value.saved } else { saved = value.saved }
+        var value = preferences; change(&value); saved = value.saved
         changes += 1
     }
     var body: some View {

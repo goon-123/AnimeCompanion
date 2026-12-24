@@ -25,7 +25,7 @@ final class DiscoveryFeedsUITests: XCTestCase {
         reveal(grid, app); grid.tap()
         let home = app.switches["discovery-feed-pin-home"]
         reveal(home, app)
-        if (home.value as? String) != "1" { home.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() }
+        if (home.value as? String) != "1" { (home.descendants(matching: .switch).allElementsBoundByIndex.last ?? home).tap() }
         let pinned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: home)
         XCTAssertEqual(XCTWaiter.wait(for: [pinned], timeout: 5), .completed, "Show on Home turns on")
         XCTAssertEqual(app.switches["discovery-feed-pin-explore"].value as? String, "1", "New feeds show in Manga Explore")

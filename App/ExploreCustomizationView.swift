@@ -106,7 +106,7 @@ struct ExploreCustomizationView: View {
                 DiscoveryFeedPinPicker(place: .explore).environment(\.editMode, .constant(.inactive))
             }
             .navigationDestination(isPresented: $customizingShortcuts) {
-                HomeShortcutCustomizationView(savedOverride: widgetOptions)
+                HomeShortcutCustomizationView(saved: widgetOptions)
             }
             .confirmationDialog("Restore this Explore layout?", isPresented: $confirmReset, titleVisibility: .visible) {
                 Button("Restore layout") { saved = ExplorePreferences(surface: surface).saved }

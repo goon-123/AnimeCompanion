@@ -1,6 +1,10 @@
 import XCTest
 
 final class TabResponsivenessUITests: XCTestCase {
+    /// Reads the glass dock's own buttons and timings, which only iOS 26 has.
+    override func setUpWithError() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("The native glass dock needs iOS 26") }
+    }
     @MainActor func testWarmDockSwitchesRetainCatalogsScrollPositionAndClearHeaders() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

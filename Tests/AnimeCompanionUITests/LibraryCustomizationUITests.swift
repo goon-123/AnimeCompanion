@@ -89,7 +89,8 @@ final class LibraryCustomizationUITests: XCTestCase {
         tapWhenVisible(app.buttons["settings-personalization"], in: app)
         XCTAssertTrue(app.buttons["card-title-classic"].waitForExistence(timeout: 5), "Title placement must be in Appearance & layout")
         capture("Appearance-Card-Titles", app)
-        tapWhenVisible(app.buttons["settings-bottom-tabs"], in: app)
+        // A full swipe can pass these rows by on iPad, where the form drops them again.
+        app.revealInContent(app.buttons["settings-bottom-tabs"]); app.buttons["settings-bottom-tabs"].tap()
         let explore = app.switches["tab-visible-explore"], library = app.switches["tab-visible-library"]
         XCTAssertTrue(explore.waitForExistence(timeout: 10))
         XCTAssertFalse(app.switches["tab-visible-manga"].exists)

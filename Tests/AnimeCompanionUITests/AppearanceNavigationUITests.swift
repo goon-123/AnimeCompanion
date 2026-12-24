@@ -13,11 +13,11 @@ final class AppearanceNavigationUITests: XCTestCase {
 
         // Reproduce the reported Light-mode sheet, then change multiple accents.
         let scheme = app.segmentedControls["appearance-scheme"]
-        scheme.buttons["Light"].tap()
+        app.revealInContent(scheme); scheme.buttons["Light"].tap()
         assertAppearanceVisible(app)
         for color in ["rose", "emerald", "ocean"] {
             let button = app.buttons["theme-accent-" + color]
-            app.revealInContent(button, upward: false)
+            app.revealInContent(button)
             button.tap()
             assertAppearanceVisible(app)
             XCTAssertTrue(button.isSelected, "The selected accent must update without navigating away")
@@ -25,6 +25,7 @@ final class AppearanceNavigationUITests: XCTestCase {
         // Both normal and searched directory entries use this same saved route.
         app.navigationBars["Appearance & layout"].buttons["Settings"].tap()
         openAppearance(app)
+        app.revealInContent(app.buttons["theme-accent-ocean"])
         XCTAssertTrue(app.buttons["theme-accent-ocean"].isSelected)
 
         let canvas = app.descendants(matching: .any).matching(identifier: "theme-canvas").firstMatch
@@ -49,10 +50,10 @@ final class AppearanceNavigationUITests: XCTestCase {
         app.navigationBars["Appearance & layout"].buttons["Settings"].tap()
         app.navigationBars["Settings"].buttons["Done"].tap()
         XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 10))
-        app.buttons["dock-tab-explore"].tap()
-        XCTAssertTrue(app.buttons["dock-tab-explore"].isSelected)
-        app.buttons["dock-tab-home"].tap()
-        XCTAssertTrue(app.buttons["dock-tab-home"].isSelected)
+        app.appTab("Explore").tap()
+        XCTAssertTrue(app.buttons["explore-media-switch"].waitForExistence(timeout: 15))
+        app.appTab("Home").tap()
+        XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 10))
     }
 
     @MainActor func testAppearanceFromAccountSettingsUsesTheSameRetainedSheet() {
@@ -65,7 +66,7 @@ final class AppearanceNavigationUITests: XCTestCase {
         let settings = app.buttons["account-app-settings"]
         app.revealInContent(settings); settings.tap()
         openAppearance(app)
-        app.buttons["theme-accent-rose"].tap()
+        app.revealInContent(app.buttons["theme-accent-rose"]); app.buttons["theme-accent-rose"].tap()
         assertAppearanceVisible(app)
         XCTAssertTrue(app.buttons["theme-accent-rose"].isSelected)
     }

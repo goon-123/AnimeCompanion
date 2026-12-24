@@ -25,7 +25,7 @@ struct HomeWidgetContent: View {
             .appSettingsSheet(isPresented: $settings)
             .sheet(isPresented: $customizingShortcuts) {
                 AppNavigationStack {
-                    HomeShortcutCustomizationView(savedOverride: $saved).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { customizingShortcuts = false } } }
+                    HomeShortcutCustomizationView(saved: $saved).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { customizingShortcuts = false } } }
                 }
             }
     }

@@ -209,6 +209,9 @@ extension XCUIApplication {
             let sidebar = descendants(matching: .any).matching(identifier: "sidebar-tab-" + id).firstMatch
             if sidebar.exists && sidebar.isHittable { return sidebar }
         }
+        // The sidebar's row, before a page's own back button with the same name.
+        let row = descendants(matching: .any).matching(identifier: "companion-sidebar").firstMatch.staticTexts[title].firstMatch
+        if row.exists && row.isHittable { return row }
         let tab = tabBars.buttons[title].firstMatch
         if tab.exists && tab.isHittable { return tab }
         let button = buttons.matching(NSPredicate(format: "label == %@", title)).firstMatch

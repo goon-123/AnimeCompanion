@@ -4,6 +4,10 @@ import XCTest
 /// with LiveChart's current attribute contract; the exact public page is also
 /// exercised by the Core captured-page regression.
 final class DockAndGalleryFixUITests: XCTestCase {
+    /// Reads the glass dock's own buttons and timings, which only iOS 26 has.
+    override func setUpWithError() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("The native glass dock needs iOS 26") }
+    }
     @MainActor func testDoubleTapReturnsCurrentAndNewlySelectedTabsToTop() {
         let app = launch()
         let explore = app.buttons["dock-tab-explore"]
@@ -42,10 +46,8 @@ final class DockAndGalleryFixUITests: XCTestCase {
     }
     @MainActor func testCurrentLiveChartMarkupAppearsInNativeGalleryWithClearSelectedDock() {
         let app = launch()
-        // HomeWidgetFrame supplies the widget identifier to its descendants.
-        // Use the actual native shortcut label rather than an overridden ID.
-        let news = app.buttons.matching(NSPredicate(format: "label == %@", "News, Your briefing")).firstMatch
-        XCTAssertTrue(news.waitForExistence(timeout: 20)); news.tap()
+        let news = app.buttons["home-open-news"]
+        XCTAssertTrue(news.waitForExistence(timeout: 20)); app.revealInContent(news); news.tap()
         let visuals = app.buttons["news-open-visuals"]
         XCTAssertTrue(visuals.waitForExistence(timeout: 20)); visuals.tap()
         let title = app.buttons["anime-visual-1"]
