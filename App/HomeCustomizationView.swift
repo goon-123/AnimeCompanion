@@ -50,6 +50,8 @@ struct HomeCustomizationView: View {
             }.listSectionSeparator(.hidden)
             Section { options(preferences) }.listSectionSeparator(.hidden)
         }.listStyle(.plain).scrollContentBackground(.hidden).background(fill.ignoresSafeArea())
+            // Before the header joins it, or the header's own names would be lost.
+            .accessibilityIdentifier("home-edit-sheet")
             .environment(\.defaultMinListRowHeight, 0).environment(\.panelFill, Spotlight.panel).environment(\.homeSamples, samples ?? HomeSampleCovers())
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .onAppear { if samples == nil { samples = .gather(store, reading, library) } }
@@ -60,7 +62,6 @@ struct HomeCustomizationView: View {
             .confirmationDialog("Restore the default Home?", isPresented: $confirmReset, titleVisibility: .visible) {
                 Button("Restore the default Home") { withAnimation(AppMotion.content(reduceMotion)) { saved = HomePreferences().saved } }
             } message: { Text("This resets the order, styles and sizes of every widget and your shortcuts, and takes feeds off Home. The feeds themselves are kept.") }
-            .accessibilityIdentifier("home-edit-sheet")
     }
     private func header(_ done: @escaping () -> Void) -> some View {
         HStack {
@@ -186,12 +187,12 @@ struct HomeCustomizationView: View {
 
     @ViewBuilder private func options(_ preferences: HomePreferences) -> some View {
         Spotlight.line.frame(height: 1).editRow(top: 4, bottom: 4).accessibilityHidden(true)
-        Toggle("Color Home from the picture", isOn: $takesColor).optionRow().settingsAnchor(.homeHeader).accessibilityIdentifier("home-header-color").editRow(top: 0, bottom: 0)
+        Toggle("Color pages from the picture", isOn: $takesColor).optionRow().settingsAnchor(.homeHeader, ground: .clear).accessibilityIdentifier("home-header-color").editRow(top: 0, bottom: 0)
         Toggle("Show a greeting", isOn: Binding(get: { !preferences.hidden.contains(.greeting) }, set: { value in update { $0.setVisible(.greeting, value) } }))
             .optionRow().accessibilityIdentifier("home-visible-greeting").editRow(top: 0, bottom: 0)
         if isPad {
             Picker("Widgets", selection: $columns) { ForEach(HomeColumns.allCases) { Text($0.title).tag($0.rawValue) } }
-                .optionRow().settingsAnchor(.homeColumns).accessibilityIdentifier("home-columns").editRow(top: 0, bottom: 0)
+                .optionRow().settingsAnchor(.homeColumns, ground: .clear).accessibilityIdentifier("home-columns").editRow(top: 0, bottom: 0)
             Picker("Artwork size", selection: $artworkSize) { ForEach(HomeArtworkSize.allCases) { Text($0.title).tag($0.rawValue) } }
                 .optionRow().accessibilityIdentifier("home-ipad-artwork-size").editRow(top: 0, bottom: 0)
         }

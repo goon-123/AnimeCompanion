@@ -104,7 +104,7 @@ struct MediaExploreView: View {
             Divider()
             Button("Customize Explore", systemImage: "slider.horizontal.3") { customizing = true }
             Button("Settings", systemImage: "gearshape") { settings = true }
-        } label: { SpotlightHeaderIcon(symbol: "ellipsis") }.accessibilityLabel("Explore options").accessibilityIdentifier("explore-customize")
+        } label: { SpotlightHeaderIcon(symbol: "ellipsis") }.menuStyle(.button).buttonStyle(.plain).accessibilityLabel("Explore options").accessibilityIdentifier("explore-customize")
     }
     private var floatingSearch: some View {
         NavigationLink(value: ExploreSearchRoute(scope: .catalogs)) {

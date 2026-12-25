@@ -191,7 +191,7 @@ private struct HomeDashboardView: View {
                 Button("Reading history", systemImage: "clock.arrow.circlepath") { navigation.openReadingHistory() }
                     .accessibilityIdentifier("home-reading-history")
                 Button("Settings", systemImage: "gearshape") { settings = true }
-            } label: { SpotlightHeaderIcon(symbol: "ellipsis") }
+            } label: { SpotlightHeaderIcon(symbol: "ellipsis") }.menuStyle(.button).buttonStyle(.plain)
                 .accessibilityLabel("Home actions").accessibilityIdentifier("home-actions")
         }
     }

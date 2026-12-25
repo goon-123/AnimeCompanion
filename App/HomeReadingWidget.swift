@@ -232,10 +232,12 @@ struct HomeNewChaptersWidget: View {
             if !Task.isCancelled { items = found; ready = true }
         }
     }
+    /// "Ch. 41": the count comes first, and a cover is narrow.
+    private func shortChapter(_ name: String) -> String { name.hasPrefix("Chapter ") ? "Ch. " + name.dropFirst(8) : name }
     private func age(_ item: HomeNewChapters) -> String? { item.date.map { $0.formatted(.relative(presentation: .named)) } }
     private func tile(_ item: HomeNewChapters, width: CGFloat?) -> some View {
         HomePosterTile(artwork: .source(item.record.title), title: item.record.title.manga.title,
-                       detail: ["\(item.count) new", item.record.chapterDigest?.latestName].compactMap { $0 }.joined(separator: " · "), note: age(item), width: width)
+                       detail: ["\(item.count) new", item.record.chapterDigest?.latestName.map(shortChapter)].compactMap { $0 }.joined(separator: " · "), note: age(item), width: width)
     }
     private func link<Label: View>(_ item: HomeNewChapters, @ViewBuilder label: () -> Label) -> some View {
         NavigationLink(value: MangaTitleRoute(title: item.record.title), label: label).buttonStyle(.plain).accessibilityIdentifier("home-new-chapters-" + item.id)

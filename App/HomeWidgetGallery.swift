@@ -265,7 +265,8 @@ private struct HomeOfferCard<Picture: View>: View {
     var body: some View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 9) {
-                picture().frame(maxWidth: .infinity).frame(height: 104)
+                // A drawing wider than its card must not push the card over its neighbor.
+                Color.clear.frame(height: 104).overlay { picture() }.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.callout.weight(.bold)).lineLimit(2)
                     Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(3)

@@ -121,6 +121,28 @@ enum DesignTourPreview {
         }
     }
 
+    // MARK: Downloads
+
+    @MainActor static func downloads() -> OfflineDownloadStore {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("TourDownloads", isDirectory: true)
+        let store = OfflineDownloadStore(directory: folder, configuration: .ephemeral, observeSystem: false, launchTask: { _ in })
+        /// Sizes in megabytes.
+        func file(_ id: Int, _ episode: Int, _ received: Int64, of expected: Int64, _ state: OfflineDownloadState, kind: String = "mp4", message: String? = nil) -> OfflineDownload? {
+            let slug = name(id).lowercased().replacingOccurrences(of: " ", with: ".")
+            guard let url = URL(string: "https://download-preview.invalid/\(id)/\(episode).\(kind)"),
+                  var item = try? OfflineDownload(url: url, title: name(id), filename: "\(slug).e\(episode).1080p.\(kind)", provider: "Preview", animeID: id, episode: episode) else { return nil }
+            item.state = state; item.received = received * 1_000_000; item.expected = expected * 1_000_000; item.message = message
+            return item
+        }
+        let coming = [file(205, 18, 412, of: 644, .downloading), file(203, 8, 0, of: 0, .preparing)]
+        let waiting = [file(206, 6, 134, of: 610, .failed, message: "The source returned HTTP 403. Its link may have expired."), file(202, 5, 190, of: 610, .paused), file(201, 12, 48, of: 598, .queued)]
+        let ready = [file(207, 9, 598, of: 598, .ready), file(207, 10, 611, of: 611, .ready), file(204, 1, 570, of: 570, .ready), file(204, 2, 574, of: 574, .ready),
+                     file(204, 3, 580, of: 580, .ready), file(204, 4, 566, of: 566, .ready), file(214, 7, 702, of: 702, .ready, kind: "mkv")]
+        let values = (coming + waiting + ready).compactMap { $0 }
+        store.preview(values, rates: values.first.map { [$0.id: 6_200_000] } ?? [:])
+        return store
+    }
+
     // MARK: Pictures
 
     private static func hue(_ seed: Int) -> CGFloat { CGFloat(abs(seed) * 47 % 360) / 360 }

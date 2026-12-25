@@ -23,8 +23,9 @@ final class DesignTourUITests: XCTestCase {
     @MainActor private func scroll(_ app: XCUIApplication, _ title: String, screens: Int) {
         wait(2); capture("\(title)-1")
         for index in 2..<(screens + 2) where index <= screens {
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82)), to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.16))
-            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: 900, thenHoldForDuration: 0.3)
+            // Slow enough that the page stops where the finger does, so nothing is skipped.
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.80)), to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.14))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: 500, thenHoldForDuration: 0.6)
             wait(1.2); capture("\(title)-\(index)")
         }
     }
@@ -132,5 +133,20 @@ final class DesignTourUITests: XCTestCase {
         controls(app, "Library-Light-Controls", screens: 1)
         app.buttons["library-section"].tap(); wait(1)
         app.buttons["library-section-saved"].tap(); wait(2); capture("Library-Light-Local")
+    }
+
+    // MARK: Downloads
+
+    @MainActor func testDownloads() {
+        let app = launch()
+        app.appTab("Downloads").tap()
+        XCTAssertTrue(app.buttons["downloads-options"].waitForExistence(timeout: 20), app.debugDescription)
+        scroll(app, "Downloads", screens: 3)
+        app.appTab("Downloads").tap(); wait(1)
+        app.buttons["downloads-filter-offline"].tap(); wait(1.5); capture("Downloads-Offline")
+        app.buttons["downloads-search-open"].tap()
+        let field = app.textFields["downloads-search"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), app.debugDescription)
+        field.typeText("mkv"); wait(1); capture("Downloads-Search")
     }
 }

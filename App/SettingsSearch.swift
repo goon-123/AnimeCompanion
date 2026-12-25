@@ -20,16 +20,18 @@ extension EnvironmentValues {
 private struct SettingsAnchorRow: ViewModifier {
     @Environment(\.settingsHighlight) private var highlight
     let anchor: SettingsAnchor
+    /// What stands behind the row otherwise. Nil is the list's own.
+    var ground: Color? = nil
     func body(content: Content) -> some View {
         let on = highlight == anchor
         content.id(anchor)
-            .listRowBackground(on ? Theme.surface.overlay(Theme.accent.opacity(0.28)) : nil)
+            .listRowBackground(on ? AnyView(Theme.surface.overlay(Theme.accent.opacity(0.28))) : ground.map { AnyView($0) })
             .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 extension View {
     /// Marks a settings row that search can scroll to and highlight.
-    func settingsAnchor(_ anchor: SettingsAnchor) -> some View { modifier(SettingsAnchorRow(anchor: anchor)) }
+    func settingsAnchor(_ anchor: SettingsAnchor, ground: Color? = nil) -> some View { modifier(SettingsAnchorRow(anchor: anchor, ground: ground)) }
     /// For one row of several made in a loop.
     @ViewBuilder func settingsAnchor(_ anchor: SettingsAnchor, when marks: Bool) -> some View {
         if marks { modifier(SettingsAnchorRow(anchor: anchor)) } else { self }

@@ -9,8 +9,17 @@ import AnimeCore
 @MainActor
 final class OfflineDownloadStore: NSObject, ObservableObject {
     static let sessionIdentifier = "com.animecompanion.offline-downloads.v1"
-    static let shared = OfflineDownloadStore(directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("OfflineVideos", isDirectory: true), configuration: backgroundConfiguration(identifier: sessionIdentifier))
+    static let shared: OfflineDownloadStore = {
+        #if DEBUG
+        if DesignTourPreview.active { return DesignTourPreview.downloads() }
+        #endif
+        return OfflineDownloadStore(directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("OfflineVideos", isDirectory: true), configuration: backgroundConfiguration(identifier: sessionIdentifier))
+    }()
+    #if DEBUG
+    /// Made-up downloads for the page tour. Nothing is transferred.
+    func preview(_ values: [OfflineDownload], rates: [UUID: Double]) { items = values; self.rates = rates }
+    #endif
     @Published private(set) var items: [OfflineDownload] = []
     @Published private(set) var connection = OfflineDownloadConnection.checking
     /// Lets new and restarted transfers use mobile data. A running request

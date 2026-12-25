@@ -468,6 +468,7 @@ struct AppTabs: View {
                 UserDefaults.standard.removeObject(forKey: AnimeEpisodeFilter.storageKey)
                 var preferences = ProcessInfo.processInfo.arguments.contains("--ui-redesign-preview") ? AppTabPreferences() : AppTabPreferences(hidden: hidden)
                 if ProcessInfo.processInfo.arguments.contains("--ui-account-hidden-library") { preferences.setVisible(.library, false) }
+                if DesignTourPreview.active { preferences.setVisible(.downloads, true) }
                 UserDefaults.standard.set(preferences.saved, forKey: AppTabPreferences.storageKey)
                 UserDefaults.standard.set(ProcessInfo.processInfo.arguments.contains("--ui-customization-preview") ? "all" : "anime", forKey: "library.mediaSection")
                 UserDefaults.standard.set("anime", forKey: "app.mediaSection")
