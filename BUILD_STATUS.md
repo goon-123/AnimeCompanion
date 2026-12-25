@@ -20,7 +20,7 @@ this fix or were updated for the new pages, and run again on this build.
 1. Watch an episode so Find streams opens. Scroll with your finger starting on a
    source: nothing plays. Tap it: it plays.
 2. In Find streams, open a TorBox release and scroll starting on it: it stays open.
-3. Settings, Sources & playback, Keiyoushi & manga sources: scroll starting on an
+3. Settings, Sources & playback, Reading extensions: scroll starting on an
    Install button: nothing installs. Tap it: it installs.
 
 ---
