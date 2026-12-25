@@ -83,8 +83,8 @@ final class MetadataTrackingUITests: XCTestCase {
     @MainActor private func reveal(_ element: XCUIElement, app: XCUIApplication) {
         let scroll = app.contentSurface
         for _ in 0..<20 {
-            let bounds = scroll.frame
-            if element.isHittable, element.frame.midY > max(bounds.minY, app.navigationBars.firstMatch.frame.maxY) + 20,
+            let bounds = scroll.frame, bar = app.navigationBars.firstMatch
+            if element.isHittable, element.frame.midY > max(bounds.minY, bar.exists ? bar.frame.maxY : 0) + 20,
                element.frame.midY < bounds.maxY - 65 { return }
             let backwards = element.exists && element.frame.height > 0 && element.frame.midY < bounds.midY
             let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: backwards ? 0.35 : 0.75))

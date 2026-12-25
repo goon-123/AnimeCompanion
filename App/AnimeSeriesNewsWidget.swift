@@ -55,7 +55,7 @@ struct AnimeSeriesNewsWidget: View {
                     Button("Retry") { Task { await load(refresh: true) } }.font(.caption).disabled(loading)
                 }
             }
-        }.accessibilityIdentifier("series-news-widget")
+        }.accessibilityElement(children: .contain).accessibilityIdentifier("series-news-widget")
             .task(id: "\(anime.id)-\(store.includeAdult)-\(refreshID)") {
                 await load(refresh: refreshID != appliedRefreshID)
             }

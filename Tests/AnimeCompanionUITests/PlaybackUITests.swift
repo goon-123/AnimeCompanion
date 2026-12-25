@@ -19,8 +19,8 @@ final class PlaybackUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Paste the add-on’s HTTPS install link or manifest URL."].waitForExistence(timeout: 10))
         let screenshot = XCTAttachment(screenshot: app.screenshot()); screenshot.name = "VidHub-Addon-Setup"; screenshot.lifetime = .keepAlways; add(screenshot)
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
-        app.buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Sources & playback"].waitForExistence(timeout: 10))
+        app.closeSettings()
         XCTAssertTrue(app.appTab("Explore").waitForExistence(timeout: 10))
     }
 

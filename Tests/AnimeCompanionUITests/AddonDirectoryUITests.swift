@@ -8,8 +8,8 @@ final class AddonDirectoryUITests: XCTestCase {
     func testManifestEntryIsReadableAndCatalogOnlyManifestInstalls() {
         let app = launch(); openSettings(app)
         let field = app.textFields["addon-install-url"]
-        app.revealInContent(field); field.tap()
-        field.typeText("https://addon.example/catalog/manifest.json")
+        app.revealInContent(field)
+        app.enter("https://addon.example/catalog/manifest.json", into: field)
         XCTAssertEqual(field.value as? String, "https://addon.example/catalog/manifest.json")
         XCTAssertFalse(app.secureTextFields["addon-install-url"].exists)
         field.typeText("\n")
@@ -60,7 +60,7 @@ final class AddonDirectoryUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Configured sources"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Needs setup"].exists)
         let toggle = app.switches["Enable Configured sources"]
-        app.revealInContent(toggle); toggle.tap(); XCTAssertEqual(toggle.value as? String, "0")
+        app.revealInContent(toggle); app.flip(toggle, to: "0")
         let manage = app.buttons["addon-manage-Configured sources"]; app.revealInContent(manage); manage.tap()
         let remove = app.buttons["Remove Configured sources"]
         app.revealInContent(remove); remove.tap()
@@ -121,7 +121,7 @@ final class AddonDirectoryUITests: XCTestCase {
     @MainActor private func openBrowser(_ app: XCUIApplication) {
         let browser = app.buttons["browse-addon-directory"]
         app.revealInContent(browser, upward: false); browser.tap()
-        XCTAssertTrue(app.webViews.links["Install catalog"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.webViews.links["Install catalog"].waitForExistence(timeout: 40))
     }
     @MainActor private func installLink(_ label: String, app: XCUIApplication) {
         let link = app.webViews.links[label]

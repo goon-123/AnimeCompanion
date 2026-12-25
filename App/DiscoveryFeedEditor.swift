@@ -132,7 +132,7 @@ struct DiscoveryFeedEditor: View {
                     }
                 if !draft.name.isEmpty {
                     Button { draft.name = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
-                        .buttonStyle(.plain).accessibilityLabel("Clear name")
+                        .buttonStyle(SheetTap(.plain)).accessibilityLabel("Clear name")
                 }
             }.padding(12).background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
@@ -149,7 +149,7 @@ struct DiscoveryFeedEditor: View {
                                 .overlay { if draft.accent == accent { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white) } }
                                 .padding(4).overlay(Circle().stroke(draft.accent == accent ? accent.color : .clear, lineWidth: 2))
                                 .frame(minWidth: 44, minHeight: 44)
-                        }.buttonStyle(.plain).accessibilityLabel(accent.title)
+                        }.buttonStyle(SheetTap(.plain)).accessibilityLabel(accent.title)
                             .accessibilityAddTraits(draft.accent == accent ? .isSelected : [])
                     }
                 }.padding(.horizontal, 2)
@@ -161,7 +161,7 @@ struct DiscoveryFeedEditor: View {
                             .foregroundStyle(draft.symbol == symbol ? .white : draft.accent.color)
                             .background(draft.symbol == symbol ? draft.accent.color : draft.accent.color.opacity(0.12),
                                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }.buttonStyle(.plain).accessibilityLabel(symbol.replacingOccurrences(of: ".fill", with: "").replacingOccurrences(of: ".", with: " "))
+                    }.buttonStyle(SheetTap(.plain)).accessibilityLabel(symbol.replacingOccurrences(of: ".fill", with: "").replacingOccurrences(of: ".", with: " "))
                         .accessibilityAddTraits(draft.symbol == symbol ? .isSelected : [])
                 }
             }
@@ -182,7 +182,7 @@ struct DiscoveryFeedEditor: View {
                             .background(draft.style == style ? draft.accent.color.opacity(0.14) : Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(draft.style == style ? draft.accent.color.opacity(0.5) : Theme.border))
                             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }.buttonStyle(.plain).accessibilityAddTraits(draft.style == style ? .isSelected : [])
+                    }.buttonStyle(SheetTap(.plain)).accessibilityAddTraits(draft.style == style ? .isSelected : [])
                         .accessibilityIdentifier("discovery-feed-style-" + style.rawValue)
                 }
             }

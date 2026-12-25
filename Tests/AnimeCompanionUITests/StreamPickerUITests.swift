@@ -108,6 +108,33 @@ final class StreamPickerUITests: XCTestCase {
         app.revealInContent(progress, upward: false); XCTAssertTrue(progress.label.contains("8 episodes watched"))
         capture("Exact-File-Handoff-Progress-Unchanged")
     }
+    /// On iOS 18 a plain button in a scrolling sheet also fires when a scroll
+    /// starts on it, which here would play a video or fold a release away.
+    @MainActor
+    func testScrollThatStartsOnASourceOrReleaseIsNotATap() {
+        let app = openPicker()
+        let source = app.buttons["playback-source-0"]
+        XCTAssertTrue(source.waitForExistence(timeout: 20)); app.revealInContent(source)
+        drag(from: source)
+        let message = app.staticTexts["playback-player-message"]
+        XCTAssertFalse(message.waitForExistence(timeout: 4), "Scrolling must not start playback\n" + app.debugDescription)
+        app.revealInContent(source, upward: false); source.tap()
+        XCTAssertTrue(message.waitForExistence(timeout: 10), "A tap still plays\n" + app.debugDescription)
+
+        let kind = app.segmentedControls["playback-source-kind"]
+        app.revealInContent(kind, upward: false); kind.buttons["Torrents"].tap()
+        let release = app.buttons["seanime-torrent-result"].firstMatch
+        XCTAssertTrue(release.waitForExistence(timeout: 65)); app.revealInContent(release); release.tap()
+        let open = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Hide files"), object: release)
+        XCTAssertEqual(XCTWaiter.wait(for: [open], timeout: 10), .completed, "A tap opens a release\n" + app.debugDescription)
+        app.revealInContent(release, upward: false); drag(from: release)
+        XCTAssertTrue(release.label.contains("Hide files"), "Scrolling must not fold a release away\n" + app.debugDescription)
+        capture("Scroll-Is-Not-A-Tap")
+    }
+    @MainActor private func drag(from element: XCUIElement) {
+        let start = element.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -130)), withVelocity: .slow, thenHoldForDuration: 0.1)
+    }
     @MainActor private func openPicker(_ extra: [String] = [], resetPreferences: Bool = true) -> XCUIApplication {
         continueAfterFailure = false; XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()

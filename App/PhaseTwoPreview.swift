@@ -61,7 +61,8 @@ struct PhaseTwoPreviewTransport: HTTPTransport {
         let body = try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any]
         let query = body?["query"] as? String ?? ""
         if query.contains("query Explore"), ProcessInfo.processInfo.arguments.contains("--ui-catalog-loading-preview") {
-            try await Task.sleep(for: .seconds(5))
+            // A slow simulator needs longer than that to show the page at all.
+            try await Task.sleep(for: .seconds(ProcessInfo.processInfo.arguments.contains("--ui-catalog-loading-long") ? 30 : 5))
         }
         let variables = body?["variables"] as? [String: Any] ?? [:]
         let page = variables["page"] as? Int ?? 1

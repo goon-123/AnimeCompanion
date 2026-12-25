@@ -909,7 +909,7 @@ struct DuplicateSaveSheet: View {
                                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     .strokeBorder(entry.id == choice ? MangaStyle.accent : .clear, lineWidth: 2))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(SheetTap(.plain))
                         .accessibilityLabel(entry.primary.title.manga.title + ", " + entry.primary.title.source.name)
                         .accessibilityAddTraits(entry.id == choice ? .isSelected : [])
                     }
@@ -924,7 +924,7 @@ struct DuplicateSaveSheet: View {
             Button { link(match) } label: {
                 Label("Link as another source", systemImage: "link").font(.headline).frame(maxWidth: .infinity).frame(minHeight: 50)
             }
-            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(MangaStyle.accent).foregroundStyle(.black)
+            .buttonStyle(SheetTap(.borderedProminent)).buttonBorderShape(.capsule).tint(MangaStyle.accent).foregroundStyle(.black)
             .disabled(working || !fits).accessibilityIdentifier("duplicate-link")
             Text(fits ? "One series in Saved with both sources. Progress, bookmarks and categories are kept, and nothing is replaced."
                       : "This series already has the most sources it can link.")
@@ -932,8 +932,8 @@ struct DuplicateSaveSheet: View {
             Button { separate() } label: {
                 Text("Add as a separate series").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(minHeight: 44)
             }
-            .buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(working).accessibilityIdentifier("duplicate-separate")
-            Button("Don't save") { dismiss() }.font(.subheadline).disabled(working).padding(.top, 2)
+            .buttonStyle(SheetTap(.bordered)).buttonBorderShape(.capsule).disabled(working).accessibilityIdentifier("duplicate-separate")
+            Button("Don't save") { dismiss() }.buttonStyle(SheetTap(.borderless)).font(.subheadline).disabled(working).padding(.top, 2)
         }
     }
 

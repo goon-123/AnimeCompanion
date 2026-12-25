@@ -6,6 +6,7 @@ final class AgendaPosterPresentationUITests: XCTestCase {
     @MainActor func testLibraryAndExploreHaveWideFullHeightArtworkAndWorkingTapTargets() {
         let app = launch()
         app.appTab("My Library").tap()
+        app.chooseLibraryLayout("List")
         let library = app.buttons["library-entry-1"]
         XCTAssertTrue(library.waitForExistence(timeout: 15)); app.revealInContent(library)
         assertArtwork("library-poster-art-1", fills: library, app: app)
@@ -85,7 +86,7 @@ final class AgendaPosterPresentationUITests: XCTestCase {
     }
     @MainActor private func assertArtwork(_ id: String, fills row: XCUIElement, app: XCUIApplication) {
         let art = app.descendants(matching: .any).matching(identifier: id).firstMatch
-        XCTAssertTrue(art.exists)
+        XCTAssertTrue(art.waitForExistence(timeout: 10), "Missing \(id)\n" + app.debugDescription)
         XCTAssertGreaterThan(art.frame.width, min(115, row.frame.width * 0.28))
         XCTAssertLessThanOrEqual(art.frame.width, row.frame.width * 0.39)
         XCTAssertEqual(art.frame.minY, row.frame.minY, accuracy: 1)

@@ -81,7 +81,7 @@ struct WatchAnimeView: View {
                         StreamPickerCard {
                             Text(message).font(.subheadline).accessibilityIdentifier("playback-player-message")
                             if playback.saved(animeID: anime.id, episode: episode)?.finished == true && store.isSignedIn && (store.entry(for: anime.id)?.progressValue ?? 0) < episode {
-                                Button("Mark episode watched on AniList") { markWatched() }
+                                Button("Mark episode watched on AniList") { markWatched() }.buttonStyle(SheetTap(.borderless))
                                     .disabled(store.loadingLibrary || store.savingMedia.contains(anime.id))
                             }
                             if let trackingError { Text(trackingError).font(.caption).foregroundStyle(.orange).accessibilityIdentifier("playback-tracking-error") }
@@ -183,14 +183,14 @@ struct WatchAnimeView: View {
                 StreamPickerCard {
                     Text(error).font(.caption).foregroundStyle(.orange)
                     if !streams.isEmpty { Text("Showing the previously loaded sources for episode \(episode).").font(.caption).foregroundStyle(.secondary) }
-                    Button("Try again") { loadSources() }
+                    Button("Try again") { loadSources() }.buttonStyle(SheetTap(.borderless))
                 }
             }
             ForEach(sourceResults?.issues ?? []) { issue in
                 StreamPickerCard {
                     Text("\(issue.addonName): \(issue.error.localizedDescription)").font(.caption).foregroundStyle(.orange)
                     if issue.usingSavedSources { Text("Showing the previously loaded sources for episode \(episode) from this add-on.").font(.caption).foregroundStyle(.secondary) }
-                    Button("Retry source") { loadSources() }
+                    Button("Retry source") { loadSources() }.buttonStyle(SheetTap(.borderless))
                 }
             }
             if searched && streams.isEmpty && !loading {
@@ -202,7 +202,7 @@ struct WatchAnimeView: View {
                     Text(audioFilter == .english ? "No sources match English audio. Unlisted sources may still include it." : "No sources match these filters.")
                         .font(.subheadline).foregroundStyle(.secondary)
                     Button("Show all sources") { audioFilterValue = StreamAudioFilter.all.rawValue; filter = ""; playableOnly = false }
-                        .accessibilityIdentifier("playback-reset-source-filters")
+                        .buttonStyle(SheetTap(.borderless)).accessibilityIdentifier("playback-reset-source-filters")
                 }
             }
             LazyVStack(spacing: 12) {
@@ -250,7 +250,7 @@ struct WatchAnimeView: View {
             TextField("Episode number", text: $episodeText).keyboardType(.numberPad).frame(width: 70)
                 .textFieldStyle(.roundedBorder).focused($episodeFocused).accessibilityIdentifier("playback-episode-number")
                 .onSubmit { commitEpisode() }
-            Button("Go") { commitEpisode() }.buttonStyle(.borderless).disabled(Int(episodeText) == nil)
+            Button("Go") { commitEpisode() }.buttonStyle(SheetTap(.borderless)).disabled(Int(episodeText) == nil)
                 .accessibilityIdentifier("playback-episode-go")
             Spacer()
             Stepper("Episode", value: Binding(get: { episode }, set: { selectEpisode($0) }), in: 1...limit).labelsHidden().accessibilityLabel("Choose episode")

@@ -51,9 +51,8 @@ final class PhaseOneReliabilityUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [cleared], timeout: 10), .completed)
         capture("Callback-Progress-Isolated-By-Episode")
         app.buttons["Done"].tap()
-        app.openAnimeActions()
-        let watch = app.buttons["watch-in-vidhub"]
-        app.revealInContent(watch, upward: false); watch.tap()
+        // Watching from the library leaves the library underneath.
+        app.watchLibraryEntry(1)
         XCTAssertTrue(resume.waitForExistence(timeout: 10))
         XCTAssertEqual(app.textFields["playback-episode-number"].value as? String, "9")
         XCTAssertEqual(resume.label, "Resume at 2:05", "The saved time still belongs to AniList's next episode, not episode 10")

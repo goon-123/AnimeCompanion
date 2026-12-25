@@ -982,7 +982,7 @@ struct MigrationItemReview: View {
                                     .foregroundStyle(candidate.match.confidence == .possible ? Color.orange : Color.green).lineLimit(1)
                             }.frame(width: 110, alignment: .leading)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(SheetTap(.plain))
                         .accessibilityAddTraits(selected ? .isSelected : [])
                         .accessibilityIdentifier("migration-candidate-" + candidate.title.source.sourceID)
                     }

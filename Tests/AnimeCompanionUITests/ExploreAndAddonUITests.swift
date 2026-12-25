@@ -10,8 +10,7 @@ final class ExploreAndAddonUITests: XCTestCase {
         install("beta", name: "Beta sources", in: app)
         XCTAssertTrue(app.staticTexts["UI preview"].exists)
         let alpha = app.switches["Enable Alpha sources"]
-        app.revealInContent(alpha, upward: false); alpha.tap()
-        XCTAssertEqual(alpha.value as? String, "0")
+        app.revealInContent(alpha, upward: false); app.flip(alpha, to: "0")
         app.terminate(); app.launchArguments += ["--ui-keep-addon-preview"]; app.launch()
         openAddons(app)
         XCTAssertTrue(app.staticTexts["Alpha sources"].waitForExistence(timeout: 10))
@@ -31,8 +30,7 @@ final class ExploreAndAddonUITests: XCTestCase {
         openAddons(app)
         install("alpha", name: "Alpha sources", in: app)
         install("beta", name: "Beta sources", in: app)
-        app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["Done"].tap()
+        app.closeSettings()
         let watch = app.buttons["featured-watch-1"]
         app.revealInContent(watch); watch.tap()
         let beta = app.buttons["playback-source-2"]
@@ -123,7 +121,7 @@ final class ExploreAndAddonUITests: XCTestCase {
     }
     @MainActor private func install(_ path: String, name: String, in app: XCUIApplication) {
         let field = app.textFields["addon-install-url"]
-        app.revealInContent(field); field.tap(); field.typeText("https://addon.example/\(path)/manifest.json\n")
+        app.revealInContent(field); app.enter("https://addon.example/\(path)/manifest.json", into: field); field.typeText("\n")
         let add = app.buttons["connect-streaming-addon"]
         app.revealInContent(add); add.tap()
         let saved = app.staticTexts[name]

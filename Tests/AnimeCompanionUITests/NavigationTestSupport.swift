@@ -512,6 +512,23 @@ extension XCUIApplication {
         }
         XCTAssertTrue(toggle.exists && toggle.value as? String == value, "\(toggle) did not change to \(value)\n" + debugDescription)
     }
+    /// Types into a field and waits until it holds the text: a slow Mac's
+    /// keyboard can drop keys while it is still coming up.
+    @MainActor func enter(_ text: String, into field: XCUIElement) {
+        for _ in 0..<3 {
+            field.tap()
+            _ = keyboards.firstMatch.waitForExistence(timeout: 10)
+            let old = field.value as? String ?? ""
+            if !old.isEmpty, old != field.placeholderValue {
+                field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
+            }
+            field.typeText(text)
+            let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
+            if XCTWaiter.wait(for: [typed], timeout: 15) == .completed { return }
+        }
+        XCTAssertEqual(field.value as? String, text)
+    }
     @MainActor func revealInContent(_ element: XCUIElement, upward: Bool = true) {
         for _ in 0..<24 {
             let surface = contentSurface

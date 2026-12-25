@@ -159,7 +159,7 @@ struct FirstRunSetupView: View {
                 adultContentChoice(true, title: "Enable adult content (18+)", detail: "Include adult anime and mature manga/novel ratings, and show compatible mature reading sources.", symbol: "eye")
                 Text("Hidden by default. Your choice is saved across the app; individual ratings can be adjusted later in Content preferences.")
                     .font(.caption).foregroundStyle(.secondary)
-            }.accessibilityIdentifier("setup-adult-content")
+            }.accessibilityElement(children: .contain).accessibilityIdentifier("setup-adult-content")
         case .preferences:
             VStack(alignment: .leading, spacing: 20) {
                 ThemeSettingsControls().companionPanel(padding: 18)

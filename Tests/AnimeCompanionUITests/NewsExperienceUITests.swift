@@ -13,6 +13,7 @@ final class NewsExperienceUITests: XCTestCase {
         app.appTab("My Library").tap()
         let entry = app.buttons["library-entry-1"]
         app.revealInContent(entry); entry.tap()
+        app.openAnimeInfo()
         let headlines = app.buttons["series-news-view-all"]
         app.revealInContent(headlines); headlines.tap()
         XCTAssertTrue(app.navigationBars["Headlines"].waitForExistence(timeout: 10))

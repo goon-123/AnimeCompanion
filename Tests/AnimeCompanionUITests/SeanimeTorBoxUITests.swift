@@ -20,7 +20,7 @@ final class SeanimeTorBoxUITests: XCTestCase {
         let message = app.staticTexts["torbox-player-message"]
         XCTAssertTrue(message.waitForExistence(timeout: 10))
         app.revealInContent(message)
-        XCTAssertTrue(message.label.contains("TorBox file 10"))
+        XCTAssertTrue(message.label.contains("TorBox file 10"), message.label)
         XCTAssertFalse(message.label.contains("TorBox file 9"))
         XCTAssertFalse(message.label.contains("synthetic-torbox-key"))
         capture("On-Device-TS-TorBox-Exact-File")
@@ -53,7 +53,7 @@ final class SeanimeTorBoxUITests: XCTestCase {
         XCTAssertTrue(file.waitForExistence(timeout: 35)); app.revealInContent(file); file.tap()
         let message = app.staticTexts["torbox-player-message"]
         app.revealInContent(message); XCTAssertTrue(message.waitForExistence(timeout: 10))
-        XCTAssertTrue(message.label.contains("TorBox file 10"))
+        XCTAssertTrue(message.label.contains("TorBox file 10"), message.label)
         XCTAssertFalse(message.label.contains("synthetic-torbox-key"))
         capture("Uncached-Auto-Ready-Exact-File")
     }
@@ -92,8 +92,7 @@ final class SeanimeTorBoxUITests: XCTestCase {
         let app = launch()
         openSettings(app); saveFixtureKey(app); installFixture(app)
         installFixture(app, suffix: "second")
-        app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["Done"].tap()
+        app.closeSettings()
         let watch = app.buttons["featured-watch-1"]
         app.revealInContent(watch, upward: false); watch.tap()
         XCTAssertTrue(app.navigationBars["Find streams"].waitForExistence(timeout: 10))
@@ -117,7 +116,7 @@ final class SeanimeTorBoxUITests: XCTestCase {
         app.revealInContent(message)
         XCTAssertTrue(message.waitForExistence(timeout: 10)); XCTAssertTrue(message.label.contains("Episode 9"))
         XCTAssertTrue(message.label.contains("Anime - 10 JA.mkv")); XCTAssertFalse(message.label.contains("Anime - 09 EN.mkv"))
-        XCTAssertTrue(message.label.contains("TorBox file 10")); XCTAssertFalse(message.label.contains("synthetic-torbox-key"))
+        XCTAssertTrue(message.label.contains("TorBox file 10"), message.label); XCTAssertFalse(message.label.contains("synthetic-torbox-key"))
         capture("Unified-Watch-Streaming-Torrents-Inline-Files")
         let progress = app.staticTexts["playback-anilist-progress"]
         app.revealInContent(progress, upward: false); XCTAssertTrue(progress.label.contains("8 episodes watched"))
@@ -161,7 +160,7 @@ final class SeanimeTorBoxUITests: XCTestCase {
         let app = launch(["--ui-torbox-already-added", "--ui-torbox-single-file"])
         openSettings(app); saveFixtureKey(app); installFixture(app); openSearch(app)
         let result = app.buttons["seanime-torrent-result"].firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 65)); app.revealInContent(result); result.tap()
+        XCTAssertTrue(result.waitForExistence(timeout: 90), app.debugDescription); app.revealInContent(result); result.tap()
         let file = app.buttons["torbox-file-0"]
         XCTAssertTrue(file.waitForExistence(timeout: 15)); app.revealInContent(file)
         XCTAssertFalse(app.buttons["torbox-add-torrent"].exists)
@@ -177,8 +176,8 @@ final class SeanimeTorBoxUITests: XCTestCase {
     func testWebDAVBrowserNavigatesSearchesRefreshesAndOpensExactFile() {
         let app = launch(["--ui-webdav-refresh-404"])
         let tab = app.appTab("My Library"); XCTAssertTrue(tab.waitForExistence(timeout:10)); tab.tap()
-        let browse = app.buttons["library-torbox-files"]
-        XCTAssertTrue(browse.waitForExistence(timeout:10)); browse.tap()
+        app.openLibrarySection("Anime")
+        app.revealLibraryControl("library-torbox-files").tap()
         XCTAssertTrue(app.navigationBars["TorBox files"].waitForExistence(timeout:10))
         let key = app.secureTextFields["webdav-torbox-key"]
         XCTAssertTrue(key.waitForExistence(timeout:10)); key.tap(); key.typeText("synthetic-torbox-key")

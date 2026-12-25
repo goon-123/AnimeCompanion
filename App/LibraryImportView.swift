@@ -463,7 +463,7 @@ private struct LibraryImportSourcesCard: View {
                 Text("Sources").font(.headline)
                 Spacer()
                 if pending.count > 1 {
-                    Button(installingAll ? "Installing…" : "Install all (\(pending.count))") { Task { await installAll() } }
+                    Button(installingAll ? "Installing…" : "Install all (\(pending.count))") { Task { await installAll() } }.buttonStyle(SheetTap(.borderless))
                         .font(.subheadline.weight(.semibold)).disabled(installingAll || extensions.busy)
                 }
             }
@@ -503,7 +503,7 @@ private struct LibraryImportSourcesCard: View {
                     guard let current = extensions.installed(id) else { return }
                     await extensions.setLanguages(id, (current.languages ?? Set(current.availableLanguages)).union([language]))
                 }
-            }.font(.caption.weight(.semibold)).buttonStyle(.bordered).disabled(extensions.busy)
+            }.font(.caption.weight(.semibold)).buttonStyle(SheetTap(.bordered)).disabled(extensions.busy)
         case .installable(let id, _, let adult):
             if adult && !showMature {
                 Text("Mature").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -511,7 +511,7 @@ private struct LibraryImportSourcesCard: View {
                 ProgressView().controlSize(.small)
             } else {
                 Button("Install") { Task { await install(id) } }
-                    .font(.caption.weight(.semibold)).buttonStyle(.borderedProminent).disabled(extensions.busy)
+                    .font(.caption.weight(.semibold)).buttonStyle(SheetTap(.borderedProminent)).disabled(extensions.busy)
                     .accessibilityLabel("Install \(source.name)")
             }
         case .unavailable:

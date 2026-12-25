@@ -306,7 +306,7 @@ struct MangaInstalledSourcesView: View {
                 Image(systemName: isPinned ? "pin.fill" : "pin").font(.subheadline)
                     .foregroundStyle(isPinned ? MangaStyle.accent : .secondary)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel(isPinned ? "Unpin source" : "Pin source")
+            }.buttonStyle(SheetTap(.plain)).accessibilityLabel(isPinned ? "Unpin source" : "Pin source")
         }.padding(.leading, 14).padding(.trailing, 4)
             .contextMenu { menu(source) }
     }

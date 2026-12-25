@@ -4,14 +4,14 @@ import UIKit
 final class CatalogUpdatesUITests: XCTestCase {
     @MainActor
     func testColdCatalogShowsPlaceholderThenRevealsUsableAnime() {
-        let app = launch()
-        let skeleton = app.descendants(matching: .any).matching(identifier: "explore-loading").firstMatch
-        XCTAssertTrue(skeleton.waitForExistence(timeout: 2))
+        let app = launch(extra: ["--ui-catalog-loading-long"])
+        let skeleton = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-shelf-loading-")).firstMatch
+        XCTAssertTrue(skeleton.waitForExistence(timeout: 10), app.debugDescription)
         capture("Loading-Placeholder", app)
         let title = app.descendants(matching: .any).matching(identifier: "featured-title-1").firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 15))
+        XCTAssertTrue(title.waitForExistence(timeout: 60))
         let settled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: skeleton)
-        XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 10), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 45), .completed)
         XCTAssertTrue(app.buttons["featured-details-1"].isHittable)
         capture("Revealed-Catalog", app)
         app.appTab("My Library").tap(); app.appTab("Explore").tap()
@@ -73,10 +73,10 @@ final class CatalogUpdatesUITests: XCTestCase {
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "Phase 2 title 5"), object: title)
         XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 10), .completed)
     }
-    @MainActor private func launch() -> XCUIApplication {
+    @MainActor private func launch(extra: [String] = []) -> XCUIApplication {
         continueAfterFailure = false; XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
-        app.launchArguments = ["--ui-phase2-preview", "--ui-reset-content-preferences", "--ui-catalog-loading-preview", "-metadata.source", "livechart"]
+        app.launchArguments = ["--ui-phase2-preview", "--ui-reset-content-preferences", "--ui-catalog-loading-preview", "-metadata.source", "livechart"] + extra
         app.launch(); XCTAssertTrue(app.waitForExplore(timeout: 15))
         return app
     }

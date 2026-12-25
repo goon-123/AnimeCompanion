@@ -65,18 +65,18 @@ struct TorBoxPlaybackControls: View {
                             .font(.caption).foregroundStyle(.secondary)
                         Button { add(cachedOnly: false) } label: {
                             Label("Download with TorBox", systemImage: "arrow.down.to.line").frame(maxWidth: .infinity)
-                        }.buttonStyle(.borderedProminent).controlSize(.large).tint(.mint).foregroundStyle(.black)
+                        }.buttonStyle(SheetTap(.borderedProminent)).controlSize(.large).tint(.mint).foregroundStyle(.black)
                             .disabled(provider == nil).accessibilityIdentifier("torbox-download-torrent")
                         Text("Uses your TorBox storage and download limits.").font(.caption2).foregroundStyle(.secondary)
                     } else {
                         Button { add(cachedOnly: true) } label: {
                             Label("Add cached copy", systemImage: "cloud").frame(maxWidth: .infinity)
-                        }.buttonStyle(.borderedProminent).controlSize(.large).tint(.mint).foregroundStyle(.black)
+                        }.buttonStyle(SheetTap(.borderedProminent)).controlSize(.large).tint(.mint).foregroundStyle(.black)
                             .disabled(provider == nil).accessibilityIdentifier("torbox-add-torrent")
                         Text("Cached only · Won’t start an uncached download").font(.caption2).foregroundStyle(.secondary)
                     }
                 } else {
-                    Button("Check existing TorBox files") { load() }.accessibilityIdentifier("torbox-check-existing")
+                    Button("Check existing TorBox files") { load() }.buttonStyle(SheetTap(.borderless)).accessibilityIdentifier("torbox-check-existing")
                 }
             } else {
                 HStack(alignment: .top, spacing: 8) {
@@ -89,7 +89,7 @@ struct TorBoxPlaybackControls: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     Button { load() } label: { Image(systemName: "arrow.clockwise").frame(width: 44, height: 44) }
-                        .buttonStyle(.borderless).disabled(busy || provider == nil).accessibilityLabel("Refresh TorBox files")
+                        .buttonStyle(SheetTap(.borderless)).disabled(busy || provider == nil).accessibilityLabel("Refresh TorBox files")
                         .accessibilityIdentifier("torbox-refresh-files")
                     Menu {
                         if let id = job?.torrentID { Text("TorBox #\(String(id))") }
@@ -126,7 +126,7 @@ struct TorBoxPlaybackControls: View {
                                     PlaybackAudioBadge(audio: StreamAudioInfo(texts: [file.name]), compact: true)
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                             }.padding(.vertical, 8).contentShape(Rectangle())
-                        }.buttonStyle(.plain).disabled(busy || provider == nil)
+                        }.buttonStyle(SheetTap(.plain)).disabled(busy || provider == nil)
                             .accessibilityLabel("Play in \(playback.player.label) · \(file.name) · \(StreamAudioInfo(texts: [file.name]).label)")
                             .accessibilityIdentifier("torbox-file-\(file.id)")
                         OfflineFileDownloadButton(title: file.name, filename: file.name, provider: "Seanime / TorBox",

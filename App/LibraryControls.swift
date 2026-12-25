@@ -109,6 +109,21 @@ struct SheetTapStyle: PrimitiveButtonStyle {
     }
 }
 
+/// The same for a button that keeps a system look, such as `.borderedProminent`:
+/// the button is drawn and read aloud as usual, and a clear layer takes the tap.
+struct SheetTap<Look: PrimitiveButtonStyle>: PrimitiveButtonStyle {
+    let look: Look
+    @Environment(\.isEnabled) private var enabled
+    init(_ look: Look) { self.look = look }
+    func makeBody(configuration: Configuration) -> some View {
+        Button(configuration).buttonStyle(look).overlay {
+            if enabled {
+                Color.clear.contentShape(Rectangle()).onTapGesture { configuration.trigger() }.accessibilityHidden(true)
+            }
+        }
+    }
+}
+
 /// A heading, sometimes with a link beside it, over the choices it names.
 struct ControlsGroup<Link: View, Content: View>: View {
     let title: String

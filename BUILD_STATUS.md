@@ -1,3 +1,30 @@
+## Scrolling a page that slides up never presses its buttons (0.62.86, build 241)
+
+Everything in builds 227 to 240, plus the change below. Not on main until it's
+approved.
+
+IPA: building
+UI tests: the older tests ran on the new design for the first time in run
+51790597710 (90 on iPhone, build 240's code): 67 passed. The 23 that failed led to
+this fix or were updated for the new pages, and run again on this build.
+
+- **Find streams**: a scroll that started on a row could also count as a tap, which
+  played that video or closed the release you had open. Only a real tap counts now.
+  This happened on iOS 18, on pages that slide up from the bottom.
+- **The same fix** covers downloading for offline, installing and updating manga
+  extensions, pinning a source, the feed editor, "Already in your library?", and
+  choosing or undoing a move to another source.
+
+### Checklist
+
+1. Watch an episode so Find streams opens. Scroll with your finger starting on a
+   source: nothing plays. Tap it: it plays.
+2. In Find streams, open a TorBox release and scroll starting on it: it stays open.
+3. Settings, Sources & playback, Keiyoushi & manga sources: scroll starting on an
+   Install button: nothing installs. Tap it: it installs.
+
+---
+
 ## Covers in My Library count episodes like the list (0.62.85, build 240)
 
 Everything in builds 227 to 239, plus the change below. Not on main until it's

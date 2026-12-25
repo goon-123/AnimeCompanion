@@ -1,3 +1,19 @@
+## Scrolling a page that slides up never presses its buttons (0.62.86, build 241)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- `SheetTap(.plain)`, `SheetTap(.borderedProminent)` and so on (`LibraryControls.swift`)
+  keep a button's system look and only answer a tap. Use it, or `SheetTapStyle`, for
+  buttons in a `ScrollView` that can be inside a sheet, pages pushed in Settings too:
+  on iOS 18 a plain `Button` there also fires when a scroll starts on it, with or
+  without detents. `testScrollThatStartsOnASourceOrReleaseIsNotATap` covers it.
+- `accessibilityElement(children: .contain)` on the setup page's adult choice and the
+  Series news shelf, whose identifiers had replaced their buttons' own.
+- UI tests: `enter(_:into:)` types and waits for the text; `--ui-catalog-loading-long`
+  keeps Explore loading for 30 seconds.
+
+---
+
 ## Covers in My Library count episodes like the list (0.62.85, build 240)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

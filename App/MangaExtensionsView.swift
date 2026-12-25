@@ -63,7 +63,7 @@ struct MangaExtensionsView: View {
                         Spacer()
                         if mode != .available && !updateable.isEmpty && !store.updatingAll {
                             Button("Update all (\(updateable.count))") { updateTask = Task { await store.updateAll(includeAdult: showMature) } }
-                                .buttonStyle(.borderedProminent).disabled(store.busy).accessibilityIdentifier("manga-update-all")
+                                .buttonStyle(SheetTap(.borderedProminent)).disabled(store.busy).accessibilityIdentifier("manga-update-all")
                         }
                     }
                     ForEach(rows) { entry in extensionCard(entry) }
@@ -196,11 +196,11 @@ struct MangaExtensionsView: View {
             }.buttonStyle(.plain)
             if store.installing == descriptor.id { ProgressView() }
             else if let update {
-                Button("Update") { Task { await store.install(update) } }.buttonStyle(.borderedProminent)
+                Button("Update") { Task { await store.install(update) } }.buttonStyle(SheetTap(.borderedProminent))
                     .disabled(store.busy || !update.supportsRuntime)
                     .accessibilityIdentifier("manga-update-" + descriptor.id)
             } else if installed == nil {
-                Button("Install") { beginInstall(descriptor) }.buttonStyle(.bordered)
+                Button("Install") { beginInstall(descriptor) }.buttonStyle(SheetTap(.bordered))
                     .disabled(store.busy || !descriptor.supportsRuntime)
                     .accessibilityIdentifier("manga-install-" + descriptor.id)
             } else {

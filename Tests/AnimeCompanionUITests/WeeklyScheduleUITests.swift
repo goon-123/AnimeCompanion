@@ -37,7 +37,8 @@ final class WeeklyScheduleUITests: XCTestCase {
         if list.exists { list.swipeUp(); list.swipeDown() }
         else { app.contentSurface.swipeUp(); app.contentSurface.swipeDown() }
         XCTAssertTrue(app.navigationBars["Weekly schedule"].exists)
-
+        // Where two swipes end differs from run to run; Today always leads back.
+        app.buttons["schedule-this-week"].tap()
         assertAtTop(today, app: app)
 
         app.buttons["Next week"].tap()

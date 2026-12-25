@@ -131,7 +131,7 @@ struct MangaExtensionsPanel: View {
                     }
                     Spacer(minLength: 0)
                     Button("Update all") { updateTask = Task { await store.updateAll(includeAdult: showMature) } }
-                        .buttonStyle(.borderedProminent).disabled(store.busy).accessibilityIdentifier("manga-update-all")
+                        .buttonStyle(SheetTap(.borderedProminent)).disabled(store.busy).accessibilityIdentifier("manga-update-all")
                 }.padding(14).background(MangaStyle.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
             }
             if store.loading || (store.refreshing && store.catalog == nil) {
@@ -230,7 +230,7 @@ struct MangaExtensionsPanel: View {
             if selecting {
                 Button {
                     if isSelected { selected.remove(entry.id) } else { selected.insert(entry.id) }
-                } label: { label }.buttonStyle(.plain)
+                } label: { label }.buttonStyle(SheetTap(.plain))
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                     .accessibilityIdentifier("manga-installed-" + entry.id)
             } else {
@@ -238,7 +238,7 @@ struct MangaExtensionsPanel: View {
                     .buttonStyle(.plain).accessibilityIdentifier("manga-installed-" + entry.id)
                 if store.installing == entry.id { ProgressView().frame(width: 44, height: 44) }
                 else if let update {
-                    Button("Update") { Task { await store.install(update) } }.buttonStyle(.borderedProminent).controlSize(.small)
+                    Button("Update") { Task { await store.install(update) } }.buttonStyle(SheetTap(.borderedProminent)).controlSize(.small)
                         .disabled(store.busy || !update.supportsRuntime).accessibilityIdentifier("manga-update-" + entry.id)
                 }
                 Menu { menu(entry) } label: {
@@ -297,7 +297,7 @@ struct MangaExtensionsPanel: View {
             if store.installing == entry.id { ProgressView().frame(width: 72) }
             else {
                 Button { install(entry) } label: { Label("Install", systemImage: "plus").labelStyle(.titleAndIcon) }
-                    .buttonStyle(.bordered).controlSize(.small)
+                    .buttonStyle(SheetTap(.bordered)).controlSize(.small)
                     .disabled(store.busy || !entry.supportsRuntime).accessibilityIdentifier("manga-install-" + entry.id)
             }
         }.padding(12).background(MangaStyle.surface, in: RoundedRectangle(cornerRadius: 16))

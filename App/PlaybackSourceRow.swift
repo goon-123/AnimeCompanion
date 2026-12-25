@@ -48,11 +48,11 @@ struct PlaybackSourceRow: View {
                         if stream.unavailableReason == nil { Label("Play", systemImage: "play.fill").foregroundStyle(.mint) }
                     }.font(.caption)
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 2).contentShape(Rectangle())
-            }.buttonStyle(.plain).disabled(stream.unavailableReason != nil || openingPlayer)
+            }.buttonStyle(SheetTap(.plain)).disabled(stream.unavailableReason != nil || openingPlayer)
                 .accessibilityLabel([stream.displayName, metadata.audio.label, metadata.technicalSummary, stream.details, addonName.map { "From \($0)" }].compactMap { $0 }.joined(separator: " · "))
                 .accessibilityIdentifier("playback-source-\(index)")
             Button(action: information) { Image(systemName: "info.circle").frame(width: 44, height: 44) }
-                .buttonStyle(.borderless).accessibilityLabel("Source information")
+                .buttonStyle(SheetTap(.borderless)).accessibilityLabel("Source information")
                 .accessibilityIdentifier("playback-source-info-\(index)")
         }
     }

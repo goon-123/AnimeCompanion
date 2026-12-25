@@ -37,7 +37,7 @@ struct OfflineFileDownloadButton: View {
                 message = downloads.notice
             } catch { message = error.localizedDescription }
         } label: { Label("Download for offline", systemImage: "arrow.down.circle") }
-            .buttonStyle(.borderless).font(.subheadline).disabled(downloads.restoring)
+            .buttonStyle(SheetTap(.borderless)).font(.subheadline).disabled(downloads.restoring)
             .accessibilityIdentifier("download-for-offline")
             .alert("Downloads", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK", role: .cancel) { message = nil }

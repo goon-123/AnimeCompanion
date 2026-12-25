@@ -53,8 +53,12 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
         app.openAnimeInfo()
         let aired = app.descendants(matching: .any).matching(identifier: "detail-episodes-aired").firstMatch
         app.revealInContent(aired)
-        let reachable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: options)
-        XCTAssertEqual(XCTWaiter.wait(for: [reachable], timeout: 10), .completed, "The bar's buttons stay while the page scrolls\n" + app.debugDescription)
+        // A finger on "…" opens its menu while the page is scrolled. (`isHittable`
+        // says no here, although the button is there and answers.)
+        options.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["watch-in-vidhub"].waitForExistence(timeout: 10), "The bar's buttons work while the page is scrolled\n" + app.debugDescription)
+        app.dismissAnimeActions()
+        XCTAssertTrue(app.buttons["watch-in-vidhub"].waitForNonExistence(timeout: 10))
         XCTAssertEqual(aired.label, "Aired: 17/26")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "detail-episodes-dubbed").firstMatch.label, "Dubbed 15. English dub schedule")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "detail-episodes-watched").firstMatch.label, "Watched: 16")

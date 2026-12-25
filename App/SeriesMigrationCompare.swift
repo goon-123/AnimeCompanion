@@ -304,7 +304,7 @@ struct MigrationCompareView: View {
                         Task { working = true; undone = await SeriesMigrator.undo(outcome, reading: reading, links: links); working = false }
                     } label: {
                         Label("Undo", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity, minHeight: 44)
-                    }.buttonStyle(.bordered).disabled(working).accessibilityIdentifier("migration-undo")
+                    }.buttonStyle(SheetTap(.bordered)).disabled(working).accessibilityIdentifier("migration-undo")
                 }
             }
         }

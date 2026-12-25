@@ -293,7 +293,7 @@ struct SeanimeSourcesSections: View {
                 StreamPickerCard {
                     if !search.configured || !availability.searchable.isEmpty {
                         ProgressView("Preparing torrent providers…")
-                        Button("Reload providers") { synchronizeProviders(force: true) }
+                        Button("Reload providers") { synchronizeProviders(force: true) }.buttonStyle(SheetTap(.borderless))
                     } else if !availability.restricted.isEmpty {
                         Label("Enabled providers are hidden", systemImage: "eye.slash").font(.subheadline.weight(.semibold))
                         Text("\(availability.restricted.count) enabled provider(s) are marked Adult. Review that provider's content setting in Configure, or enable Show adult anime in Settings.")
@@ -324,13 +324,13 @@ struct SeanimeSourcesSections: View {
                     HStack {
                         Text("Searching \(search.remaining) \(search.remaining == 1 ? "provider" : "providers")…").font(.caption).foregroundStyle(.secondary)
                         Spacer()
-                        Button("Cancel search") { search.stop() }.font(.caption)
+                        Button("Cancel search") { search.stop() }.buttonStyle(SheetTap(.borderless)).font(.caption)
                     }.padding(.horizontal, 4)
                 }
                 ForEach(Array(search.errors.enumerated()), id: \.offset) { _, message in
                     StreamPickerCard {
                         Text(message).font(.caption).foregroundStyle(.orange).accessibilityIdentifier("seanime-search-error")
-                        Button("Retry torrent search") { runSearch() }.font(.subheadline)
+                        Button("Retry torrent search") { runSearch() }.buttonStyle(SheetTap(.borderless)).font(.subheadline)
                     }
                 }
                 if search.searched && !search.loading && visible.isEmpty {
@@ -339,7 +339,7 @@ struct SeanimeSourcesSections: View {
                         message: search.results.isEmpty ? (failed ? "Check each provider's status above. Configure its hosts or preferences, then retry." : "Try another title or torrent provider.") : "Try All audio or clear the release filter. Unlisted audio may still include your language.",
                         symbol: failed ? "exclamationmark.triangle" : "magnifyingglass")
                     if !search.results.isEmpty, audioValue != StreamAudioFilter.all.rawValue {
-                        Button("Show all audio") { audioValue = StreamAudioFilter.all.rawValue }.font(.subheadline)
+                        Button("Show all audio") { audioValue = StreamAudioFilter.all.rawValue }.buttonStyle(SheetTap(.borderless)).font(.subheadline)
                     }
                 }
                 LazyVStack(spacing: 12) {
@@ -443,10 +443,10 @@ struct SeanimeSourcesSections: View {
                         PlaybackAudioBadge(audio: choice.audio, compact: true)
                         Text("\(choice.torrent.formattedSize ?? "Size unlisted") · \(choice.torrent.seederSummary)").font(.caption).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityIdentifier("seanime-torrent-result")
+                }.buttonStyle(SheetTap(.plain)).accessibilityIdentifier("seanime-torrent-result")
                     .accessibilityLabel("\(choice.provider.manifest.name) · \(choice.audio.label) · \(choice.torrent.name) · \(choice.torrent.formattedSize ?? "Size unlisted") · \(choice.torrent.seederSummary) · \(selected ? "Hide files" : "Show TorBox files")")
                 Button { releaseInfo = choice } label: { Image(systemName: "info.circle").frame(width: 44, height: 44) }
-                    .buttonStyle(.borderless).accessibilityLabel("Release information")
+                    .buttonStyle(SheetTap(.borderless)).accessibilityLabel("Release information")
                     .accessibilityIdentifier("seanime-release-info")
             }
             if selected {
