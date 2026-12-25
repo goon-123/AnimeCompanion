@@ -8,10 +8,10 @@ final class ExplorePresentationUITests: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         let app = launchPreview()
-        let open = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "featured-details-")).firstMatch
+        let open = app.anyPictureTitle
         XCTAssertTrue(open.waitForExistence(timeout: 40))
         reveal(open, in: app)
-        let id = String(open.identifier.dropFirst("featured-details-".count))
+        let id = app.pictureID(open)
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "featured-title-\(id)").firstMatch.exists)
         XCTAssertTrue(app.buttons["featured-add-library-\(id)"].exists)
         assertNoEpisodeSchedules(in: app)

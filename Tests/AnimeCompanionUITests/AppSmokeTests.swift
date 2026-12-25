@@ -240,9 +240,8 @@ final class AppSmokeTests: XCTestCase {
 
     @MainActor
     private func revealExplore(_ element: XCUIElement, in app: XCUIApplication) {
-        let scroll = app.scrollViews["explore-scroll"]
-        for _ in 0..<12 { if element.isHittable { return }; scroll.swipeUp() }
-        XCTAssertTrue(element.isHittable)
+        // Slow drags: a fast swipe throws the row right past the screen.
+        app.revealInContent(element)
     }
 
     @MainActor

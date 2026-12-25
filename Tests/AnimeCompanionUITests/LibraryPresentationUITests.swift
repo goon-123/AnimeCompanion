@@ -3,44 +3,45 @@ import UIKit
 
 /// Owned long-title and unknown-total fixtures; no real sessions or library writes.
 final class LibraryPresentationUITests: XCTestCase {
-    @MainActor func testListAndGridKeepProgressGenresAndSavedLayoutInBothAppearances() {
-        for appearance in ["dark", "light"] {
-            let app = launch(extra: ["-appearance.scheme.v1", appearance])
-            let entry = app.buttons["library-entry-1"]
-            for layout in ["List", "Grid"] {
-                app.chooseLibraryLayout(layout)
-                app.revealInContent(entry)
-                XCTAssertTrue(entry.label.contains("The Archivist Who Woke Up in Another World"))
-                app.assertLibraryProgress(1, watched: 8, of: 26, layout: layout)
-                XCTAssertFalse(app.buttons["library-watch-1"].exists)
-                XCTAssertFalse(app.buttons["library-next-1"].exists)
-                assertInsideLibrary(entry, app: app)
-                capture("\(appearance)-\(layout)")
-                if layout == "List" {
-                    let genres = app.descendants(matching: .any).matching(identifier: "library-genres-1").firstMatch
-                    app.revealInContent(genres)
-                    XCTAssertTrue(genres.buttons["genre-1-Action"].isHittable)
-                    XCTAssertTrue(genres.buttons["genre-1-Sci-Fi"].exists)
-                    // The full-height artwork remains part of the detail
-                    // target; genre buttons remain independently tappable.
-                    entry.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.85)).tap()
-                    XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 15))
-                    app.returnToBrowsing()
-                    XCTAssertTrue(entry.waitForExistence(timeout: 10))
-                }
+    @MainActor func testListAndGridKeepProgressGenresAndSavedLayoutInDark() { listAndGridKeepProgressGenresAndSavedLayout("dark") }
+    @MainActor func testListAndGridKeepProgressGenresAndSavedLayoutInLight() { listAndGridKeepProgressGenresAndSavedLayout("light") }
+    /// One test for each appearance: both together pass ten minutes on a slow Mac.
+    @MainActor private func listAndGridKeepProgressGenresAndSavedLayout(_ appearance: String) {
+        let app = launch(extra: ["-appearance.scheme.v1", appearance])
+        let entry = app.buttons["library-entry-1"]
+        for layout in ["List", "Grid"] {
+            app.chooseLibraryLayout(layout)
+            app.revealInContent(entry)
+            XCTAssertTrue(entry.label.contains("The Archivist Who Woke Up in Another World"))
+            app.assertLibraryProgress(1, watched: 8, of: 26, layout: layout)
+            XCTAssertFalse(app.buttons["library-watch-1"].exists)
+            XCTAssertFalse(app.buttons["library-next-1"].exists)
+            assertInsideLibrary(entry, app: app)
+            capture("\(appearance)-\(layout)")
+            if layout == "List" {
+                let genres = app.descendants(matching: .any).matching(identifier: "library-genres-1").firstMatch
+                app.revealInContent(genres)
+                XCTAssertTrue(genres.buttons["genre-1-Action"].isHittable)
+                XCTAssertTrue(genres.buttons["genre-1-Sci-Fi"].exists)
+                // The full-height artwork remains part of the detail
+                // target; genre buttons remain independently tappable.
+                entry.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.85)).tap()
+                XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 15))
+                app.returnToBrowsing()
+                XCTAssertTrue(entry.waitForExistence(timeout: 10))
             }
-            // Opening a card must still navigate to details, without changing progress.
-            entry.tap()
-            XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 15))
-            app.returnToBrowsing()
-            XCTAssertTrue(entry.waitForExistence(timeout: 10))
-            app.assertLibraryProgress(1, watched: 8, of: 26, layout: "Grid")
-            app.terminate()
-            app.launchArguments.removeAll { $0 == "--ui-reset-content-preferences" }
-            app.launch(); app.appTab("My Library").tap()
-            app.assertLibraryLayout("Grid")
-            app.terminate()
         }
+        // Opening a card must still navigate to details, without changing progress.
+        entry.tap()
+        XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 15))
+        app.returnToBrowsing()
+        XCTAssertTrue(entry.waitForExistence(timeout: 10))
+        app.assertLibraryProgress(1, watched: 8, of: 26, layout: "Grid")
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "--ui-reset-content-preferences" }
+        app.launch(); app.appTab("My Library").tap()
+        app.assertLibraryLayout("Grid")
+        app.terminate()
     }
 
     @MainActor func testProfileButtonStaysInsideHeaderAndOpensAccountSwitcher() {

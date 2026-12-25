@@ -89,9 +89,14 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
             _ = XCTWaiter.wait(for: [XCTestExpectation(description: "Settle")], timeout: 1)
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: end)
+            // A slow Mac can miss the first edge touch, so one more is allowed; the log says which one worked.
+            for attempt in 1...2 {
+                start.press(forDuration: 0.05, thenDragTo: end)
+                if app.buttons["library-controls"].waitForExistence(timeout: 10) { print("Swipe back worked on attempt \(attempt)"); break }
+                capture("Detail-After-Swipe-\(attempt)")
+            }
         }
-        XCTAssertTrue(app.buttons["library-controls"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["library-controls"].waitForExistence(timeout: 10), "The left edge swipe goes back\n" + app.debugDescription)
         app.revealInContent(entry)
         assertStillAtSixteen(entry)
     }

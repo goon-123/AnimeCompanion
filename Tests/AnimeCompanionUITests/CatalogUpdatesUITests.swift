@@ -13,7 +13,7 @@ final class CatalogUpdatesUITests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 60))
         let settled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: skeleton)
         XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 45), .completed)
-        XCTAssertTrue(app.buttons["featured-details-1"].isHittable)
+        XCTAssertTrue(app.pictureTitle(1).isHittable)
         capture("Revealed-Catalog", app)
         app.appTab("My Library").tap(); app.appTab("Explore").tap()
         XCTAssertTrue(title.waitForExistence(timeout: 10)); XCTAssertFalse(skeleton.exists)

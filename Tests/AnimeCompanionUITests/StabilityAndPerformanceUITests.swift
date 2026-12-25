@@ -48,7 +48,7 @@ final class StabilityAndPerformanceUITests: XCTestCase {
                                "--ui-classic-explore", "--ui-persist-explore-cache"]
         app.launch()
         // The picture on top is the first thing the catalog fills.
-        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'featured-details-'")).firstMatch
+        let card = app.anyPictureTitle
         XCTAssertTrue(card.waitForExistence(timeout: 25), app.debugDescription)
         // The catalog is saved after it arrives.
         sleep(2)

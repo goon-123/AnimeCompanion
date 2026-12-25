@@ -24,7 +24,7 @@ final class TabResponsivenessUITests: XCTestCase {
         }
         let metrics = XCTAttachment(string: String(decoding: try JSONSerialization.data(withJSONObject: measurements, options: [.prettyPrinted, .sortedKeys]), as: UTF8.self))
         metrics.name = "Owned-native-tab-timings-and-frame-gaps"; metrics.lifetime = .keepAlways; add(metrics)
-        let firstAnime = app.buttons["featured-details-1"]
+        let firstAnime = app.pictureTitle(1)
         XCTAssertTrue(firstAnime.waitForExistence(timeout: 20))
         let anime = app.buttons["explore-media-anime"], reading = app.buttons["explore-media-written"]
         // Exercise the full target, outside the word itself.

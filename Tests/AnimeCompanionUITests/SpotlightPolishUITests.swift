@@ -32,7 +32,7 @@ final class SpotlightPolishUITests: XCTestCase {
         }
         XCTAssertEqual(watch.frame.minY, baseline.minY, accuracy: 1, "The page itself stays where it was")
         XCTAssertEqual(watch.frame.width, baseline.width, accuracy: 1)
-        XCTAssertEqual(app.buttons.matching(identifier: "featured-details-1").count, 1)
+        XCTAssertEqual(app.buttons.matching(identifier: "featured-watch-1").count, 1)
         XCTAssertTrue(app.buttons["featured-add-library-1"].isHittable)
     }
     /// A title's small cover is ringed, and its own buttons are the ones to tap.
@@ -43,7 +43,7 @@ final class SpotlightPolishUITests: XCTestCase {
             XCUIApplication.isPhone ? dots.exists && (dots.value as? String ?? "").hasPrefix("\(id) of ") : cover.exists && cover.isSelected
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [chosen], timeout: 15), .completed, "Title \(id) must be the one shown\n" + app.debugDescription)
-        let open = app.buttons["featured-details-\(id)"]
+        let open = app.pictureTitle(id)
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND isHittable == true"), object: open)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, app.debugDescription)
     }

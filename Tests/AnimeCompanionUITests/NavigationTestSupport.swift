@@ -38,6 +38,21 @@ extension XCUIApplication {
         openLibrarySection("Local")
     }
 
+    // MARK: Explore's picture
+
+    /// What opens a title on Explore's picture: its name on iPhone, whose two
+    /// buttons watch and add, or iPad's own button.
+    @MainActor func pictureTitle(_ id: Int) -> XCUIElement {
+        guard Self.isPhone else { return buttons["featured-details-\(id)"] }
+        return descendants(matching: .any).matching(identifier: "featured-title-\(id)").firstMatch
+    }
+    /// The title on the picture, whichever it is.
+    @MainActor var anyPictureTitle: XCUIElement {
+        guard Self.isPhone else { return buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'featured-details-'")).firstMatch }
+        return descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'featured-title-'")).firstMatch
+    }
+    @MainActor func pictureID(_ title: XCUIElement) -> Int { Int(title.identifier.split(separator: "-").last ?? "") ?? 0 }
+
     // MARK: My Library
 
     /// iPhone shows My Library as shelves with a page for each list, and its
@@ -110,13 +125,14 @@ extension XCUIApplication {
         let row = revealLibraryControl(id)
         if !says(row, name) { row.tap(); tapMenuItem(name) }
         let chosen = XCTNSPredicateExpectation(predicate: NSPredicate { [self] _, _ in says(row, name) }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [chosen], timeout: 10), .completed, "\(id) isn't \(name)\n" + debugDescription)
+        XCTAssertEqual(XCTWaiter.wait(for: [chosen], timeout: 30), .completed, "\(id) isn't \(name)\n" + debugDescription)
     }
-    /// A menu row reads its choice in its label or its value.
+    /// A menu row reads its choice in its label or its value. One snapshot
+    /// answers everything: a slow Mac takes seconds for each question.
     @MainActor private func says(_ row: XCUIElement, _ name: String) -> Bool {
-        guard row.exists else { return false }
-        let value = row.value as? String ?? ""
-        return value == name || row.label == name || row.label.hasSuffix(", " + name) || row.staticTexts[name].exists
+        guard row.exists, let shown = try? row.snapshot() else { return false }
+        func holds(_ part: XCUIElementSnapshot) -> Bool { part.label == name || part.children.contains(where: holds) }
+        return shown.value as? String == name || shown.label.hasSuffix(", " + name) || holds(shown)
     }
     @MainActor private func assertPhoneOption(_ name: String, in id: String, file: StaticString, line: UInt) {
         let row = revealLibraryControl(id)

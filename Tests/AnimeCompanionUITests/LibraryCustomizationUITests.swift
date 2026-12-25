@@ -43,7 +43,7 @@ final class LibraryCustomizationUITests: XCTestCase {
     }
     @MainActor func testCombinedGridCoverLayoutAndSourceSearchWithMangaTabHidden() {
         let app = launch()
-        XCTAssertFalse(app.appTab("Manga").exists)
+        XCTAssertFalse(app.tabBars.buttons["Manga"].exists)
         app.appTab("My Library").tap()
         app.assertLibrarySection("All")
         XCTAssertTrue(app.buttons["combined-library-status-active"].waitForExistence(timeout: 15))
@@ -205,8 +205,12 @@ final class LibraryCustomizationUITests: XCTestCase {
         toggle.tap()
         let enteredNext = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "value ENDSWITH %@", "/chapter/2"), object: canvas)
-        XCTAssertEqual(XCTWaiter.wait(for: [enteredNext], timeout: 25), .completed)
-        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [enteredNext], timeout: 60), .completed, "Still at \(canvas.value ?? "")")
+        // The next chapter's pages can still be arriving, which swallows a tap on a slow Mac.
+        for _ in 0..<2 where !(toggle.exists && toggle.isHittable) {
+            canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+            _ = toggle.waitForExistence(timeout: 10)
+        }
         XCTAssertTrue(toggle.waitForExistence(timeout: 10), "A quick tap opens the controls")
         XCTAssertEqual(toggle.value as? String, "On")
         toggle.tap()

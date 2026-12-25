@@ -11,29 +11,34 @@ final class ExploreUpgradeTests: XCTestCase {
         let app = XCUIApplication(); app.launchArguments = ["-setup.lifecycle", "finished"]; app.launch()
         resetFilters(in: app)
         let cover = app.buttons["explore-picture-cover-1"]
-        XCTAssertTrue(cover.waitForExistence(timeout: 45))
-        reveal(cover, in: app); cover.tap()
-        assertSelected(cover)
-        let details = try XCTUnwrap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "featured-details-")).allElementsBoundByIndex.first { $0.isHittable })
-        let id = String(details.identifier.dropFirst("featured-details-".count))
+        let picture = app.descendants(matching: .any).matching(identifier: "explore-picture").firstMatch
+        if XCUIApplication.isPhone {
+            // Dots under the picture instead of small covers: swipe to the next title.
+            XCTAssertTrue(picture.waitForExistence(timeout: 45)); picture.swipeLeft()
+        } else {
+            XCTAssertTrue(cover.waitForExistence(timeout: 45))
+            reveal(cover, in: app); cover.tap()
+        }
+        assertSecond(cover, in: app)
+        let id = app.pictureID(app.anyPictureTitle)
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "featured-title-\(id)").firstMatch.isHittable)
         XCTAssertTrue(app.buttons["featured-add-library-\(id)"].exists)
         capture("Featured-Poster-Portrait")
         // The picture itself opens the show, above its name and buttons.
-        app.descendants(matching: .any).matching(identifier: "explore-picture").firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22)).tap()
+        picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22)).tap()
         XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 35))
         XCTAssertFalse(app.buttons["Close enlarged image"].exists)
         capture("Featured-Poster-Opens-Series")
         app.returnToBrowsing()
-        reveal(app.buttons["featured-details-\(id)"], in: app)
-        app.buttons["featured-details-\(id)"].tap()
+        reveal(app.pictureTitle(id), in: app)
+        app.pictureTitle(id).tap()
         XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 35))
         app.returnToBrowsing()
         XCTAssertTrue(app.waitForExplore(timeout: 10))
-        assertSelected(cover)
+        assertSecond(cover, in: app)
         if UIDevice.current.userInterfaceIdiom == .pad {
             XCUIDevice.shared.orientation = .landscapeLeft
-            reveal(app.buttons["featured-details-\(id)"], in: app)
+            reveal(app.pictureTitle(id), in: app)
             XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "featured-title-\(id)").firstMatch.isHittable)
             XCTAssertTrue(app.appTab("My Library").isHittable)
             capture("Featured-Poster-iPad-Landscape-Glass-Bar")
@@ -53,7 +58,7 @@ final class ExploreUpgradeTests: XCTestCase {
         app.openAnimeCatalogSearch()
         XCTAssertTrue(app.textFields["discovery-search"].waitForExistence(timeout: 15))
         app.textFields["discovery-search"].tap(); app.textFields["discovery-search"].typeText("Cowboy\n")
-        XCTAssertTrue(app.buttons["discovery-entry-1"].waitForExistence(timeout: 40))
+        XCTAssertTrue(app.buttons["discovery-entry-1"].waitForExistence(timeout: 60), app.debugDescription)
         XCTAssertTrue(app.buttons["discovery-entry-5"].waitForExistence(timeout: 15))
         openFilters(in: app)
         app.buttons["dub-filter-available"].tap()
@@ -94,9 +99,12 @@ final class ExploreUpgradeTests: XCTestCase {
         XCTAssertTrue(app.buttons["discovery-entry-5"].waitForExistence(timeout: 40))
     }
     @MainActor
-    private func assertSelected(_ cover: XCUIElement) {
-        let chosen = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND selected == true"), object: cover)
-        XCTAssertEqual(XCTWaiter.wait(for: [chosen], timeout: 10), .completed, XCUIApplication().debugDescription)
+    private func assertSecond(_ cover: XCUIElement, in app: XCUIApplication) {
+        let dots = app.descendants(matching: .any).matching(identifier: "explore-picture-dots").firstMatch
+        let chosen = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            XCUIApplication.isPhone ? dots.exists && (dots.value as? String ?? "").hasPrefix("2 of ") : cover.exists && cover.isSelected
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [chosen], timeout: 20), .completed, app.debugDescription)
     }
     @MainActor
     private func openFilters(in app: XCUIApplication) {

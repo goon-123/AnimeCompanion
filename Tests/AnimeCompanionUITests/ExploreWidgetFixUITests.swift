@@ -5,7 +5,7 @@ import UIKit
 final class ExploreWidgetFixUITests: XCTestCase {
     @MainActor func testSeriesOpensEpisodesFirstAndCommentsHaveTwoDestinations() {
         let app = launch()
-        app.buttons["featured-details-1"].tap()
+        app.pictureTitle(1).tap()
         let comments = app.buttons["detail-floating-comments"]
         XCTAssertTrue(comments.waitForExistence(timeout: 15))
         capture("Series-Cinematic-Header")
@@ -100,7 +100,7 @@ final class ExploreWidgetFixUITests: XCTestCase {
         app.launchArguments = ["--ui-phase2-preview", "--ui-catalog-loading-preview", "--ui-reset-content-preferences"]
         app.launch()
         XCTAssertTrue(app.buttons["explore-customize"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.buttons["featured-details-1"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.pictureTitle(1).waitForExistence(timeout: 20))
         return app
     }
     @MainActor private func openCustomizer(_ app: XCUIApplication) {
