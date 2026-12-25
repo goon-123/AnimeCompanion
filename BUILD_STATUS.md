@@ -6,8 +6,10 @@ approved.
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51738097927/artifacts/17831249170
 (expires Jan 24 2027)
 UI tests: the page tour passed on iPad for every page, and on iPhone for every page
-but Local, stopped by the first bug below. The updated tests of the new pages are
-running (run 51731092039).
+but Local, stopped by the first bug below. The updated tests of the new pages
+(run 51731092039) hit the two-hour limit: the scroll fix passed on iPhone, one bug
+came up (the covers' dub comparison, fixed for the next build), and the other
+failures traced so far were tests of the old pages. The rest runs in run 51748802996.
 
 - **My Library, top right button**: scrolling the sheet no longer presses the button
   under your finger. It could change the order or turn on Select. The widget gallery
