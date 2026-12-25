@@ -14,17 +14,26 @@ struct ExploreCustomizationView: View {
     }
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
     @State private var pickingFeeds = false
+    @AppStorage(HomePageColor.storageKey) private var takesColor = true
     private var preferences: ExplorePreferences { ExplorePreferences(surface: surface, saved: saved) }
     private var widgetOptions: Binding<String> {
         Binding(get: { preferences.widgetOptions.saved }, set: { json in update { $0.widgetOptions = HomePreferences(saved: json) } })
     }
     /// Rows to list: every catalog row and widget, and feeds that still exist.
+    /// The picture has its own place, always on top.
     private var rows: [ExploreRow] {
         let feeds = DiscoveryFeeds(saved: savedFeeds)
-        return preferences.order.filter { $0.feedID.map { feeds[$0] != nil } ?? true }
+        return preferences.order.filter { row in row.feedID.map { feeds[$0] != nil } ?? !(surface.hasPicture && row == .catalog(.spotlight)) }
     }
     var body: some View {
         List {
+            if surface.hasPicture {
+                Section {
+                    Toggle("Picture on top", isOn: Binding(get: { preferences.showsPicture }, set: { shown in update { $0.setVisible(.catalog(.spotlight), shown) } }))
+                        .accessibilityIdentifier("explore-visible-catalog.spotlight")
+                    Toggle("Color the page from the picture", isOn: $takesColor).accessibilityIdentifier("explore-page-color")
+                } footer: { Text("The color choice is shared with Home.") }
+            }
             Section {
                 // List edit mode disables NavigationLink rows. Keep the reorder
                 // handles active and push destinations with explicit buttons.

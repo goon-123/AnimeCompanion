@@ -36,7 +36,7 @@ struct PosterPreferences: DynamicProperty {
         }
         _listWidth = AppStorage(wrappedValue: listDefault, listKey)
         _gridWidth = AppStorage(wrappedValue: pad ? 360 : 280, "\(scope.rawValue).poster.grid")
-        _shelfWidth = AppStorage(wrappedValue: pad ? 230 : 150, "\(scope.rawValue).poster.shelf")
+        _shelfWidth = AppStorage(wrappedValue: pad ? 150 : 110, "\(scope.rawValue).poster.shelf")
         _featuredHeight = AppStorage(wrappedValue: pad ? 700 : 620, "\(scope.rawValue).poster.featured")
         // Preserve the previously saved library density.
         _columns = AppStorage(wrappedValue: pad ? 4 : 2, scope == .library ? "library.columns" : "discovery.columns")
@@ -53,7 +53,7 @@ struct PosterPreferences: DynamicProperty {
     func reset() {
         let pad = UIDevice.current.userInterfaceIdiom == .pad
         listWidth = PosterLayout.defaultListWidth(isTablet: pad)
-        gridWidth = pad ? 360 : 280; shelfWidth = pad ? 230 : 150
+        gridWidth = pad ? 360 : 280; shelfWidth = pad ? 150 : 110
         columns = pad ? 4 : 2
         libraryGridMinimum = 140
         SeriesGridDensity.resetAll(SeriesCollection.allCases.filter { $0.isLibrary == (scope == .library) })
@@ -94,19 +94,20 @@ struct DisplayOptionsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if preferences.scope == .explore {
-                    Section("Featured poster") {
+                    Section("Picture on top") {
                         Toggle("Size to this window", isOn: preferences.$fillFeaturedScreen)
                             .accessibilityIdentifier("explore-featured-fill-screen")
-                        Toggle("Balanced preview", isOn: preferences.$balancedFeatured)
+                        Toggle("Shorter picture", isOn: preferences.$balancedFeatured)
                             .disabled(!preferences.fillFeaturedScreen)
                             .accessibilityIdentifier("explore-featured-balanced")
-                        sizeControl("Featured poster height", value: preferences.$featuredHeight, range: 400...950, key: "featured-size")
+                        sizeControl("Picture height", value: preferences.$featuredHeight, range: 400...950, key: "featured-size")
                             .disabled(preferences.fillFeaturedScreen)
-                        Text("Balanced preview uses about 60% of this pane so browsing stays close. Turn it off for immersive artwork, or turn off Size to this window for your saved custom height. Existing poster sizes are kept.").font(.caption).foregroundStyle(.secondary)
+                        Text("A shorter picture leaves more room for what is below it. Turn off Size to this window to set the height yourself.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
-                    Section("Explore shelves") {
-                        sizeControl("Shelf poster width", value: preferences.$shelfWidth, range: 120...360, key: "shelf-size")
-                        Text("Applies to Trending, Popular this season and Upcoming.").font(.caption).foregroundStyle(.secondary)
+                    Section("Rows of covers") {
+                        sizeControl("Cover width", value: preferences.$shelfWidth, range: 100...360, key: "shelf-size")
+                        Text("Applies to Trending, Last season and Top anime of all time.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Section {

@@ -43,7 +43,7 @@ public enum SeriesCollection: String, CaseIterable, Sendable {
         default: return nil
         }
     }
-    public var defaultLayout: SeriesLayoutMode { self == .libraryAnime || self == .animeBrowse ? .list : .grid }
+    public var defaultLayout: SeriesLayoutMode { self == .animeBrowse ? .list : .grid }
 
     /// Titles per row, kept separately for phone-width and iPad-width windows.
     public func columnsKey(regular: Bool) -> String {

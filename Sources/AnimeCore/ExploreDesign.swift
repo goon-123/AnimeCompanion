@@ -6,16 +6,16 @@ public enum ExploreDesign: String, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
     public init(preference: String?) { self = preference.flatMap(Self.init(rawValue:)) ?? .classic }
     public var title: String {
-        switch self { case .discover: return "Discovery shelves"; case .posterGrid: return "Mixed poster grid"; case .classic: return "Classic sections" }
+        switch self { case .discover: return "Discovery shelves"; case .posterGrid: return "Mixed poster grid"; case .classic: return "Spotlight" }
     }
     public var symbol: String {
-        switch self { case .discover: return "rectangle.stack"; case .posterGrid: return "square.grid.2x2"; case .classic: return "rectangle.2.swap" }
+        switch self { case .discover: return "rectangle.stack"; case .posterGrid: return "square.grid.2x2"; case .classic: return "photo.on.rectangle.angled" }
     }
     public var detail: String {
         switch self {
         case .discover: return "One home for anime, manga and novels, with mixed discoveries and curated shelves."
         case .posterGrid: return "A single wall of stories with a format badge on every poster."
-        case .classic: return "The original Anime / Manga & Novels switch and separate discovery pages."
+        case .classic: return "One large picture on top, with Anime and Manga & Novels each on its own page."
         }
     }
 }

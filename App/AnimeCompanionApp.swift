@@ -5,6 +5,8 @@ import AnimeCore
 @main
 struct AnimeCompanionApp: App {
     @UIApplicationDelegateAdaptor(OfflineDownloadAppDelegate.self) private var downloadDelegate
+    // Before any page reads the choices it changes.
+    init() { DesignUpdate.apply(.standard) }
     var body: some Scene {
         WindowGroup { AppSessionHost() }
     }
