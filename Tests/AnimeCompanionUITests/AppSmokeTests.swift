@@ -4,7 +4,8 @@ final class AppSmokeTests: XCTestCase {
     @MainActor
     func testDisplayOptionsAndExploreDensityOnPhone() throws {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launch()
+        // On a new simulator the first-launch setup would cover the tabs.
+        let app = XCUIApplication(); app.launchArguments = ["-setup.lifecycle", "finished"]; app.launch()
         app.openExploreControl("explore-display-options")
         XCTAssertTrue(app.navigationBars["Display options"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.sliders["explore-list-size"].isHittable)
@@ -29,7 +30,8 @@ final class AppSmokeTests: XCTestCase {
     @MainActor
     func testExploreCategoryFilters() throws {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launch()
+        // On a new simulator the first-launch setup would cover the tabs.
+        let app = XCUIApplication(); app.launchArguments = ["-setup.lifecycle", "finished"]; app.launch()
         XCTAssertTrue(app.waitForExplore(timeout: 20))
         XCTAssertTrue(app.buttons["explore-category-topTen"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.staticTexts["Continue watching"].exists)
@@ -137,7 +139,8 @@ final class AppSmokeTests: XCTestCase {
     @MainActor
     func testScheduleNavigationAndSavedDubFilter() throws {
         continueAfterFailure = false
-        let app = XCUIApplication(); app.launch()
+        // On a new simulator the first-launch setup would cover the tabs.
+        let app = XCUIApplication(); app.launchArguments = ["-setup.lifecycle", "finished"]; app.launch()
         XCTAssertTrue(app.appTab("Schedule").waitForExistence(timeout: 20))
         app.appTab("Schedule").tap()
         XCTAssertFalse(app.segmentedControls["schedule-mode"].exists)

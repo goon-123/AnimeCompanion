@@ -7,7 +7,8 @@ final class ExploreUpgradeTests: XCTestCase {
     func testFeaturedPosterPagingOpensSeriesDetailsAndKeepsTabletRotation() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
-        let app = XCUIApplication(); app.launch()
+        // On a new simulator the first-launch setup would cover the tabs.
+        let app = XCUIApplication(); app.launchArguments = ["-setup.lifecycle", "finished"]; app.launch()
         resetFilters(in: app)
         let cover = app.buttons["explore-picture-cover-1"]
         XCTAssertTrue(cover.waitForExistence(timeout: 45))
