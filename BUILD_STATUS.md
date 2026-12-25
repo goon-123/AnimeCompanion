@@ -49,7 +49,9 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51848611279/artifacts/17874680979
 (expires Jan 24 2027)
-UI tests: running, together with the ones left from build 243
+UI tests: run 51851916569. iPhone 36 pass and 3 fail, iPad 34 pass and 6 fail. Two of
+the failures are the add-on test, which found a real mistake that is fixed in build 245
+(Remove also opened the setup page). The others run again on build 245's code.
 
 - **Manga and novels on top of Explore (iPhone)**: the cover stands there whole and
   sharp, on a glow in its color. It was a small picture stretched over the screen.
@@ -80,7 +82,7 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51830043952/artifacts/17865518943
 (expires Jan 24 2027)
-UI tests: iPhone run 51833889536 had 88 pass and 19 fail; most failures were tests written for the old pages, now updated. Those and the waiting iPad tests run on build 244's code
+UI tests: iPhone run 51833889536 had 88 pass and 19 fail; most failures were tests written for the old pages, now updated. Those and the waiting iPad tests ran on build 244's code (see above)
 
 - **iPhone and iPad differ now**: these three pages are new on iPhone only. iPad keeps
   the pages it had in build 242.
@@ -119,7 +121,7 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51813121089/artifacts/17859563538
 (expires Jan 24 2027)
-UI tests: running
+UI tests: covered by the runs of builds 243 and 244 above
 
 - **Torrent search**: a search with a Seanime extension could stop halfway and only
   end at its 60 second limit without results. iOS can put the hidden page it runs in
