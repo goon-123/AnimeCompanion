@@ -206,8 +206,11 @@ final class IPadLayoutTests: XCTestCase {
         app.buttons["Close enlarged image"].tap()
         XCTAssertTrue(app.buttons["expand-anime-cover"].isHittable)
         capture("Detail-Portrait")
-        app.revealInContent(app.staticTexts["English dub schedule"])
-        XCTAssertTrue(app.staticTexts["English dub schedule"].isHittable)
+        // The dub schedule opens from the dubbed count in More Info.
+        app.openAnimeInfo()
+        let dubSchedule = app.buttons["detail-episodes-dubbed"]
+        app.revealInContent(dubSchedule); dubSchedule.tap()
+        XCTAssertTrue(app.navigationBars["English dub"].waitForExistence(timeout: 10))
         capture("Detail-Dub-Schedule-Portrait")
     }
 

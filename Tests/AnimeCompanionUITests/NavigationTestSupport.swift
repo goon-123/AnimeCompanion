@@ -384,9 +384,12 @@ extension XCUIApplication {
         if tab.exists && tab.isHittable { return tab }
         let button = buttons.matching(NSPredicate(format: "label == %@", title)).firstMatch
         if button.exists { return button }
-        // While the app starts nothing is there yet: on iPhone wait for the tab
-        // itself; iPad's sidebar can show it as text.
-        return UIDevice.current.userInterfaceIdiom == .phone ? tab : staticTexts[title].firstMatch
+        // While the app starts nothing is there yet: hand back the tab itself, or
+        // the row in iPad's sidebar, for the test to wait for.
+        if UIDevice.current.userInterfaceIdiom == .phone { return tab }
+        guard let id = ids[title] else { return staticTexts[title].firstMatch }
+        return descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ OR (elementType == %d AND label == %@)",
+            "sidebar-tab-" + id, XCUIElement.ElementType.button.rawValue, title)).firstMatch
     }
 
     @MainActor var browseSurface: XCUIElement {
