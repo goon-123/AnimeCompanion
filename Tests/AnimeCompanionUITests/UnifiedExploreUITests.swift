@@ -107,7 +107,7 @@ final class UnifiedExploreUITests: XCTestCase {
         chooseDesign("posterGrid", app)
         XCTAssertTrue(app.scrollViews["unified-explore-posterGrid"].waitForExistence(timeout: 10))
         capture("Unified-Mixed-Poster-Grid", app)
-        app.appTab("Schedule").tap()
+        app.appTab("Airing Now").tap()
         let layout = app.buttons["schedule-airing-layout"]
         app.chooseAiringLayout("Grid")
         let behind = app.staticTexts["library-airing-status-990101"]
@@ -127,7 +127,7 @@ final class UnifiedExploreUITests: XCTestCase {
         XCTAssertEqual(app.buttons["schedule-behind-filter"].value as? String, "Behind only")
         app.terminate(); app.launchArguments.removeAll { $0 == "--ui-reset-content-preferences" }; app.launch()
         XCTAssertTrue(app.scrollViews["unified-explore-posterGrid"].waitForExistence(timeout: 20))
-        app.appTab("Schedule").tap()
+        app.appTab("Airing Now").tap()
         XCTAssertTrue(layout.waitForExistence(timeout: 15)); XCTAssertEqual(layout.value as? String, "Grid")
         app.chooseAiringLayout("List")
         app.revealInContent(behind); XCTAssertEqual(behind.label, "2 episodes behind")

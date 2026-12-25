@@ -376,7 +376,10 @@ extension XCUIApplication {
         let tab = tabBars.buttons[title].firstMatch
         if tab.exists && tab.isHittable { return tab }
         let button = buttons.matching(NSPredicate(format: "label == %@", title)).firstMatch
-        return button.exists ? button : staticTexts[title].firstMatch
+        if button.exists { return button }
+        // While the app starts nothing is there yet: on iPhone wait for the tab
+        // itself; iPad's sidebar can show it as text.
+        return UIDevice.current.userInterfaceIdiom == .phone ? tab : staticTexts[title].firstMatch
     }
 
     @MainActor var browseSurface: XCUIElement {
