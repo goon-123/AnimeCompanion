@@ -3,9 +3,11 @@
 Everything in builds 227 to 239, plus the change below. Not on main until it's
 approved.
 
-IPA: being built
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51773830152/artifacts/17843799988
+(expires Jan 24 2027)
 UI tests: the updated tests of the new pages ran on build 239's code with this fix
-(run 51748802996). The tests that still looked for the old pages are being rerun.
+(run 51748802996): 141 passed on iPhone and iPad together. The 29 tests that failed
+on either one were updated and run again in run 51775716214.
 
 - **My Library covers**: how far behind you are now follows the original broadcast,
   the same as in the list, even when Airing Now is set to English · Dub.
