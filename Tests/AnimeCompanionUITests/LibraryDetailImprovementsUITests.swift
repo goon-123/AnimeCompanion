@@ -48,7 +48,11 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
         let field = app.textFields["anime-episode-search"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         if app.keyboards.firstMatch.waitForExistence(timeout: 5) {
-            XCTAssertLessThanOrEqual(field.frame.maxY, app.keyboards.firstMatch.frame.minY, "The keyboard leaves the search in view\n" + app.debugDescription)
+            // The page moves up after the keyboard has come in.
+            let clear = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                !app.keyboards.firstMatch.exists || field.frame.maxY <= app.keyboards.firstMatch.frame.minY
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [clear], timeout: 15), .completed, "The keyboard leaves the search in view\n" + app.debugDescription)
         }
         app.openAnimeInfo()
         let aired = app.descendants(matching: .any).matching(identifier: "detail-episodes-aired").firstMatch

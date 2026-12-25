@@ -1,3 +1,15 @@
+## Torrent searches no longer get stuck (0.62.87, build 242)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- `SeanimeRunner` ran its worker in a web view that was in no window, and nothing
+  told WebKit the page was still working once `begin` had returned. It now sits behind
+  the app (1 by 1 point, `keepAwake`), and `begin` answers only when the work is over,
+  so the open call keeps the page's process running. `halt()` ends that call.
+- `accessibilityElement(children: .contain)` on the setup page's video player panel.
+
+---
+
 ## Scrolling a page that slides up never presses its buttons (0.62.86, build 241)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

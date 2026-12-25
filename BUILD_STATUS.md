@@ -1,3 +1,22 @@
+## Torrent searches no longer get stuck (0.62.87, build 242)
+
+Everything in builds 227 to 241, plus the change below. Not on main until it's
+approved.
+
+IPA: building
+UI tests: running
+
+- **Torrent search**: a search with a Seanime extension could stop halfway and only
+  end at its 60 second limit without results. iOS can put the hidden page it runs in
+  to sleep; it stays awake now until the search is over.
+
+### Checklist
+
+1. Watch an episode, choose Torrents in Find streams: releases appear, also when you
+   try several shows one after another.
+
+---
+
 ## Scrolling a page that slides up never presses its buttons (0.62.86, build 241)
 
 Everything in builds 227 to 240, plus the change below. Not on main until it's
@@ -7,7 +26,9 @@ IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51803028443/artifac
 (expires Jan 24 2027)
 UI tests: the older tests ran on the new design for the first time in run
 51790597710 (90 on iPhone, build 240's code): 67 passed. The 23 that failed led to
-this fix or were updated for the new pages, and run again on this build.
+this fix or were updated for the new pages. Run 51803031668 (41 on iPhone, this
+build): 30 passed, the new scrolling test among them; the other 11 led to build 242
+or were updated.
 
 - **Find streams**: a scroll that started on a row could also count as a tap, which
   played that video or closed the release you had open. Only a real tap counts now.

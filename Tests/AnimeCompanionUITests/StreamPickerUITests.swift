@@ -27,7 +27,7 @@ final class StreamPickerUITests: XCTestCase {
         app.revealInContent(audio, upward: false); audio.buttons["English"].tap()
         let result = app.buttons["seanime-torrent-result"].firstMatch
         // The production worker has a 60-second cold-start/execution bound.
-        XCTAssertTrue(result.waitForExistence(timeout: 65)); app.revealInContent(result)
+        XCTAssertTrue(result.waitForExistence(timeout: 65), app.debugDescription); app.revealInContent(result)
         XCTAssertTrue(result.label.contains("English")); XCTAssertTrue(audio.buttons["English"].isSelected)
         capture("Shared-English-Filter-Torrent-Card")
         app.buttons["stream-picker-options"].tap(); app.buttons["Sources & options"].tap()
@@ -50,7 +50,7 @@ final class StreamPickerUITests: XCTestCase {
         var app = openPicker(["--ui-torrent-sort-preview"])
         app.segmentedControls["playback-source-kind"].buttons["Torrents"].tap()
         let first = app.buttons["seanime-torrent-result"].firstMatch
-        XCTAssertTrue(first.waitForExistence(timeout: 65))
+        XCTAssertTrue(first.waitForExistence(timeout: 65), app.debugDescription)
         XCTAssertTrue(first.label.contains("Zulu release"), "The English release with 100 seeders must precede Japanese with 5,000")
         let sort = app.buttons["seanime-torrent-sort"]
         app.revealInContent(sort, upward: false)
@@ -68,7 +68,7 @@ final class StreamPickerUITests: XCTestCase {
         app.revealInContent(restoredSort)
         XCTAssertTrue((restoredSort.value as? String)?.contains("Release name") == true)
         let restoredFirst = app.buttons["seanime-torrent-result"].firstMatch
-        XCTAssertTrue(restoredFirst.waitForExistence(timeout: 65)); XCTAssertTrue(restoredFirst.label.contains("Alpha release"))
+        XCTAssertTrue(restoredFirst.waitForExistence(timeout: 65), app.debugDescription); XCTAssertTrue(restoredFirst.label.contains("Alpha release"))
         // Restore the requested default for subsequent scenarios on this simulator.
         app.revealInContent(restoredSort, upward: false); restoredSort.tap(); app.buttons["Highest seeders"].tap()
         let seeders = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Zulu release"), object: restoredFirst)
@@ -80,7 +80,7 @@ final class StreamPickerUITests: XCTestCase {
         let app = openPicker(["--ui-torbox-cache-miss", "--ui-torbox-downloading"])
         app.segmentedControls["playback-source-kind"].buttons["Torrents"].tap()
         let result = app.buttons["seanime-torrent-result"].firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 65)); app.revealInContent(result); result.tap()
+        XCTAssertTrue(result.waitForExistence(timeout: 65), app.debugDescription); app.revealInContent(result); result.tap()
         let cached = app.buttons["torbox-add-torrent"]
         XCTAssertTrue(cached.waitForExistence(timeout: 15)); app.revealInContent(cached); cached.tap()
         let download = app.buttons["torbox-download-torrent"]
@@ -124,7 +124,7 @@ final class StreamPickerUITests: XCTestCase {
         let kind = app.segmentedControls["playback-source-kind"]
         app.revealInContent(kind, upward: false); kind.buttons["Torrents"].tap()
         let release = app.buttons["seanime-torrent-result"].firstMatch
-        XCTAssertTrue(release.waitForExistence(timeout: 65)); app.revealInContent(release); release.tap()
+        XCTAssertTrue(release.waitForExistence(timeout: 65), app.debugDescription); app.revealInContent(release); release.tap()
         let open = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Hide files"), object: release)
         XCTAssertEqual(XCTWaiter.wait(for: [open], timeout: 10), .completed, "A tap opens a release\n" + app.debugDescription)
         app.revealInContent(release, upward: false); drag(from: release)

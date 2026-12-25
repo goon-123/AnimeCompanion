@@ -11,7 +11,7 @@ final class SeanimeTorBoxUITests: XCTestCase {
         openSettings(app); saveFixtureKey(app); installFixture(app)
         openSearch(app)
         let result = app.buttons["seanime-torrent-result"].firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 65)); XCTAssertTrue(result.label.contains("English"))
+        XCTAssertTrue(result.waitForExistence(timeout: 65), app.debugDescription); XCTAssertTrue(result.label.contains("English"))
         app.revealInContent(result); result.tap()
         let add = app.buttons["torbox-add-torrent"]
         XCTAssertTrue(add.waitForExistence(timeout: 10)); app.revealInContent(add); add.tap()
@@ -30,7 +30,7 @@ final class SeanimeTorBoxUITests: XCTestCase {
         let app = launch(["--ui-torbox-cache-miss", "--ui-torbox-downloading"])
         openSettings(app); saveFixtureKey(app); installFixture(app); openSearch(app)
         let result = app.buttons["seanime-torrent-result"].firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 65)); app.revealInContent(result); result.tap()
+        XCTAssertTrue(result.waitForExistence(timeout: 65), app.debugDescription); app.revealInContent(result); result.tap()
         let add = app.buttons["torbox-add-torrent"]
         app.revealInContent(add); XCTAssertTrue(add.waitForExistence(timeout: 10)); add.tap()
         let cacheMiss = app.staticTexts["torbox-cache-miss"]
@@ -126,7 +126,7 @@ final class SeanimeTorBoxUITests: XCTestCase {
         let app = launch(["--ui-torbox-queued"])
         openSettings(app); saveFixtureKey(app); installFixture(app); openSearch(app)
         let result = app.buttons["seanime-torrent-result"].firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 65)); app.revealInContent(result); result.tap()
+        XCTAssertTrue(result.waitForExistence(timeout: 65), app.debugDescription); app.revealInContent(result); result.tap()
         let add = app.buttons["torbox-add-torrent"]
         XCTAssertTrue(add.waitForExistence(timeout: 10)); app.revealInContent(add); add.tap()
         let status = app.descendants(matching: .any).matching(identifier: "torbox-job-status").firstMatch
@@ -144,7 +144,7 @@ final class SeanimeTorBoxUITests: XCTestCase {
         let app = launch(["--ui-torbox-unreadable-files-once"])
         openSettings(app); saveFixtureKey(app); installFixture(app); openSearch(app)
         let result = app.buttons["seanime-torrent-result"].firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 65)); app.revealInContent(result); result.tap()
+        XCTAssertTrue(result.waitForExistence(timeout: 65), app.debugDescription); app.revealInContent(result); result.tap()
         let add = app.buttons["torbox-add-torrent"]
         XCTAssertTrue(add.waitForExistence(timeout: 10)); app.revealInContent(add); add.tap()
         let error = app.staticTexts["torbox-playback-error"]

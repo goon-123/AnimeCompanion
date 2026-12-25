@@ -23,6 +23,11 @@ final class NewsExperienceUITests: XCTestCase {
         let saved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "Remove saved story"), object: archive)
         XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 5), .completed)
         capture("Series-Season-And-Archive", app)
+        // There are no tabs over a series: leave the headlines, then the series.
+        app.returnToBrowsing()
+        XCTAssertTrue(app.scrollViews["anime-detail-scroll"].waitForExistence(timeout: 10))
+        app.returnToBrowsing()
+        XCTAssertTrue(app.buttons["library-entry-1"].waitForExistence(timeout: 10))
         app.appTab("News").tap()
         select("Saved", app); waitForCount(1, app)
         XCTAssertTrue(app.buttons["news-story-relay-archive-0"].exists)

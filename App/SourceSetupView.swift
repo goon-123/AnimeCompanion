@@ -49,7 +49,7 @@ struct WatchSourceSetupView: View {
                 Link("Install / learn about \(playback.player.label)", destination: playback.player.helpURL)
                 Toggle("I have \(playback.player.label) installed", isOn: $playerConfirmed)
                     .accessibilityIdentifier("setup-player-confirmed")
-            }.companionPanel(padding: 18).accessibilityIdentifier("setup-video-player")
+            }.companionPanel(padding: 18).accessibilityElement(children: .contain).accessibilityIdentifier("setup-video-player")
             Text("Configuration checks show what is saved and enabled. Available videos still depend on your sources, service account and the selected title.")
                 .font(.caption).foregroundStyle(.secondary)
         }

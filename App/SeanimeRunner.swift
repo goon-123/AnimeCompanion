@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import WebKit
 import AnimeCore
 
@@ -59,6 +60,7 @@ final class SeanimeRunner: NSObject, ObservableObject, WKScriptMessageHandler, W
                 config.userContentController.add(self, name: "engine")
                 let web = WKWebView(frame: .zero, configuration: config)
                 self.web = web; web.navigationDelegate = self
+                keepAwake(web)
                 // A synthetic HTTPS document origin avoids opaque blob-worker
                 // origins. No server is contacted; the HTML is supplied here.
                 web.loadHTMLString(Self.hostHTML, baseURL: URL(string: "https://seanime-runtime.invalid/")!)
@@ -75,6 +77,16 @@ final class SeanimeRunner: NSObject, ObservableObject, WKScriptMessageHandler, W
         } onCancel: { Task { @MainActor [weak self] in if self?.generation == expected { self?.finish(.failure(CancellationError())) } } }
     }
     func cancel() { finish(.failure(CancellationError())) }
+    /// WebKit may put a page to sleep while it is in no window, and a search that
+    /// falls asleep only ends at its time limit. This one waits unseen behind the app.
+    private func keepAwake(_ web: WKWebView) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
+              let window = scene.windows.first(where: \.isKeyWindow) ?? scene.windows.first else { return }
+        web.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
+        web.isUserInteractionEnabled = false; web.accessibilityElementsHidden = true
+        window.insertSubview(web, at: 0)
+    }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let currentWeb = web, controller === currentWeb.configuration.userContentController,
               message.frameInfo.isMainFrame, let body = message.body as? [String: Any], let kind = body["kind"] as? String, continuation != nil else { return }
@@ -86,7 +98,9 @@ final class SeanimeRunner: NSObject, ObservableObject, WKScriptMessageHandler, W
                     guard let resource = Bundle.main.url(forResource: "worker", withExtension: "js", subdirectory: "SeanimeRuntimeResources") else { throw SeanimeError.invalidSource }
                     let source = try String(contentsOf: resource, encoding: .utf8)
                     guard started == generation, let web else { return }
-                    _ = try await web.callAsyncJavaScript("window.begin(workerSource, input)", arguments: ["workerSource": source, "input": input], in: nil, in: .page)
+                    // Answers when the work is over: WebKit keeps a page running
+                    // while a call into it is open.
+                    _ = try await web.callAsyncJavaScript("await window.begin(workerSource, input)", arguments: ["workerSource": source, "input": input], in: nil, in: .page)
                 } catch { if started == generation { finish(.failure(SeanimeError.runtime)) } }
             }
         case "fetch":
@@ -128,7 +142,7 @@ final class SeanimeRunner: NSObject, ObservableObject, WKScriptMessageHandler, W
         let old = web; web = nil
         old?.evaluateJavaScript("window.halt()")
         old?.stopLoading(); old?.configuration.userContentController.removeScriptMessageHandler(forName: "engine")
-        old?.navigationDelegate = nil
+        old?.navigationDelegate = nil; old?.removeFromSuperview()
         continuation.resume(with: result)
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if webView === web { finish(.failure(SeanimeError.runtime)) } }
@@ -142,8 +156,8 @@ final class SeanimeRunner: NSObject, ObservableObject, WKScriptMessageHandler, W
     private static let hostHTML = """
     <!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
     <script>
-    let worker;
-    window.halt = () => { if (worker) { worker.terminate(); worker = null; } };
+    let worker, over;
+    window.halt = () => { if (worker) { worker.terminate(); worker = null; } if (over) { over(); over = null; } };
     window.begin = (source, input) => {
       window.halt();
       const url = URL.createObjectURL(new Blob([source], {type: 'text/javascript'}));
@@ -151,6 +165,7 @@ final class SeanimeRunner: NSObject, ObservableObject, WKScriptMessageHandler, W
       worker.onmessage = e => window.webkit.messageHandlers.engine.postMessage(e.data);
       worker.onerror = () => window.webkit.messageHandlers.engine.postMessage({kind:'result',result:{error:'runtime'}});
       worker.postMessage({kind:'run',input});
+      return new Promise(resolve => { over = resolve; });
     };
     window.reply = message => { if (worker) worker.postMessage(message); };
     window.webkit.messageHandlers.engine.postMessage({kind:'ready'});

@@ -5,8 +5,9 @@ final class CatalogUpdatesUITests: XCTestCase {
     @MainActor
     func testColdCatalogShowsPlaceholderThenRevealsUsableAnime() {
         let app = launch(extra: ["--ui-catalog-loading-long"])
-        let skeleton = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-shelf-loading-")).firstMatch
-        XCTAssertTrue(skeleton.waitForExistence(timeout: 10), app.debugDescription)
+        let loading = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-shelf-loading-")).firstMatch
+        XCTAssertTrue(loading.waitForExistence(timeout: 10), app.debugDescription)
+        let skeleton = app.otherElements[loading.identifier]
         capture("Loading-Placeholder", app)
         let title = app.descendants(matching: .any).matching(identifier: "featured-title-1").firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 60))

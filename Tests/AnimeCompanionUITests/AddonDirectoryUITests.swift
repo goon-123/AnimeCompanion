@@ -65,7 +65,8 @@ final class AddonDirectoryUITests: XCTestCase {
         let remove = app.buttons["Remove Configured sources"]
         app.revealInContent(remove); remove.tap()
         XCTAssertFalse(app.staticTexts["Configured sources"].exists)
-        XCTAssertTrue(app.staticTexts["UI preview"].exists)
+        let kept = app.staticTexts["UI preview"]
+        app.revealInContent(kept, upward: false); XCTAssertTrue(kept.exists)
         capture("Configured-Install-Disable-Remove")
     }
 

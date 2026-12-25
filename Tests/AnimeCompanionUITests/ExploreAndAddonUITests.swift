@@ -36,7 +36,9 @@ final class ExploreAndAddonUITests: XCTestCase {
         let beta = app.buttons["playback-source-2"]
         XCTAssertTrue(beta.waitForExistence(timeout: 15))
         XCTAssertTrue(beta.label.contains("From Beta sources"))
-        XCTAssertTrue(app.buttons["playback-source-1"].label.contains("From Alpha sources"))
+        // English comes first, so this one can start below the screen.
+        let alpha = app.buttons["playback-source-1"]
+        app.revealInContent(alpha); XCTAssertTrue(alpha.label.contains("From Alpha sources"))
         let audio = app.segmentedControls["playback-audio-filter"]
         app.revealInContent(audio, upward: false); audio.buttons["English"].tap()
         XCTAssertFalse(app.buttons["playback-source-1"].exists, "Japanese audio with English subtitles must not match English audio")
