@@ -169,6 +169,7 @@ final class PolishedDesignUITests: XCTestCase {
         XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 45))
         XCTAssertEqual(app.staticTexts["detail-release-status"].label, "Airing now")
         let countdown = app.descendants(matching: .any).matching(identifier: "detail-next-episode-countdown").firstMatch
+        XCTAssertTrue(countdown.waitForExistence(timeout: 20), "The page has its countdown\n" + app.debugDescription)
         reveal(countdown, in: app)
         XCTAssertTrue(countdown.label.contains("Next episode airs in"), countdown.label)
         XCTAssertLessThanOrEqual(countdown.frame.maxX, app.frame.width)

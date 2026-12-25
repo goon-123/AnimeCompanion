@@ -21,6 +21,8 @@ UI tests: after the IPA
   choice.
 - **Customize**: rows you had hidden and widgets you had added come along. Rising,
   Hidden gems, Trending anime and Last season start hidden and can be turned on.
+- **Display options (iPhone)**: the settings for the large picture are gone, because
+  Explore no longer has one.
 
 ### Checklist
 
