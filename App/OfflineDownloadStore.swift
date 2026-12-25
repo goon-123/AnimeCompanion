@@ -588,6 +588,11 @@ extension OfflineDownloadStore: URLSessionDownloadDelegate {
 }
 
 final class OfflineDownloadAppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // Before launch ends, so the reminder that opened the app is heard.
+        MainActor.assumeIsolated { EpisodeReminders.shared.start() }
+        return true
+    }
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
         guard identifier == OfflineDownloadStore.sessionIdentifier else { completionHandler(); return }

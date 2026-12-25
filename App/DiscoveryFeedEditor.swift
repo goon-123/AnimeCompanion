@@ -191,7 +191,7 @@ struct DiscoveryFeedEditor: View {
 
     private var placementSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionTitle("Show on", detail: "Each page keeps its own place for the feed. Move it with Customize Home or Customize Explore.")
+            sectionTitle("Show on", detail: "Each page keeps its own place for the feed. Move it with Edit Home or Customize Explore.")
             VStack(spacing: 0) {
                 Toggle(isOn: $home) { Label("Home", systemImage: "house") }.padding(.vertical, 10)
                     .accessibilityIdentifier("discovery-feed-pin-home")

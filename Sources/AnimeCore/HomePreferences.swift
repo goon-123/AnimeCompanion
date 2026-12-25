@@ -99,18 +99,18 @@ public enum HomeSection: String, CaseIterable, Identifiable, Sendable {
         case .catchUp: return "Episodes already out that you haven't watched."
         case .libraryStats: return "A quick look at your anime and reading libraries."
         case .planned: return "Titles saved to your AniList plan-to-watch list."
-        case .randomPick: return "Shuffle your released plan-to-watch titles for an idea."
+        case .randomPick: return "An idea from your plan-to-watch list."
         case .savedNews: return "Return to articles you bookmarked in News."
-        case .seasonSpotlight: return "Wide artwork banners for this season's popular anime."
-        case .nextEpisode: return "A live countdown and artwork for your next original broadcast."
-        case .watchlistBanners: return "A cinematic shelf of the shows you're currently watching."
-        case .seasonCountdown: return "A cinematic countdown to the next anime season, with a live clock and lineup artwork."
-        case .nextSeason: return "Discover next season’s popular premieres and their announced dates."
-        case .returningSeries: return "Next-season sequels connected to your library, plus premieres you already saved."
-        case .tonightPick: return "An artwork-led daily pick from released episodes and your plan-to-watch list."
-        case .hallOfFame: return "Celebrate completed anime, ranked by your own AniList scores."
-        case .trendingAnime: return "Ten trending anime with small ranking badges below the artwork."
-        case .trendingAnimePlain: return "The original anime poster shelf, without ranking numbers."
+        case .seasonSpotlight: return "This season’s popular anime as wide pictures."
+        case .nextEpisode: return "A live countdown to your next broadcast."
+        case .watchlistBanners: return "Wide pictures of the shows you’re watching."
+        case .seasonCountdown: return "How long until the next anime season begins."
+        case .nextSeason: return "Next season’s popular premieres and their dates."
+        case .returningSeries: return "Next season’s sequels to shows in your library."
+        case .tonightPick: return "One title from your lists, new every day."
+        case .hallOfFame: return "Anime you finished, ranked by your own scores."
+        case .trendingAnime: return "Ten trending anime with their ranks."
+        case .trendingAnimePlain: return "Trending anime as a shelf, without ranks."
         case .newChapters: return "Saved series with chapters after the last one you read."
         case .activity: return "Chapters and episodes you finished in the last seven days."
         }
@@ -560,7 +560,7 @@ public struct HomePreferences: Equatable, Sendable {
         slots.removeAll { $0 == slot }
         slots.insert(slot, at: slots.firstIndex(of: target)! + 1)
     }
-    /// Reorder as the full list of widgets and feeds is shown in Customize Home.
+    /// Reorder as the full list of widgets and feeds is shown.
     public mutating func moveSlots(fromOffsets offsets: IndexSet, toOffset destination: Int) {
         guard !offsets.isEmpty, offsets.allSatisfy(slots.indices.contains), (0...slots.count).contains(destination) else { return }
         let moving = offsets.map { slots[$0] }

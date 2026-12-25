@@ -17,7 +17,7 @@ struct HomeSavedStoriesWidget: View {
             reader: reader, history: decode(historyJSON) ?? NewsReadingHistory(), library: []).prefix(limit))
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
             HomeWidgetHeader(title: "Saved stories") {
                 HomeMoreButton(label: "Saved stories, see all") { navigation.openNews(.saved) }
             }
@@ -27,22 +27,20 @@ struct HomeSavedStoriesWidget: View {
                 if style == .carousel {
                     HomeShelf {
                         ForEach(articles) { article in
-                            button(article).padding(12).frame(width: min(260, visuals.pageWidth * 0.8), height: 84, alignment: .leading)
-                                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.border).allowsHitTesting(false) }
+                            button(article).padding(14).frame(width: min(280, visuals.pageWidth * 0.8), height: 96, alignment: .leading).panelBackground(18)
                         }
                     }
-                } else { HomeRowPanel(items: articles) { button($0) } }
+                } else { HomeRows(items: articles) { button($0) } }
             }
         }.sheet(item: $selected) { ArticleBrowser(url: $0.url).ignoresSafeArea() }
     }
     private func button(_ article: NewsArticle) -> some View {
         Button { open(article) } label: {
             HStack(spacing: 12) {
-                Image(systemName: reader.isRead(article) ? "bookmark" : "bookmark.fill").font(.subheadline).foregroundStyle(Theme.accent)
+                Image(systemName: reader.isRead(article) ? "bookmark" : "bookmark.fill").font(.body).foregroundStyle(Theme.accent)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(article.title).font(.footnote.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
-                    Text([article.source.label, article.homeAge].compactMap { $0 }.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Text(article.title).font(.callout.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                    Text([article.source.label, article.homeAge].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.foregroundStyle(.primary).contentShape(Rectangle())
         }.buttonStyle(.plain).contextMenu {

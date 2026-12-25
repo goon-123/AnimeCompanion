@@ -5,18 +5,22 @@ import AnimeCore
 struct HomeView: View {
     @AppStorage(HomeArtworkSize.storageKey) private var artworkSize = HomeArtworkSize.large.rawValue
     static let maximumWidth: CGFloat = 1180
-    static let margin: CGFloat = 20
+    static let margin: CGFloat = Spotlight.margin
     var body: some View {
         GeometryReader { geometry in
-            HomeDashboardView()
+            HomeDashboardView(viewport: SpotlightViewport(geometry))
                 .environment(\.homeVisuals, HomeVisualMetrics(isPad: UIDevice.current.userInterfaceIdiom == .pad,
                     availableWidth: max(0, min(geometry.size.width, Self.maximumWidth) - Self.margin * 2),
                     artworkSize: HomeArtworkSize(rawValue: artworkSize) ?? .large))
+                .environment(\.panelFill, Spotlight.panel)
         }
     }
 }
 
+/// A picture of what to go on with, then the page in its color: every widget
+/// and pinned feed in the order Edit Home gives them.
 private struct HomeDashboardView: View {
+    let viewport: SpotlightViewport
     @EnvironmentObject private var anime: AppStore
     @EnvironmentObject private var books: MangaBakaStore
     @EnvironmentObject private var reading: MangaReadingStore
@@ -26,24 +30,23 @@ private struct HomeDashboardView: View {
     @EnvironmentObject private var weeklySchedule: WeeklyScheduleStore
     @EnvironmentObject private var dubs: ExploreDubStore
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.colorScheme) private var scheme
     @AppStorage(HomeColumns.storageKey) private var columns = HomeColumns.automatic.rawValue
-    @AppStorage(HomeHeaderBackdrop.storageKey) private var headerColor = true
+    @AppStorage(HomePageColor.storageKey) private var takesColor = true
+    @AppStorage(HomePageColor.rememberedKey) private var remembered = ""
     @Environment(\.stackNavigator) private var navigator
     @Environment(\.homeVisuals) private var visuals
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(HomePreferences.storageKey) private var sections = ""
-    @AppStorage(HomeArtworkSize.storageKey) private var artworkSize = HomeArtworkSize.large.rawValue
-    @EnvironmentObject private var contentPreferences: AppStore
-    private var matureSources: Bool { contentPreferences.mangaBakaContent.allowsMatureSources }
     @AppStorage(CommunityDestination.storageKey) private var communitySource = CommunityDestination.aniList.rawValue
-    @State private var customize = false
-    @State private var searchPassed = false
-    @State private var configuring: HomeSlot?
-    @State private var confirmReset = false
-    @State private var pickingWidgets = false
-    @State private var editing = false
-    @State private var dragging: HomeSlot?
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
+    @State private var accent: PosterAccent?
+    @State private var passed = false
+    @State private var hasPicture = false
+    @State private var refreshing = false
+    @State private var editing = false
+    @State private var configuring: HomeSlot?
+    @State private var pickingWidgets = false
     @State private var settings = false
     @State private var newsRefreshID = 0
     @Environment(\.scenePhase) private var scenePhase
@@ -57,14 +60,21 @@ private struct HomeDashboardView: View {
     private var columnCount: Int {
         textSize.isAccessibilitySize || UIDevice.current.userInterfaceIdiom != .pad ? 1 : (HomeColumns(rawValue: columns) ?? .automatic).count(width: Double(visuals.width))
     }
+    private var fill: Color {
+        guard takesColor, let color = accent ?? PosterAccent(hex: remembered) else { return Theme.background }
+        return color.pageTint(dark: scheme == .dark).color
+    }
     var body: some View {
+        let preferences = self.preferences, fill = self.fill
         ScrollView {
-            dashboard
-        }.background { editing ? AnyView(HomeEditCanvas()) : AnyView(Theme.background) }
-            .safeAreaInset(edge: .top, spacing: 0) { if editing { editorBar } }
-            .navigationTitle(editing ? "Edit Home" : "Home").navigationBarTitleDisplayMode(.inline)
-            .toolbar { toolbar }
-            .onDrop(of: [HomeWidgetDrag.type], delegate: HomeWidgetDropDelegate(target: nil, saved: $sections, dragging: $dragging, enabled: editing))
+            VStack(alignment: .leading, spacing: 0) {
+                HomeSpotlight(viewport: viewport, preferences: preferences, fill: fill, accent: $accent, passed: $passed, hasPicture: $hasPicture)
+                page(preferences)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }.background { fill.ignoresSafeArea() }
+            .overlay(alignment: .top) { header(preferences, fill) }
+            .navigationTitle("Home").navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 Task { await anime.refreshLibraryIfNeeded() }
             }
@@ -87,19 +97,10 @@ private struct HomeDashboardView: View {
                 _ = await (headlines, community)
             }
             .task(id: "\(books.connected)-\(books.connectionID)-\(books.revision)") { if books.connected { await books.loadLibrary(state: nil) } }
-            .refreshable {
-                newsRefreshID += 1
-                async let shows: Void = refreshAnime()
-                async let titles: Void = refreshBooks()
-                async let week: Void = refreshWeek()
-                async let pinned: Void = DiscoveryFeedLoader.shared.refresh(pinnedFeeds, api: books.api, contentFilter: contentPreferences.mangaBakaContent)
-                _ = await (shows, titles, week, pinned)
-            }
+            .refreshable { await refresh() }
             .appSettingsSheet(isPresented: $settings)
-            .sheet(isPresented: $customize) {
-                AppNavigationStack {
-                    HomeCustomizationView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { customize = false } } }
-                }
+            .sheet(isPresented: $editing) {
+                AppNavigationStack { HomeCustomizationView { editing = false } }.presentationDragIndicator(.visible).presentationCornerRadius(32)
             }
             .sheet(isPresented: $pickingWidgets) { AppNavigationStack { HomeWidgetGallery() } }
             .sheet(item: $configuring) { slot in
@@ -107,27 +108,30 @@ private struct HomeDashboardView: View {
                     HomeWidgetSettingsView(slot: slot).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { configuring = nil } } }
                 }
             }
-            .confirmationDialog("Restore the default Home layout?", isPresented: $confirmReset, titleVisibility: .visible) {
-                Button("Restore layout") { withAnimation(AppMotion.content(reduceMotion)) { sections = HomePreferences().saved } }
-            } message: { Text("This resets the order, visibility, sizes and styles of every widget and your shortcuts, and unpins feeds from Home. Your library and progress aren't changed.") }
             .accessibilityIdentifier("home-dashboard")
     }
-    private var dashboard: some View {
+
+    // MARK: The page
+
+    private func page(_ preferences: HomePreferences) -> some View {
         // Read once for the whole page, not once per widget.
-        let feeds = self.feeds, preferences = self.preferences
-        let slots = preferences.visibleSlots(feeds: Set(feeds.items.map(\.id)))
+        let feeds = self.feeds
+        let slots = preferences.pageSlots(feeds: Set(feeds.items.map(\.id)))
         let shown = slots.filter { slot in slot.section.map(shouldDisplay) ?? true }
         let rows = HomeRow.pack(shown, columns: columnCount) { slot in
             let feed = slot.feedID.flatMap { feeds[$0] }
             return preferences.isHalf(slot, feedIsCompact: feed?.style == .compact || feed?.style == .featured)
         }
-        return LazyVStack(alignment: .leading, spacing: editing ? 14 : 22) {
-            if !editing { HomeExtensionUpdatesBanner() }
+        return LazyVStack(alignment: .leading, spacing: Spotlight.gap) {
+            HomeExtensionUpdatesBanner()
             ForEach(rows) { row in line(row, feeds: feeds) }.transition(AppMotion.replacement(reduceMotion))
-            if slots.isEmpty { emptyLayout }
-        }.padding(HomeView.margin).padding(.top, -8).padding(.bottom, 20)
+            if slots.isEmpty && preferences.pictures.isEmpty { emptyLayout }
+            else {
+                SpotlightFootButton(title: "Edit Home", symbol: "pencil") { editing = true }
+                    .accessibilityIdentifier("home-edit")
+            }
+        }.padding(.horizontal, HomeView.margin).padding(.top, 26).padding(.bottom, 32)
             .frame(maxWidth: HomeView.maximumWidth, alignment: .leading).frame(maxWidth: .infinity)
-            .background(alignment: .top) { if headerColor && !editing { HomeHeaderBackdrop() } }
     }
     @ViewBuilder private func line(_ row: HomeRow, feeds: DiscoveryFeeds) -> some View {
         if row.slots.count > 1 {
@@ -138,43 +142,71 @@ private struct HomeDashboardView: View {
         } else if let slot = row.slots.first {
             widget(slot, feeds: feeds)
                 // A shelf slides in from the screen's edge while the page fills it.
-                .environment(\.homeShelfInset, editing || visuals.width + HomeView.margin * 2 >= HomeView.maximumWidth ? 0 : HomeView.margin)
-                .padding(.bottom, slot == .section(.greeting) && !editing ? -10 : 0)
+                .environment(\.homeShelfInset, visuals.width + HomeView.margin * 2 >= HomeView.maximumWidth ? 0 : HomeView.margin)
         }
+    }
+    @ViewBuilder private func widget(_ slot: HomeSlot, feeds: DiscoveryFeeds) -> some View {
+        HomeWidgetFrame(slot: slot, saved: $sections, edit: { editing = true }, configure: { configuring = slot }) {
+            switch slot {
+            case .section(let section):
+                HomeWidgetContent(section: section, saved: $sections, refreshID: newsRefreshID, activationID: homeVisitID)
+            case .feed(let id):
+                if let feed = feeds[id] { DiscoveryFeedSection(feed: feed, inset: 0, hostMenu: true) }
+            }
+        }.id(slot)
     }
     private var emptyLayout: some View {
         VStack(spacing: 12) {
             Image(systemName: "rectangle.stack.badge.plus").font(.largeTitle).foregroundStyle(Theme.accent)
-            Text("A fresh start.").font(.headline)
+            Text("A fresh start.").wideText(21)
             Text("Add only what you want on Home.").font(.subheadline).foregroundStyle(.secondary)
-            Button("Add widgets", systemImage: "plus") { editing = true; pickingWidgets = true }
-                .buttonStyle(.borderedProminent).accessibilityIdentifier("home-empty-add")
+            Button { editing = true } label: { SpotlightPill(title: "Add widgets", symbol: "plus").frame(maxWidth: 240) }
+                .buttonStyle(.plain).accessibilityIdentifier("home-empty-add")
         }.frame(maxWidth: .infinity).padding(.vertical, 44)
             .accessibilityElement(children: .contain).accessibilityIdentifier("home-empty-layout")
     }
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) { AccountSwitcherButton() }
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            if editing {
-                Button("Done") { setEditing(false) }.fontWeight(.semibold)
-                    .accessibilityLabel("Finish editing Home").accessibilityIdentifier("home-finish-editing")
-            } else {
-                // Search stays one tap away once its bar has scrolled off, or is hidden.
-                if searchPassed || !preferences.visible.contains(.search) {
-                    Button { navigator?.open(ExploreSearchRoute(scope: .all)) } label: { Image(systemName: "magnifyingglass").font(visuals.toolbarIconFont) }
-                        .accessibilityLabel("Search").accessibilityIdentifier("home-toolbar-search")
-                }
-                Button { setEditing(true) } label: { Image(systemName: "slider.horizontal.3").font(visuals.toolbarIconFont) }
-                    .accessibilityLabel("Customize Home").accessibilityIdentifier("home-customize")
-                Menu {
-                    Button("Add widgets", systemImage: "plus.square.on.square") { pickingWidgets = true }.accessibilityIdentifier("home-actions-gallery")
-                    Button("Reading history", systemImage: "clock.arrow.circlepath") { navigation.openReadingHistory() }
-                        .accessibilityIdentifier("home-reading-history")
-                    Button("Settings", systemImage: "gearshape") { settings = true }
-                } label: { Image(systemName: "ellipsis").font(visuals.toolbarIconFont) }
-                    .accessibilityLabel("Home actions").accessibilityIdentifier("home-actions")
-            }
+    private func shouldDisplay(_ section: HomeSection) -> Bool {
+        if section == .welcome { return !anime.restoring && !books.restoring && !reading.loading && !anime.isSignedIn && !books.connected && !hasRecentReading }
+        if section == .syncStatus { return (anime.loadingLibrary && anime.entries.isEmpty) || (books.loadingLibrary && books.library.isEmpty) || anime.libraryError != nil || books.libraryError != nil || reading.error != nil }
+        return true
+    }
+    private static let gutter: CGFloat = 18
+
+    // MARK: The header
+
+    private func header(_ preferences: HomePreferences, _ fill: Color) -> some View {
+        SpotlightHeader(onPicture: hasPicture && !passed, fill: fill, refreshing: refreshing) {
+            if preferences.visible.contains(.greeting) {
+                TimelineView(.everyMinute) { timeline in
+                    SpotlightHeaderTitle(title: HomeGreeting.greeting(at: timeline.date), detail: timeline.date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                }.accessibilityElement(children: .combine).accessibilityIdentifier("home-greeting")
+            } else { SpotlightHeaderTitle(title: "Home") }
+        } actions: {
+            Button { navigator?.open(ExploreSearchRoute(scope: .all)) } label: { SpotlightHeaderIcon(symbol: "magnifyingglass") }
+                .buttonStyle(.plain).accessibilityLabel("Search").accessibilityIdentifier("home-toolbar-search")
+            Button { editing = true } label: { SpotlightHeaderIcon(symbol: "slider.horizontal.3") }
+                .buttonStyle(.plain).accessibilityLabel("Edit Home").accessibilityIdentifier("home-customize")
+            Menu {
+                Button("Add widgets", systemImage: "plus.square.on.square") { pickingWidgets = true }.accessibilityIdentifier("home-actions-gallery")
+                Button("Reading history", systemImage: "clock.arrow.circlepath") { navigation.openReadingHistory() }
+                    .accessibilityIdentifier("home-reading-history")
+                Button("Settings", systemImage: "gearshape") { settings = true }
+            } label: { SpotlightHeaderIcon(symbol: "ellipsis") }
+                .accessibilityLabel("Home actions").accessibilityIdentifier("home-actions")
         }
+    }
+
+    // MARK: Loading
+
+    private func refresh() async {
+        withAnimation { refreshing = true }
+        newsRefreshID += 1
+        async let shows: Void = refreshAnime()
+        async let titles: Void = refreshBooks()
+        async let week: Void = refreshWeek()
+        async let pinned: Void = DiscoveryFeedLoader.shared.refresh(pinnedFeeds, api: books.api, contentFilter: anime.mangaBakaContent)
+        _ = await (shows, titles, week, pinned)
+        withAnimation { refreshing = false }
     }
     private func warmHeadlines() async {
         guard preferences.visible.contains(.news) else { return }
@@ -193,74 +225,4 @@ private struct HomeDashboardView: View {
         _ = await (original, dubbed)
     }
     private func refreshBooks() async { if books.connected { await books.loadLibrary(state: nil, refresh: true) } }
-    private func shouldDisplay(_ section: HomeSection) -> Bool {
-        if editing { return true }
-        if section == .welcome { return !anime.restoring && !books.restoring && !reading.loading && !anime.isSignedIn && !books.connected && !hasRecentReading }
-        if section == .syncStatus { return (anime.loadingLibrary && anime.entries.isEmpty) || (books.loadingLibrary && books.library.isEmpty) || anime.libraryError != nil || books.libraryError != nil || reading.error != nil }
-        return true
-    }
-    private static let gutter: CGFloat = 18
-    private func setEditing(_ on: Bool) { withAnimation(AppMotion.content(reduceMotion)) { editing = on; dragging = nil } }
-    @ViewBuilder private func widget(_ slot: HomeSlot, feeds: DiscoveryFeeds) -> some View {
-        HomeWidgetFrame(slot: slot, saved: $sections, editing: editing, dragging: $dragging, edit: { setEditing(true) }, configure: { configuring = slot }) {
-            switch slot {
-            case .section(let section):
-                HomeWidgetContent(section: section, saved: $sections, editing: editing, refreshID: newsRefreshID, activationID: homeVisitID)
-                    .modifier(HomeSearchTracker(enabled: section == .search, passed: $searchPassed))
-            case .feed(let id):
-                if let feed = feeds[id] { DiscoveryFeedSection(feed: feed, inset: 0, hostMenu: true) }
-            }
-        }.id(slot)
-    }
-    /// Pinned under the bar while editing, so its actions never scroll away.
-    private var editorBar: some View {
-        HStack(spacing: 8) {
-            Button { pickingWidgets = true } label: { editorLabel("Add", "plus") }.accessibilityLabel("Add widgets").accessibilityIdentifier("home-add-widgets")
-            Button { customize = true } label: { editorLabel("Arrange", "list.bullet") }.accessibilityLabel("Manage widgets").accessibilityIdentifier("home-manage-widgets")
-            Menu {
-                if UIDevice.current.userInterfaceIdiom == .pad {
-                    Picker("Columns", selection: $columns) { ForEach(HomeColumns.allCases) { Text($0.title).tag($0.rawValue) } }
-                    Picker("Artwork size", selection: $artworkSize) { ForEach(HomeArtworkSize.allCases) { size in Text(size.title).tag(size.rawValue) } }
-                }
-                Toggle("Header color from artwork", isOn: $headerColor)
-                Divider()
-                Button("Restore default layout", systemImage: "arrow.counterclockwise") { confirmReset = true }
-            } label: { editorLabel("Options", "ellipsis") }.accessibilityIdentifier("home-artwork-size-menu")
-            Spacer(minLength: 0)
-        }.buttonStyle(.plain).padding(.horizontal, HomeView.margin).padding(.vertical, 8).frame(maxWidth: HomeView.maximumWidth).frame(maxWidth: .infinity)
-            .background(.bar).overlay(alignment: .bottom) { Divider() }
-            .accessibilityElement(children: .contain).accessibilityIdentifier("home-editor")
-    }
-    private func editorLabel(_ title: String, _ symbol: String) -> some View {
-        Label(title, systemImage: symbol).font(.subheadline.weight(.semibold)).lineLimit(1).foregroundStyle(Theme.accent)
-            .padding(.horizontal, 13).frame(minHeight: 36).background(Theme.accent.opacity(0.14), in: Capsule())
-            .frame(minHeight: 44).contentShape(Rectangle())
-    }
-}
-
-/// Notices when Home's search bar has scrolled under the navigation bar.
-private struct HomeSearchTracker: ViewModifier {
-    let enabled: Bool
-    @Binding var passed: Bool
-    func body(content: Content) -> some View {
-        if enabled {
-            content.onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY < 0 } action: { value in
-                if passed != value { withAnimation(.easeOut(duration: 0.2)) { passed = value } }
-            }
-        } else { content }
-    }
-}
-
-/// Editing has its own surface: a dotted canvas the widgets sit on.
-private struct HomeEditCanvas: View {
-    var body: some View {
-        Canvas { context, size in
-            let step: CGFloat = 22
-            var dots = Path()
-            for x in stride(from: step / 2, to: size.width, by: step) {
-                for y in stride(from: step / 2, to: size.height, by: step) { dots.addEllipse(in: CGRect(x: x, y: y, width: 2, height: 2)) }
-            }
-            context.fill(dots, with: .color(.primary.opacity(0.13)))
-        }.background(Theme.background).ignoresSafeArea().accessibilityHidden(true)
-    }
 }

@@ -2,7 +2,7 @@ import SwiftUI
 import AnimeCore
 
 /// What the feed editor opens for. Every entry point (the feed manager,
-/// Save as feed in Discovery, Customize Home and Explore, a feed's own menu)
+/// Save as feed in Discovery, Edit Home and Customize Explore, a feed's own menu)
 /// asks for the editor with one of these, so the editor always opens the same
 /// way, with the same steps inside it.
 struct DiscoveryFeedEditorRequest: Identifiable {

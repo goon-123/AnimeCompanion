@@ -31,21 +31,24 @@ struct HomeNewsSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
             HomeWidgetHeader(title: "Headlines") {
+                // A tap opens News; holding it offers its collections.
                 Menu {
                     Button("Latest headlines") { navigation.openNews() }
                     Button("For You", systemImage: "sparkles") { navigation.openNews(.forYou) }
                     Button("Saved stories", systemImage: "bookmark") { navigation.openNews(.saved) }
                     Button("Reading history", systemImage: "clock") { navigation.openNews(.history) }
-                } label: { HomeMoreLabel(symbol: "ellipsis") }
-                    .padding(.trailing, -7).accessibilityLabel("All news").accessibilityIdentifier("home-news-collections")
+                } label: { SpotlightLink(title: "All news") } primaryAction: { navigation.openNews() }
+                    .accessibilityLabel("All news").accessibilityIdentifier("home-news-collections")
             }
             if !stories.isEmpty {
                 if style == .list || textSize.isAccessibilitySize { rows(stories) }
                 else if style == .featured {
-                    if let first = stories.first { button(first) { HomeNewsBanner(article: first, isSaved: reader.isSaved(first), layout: .banner) } }
-                    if stories.count > 1 { rows(Array(stories.dropFirst())) }
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let first = stories.first { button(first) { HomeNewsBanner(article: first, isSaved: reader.isSaved(first), layout: .banner) } }
+                        if stories.count > 1 { rows(Array(stories.dropFirst())) }
+                    }
                 } else {
                     HomeShelf {
                         ForEach(stories) { article in
@@ -54,18 +57,19 @@ struct HomeNewsSection: View {
                     }
                 }
                 if snapshot?.isStale == true || error != nil {
-                    Text("Showing saved headlines · Pull to refresh").font(.caption2).foregroundStyle(.secondary)
+                    Text("Showing saved headlines. Pull down to refresh.").font(.footnote).foregroundStyle(.secondary)
                 }
+                savedStories
             } else if loading {
                 HomeRowPlaceholder(height: layout == .compact ? 84 : visuals.newsBannerHeight)
             } else {
                 Button { navigation.openNews() } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: "newspaper").font(visuals.circleIconFont).foregroundStyle(Theme.accent)
+                        Image(systemName: "newspaper").font(.title3).foregroundStyle(Theme.accent)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(error == nil ? "Your anime briefing" : "Headlines are taking a break").font(.subheadline.weight(.semibold))
+                            Text(error == nil ? "Your anime briefing" : "Headlines are taking a break").font(.callout.weight(.semibold))
                             Text(preferences.enabledSources.isEmpty ? "Choose publishers and interests in News." : "Open News for stories, saved articles and your interests.")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.subheadline).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").foregroundStyle(Theme.accent)
@@ -82,12 +86,29 @@ struct HomeNewsSection: View {
             }
             .sheet(item: $selected) { ArticleBrowser(url: $0.url).ignoresSafeArea() }
     }
+    /// Under the last headline, with a hairline above it like the rows have.
+    @ViewBuilder private var savedStories: some View {
+        let count = savedCount
+        if count > 0 {
+            VStack(alignment: .leading, spacing: 0) {
+                if style != .carousel { HomeLine() }
+                Button { navigation.openNews(.saved) } label: {
+                    Label("\(count) saved stor\(count == 1 ? "y" : "ies")", systemImage: "bookmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("home-news-saved")
+            }.padding(.top, -6)
+        }
+    }
+    private var savedCount: Int {
+        var query = NewsFeedQuery(); query.collection = .saved
+        return NewsFeed.articles([], query: query, preferences: preferences, reader: reader, history: decode(historyJSON) ?? NewsReadingHistory(), library: []).count
+    }
     private var cardWidth: CGFloat {
         let preferred = layout == .compact ? visuals.value(264, 340) : (layout == .poster ? visuals.value(216, 280) : visuals.value(320, 460))
         return min(preferred, visuals.pageWidth * 0.94)
     }
     private func rows(_ stories: [NewsArticle]) -> some View {
-        HomeRowPanel(items: stories) { article in button(article) { HomeNewsRow(article: article, isSaved: reader.isSaved(article), isRead: reader.isRead(article)) } }
+        HomeRows(items: stories) { article in button(article) { HomeNewsRow(article: article, isSaved: reader.isSaved(article), isRead: reader.isRead(article)) } }
     }
     private func button<Label: View>(_ article: NewsArticle, @ViewBuilder label: () -> Label) -> some View {
         Button { open(article) } label: { label() }.buttonStyle(.plain).accessibilityIdentifier("home-news-story-" + article.id)
@@ -151,73 +172,68 @@ private struct HomeNewsRow: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(article.title).font(.subheadline.weight(.semibold)).lineLimit(textSize.isAccessibilitySize ? nil : 2)
+                Text(article.title).font(.callout.weight(.semibold)).lineLimit(textSize.isAccessibilitySize ? nil : 2)
                     .foregroundStyle(isRead ? Color.secondary : Color.primary)
-                HStack(spacing: 5) {
-                    Text(article.source.label).fontWeight(.semibold).foregroundStyle(Theme.accent)
-                    if let age = article.homeAge { Text(age) }
-                    if isSaved { Image(systemName: "bookmark.fill").accessibilityLabel("Saved") }
-                }.font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                HomeNewsByline(article: article, isSaved: isSaved).foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, alignment: .leading)
             if !textSize.isAccessibilitySize {
-                HomeNewsArtwork(article: article, size: 96).frame(width: visuals.value(80, 108), height: visuals.value(52, 70))
-                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                HomeNewsArtwork(article: article, size: 110).frame(width: visuals.value(92, 120), height: visuals.value(64, 80))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }.multilineTextAlignment(.leading).contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
 }
 
+/// Who wrote it and when.
+private struct HomeNewsByline: View {
+    let article: NewsArticle
+    let isSaved: Bool
+    var body: some View {
+        HStack(spacing: 5) {
+            Text([article.source.label, article.homeAge].compactMap { $0 }.joined(separator: " · "))
+            if isSaved { Image(systemName: "bookmark.fill").imageScale(.small).accessibilityLabel("Saved") }
+        }.font(.footnote).lineLimit(1)
+    }
+}
+
 private struct HomeNewsBanner: View {
     @Environment(\.homeVisuals) private var visuals
+    @Environment(\.dynamicTypeSize) private var textSize
     let article: NewsArticle
     let isSaved: Bool
     let layout: HomeWidgetLayout
     var body: some View {
         Group {
             switch layout {
-            case .banner: cinematic
+            case .banner: lead
             case .poster: upright
             case .compact: slim
             }
         }.accessibilityElement(children: .combine)
     }
-    private var byline: some View {
-        HStack(spacing: 5) {
-            Text(article.source.label).fontWeight(.bold)
-            if let age = article.homeAge { Text(age) }
-            if isSaved { Image(systemName: "bookmark.fill").accessibilityLabel("Saved") }
-        }.font(.caption2).lineLimit(1)
-    }
     private var slim: some View {
-        HStack(spacing: 11) {
-            HomeNewsArtwork(article: article, size: 96).frame(width: 84, height: 64).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        HStack(spacing: 12) {
+            HomeNewsArtwork(article: article, size: 96).frame(width: 84, height: 72).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
-                Text(article.title).font(.footnote.weight(.semibold)).lineLimit(3).multilineTextAlignment(.leading)
-                byline.foregroundStyle(.secondary)
+                Text(article.title).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                HomeNewsByline(article: article, isSaved: isSaved).foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, alignment: .leading)
-        }.foregroundStyle(.primary).padding(9).frame(height: 84)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.border) }.contentShape(Rectangle())
+        }.foregroundStyle(.primary).padding(10).frame(height: 92).panelBackground(18).contentShape(Rectangle())
     }
     private var upright: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HomeNewsArtwork(article: article, size: 280).frame(height: visuals.value(118, 156)).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            Text(article.title).font(.footnote.weight(.semibold)).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
-            byline.foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 9) {
+            HomeNewsArtwork(article: article, size: 280).frame(height: visuals.value(124, 164)).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            Text(article.title).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+            HomeNewsByline(article: article, isSaved: isSaved).foregroundStyle(.secondary)
         }.foregroundStyle(.primary).contentShape(Rectangle())
     }
-    private var cinematic: some View {
-        HomeNewsArtwork(article: article, size: 460).frame(height: visuals.newsBannerHeight)
-            .overlay {
-                LinearGradient(stops: [.init(color: .black.opacity(0.05), location: 0), .init(color: .black.opacity(0.35), location: 0.4), .init(color: .black.opacity(0.9), location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-            }
-            .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 5) {
-                    byline.foregroundStyle(.white.opacity(0.85))
-                    Text(article.title).font(.subheadline.weight(.bold)).lineLimit(2).foregroundStyle(.white).multilineTextAlignment(.leading)
-                }.shadow(color: .black.opacity(0.6), radius: 3).padding(13)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)).contentShape(Rectangle())
+    private var lead: some View {
+        HomePictureCard(height: visuals.newsBannerHeight * (textSize.isAccessibilitySize ? 1.4 : 1)) { HomeNewsArtwork(article: article, size: max($0.width, $0.height)) } content: {
+            VStack(alignment: .leading, spacing: 7) {
+                Spacer(minLength: 0)
+                Text(article.title).font(.title3.weight(.bold)).lineLimit(3)
+                HomeNewsByline(article: article, isSaved: isSaved).foregroundStyle(.white.opacity(0.86))
+            }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }

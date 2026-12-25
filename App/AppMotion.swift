@@ -27,6 +27,7 @@ struct ContentArrival: ViewModifier {
 }
 
 struct HomeRowPlaceholder: View {
+    @Environment(\.panelFill) private var fill
     var height: CGFloat = 132
     var body: some View {
         HStack(spacing: 14) {
@@ -36,7 +37,7 @@ struct HomeRowPlaceholder: View {
                 Capsule().fill(Theme.border).frame(maxWidth: 160).frame(height: 10)
                 Capsule().fill(Theme.border).frame(maxWidth: 110).frame(height: 10)
             }.padding(.trailing, 18)
-        }.padding(14).frame(height: height).background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius))
+        }.padding(14).frame(height: height).background(fill ?? Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius))
             .accessibilityElement(children: .ignore).accessibilityLabel("Loading saved content")
     }
 }

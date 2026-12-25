@@ -55,6 +55,10 @@ struct AppSessionView: View {
                         Task { await syncCompletedEpisode(completed) }
                     }
                 }
+                .onReceive(EpisodeReminders.shared.$opened) { id in
+                    guard let id else { return }
+                    navigation.openAnime(id); EpisodeReminders.shared.opened = nil
+                }
                 .environmentObject(seanime)
                 .environmentObject(navigation)
                 .environmentObject(weeklySchedule)
@@ -351,11 +355,13 @@ final class AppNavigationStore: ObservableObject {
         if tabPreferences != value { tabPreferences = value }
     }
     func openSchedule(on day: Date? = nil, page: ScheduleLanding = .weekly) {
-        openHomeDestination(.schedule(ScheduleHomeRoute(day: day ?? ScheduleClock.now, page: page)))
+        openHomeDestination(HomeDestination.schedule(ScheduleHomeRoute(day: day ?? ScheduleClock.now, page: page)))
     }
-    func openNews(_ collection: NewsCollection = .latest) { openHomeDestination(.news(collection)) }
-    func openReadingHistory() { openHomeDestination(.readingHistory) }
-    private func openHomeDestination(_ destination: HomeDestination) {
+    func openNews(_ collection: NewsCollection = .latest) { openHomeDestination(HomeDestination.news(collection)) }
+    func openReadingHistory() { openHomeDestination(HomeDestination.readingHistory) }
+    /// The series of a reminder that was tapped, with Home behind it.
+    func openAnime(_ id: Int) { openHomeDestination(AnimeRoute(id: id)) }
+    private func openHomeDestination(_ destination: some Hashable) {
         // Explicit feature links get a normal Back path within Home. Calls
         // from another tab start fresh instead of reviving an unrelated detail.
         if selectedTab != .home || supplementary != nil { home.path = NavigationPath() }

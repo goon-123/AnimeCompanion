@@ -226,7 +226,7 @@ struct DiscoveryFeedPinPicker: View {
                         }.tint(feed.accent.color).accessibilityIdentifier("feed-pin-" + feed.name)
                     }
                 } footer: {
-                    Text(place == .home ? "Pinned feeds appear on Home. Drag them among your widgets in Customize Home."
+                    Text(place == .home ? "Pinned feeds appear on Home. Move them among your widgets in Edit Home."
                          : "Pinned feeds appear in Manga Explore and the mixed Explore layouts.")
                 }
             }

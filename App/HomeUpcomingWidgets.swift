@@ -21,9 +21,9 @@ struct HomeUpNextWidget: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { timeline in
             let items = upcoming(at: timeline.date)
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 14) {
                 HomeWidgetHeader(title: HomeSection.airing.title, detail: "Still to air") {
-                    HomeMoreButton(label: "Up next, see all", symbol: "calendar") { navigation.openSchedule() }
+                    HomeMoreButton(label: "Up next, see all", title: "Calendar") { navigation.openSchedule() }
                 }
                 if items.isEmpty {
                     HomeWidgetEmpty(symbol: "calendar", title: "See what’s airing.", detail: "Upcoming original broadcasts from your watching list will appear here.")
@@ -39,12 +39,16 @@ struct HomeUpNextWidget: View {
                         }
                     }
                 } else {
-                    HomeRowPanel(items: items, tint: items.first.flatMap { PosterAccent(hex: $0.coverImage?.color)?.color }) { value in
+                    HomeRows(items: items) { value in
                         if let next = value.nextAiringEpisode {
-                            link(value) {
-                                HomeCompactRow(artwork: .anime(value), title: value.displayTitle, detail: "Ep \(next.episode) · " + day(next.date, now: timeline.date)) {
-                                    HomePill(text: HomeCountdown.label(to: next.date, now: timeline.date), symbol: "clock", onArtwork: false)
+                            HStack(spacing: 6) {
+                                link(value) {
+                                    HomeCompactRow(artwork: .anime(value), title: value.displayTitle, detail: "Ep \(next.episode) · " + day(next.date, now: timeline.date)) {
+                                        Text(HomeCountdown.label(to: next.date, now: timeline.date)).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Spotlight.time)
+                                    }
                                 }
+                                let event = ReleaseEvent(anime: value, episode: next.episode, kind: .sub, date: next.date, certainty: .broadcast)
+                                if EpisodeReminderButton.offers(event, at: timeline.date) { EpisodeReminderButton(event: event) }
                             }
                         }
                     }
@@ -78,7 +82,7 @@ struct HomeCatchUpWidget: View {
         TimelineView(.periodic(from: .now, by: 60)) { timeline in
             let all = anime.isSignedIn ? HomeLibraryContent.catchUp(anime.visibleEntries, now: timeline.date) : []
             let items = Array(all.prefix(limit)), waiting = all.reduce(0) { $0 + $1.remaining }
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 14) {
                 HomeWidgetHeader(title: HomeSection.catchUp.title, detail: waiting > 0 ? "\(waiting) episode\(waiting == 1 ? "" : "s") out now" : nil) {
                     HomeMoreButton(label: "Catch up, see all") { navigation.openSchedule(page: .airing) }
                 }
@@ -86,7 +90,7 @@ struct HomeCatchUpWidget: View {
                     HomeWidgetEmpty(symbol: "checkmark.circle", title: anime.isSignedIn ? "No confirmed episodes behind." : "Connect your watching list.",
                                     detail: "Uses originally aired episodes, regardless of your dub preference.")
                 } else if style == .list || textSize.isAccessibilitySize {
-                    HomeRowPanel(items: items) { item in
+                    HomeRows(items: items) { item in
                         HStack(spacing: 6) {
                             link(item) {
                                 HomeCompactRow(artwork: .anime(item.anime), title: item.anime.displayTitle, detail: next(item), progress: progress(item)) {
@@ -95,7 +99,7 @@ struct HomeCatchUpWidget: View {
                                 }
                             }
                             Button { watching = item.anime } label: {
-                                Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(Theme.accent).frame(width: 40, height: 44).contentShape(Rectangle())
+                                Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(Theme.accent).frame(width: 44, height: 44).contentShape(Rectangle())
                             }.buttonStyle(.plain).accessibilityLabel(playLabel(item)).accessibilityIdentifier("home-catch-up-watch-\(item.id)")
                         }
                     }

@@ -228,17 +228,19 @@ struct HomeCommunityWidget: View {
         return Array(threads.filter { store.includeAdult || !$0.media.contains { $0.isAdult == true } }.prefix(limit))
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HomeWidgetHeader(title: "Community") {
+        let previews = self.previews, progress = self.progress
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
+                HomeWidgetHeader(title: "People are talking") {
+                    PageLink { CommunityFeedView(initialFilter: filter) } label: { SpotlightLink(title: "Community") }
+                        .buttonStyle(.plain).accessibilityLabel("Open Community").accessibilityIdentifier("home-community-open")
+                }
                 Menu {
                     Picker("Discussions", selection: $savedFilter) { ForEach(CommunityFilter.feedCases) { Text($0.title).tag($0.rawValue) } }
                 } label: {
-                    HStack(spacing: 4) { Text(filter.title); Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold)) }
-                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent).padding(.horizontal, 10).frame(minHeight: 30)
-                        .background(Theme.accent.opacity(0.12), in: Capsule()).frame(minHeight: 44).contentShape(Rectangle())
+                    HStack(spacing: 5) { Text(filter.title); Image(systemName: "chevron.down").font(.caption2.weight(.bold)) }
+                        .font(.subheadline).foregroundStyle(.secondary).frame(minHeight: 34).contentShape(Rectangle())
                 }.accessibilityLabel("Discussions").accessibilityValue(filter.title).accessibilityIdentifier("home-community-filter")
-                PageLink { CommunityFeedView(initialFilter: filter) } label: { HomeMoreLabel() }
-                    .buttonStyle(.plain).padding(.trailing, -7).accessibilityLabel("Open Community").accessibilityIdentifier("home-community-open")
             }
             Group {
                 if !previews.isEmpty {
@@ -247,25 +249,28 @@ struct HomeCommunityWidget: View {
                             ForEach(previews) { thread in
                                 link(thread) {
                                     HomeCommunityRow(thread: thread, title: thread.previewTitle(progress: progress), hidden: thread.hidesPreview(progress: progress), lines: 3)
-                                        .padding(12).frame(width: min(visuals.value(276, 340), visuals.pageWidth * 0.86), height: 112, alignment: .top)
-                                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.border) }
+                                        .padding(14).frame(width: min(visuals.value(290, 350), visuals.pageWidth * 0.86), height: 128, alignment: .top).panelBackground(20)
                                 }
                             }
                         }
                     } else {
-                        HomeRowPanel(items: previews) { thread in
+                        HomeRows(items: previews) { thread in
                             link(thread) { HomeCommunityRow(thread: thread, title: thread.previewTitle(progress: progress), hidden: thread.hidesPreview(progress: progress)) }
                         }
+                    }
+                    let hidden = previews.filter { $0.hidesPreview(progress: progress) }.count
+                    if hidden > 0 {
+                        Label("\(hidden) title\(hidden == 1 ? "" : "s") hidden until you watch \(hidden == 1 ? "that episode" : "those episodes")", systemImage: "shield")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 if loading && previews.isEmpty { HomeRowPlaceholder(height: visuals.value(144, 180)) }
                 else if previews.isEmpty {
                     Text(filter == .myShows && libraryIDs.isEmpty ? "Add shows to AniList to see their conversations." :
                         (failed ? "Open Community to retry." : "No conversations found for these shows yet."))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
-                if failed && !previews.isEmpty { Text("Showing saved conversations · Open Community to retry").font(.caption2).foregroundStyle(.secondary) }
+                if failed && !previews.isEmpty { Text("Showing saved conversations. Open Community to retry.").font(.footnote).foregroundStyle(.secondary) }
             }
         }.animation(AppMotion.content(reduceMotion), value: previews.map(\.id))
             .animation(AppMotion.content(reduceMotion), value: loading)
@@ -323,24 +328,26 @@ private struct HomeCommunityRow: View {
     let hidden: Bool
     var lines = 2
     var body: some View {
-        HStack(alignment: .top, spacing: 11) {
+        HStack(alignment: .center, spacing: 14) {
             if !textSize.isAccessibilitySize {
                 ArtworkImage(url: thread.media.first?.coverURL, pointSize: 60) { $0.resizable().scaledToFill() } placeholder: {
                     LinearGradient(colors: [Theme.accent.opacity(0.25), Theme.secondarySurface], startPoint: .topLeading, endPoint: .bottomTrailing)
                         .overlay { Image(systemName: "bubble.left.and.bubble.right").font(.caption).foregroundStyle(Theme.accent) }
-                }.frame(width: visuals.value(40, 50), height: visuals.value(40, 50)).clipShape(Circle()).accessibilityHidden(true)
+                }.frame(width: visuals.value(44, 54), height: visuals.value(44, 54)).clipShape(Circle()).accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.primary).lineLimit(textSize.isAccessibilitySize ? nil : lines)
-                HStack(spacing: 7) {
-                    if let name = thread.seriesName, !title.contains(name) { Text(name).foregroundStyle(Theme.accent).lineLimit(1) }
-                    if let count = thread.commentCount {
-                        Label(count.formatted(), systemImage: "bubble.right").labelStyle(.titleAndIcon).fixedSize().accessibilityLabel("\(count) comments")
-                    }
-                    if let date = thread.activityAt { Text(min(date, .now).formatted(.relative(presentation: .named))).fixedSize() }
-                    if hidden { Image(systemName: "eye.slash").accessibilityLabel("Preview hidden: episode not watched yet") }
-                }.font(.caption2).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.callout.weight(.semibold)).foregroundStyle(.primary).lineLimit(textSize.isAccessibilitySize ? nil : lines)
+                HStack(spacing: 5) {
+                    Text(facts).lineLimit(textSize.isAccessibilitySize ? 3 : 1)
+                    if hidden { Image(systemName: "eye.slash").imageScale(.small).accessibilityLabel("Preview hidden: episode not watched yet") }
+                }.font(.subheadline).foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }.multilineTextAlignment(.leading).contentShape(Rectangle()).accessibilityElement(children: .combine)
+    }
+    private var facts: String {
+        let name = thread.seriesName.flatMap { title.contains($0) ? nil : $0 }
+        let replies = thread.commentCount.map { "\($0.formatted()) repl\($0 == 1 ? "y" : "ies")" }
+        let age = thread.activityAt.map { min($0, .now).formatted(.relative(presentation: .named)) }
+        return [name, replies, age].compactMap { $0 }.joined(separator: " · ")
     }
 }

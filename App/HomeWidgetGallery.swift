@@ -1,14 +1,52 @@
 import SwiftUI
 import AnimeCore
 
-/// Covers already on this device, for drawing what a widget looks like.
-/// Nothing is requested to browse the gallery.
-private struct HomeSampleCovers {
-    var anime: [HomeArtwork] = []
+/// Covers already on this device, for showing what a widget holds. Nothing is
+/// requested to browse the gallery.
+struct HomeSampleCovers {
+    var watching: [HomeArtwork] = []
+    var airing: [HomeArtwork] = []
+    var planned: [HomeArtwork] = []
+    var finished: [HomeArtwork] = []
     var books: [HomeArtwork] = []
-    func cover(_ index: Int, books wantsBooks: Bool) -> HomeArtwork? {
-        let pool = wantsBooks ? (books.isEmpty ? anime : books) : (anime.isEmpty ? books : anime)
+    @MainActor static func gather(_ store: AppStore, _ reading: MangaReadingStore, _ library: MangaBakaStore) -> HomeSampleCovers {
+        func shows(_ entries: [LibraryEntry]) -> [Anime] { HomeLibraryContent.unique(entries).compactMap(\.media).filter { store.isVisible($0) } }
+        let entries = store.visibleEntries, watching = shows(store.watching)
+        let mature = store.mangaBakaContent.allowsMatureSources
+        let recent = reading.state.records.filter { ($0.lastReadAt != nil || $0.saved) && (mature || !$0.title.source.adult) }
+            .sorted { ($0.lastReadAt ?? .distantPast) > ($1.lastReadAt ?? .distantPast) }.prefix(6).map { HomeArtwork.source($0.title) }
+        let tracked = library.library.lazy.compactMap(\.series).filter { $0.isVisible(contentFilter: store.mangaBakaContent) }.prefix(6).map(HomeArtwork.series)
+        return HomeSampleCovers(watching: watching.prefix(8).map(HomeArtwork.anime),
+            airing: watching.filter { ($0.nextAiringEpisode?.date ?? .distantPast) > .now }
+                .sorted { ($0.nextAiringEpisode?.date ?? .distantFuture) < ($1.nextAiringEpisode?.date ?? .distantFuture) }.prefix(8).map(HomeArtwork.anime),
+            planned: shows(entries.filter { $0.status == .planning }).prefix(8).map(HomeArtwork.anime),
+            finished: shows(entries.filter { $0.status == .completed }).prefix(8).map(HomeArtwork.anime),
+            books: recent + Array(tracked))
+    }
+    private var anime: [HomeArtwork] { [watching, planned, finished].first { !$0.isEmpty } ?? [] }
+    /// The titles a widget would show, or close to them.
+    func artwork(for section: HomeSection) -> [HomeArtwork] {
+        let own: [HomeArtwork]
+        switch section {
+        case .reading, .newChapters: own = books
+        case .weekly, .nextEpisode, .airing, .today: own = airing
+        case .planned, .tonightPick, .randomPick, .nextSeason, .returningSeries, .seasonCountdown: own = planned
+        case .hallOfFame: own = finished
+        default: own = watching
+        }
+        return own.isEmpty ? (section.category == .reading || anime.isEmpty ? books : anime) : own
+    }
+    func cover(_ index: Int, for section: HomeSection) -> HomeArtwork? {
+        let pool = artwork(for: section)
         return pool.isEmpty ? nil : pool[index % pool.count]
+    }
+}
+private struct HomeSamplesKey: EnvironmentKey { static let defaultValue: HomeSampleCovers? = nil }
+extension EnvironmentValues {
+    /// Set by a page showing many widgets, so its library is read once.
+    var homeSamples: HomeSampleCovers? {
+        get { self[HomeSamplesKey.self] }
+        set { self[HomeSamplesKey.self] = newValue }
     }
 }
 
@@ -20,23 +58,25 @@ struct HomeWidgetMiniature: View {
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var library: MangaBakaStore
-    @State private var covers = HomeSampleCovers()
-    private var books: Bool { section.category == .reading }
+    @Environment(\.homeSamples) private var given
+    @State private var gathered: HomeSampleCovers?
+    private var covers: HomeSampleCovers { given ?? gathered ?? HomeSampleCovers() }
     private var scale: CGFloat { layout == .compact ? 0.8 : (layout == .poster ? 1 : 1.2) }
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Theme.surface
-            drawing.padding(9)
-        }.clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            Color.clear.panelBackground(0)
+            if isPicture { hero(0, height: nil) } else { drawing.padding(10) }
+        }.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .allowsHitTesting(false).accessibilityHidden(true)
-            .onAppear { if covers.anime.isEmpty && covers.books.isEmpty { covers = gather() } }
+            .onAppear { if given == nil && gathered == nil { gathered = .gather(store, reading, library) } }
     }
-    private func gather() -> HomeSampleCovers {
-        let shows = store.watching.compactMap(\.media) + store.visibleEntries.lazy.compactMap(\.media).prefix(8)
-        var seen = Set<Int>()
-        let recent = reading.state.records.filter { $0.lastReadAt != nil || $0.saved }.prefix(6).map { HomeArtwork.source($0.title) }
-        let tracked = library.library.lazy.compactMap(\.series).filter { $0.isVisible(contentFilter: store.mangaBakaContent) }.prefix(6).map(HomeArtwork.series)
-        return HomeSampleCovers(anime: shows.filter { seen.insert($0.id).inserted }.prefix(8).map(HomeArtwork.anime), books: Array(tracked) + recent)
+    /// Widgets that are one picture fill the drawing with it.
+    private var isPicture: Bool {
+        switch section {
+        case .seasonCountdown, .nextEpisode, .tonightPick: return true
+        case .watching, .reading: return style == .featured
+        default: return false
+        }
     }
     @ViewBuilder private var drawing: some View {
         switch section {
@@ -44,7 +84,7 @@ struct HomeWidgetMiniature: View {
             VStack(alignment: .leading, spacing: 6) { Text("Good evening").font(.footnote.bold()); line(50) }
         case .search:
             HStack(spacing: 6) { Image(systemName: "magnifyingglass").font(.caption2).foregroundStyle(Theme.accent); line(70); Spacer(minLength: 0) }
-                .padding(8).background(Theme.secondarySurface, in: Capsule())
+                .padding(8).background(Spotlight.panel, in: Capsule())
         case .featureLinks, .shortcuts:
             let count = style == .grid ? 8 : 4
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: style == .list ? 1 : 4), spacing: 6) {
@@ -82,13 +122,12 @@ struct HomeWidgetMiniature: View {
         case .activity, .libraryStats:
             HStack(alignment: .bottom, spacing: 6) {
                 ForEach(Array([0.4, 0.8, 0.3, 1, 0.6, 0.2, 0.7].enumerated()), id: \.offset) { index, value in
-                    RoundedRectangle(cornerRadius: 3).fill(index % 2 == 0 ? Color.purple : Color.orange).frame(height: 54 * value)
+                    RoundedRectangle(cornerRadius: 3).fill(index % 2 == 0 ? Spotlight.episodes : Spotlight.chapters).frame(height: 54 * value)
                 }
             }.frame(maxHeight: .infinity, alignment: .bottom)
         case .news, .community, .savedNews: articles
         case .welcome, .syncStatus:
             VStack(alignment: .leading, spacing: 7) { Image(systemName: section.symbol).foregroundStyle(Theme.accent); line(90); line(60) }
-        case .seasonCountdown, .nextEpisode, .tonightPick: hero(0, height: 60)
         case .seasonSpotlight, .watchlistBanners, .nextSeason, .returningSeries, .hallOfFame:
             if style == .list { list } else { HStack(spacing: 6) { hero(0, height: 56 * min(1.1, scale)).frame(width: 98); hero(1, height: 56 * min(1.1, scale)).frame(width: 98) } }
         default: titles
@@ -136,7 +175,7 @@ struct HomeWidgetMiniature: View {
     private func tile(_ index: Int) -> some View { cover(index, width: 26 * scale) }
     private func line(_ width: CGFloat) -> some View { Capsule().fill(Color.secondary.opacity(0.35)).frame(width: width, height: 4) }
     @ViewBuilder private func cover(_ index: Int, width: CGFloat) -> some View {
-        if let artwork = covers.cover(index, books: books) { HomeCover(artwork: artwork, width: width, cornerRadius: 4) }
+        if let artwork = covers.cover(index, for: section) { HomeCover(artwork: artwork, width: width, cornerRadius: 4) }
         else { blank(index).frame(width: width, height: width * 1.45) }
     }
     private func fill(_ index: Int) -> some View {
@@ -146,113 +185,173 @@ struct HomeWidgetMiniature: View {
         RoundedRectangle(cornerRadius: 4).fill(LinearGradient(colors: [Theme.accent.opacity(0.55), Theme.accent.opacity(0.2)], startPoint: .topLeading, endPoint: .bottomTrailing))
             .hueRotation(.degrees(Double(index % 5) * 28))
     }
-    private func hero(_ index: Int, height: CGFloat) -> some View {
+    private func hero(_ index: Int, height: CGFloat?) -> some View {
         GeometryReader { geometry in
             Group {
-                if case .anime(let anime)? = covers.cover(index, books: books) {
-                    ArtworkImage(url: anime.bannerImage.flatMap(URL.init(string:)) ?? anime.coverURL, pointSize: 160) { $0.resizable().scaledToFill() } placeholder: { blank(index) }
-                } else if let artwork = covers.cover(index, books: books) { HomeCover(artwork: artwork, width: max(1, geometry.size.width), cornerRadius: 0) }
-                else { blank(index) }
+                if let artwork = covers.cover(index, for: section) { HomeSamplePicture(artwork: artwork, size: geometry.size) } else { blank(index) }
             }.frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
         }.frame(height: height)
             .overlay { LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom) }
-            .overlay(alignment: .bottomLeading) { Capsule().fill(.white.opacity(0.85)).frame(width: 42, height: 4).padding(7) }
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Capsule().fill(.white.opacity(0.9)).frame(width: height == nil ? 64 : 42, height: height == nil ? 6 : 4)
+                    if height == nil { Capsule().fill(.white.opacity(0.5)).frame(width: 40, height: 4) }
+                }.padding(height == nil ? 12 : 7)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: height == nil ? 0 : 8, style: .continuous))
     }
 }
 
-/// Every widget Home can show, drawn as it looks. Tap one to choose its style
-/// and size first, or add it straight away.
+/// A title's widest picture, filling a space of any shape.
+struct HomeSamplePicture: View {
+    let artwork: HomeArtwork
+    let size: CGSize
+    var body: some View {
+        switch artwork {
+        case .anime(let anime): HomeWideArtwork(anime: anime, size: size)
+        default:
+            // Covers are tall: the top of one shows more than its middle.
+            Color.clear.frame(width: size.width, height: size.height)
+                .overlay(alignment: .top) { HomeCover(artwork: artwork, width: max(1, size.width, size.height / 1.45), cornerRadius: 0) }.clipped()
+        }
+    }
+}
+
+/// One widget on offer: how it looks, what it does, and a button that adds it.
+struct HomeWidgetCard: View {
+    let section: HomeSection
+    let preferences: HomePreferences
+    let open: () -> Void
+    let add: () -> Void
+    var body: some View {
+        let shown = !preferences.hidden.contains(section)
+        HomeOfferCard(title: section.title, detail: section.detail, shown: shown, identifier: section.rawValue, open: open, add: add) {
+            HomeWidgetMiniature(section: section, style: preferences.style(for: section), layout: preferences.layout(for: section))
+        }.accessibilityElement(children: .contain)
+    }
+}
+
+/// A pinned search on offer, with its covers.
+struct HomeFeedCard: View {
+    let feed: DiscoveryFeed
+    let shown: Bool
+    let open: () -> Void
+    let add: () -> Void
+    @ObservedObject private var slot: DiscoveryFeedLoader.Slot
+    init(feed: DiscoveryFeed, shown: Bool, open: @escaping () -> Void, add: @escaping () -> Void) {
+        self.feed = feed; self.shown = shown; self.open = open; self.add = add
+        _slot = ObservedObject(wrappedValue: DiscoveryFeedLoader.shared.slot(feed.id))
+    }
+    var body: some View {
+        let chips = feed.query.chips
+        HomeOfferCard(title: feed.name, detail: chips.isEmpty ? feed.query.sortLabel : chips.prefix(3).joined(separator: ", "), shown: shown,
+                      identifier: "feed-" + feed.name, open: open, add: add) {
+            ZStack {
+                feed.gradient
+                DiscoveryFeedCollage(series: slot.state?.items ?? [], accent: feed.accent.color, height: 78).padding(.trailing, 30)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }.accessibilityElement(children: .contain)
+    }
+}
+
+private struct HomeOfferCard<Picture: View>: View {
+    let title: String
+    let detail: String
+    let shown: Bool
+    let identifier: String
+    let open: () -> Void
+    let add: () -> Void
+    @ViewBuilder let picture: () -> Picture
+    var body: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 9) {
+                picture().frame(maxWidth: .infinity).frame(height: 104)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.callout.weight(.bold)).lineLimit(2)
+                    Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
+                }.multilineTextAlignment(.leading)
+            }.foregroundStyle(Color.primary).frame(maxWidth: .infinity, alignment: .topLeading).opacity(shown ? 0.55 : 1).contentShape(Rectangle())
+        }.buttonStyle(.borderless).accessibilityLabel(title + (shown ? ", on Home" : "")).accessibilityValue(detail).accessibilityHint("Shows it with its styles and sizes")
+            .accessibilityIdentifier("home-gallery-" + identifier)
+            .overlay(alignment: .topTrailing) {
+                ZStack(alignment: .bottomTrailing) {
+                    Color.clear.allowsHitTesting(false)
+                    if shown {
+                        Text("On Home").font(.footnote.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 11).frame(height: 28)
+                            .background(.black.opacity(0.6), in: Capsule()).allowsHitTesting(false).accessibilityHidden(true)
+                    } else {
+                        Button(action: add) {
+                            Image(systemName: "plus").font(.body.weight(.bold)).foregroundStyle(Theme.onAccent).frame(width: 44, height: 44).background(Theme.accent, in: Circle())
+                                .contentShape(Circle())
+                        }.buttonStyle(.borderless).accessibilityLabel("Add " + title).accessibilityIdentifier("home-add-" + identifier)
+                    }
+                }.padding(8).frame(maxWidth: .infinity).frame(height: 104)
+            }
+    }
+}
+
+/// Every widget Home can show, drawn as it looks, with a search. Tap one to
+/// choose its style and size first, or add it straight away.
 struct HomeWidgetGallery: View {
+    @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var reading: MangaReadingStore
+    @EnvironmentObject private var library: MangaBakaStore
     @AppStorage(HomePreferences.storageKey) private var saved = ""
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.stackNavigator) private var navigator
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Opened as a sheet of its own, it closes with Done.
+    var closes = true
     @State private var query = ""
     @State private var editor: DiscoveryFeedEditorRequest?
+    @State private var samples: HomeSampleCovers?
     private var columns: [GridItem] { [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 280 : 158, maximum: 260), spacing: 14, alignment: .top)] }
     var body: some View {
         let preferences = HomePreferences(saved: saved), feeds = DiscoveryFeeds(saved: savedFeeds)
         let feedMatches = feeds.arranged.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
         let groups = HomeWidgetCategory.allCases.map { category in (category, category.sections.filter(matches)) }.filter { !$0.1.isEmpty }
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 24) {
-                if query.isEmpty {
-                    Text("Tap a widget to try its styles, or add it right away. New widgets keep their place in your order.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
+            LazyVStack(alignment: .leading, spacing: 32) {
                 ForEach(groups, id: \.0) { category, sections in
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(category.title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                        LazyVGrid(columns: columns, alignment: .leading, spacing: 18) { ForEach(sections) { card($0, preferences) } }
+                    group(category.title) {
+                        ForEach(sections) { section in
+                            HomeWidgetCard(section: section, preferences: preferences) { navigator?.open { HomeGalleryDetail(section: section) } }
+                                add: { update { $0.setVisible(section, true) } }
+                        }
                     }
                 }
                 if groups.isEmpty && feedMatches.isEmpty { ContentUnavailableView.search(text: query) }
-                if query.isEmpty || !feedMatches.isEmpty { feedList(feedMatches, preferences, isFull: feeds.isFull) }
+                if !feedMatches.isEmpty {
+                    group("Your feeds") {
+                        ForEach(feedMatches) { feed in
+                            HomeFeedCard(feed: feed, shown: preferences.feeds.contains(feed.id)) { navigator?.open(DiscoveryFeedRoute(id: feed.id)) }
+                                add: { update { $0.pinFeed(feed.id) } }
+                        }
+                    }
+                }
+                if query.isEmpty {
+                    Button { editor = .new(home: true, explore: false) } label: { SpotlightChip(title: "New feed", symbol: "plus") }
+                        .buttonStyle(.plain).disabled(feeds.isFull).accessibilityIdentifier("home-new-feed")
+                }
             }.padding(20)
         }.background(Theme.background).searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a widget")
+            .environment(\.homeSamples, samples ?? HomeSampleCovers())
+            .onAppear { if samples == nil { samples = .gather(store, reading, library) } }
             .discoveryFeedEditor($editor)
             .navigationTitle("Add widgets").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { if closes { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }
             .accessibilityIdentifier("home-widget-gallery")
+    }
+    private func group<Cards: View>(_ title: String, @ViewBuilder cards: () -> Cards) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).wideText(20).accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 20) { cards() }
+        }
     }
     private func matches(_ section: HomeSection) -> Bool {
         query.isEmpty || (section.title + " " + section.detail + " " + section.category.title).localizedCaseInsensitiveContains(query)
-    }
-    private func card(_ section: HomeSection, _ preferences: HomePreferences) -> some View {
-        let shown = !preferences.hidden.contains(section)
-        return PageLink { HomeGalleryDetail(section: section) } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HomeWidgetMiniature(section: section, style: preferences.style(for: section), layout: preferences.layout(for: section))
-                    .frame(maxWidth: .infinity).frame(height: 98)
-                    .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(shown ? Theme.accent.opacity(0.6) : Theme.border) }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(section.title).font(.footnote.weight(.semibold)).lineLimit(2)
-                    Text(section.detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
-                }.multilineTextAlignment(.leading)
-            }.foregroundStyle(.primary).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(section.title + (shown ? ", on Home" : "")).accessibilityHint("Preview and choose a style")
-            .accessibilityIdentifier("home-gallery-" + section.rawValue)
-            .overlay(alignment: .topTrailing) {
-                if shown { onHome(Theme.accent) }
-                else { addButton(section.title, "home-add-" + section.rawValue, Theme.accent) { update { $0.setVisible(section, true) } } }
-            }
-    }
-    private func feedList(_ feeds: [DiscoveryFeed], _ preferences: HomePreferences, isFull: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Discovery feeds").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                Text("Your saved searches, kept up to date.").font(.caption).foregroundStyle(.secondary)
-            }
-            if !feeds.isEmpty {
-                HomeRowPanel(items: feeds) { feed in
-                    HStack(spacing: 12) {
-                        DiscoveryFeedIcon(feed: feed, size: 36)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(feed.name).font(.subheadline.weight(.semibold))
-                            DiscoveryFeedChips(feed: feed, limit: 2)
-                        }.frame(maxWidth: .infinity, alignment: .leading)
-                        if preferences.feeds.contains(feed.id) { onHome(feed.accent.color) }
-                        else { addButton(feed.name, "home-add-feed-" + feed.name, feed.accent.color) { update { $0.pinFeed(feed.id) } } }
-                    }
-                }
-            }
-            if query.isEmpty {
-                Button { editor = .new(home: true, explore: false) } label: { Label("New discovery feed", systemImage: "rectangle.stack.badge.plus").frame(minHeight: 44) }
-                    .disabled(isFull).accessibilityIdentifier("home-new-feed")
-            }
-        }
-    }
-    private func onHome(_ color: Color) -> some View {
-        Image(systemName: "checkmark.circle.fill").font(.title2).symbolRenderingMode(.palette).foregroundStyle(.white, color)
-            .frame(width: 44, height: 44).accessibilityLabel("Already on Home")
-    }
-    private func addButton(_ title: String, _ identifier: String, _ color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: "plus.circle.fill").font(.title2).symbolRenderingMode(.palette).foregroundStyle(.white, color)
-                .shadow(color: .black.opacity(0.25), radius: 3).frame(width: 44, height: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel("Add " + title).accessibilityIdentifier(identifier)
     }
     private func update(_ change: (inout HomePreferences) -> Void) {
         var value = HomePreferences(saved: saved); change(&value)
@@ -262,7 +361,7 @@ struct HomeWidgetGallery: View {
 
 /// Try a widget before it goes on Home. Nothing is saved until it is added;
 /// one that is already there changes as you choose.
-private struct HomeGalleryDetail: View {
+struct HomeGalleryDetail: View {
     let section: HomeSection
     @AppStorage(HomePreferences.storageKey) private var saved = ""
     @State private var draft: String?
@@ -281,8 +380,7 @@ private struct HomeGalleryDetail: View {
                 if shown {
                     Label("On your Home", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Theme.accent).frame(maxWidth: .infinity, minHeight: 50)
                 } else {
-                    Button { add() } label: { Label("Add to Home", systemImage: "plus").font(.headline).frame(maxWidth: .infinity, minHeight: 34) }
-                        .buttonStyle(.borderedProminent).foregroundStyle(Theme.background).accessibilityIdentifier("home-gallery-add")
+                    Button { add() } label: { SpotlightPill(title: "Add to Home", symbol: "plus") }.buttonStyle(.plain).accessibilityIdentifier("home-gallery-add")
                 }
             }.padding(.horizontal, 20).padding(.vertical, 10).background(.bar)
         }.navigationTitle(section.title).navigationBarTitleDisplayMode(.inline)

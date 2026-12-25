@@ -22,52 +22,48 @@ struct HomeExtensionUpdatesBanner: View {
     private var title: String {
         if extensions.updatingAll { return "Updating sources…" }
         if let finished { return finished }
-        return pending.count == 1 ? "\(pending[0].name) has an update" : "\(pending.count) source updates available"
+        return pending.count == 1 ? "\(pending[0].name) has an update" : "\(pending.count) source updates"
     }
     private var detail: String {
         if extensions.updatingAll { return extensions.updateProgress }
         if finished != nil {
             return pending.isEmpty ? "Your sources are on their latest versions." : "Some updates didn’t finish. Review them in Extensions."
         }
-        let names = pending.prefix(3).map { "\($0.name) \($0.versionName)" }.joined(separator: " · ")
-        let more = pending.count > 3 ? " +\(pending.count - 3) more" : ""
-        return names + more + "\nUpdates can fix sources that stopped loading."
+        guard pending.count > 1 else { return "Version \(pending.first?.versionName ?? "") is ready" }
+        return pending.prefix(2).map(\.name).joined(separator: ", ") + (pending.count > 2 ? ", \(pending.count - 2) more" : "")
     }
     var body: some View {
         if visible {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: finished != nil && pending.isEmpty ? "checkmark.circle.fill" : "arrow.down.circle.fill")
-                        .font(.title2).foregroundStyle(MangaStyle.accent).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(title).font(.headline)
-                        Text(detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                Button { reviewing = true } label: {
+                    HStack(spacing: 14) {
+                        Group {
+                            if extensions.updatingAll { ProgressView() }
+                            else { Image(systemName: finished != nil && pending.isEmpty ? "checkmark.circle" : "puzzlepiece.extension").font(.title3).foregroundStyle(Theme.accent) }
+                        }.frame(width: 28).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                            Text(detail).font(.footnote).foregroundStyle(.secondary)
+                        }.lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    }.frame(minHeight: 44).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(extensions.updatingAll || pending.isEmpty)
+                    .accessibilityHint("Shows what is new").accessibilityIdentifier("home-extension-updates-review")
+                if !extensions.updatingAll {
+                    if !pending.isEmpty {
+                        Button { updateAll() } label: {
+                            Text("Update all").font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize().padding(.horizontal, 15).frame(minHeight: 44)
+                                .background(Color.primary.opacity(0.16), in: Capsule()).contentShape(Capsule())
+                        }.buttonStyle(.plain).disabled(extensions.busy).accessibilityIdentifier("home-extension-updates-all")
                     }
-                    Spacer(minLength: 0)
-                    if !extensions.updatingAll {
-                        Button {
-                            if finished != nil { finished = nil } else { dismissed = signature }
-                        } label: {
-                            Image(systemName: "xmark").font(.caption.weight(.bold)).frame(width: 32, height: 32)
-                        }.buttonStyle(.plain).foregroundStyle(.secondary)
-                            .accessibilityLabel(finished != nil ? "Close" : "Hide until new updates")
-                            .accessibilityIdentifier("home-extension-updates-dismiss")
-                    }
-                }
-                if extensions.updatingAll {
-                    ProgressView().frame(maxWidth: .infinity, alignment: .leading)
-                } else if !pending.isEmpty {
-                    HStack(spacing: 10) {
-                        Button("Update all", systemImage: "arrow.down.circle") { updateAll() }
-                            .buttonStyle(.borderedProminent).tint(MangaStyle.accent).disabled(extensions.busy)
-                            .accessibilityIdentifier("home-extension-updates-all")
-                        Button("Review") { reviewing = true }.buttonStyle(.bordered)
-                            .accessibilityIdentifier("home-extension-updates-review")
-                    }.font(.subheadline.weight(.semibold))
+                    Button {
+                        if finished != nil { finished = nil } else { dismissed = signature }
+                    } label: {
+                        Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(.secondary).frame(width: 40, height: 44).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel(finished != nil ? "Close" : "Hide until new updates")
+                        .accessibilityIdentifier("home-extension-updates-dismiss")
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .companionPanel(padding: 16)
+            .padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 9).panelBackground(20).padding(.horizontal, -4)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("home-extension-updates")
             .sheet(isPresented: $reviewing) { MangaExtensionSheet() }

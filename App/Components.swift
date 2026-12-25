@@ -120,13 +120,14 @@ struct AnimeShelf: View {
 }
 
 struct NoticeView: View {
+    @Environment(\.panelFill) private var fill
     let message: String
     var action: (() -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(message, systemImage: "exclamationmark.circle").font(.subheadline).fixedSize(horizontal: false, vertical: true)
             if let action { Button("Try again", action: action).buttonStyle(.bordered) }
-        }.padding().frame(maxWidth: .infinity, alignment: .leading).background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
+        }.padding().frame(maxWidth: .infinity, alignment: .leading).background(fill ?? Theme.surface, in: RoundedRectangle(cornerRadius: 16))
     }
 }
 

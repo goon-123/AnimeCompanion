@@ -121,24 +121,20 @@ struct DiscoveryFeedSection: View {
     }
 
 
-    private func header(_ items: [MangaBakaSeries], large: Bool = false) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            DiscoveryFeedIcon(feed: feed, size: large ? 44 : 36)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(feed.name).font(large ? .title2.bold() : .title3.bold()).lineLimit(1)
+    private func header(_ items: [MangaBakaSeries]) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 9) {
+                    Image(systemName: feed.symbol).font(.callout.weight(.bold)).foregroundStyle(feed.accent.color).accessibilityHidden(true)
+                    Text(feed.name).wideText(20).lineLimit(2).accessibilityAddTraits(.isHeader)
                     if let fresh = freshCount(items), fresh > 0 { DiscoveryFreshBadge(count: fresh, accent: feed.accent.color) }
-                }
+                }.frame(minHeight: 28)
                 DiscoveryFeedChips(feed: feed)
-            }
+            }.padding(.top, 8)
             Spacer(minLength: 6)
-            if state?.loading == true && !items.isEmpty { ProgressView().controlSize(.small) }
-            NavigationLink(value: DiscoveryFeedRoute(id: feed.id)) {
-                HStack(spacing: 3) { Text("View All"); Image(systemName: "chevron.right").font(.caption.weight(.bold)) }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(feed.accent.color)
-                    .frame(minHeight: 44).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel("View all of " + feed.name)
-                .accessibilityIdentifier("discovery-feed-view-all")
+            if state?.loading == true && !items.isEmpty { ProgressView().controlSize(.small).frame(height: 44) }
+            NavigationLink(value: DiscoveryFeedRoute(id: feed.id)) { SpotlightLink(title: "See all") }
+                .buttonStyle(.plain).accessibilityLabel("See all of " + feed.name).accessibilityIdentifier("discovery-feed-view-all")
         }
     }
     private func freshCount(_ items: [MangaBakaSeries]) -> Int? {

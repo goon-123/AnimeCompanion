@@ -35,9 +35,9 @@ struct HomeTodayWidget: View {
         AppTabSelectionReader(selection: navigation.tabSelection) { selectionAwareContent }
     }
     private var selectionAwareContent: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HomeWidgetHeader(title: "Airing today", detail: now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())) {
-                HomeMoreButton(label: "Calendar", symbol: "calendar") { navigation.openSchedule(on: now) }
+        VStack(alignment: .leading, spacing: 14) {
+            HomeWidgetHeader(title: "Airing today", detail: now.formatted(.dateTime.weekday(.wide).month(.wide).day())) {
+                HomeMoreButton(label: "Calendar", title: "Calendar") { navigation.openSchedule(on: now) }
             }
             if events.isEmpty {
                 if schedule.snapshot(in: week.window).loading && !tracked.isEmpty { ProgressView("Checking today's releases…") }
@@ -56,19 +56,22 @@ struct HomeTodayWidget: View {
                         }
                     }
                 } else {
-                    HomeRowPanel(items: shown) { event in
-                        AnimeLink(id: event.anime.id) {
-                            HStack(spacing: 10) {
-                                Text(event.date?.formatted(date: .omitted, time: .shortened) ?? "Today").font(.caption.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(Theme.accent).frame(width: 58, alignment: .leading).lineLimit(1).minimumScaleFactor(0.7)
-                                HomeCompactRow(artwork: .anime(event.anime), title: event.anime.displayTitle, detail: episode(event), note: ScheduleCountdown.label(for: event, at: now))
-                            }.contentShape(Rectangle())
-                        }.buttonStyle(.plain)
+                    HomeRows(items: shown) { event in
+                        HStack(spacing: 6) {
+                            AnimeLink(id: event.anime.id) {
+                                HStack(spacing: 12) {
+                                    Text(event.date?.formatted(date: .omitted, time: .shortened) ?? "Today").font(.callout.weight(.bold).monospacedDigit())
+                                        .foregroundStyle(Spotlight.time).frame(width: visuals.value(76, 92), alignment: .leading).lineLimit(1).minimumScaleFactor(0.7)
+                                    HomeCompactRow(artwork: .anime(event.anime), title: event.anime.displayTitle, detail: episode(event), note: ScheduleCountdown.label(for: event, at: now))
+                                }.contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                            if EpisodeReminderButton.offers(event, at: now) { EpisodeReminderButton(event: event) }
+                        }
                     }
                 }
             }
             if schedule.snapshot(in: week.window).error != nil && !tracked.isEmpty {
-                Button("Today's schedule unavailable · Retry") { Task { await refresh(force: true) } }.font(.caption)
+                Button("Today's schedule unavailable · Retry") { Task { await refresh(force: true) } }.font(.footnote)
             }
         }.task(id: refreshKey) {
             guard scenePhase == .active, navigation.selectedTab == .home else { return }

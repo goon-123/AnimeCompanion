@@ -86,15 +86,15 @@ struct HomeWidgetContent: View {
         }
     }
     private var welcome: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Label("Make yourself at home", systemImage: "sparkles").font(.headline)
-            Text("Connect a library to bring your watchlist and reading progress here. You can explore without an account.")
-                .font(.subheadline).foregroundStyle(.secondary)
-            HStack {
-                Button("Connect a library") { settings = true }.buttonStyle(.borderedProminent).foregroundStyle(Theme.background)
-                Button("Explore") { navigation.open(.explore) }.buttonStyle(.bordered)
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Make yourself at home").wideText(26).accessibilityAddTraits(.isHeader)
+                Text("Connect a library to bring your watchlist and reading progress here. You can explore without an account.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-        }.companionPanel().accessibilityElement(children: .contain).accessibilityIdentifier("home-welcome")
+            Button { settings = true } label: { SpotlightPill(title: "Connect a library") }.buttonStyle(.plain)
+            SpotlightFootButton(title: "Explore", symbol: "safari") { navigation.open(.explore) }
+        }.accessibilityElement(children: .contain).accessibilityIdentifier("home-welcome")
     }
 }
 
@@ -118,46 +118,5 @@ struct HomeGreeting: View {
         case 17..<22: return "Good evening"
         default: return "Good night"
         }
-    }
-}
-
-/// The colour behind the top of Home, from the title last watched or read here.
-/// Its own view, so library updates repaint this and not every widget.
-struct HomeHeaderBackdrop: View {
-    static let storageKey = "home.headerArtwork.v1"
-    private static let rememberedKey = "home.headerColor.cache.v1"
-    @EnvironmentObject private var anime: AppStore
-    @EnvironmentObject private var playback: PlaybackStore
-    @EnvironmentObject private var reading: MangaReadingStore
-    @EnvironmentObject private var extensions: MangaExtensionStore
-    /// The last colour, so Home opens with it before its library is loaded.
-    @AppStorage(HomeHeaderBackdrop.rememberedKey) private var remembered = ""
-    private struct Current: Equatable {
-        let id: String
-        let artwork: HomeArtwork
-        static func == (left: Self, right: Self) -> Bool { left.id == right.id }
-    }
-    private var current: Current? {
-        let show = ContinueWatchingItem.items(entries: anime.watching, playback: playback.progress).first
-        let book = HomeRecentReading.records(reading: reading, extensions: extensions, preferences: anime, limit: 1).first
-        let watched = show.map { $0.resume?.updatedAt ?? Date(timeIntervalSince1970: Double($0.entry.updatedAt ?? 0)) } ?? .distantPast
-        if let book, (book.lastReadAt ?? .distantPast) > watched { return Current(id: book.id, artwork: .source(book.title)) }
-        return show?.entry.media.map { Current(id: "anime-\($0.id)", artwork: .anime($0)) }
-    }
-    var body: some View {
-        let current = self.current
-        SeriesHeaderBackdrop(accent: PosterAccent(hex: remembered), height: 300).opacity(0.62)
-            .task(id: current?.id) {
-                guard let current else { return }
-                var accent = current.artwork.accent
-                if accent == nil {
-                    switch current.artwork {
-                    case .source(let title): accent = await CoverPalette.shared.color(for: title, extensions: extensions)
-                    case .anime(let show): accent = await PosterColor.accent(for: show)
-                    case .series: break
-                    }
-                }
-                if let accent, !Task.isCancelled, accent.hex != remembered { remembered = accent.hex }
-            }
     }
 }

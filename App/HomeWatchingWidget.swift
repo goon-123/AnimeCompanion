@@ -18,7 +18,7 @@ struct HomeWatchingWidget: View {
     }
     var body: some View {
         let shows = self.shows
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
             HomeWidgetHeader(title: HomeSection.watching.title) {
                 HomeMoreButton(label: "Continue watching, see all") { navigation.open(.library) }
             }
@@ -51,7 +51,7 @@ struct HomeWatchingWidget: View {
         }
     }
     private func list(_ shows: [ContinueWatchingItem]) -> some View {
-        HomeRowPanel(items: shows) { item in HomeEpisodeRow(item: item) { play(item) } }
+        HomeRows(items: shows) { item in HomeEpisodeRow(item: item) { play(item) } }
     }
 }
 
@@ -126,7 +126,7 @@ private struct HomeWatchingHero: View {
     let item: ContinueWatchingItem
     let play: () -> Void
     private var height: CGFloat {
-        switch layout { case .compact: return visuals.value(150, 200); case .poster: return visuals.value(190, 260); case .banner: return visuals.value(228, 330) }
+        visuals.card(layout)
     }
     var body: some View {
         if let summary = EpisodeSummary(item) {
@@ -149,7 +149,7 @@ private struct HomeWatchingHero: View {
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(summary.detail).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.88)).lineLimit(1)
-                    Text(summary.anime.displayTitle).font(layout == .compact ? .headline : .title3.weight(.bold)).foregroundStyle(.white).lineLimit(2)
+                    Text(summary.anime.displayTitle).wideText(layout == .compact ? 18 : 22).foregroundStyle(.white).lineLimit(2)
                     if let title = details?.title, !title.isEmpty, layout != .compact {
                         Text(title).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                     }
@@ -159,14 +159,14 @@ private struct HomeWatchingHero: View {
             .overlay(alignment: .bottom) {
                 if let progress = summary.progress { HomeProgressBar(value: progress, height: 4).padding(.horizontal, 14).padding(.bottom, 7) }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
     private func resume(_ summary: EpisodeSummary) -> some View {
         Button(action: play) {
             Label(summary.isMovie ? "Watch" : (item.resume == nil ? "Play" : "Resume"), systemImage: "play.fill")
-                .font(.subheadline.weight(.bold)).foregroundStyle(.black).padding(.horizontal, 14).frame(minHeight: 36)
-                .background(.white, in: Capsule()).frame(minHeight: 44).contentShape(Rectangle())
+                .font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent).padding(.horizontal, 16).frame(minHeight: 40)
+                .background(Theme.accent, in: Capsule()).frame(minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(!summary.canPlay)
             .accessibilityLabel(summary.action).accessibilityHint("Choose a stream and open it in your video player")
             .accessibilityIdentifier("home-watch-\(summary.anime.id)")
@@ -188,8 +188,8 @@ private struct HomeEpisodeTile: View {
                             .overlay(alignment: .bottom) { if let progress = summary.progress { HomeProgressBar(value: progress).padding(8) } }
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(summary.anime.displayTitle).font(.footnote.weight(.semibold)).lineLimit(1)
-                            Text(summary.detail).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                            Text(summary.anime.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Text(summary.detail).font(.footnote.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(.primary).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel(summary.anime.displayTitle + ", " + summary.detail).accessibilityHint("Open series details")

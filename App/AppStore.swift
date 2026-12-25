@@ -92,7 +92,7 @@ final class AppStore: ObservableObject {
         }
         if ProcessInfo.processInfo.arguments.contains("--ui-redesign-preview") {
             if ProcessInfo.processInfo.arguments.contains("--ui-reset-content-preferences") {
-                for key in [HomePreferences.storageKey, HomeColumns.storageKey, HomeHeaderBackdrop.storageKey, HomeReadingWidget.sourceKey, HomeCommunityWidget.filterKey] {
+                for key in [HomePreferences.storageKey, HomeColumns.storageKey, HomePageColor.storageKey, HomeReadingWidget.sourceKey, HomeCommunityWidget.filterKey] {
                     UserDefaults.standard.removeObject(forKey: key)
                 }
                 UserDefaults.standard.removeObject(forKey: LibraryViewPresets.storageKey)

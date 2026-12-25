@@ -2,114 +2,238 @@ import SwiftUI
 import UIKit
 import AnimeCore
 
-/// Shares the same live preference as Home and the inline editing controls.
+/// What is on Home, in order, then everything that could be. Home opens it as a
+/// sheet in the page's own color; Settings has the same page.
 struct HomeCustomizationView: View {
+    /// Closes the sheet. Nil inside Settings, which goes back instead.
+    private let done: (() -> Void)?
+    init(done: (() -> Void)? = nil) { self.done = done }
+    private enum Offer: Hashable { case widgets(HomeWidgetCategory), feeds }
+    @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var reading: MangaReadingStore
+    @EnvironmentObject private var library: MangaBakaStore
     @AppStorage(HomePreferences.storageKey) private var saved = ""
-    @AppStorage(HomeArtworkSize.storageKey) private var artworkSize = HomeArtworkSize.large.rawValue
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
-    @State private var confirmReset = false
+    @AppStorage(HomePageColor.storageKey) private var takesColor = true
+    @AppStorage(HomePageColor.rememberedKey) private var remembered = ""
     @AppStorage(HomeColumns.storageKey) private var columns = HomeColumns.automatic.rawValue
-    @AppStorage(HomeHeaderBackdrop.storageKey) private var headerColor = true
-    @State private var pickingFeeds = false
+    @AppStorage(HomeArtworkSize.storageKey) private var artworkSize = HomeArtworkSize.large.rawValue
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.stackNavigator) private var navigator
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var offer = Offer.widgets(.watching)
+    @State private var samples: HomeSampleCovers?
+    @State private var width: CGFloat = 0
+    @State private var editor: DiscoveryFeedEditorRequest?
+    @State private var confirmReset = false
     private var preferences: HomePreferences { HomePreferences(saved: saved) }
-    /// Widgets and pinned feeds in Home's order, leaving out feeds that were deleted.
-    private var slots: [HomeSlot] {
-        let feeds = DiscoveryFeeds(saved: savedFeeds)
-        return preferences.slots.filter { $0.feedID.map { feeds[$0] != nil } ?? true }
+    private var fill: Color {
+        guard done != nil, takesColor, let color = PosterAccent(hex: remembered) else { return Theme.background }
+        return color.pageTint(dark: scheme == .dark).color
     }
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     var body: some View {
+        let preferences = self.preferences, feeds = DiscoveryFeeds(saved: savedFeeds)
+        let ids = Set(feeds.items.map(\.id)), page = preferences.pageSlots(feeds: ids), pictures = preferences.pictures
         List {
             Section {
-                pageButton("Add widgets", "plus.square.on.square", "home-gallery-open") { navigator?.open { HomeWidgetGallery() } }
-                pageButton("Pin a discovery feed", "rectangle.stack.badge.plus", "home-add-feeds") { pickingFeeds = true }
-            } footer: { Text("The gallery shows every widget with its styles and sizes. Feeds are your saved Manga Discovery searches.") }
+                Text(page.isEmpty && pictures.isEmpty ? "Nothing on Home yet. Add what you want to see." : "\(page.count + pictures.count) on Home. Hold a row and drag to move it.")
+                    .font(.subheadline).foregroundStyle(.secondary).editRow(top: done == nil ? 14 : 2, bottom: 4).accessibilityIdentifier("home-widget-count")
+                ForEach(pictures) { section in row(.section(section), preferences, feeds, page) }
+                ForEach(page) { slot in row(slot, preferences, feeds, page) }
+                    .onMove { offsets, destination in update { $0.movePage(feeds: ids, fromOffsets: offsets, toOffset: destination) } }
+            }.listSectionSeparator(.hidden)
             Section {
-                Toggle("Header color from artwork", isOn: $headerColor).settingsAnchor(.homeHeader).accessibilityIdentifier("home-header-color")
-                if UIDevice.current.userInterfaceIdiom == .pad {
-                    Picker("Columns", selection: $columns) { ForEach(HomeColumns.allCases) { Text($0.title).tag($0.rawValue) } }
-                        .settingsAnchor(.homeColumns).accessibilityIdentifier("home-columns")
-                    Picker("Artwork size", selection: $artworkSize) {
-                        ForEach(HomeArtworkSize.allCases) { size in Text(size.title).tag(size.rawValue) }
-                    }.accessibilityIdentifier("home-ipad-artwork-size")
-                }
-            } header: { Text("Appearance") }
-            footer: { Text(UIDevice.current.userInterfaceIdiom == .pad ? "Side by side pairs smaller widgets when the window is wide enough. Narrow Split View windows always use one column." : "Tints the top of Home with the series you last watched or read.") }
-            Section {
-                ForEach(slots) { slot in
-                    if let section = slot.section { sectionRow(section) } else if let id = slot.feedID, let feed = DiscoveryFeeds(saved: savedFeeds)[id] { feedRow(feed) }
-                }.onMove { offsets, destination in
-                    // The list leaves out deleted feeds; map back to the saved order.
-                    let shown = slots, all = preferences.slots
-                    let from = IndexSet(offsets.compactMap { all.firstIndex(of: shown[$0]) })
-                    let to = destination < shown.count ? (all.firstIndex(of: shown[destination]) ?? all.count) : all.count
-                    update { $0.moveSlots(fromOffsets: from, toOffset: to) }
-                }
-            } header: { Text("Your widgets") }
-            footer: { Text("Drag the handles to reorder widgets and pinned feeds together. The gear holds each widget’s style, size and number of titles. Changes save immediately.") }
-            Section {
-                Button("Show all widgets") { update { $0.setAllVisible(true) } }
-                Button("Hide all widgets") { update { $0.setAllVisible(false) } }.accessibilityIdentifier("home-hide-all")
-                Button("Restore Home layout") { confirmReset = true }
-            }
-        }.environment(\.editMode, .constant(.active))
-            .navigationTitle("Customize Home").navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(isPresented: $pickingFeeds) {
-                DiscoveryFeedPinPicker(place: .home).environment(\.editMode, .constant(.inactive))
-            }
-            .confirmationDialog("Restore the default Home layout?", isPresented: $confirmReset, titleVisibility: .visible) {
-                Button("Restore layout") { saved = HomePreferences().saved }
-            } message: { Text("This resets the order, visibility, sizes and styles of every widget and your shortcuts, and unpins feeds from Home.") }
+                addMore(preferences, feeds)
+            }.listSectionSeparator(.hidden)
+            Section { options(preferences) }.listSectionSeparator(.hidden)
+        }.listStyle(.plain).scrollContentBackground(.hidden).background(fill.ignoresSafeArea())
+            .environment(\.defaultMinListRowHeight, 0).environment(\.panelFill, Spotlight.panel).environment(\.homeSamples, samples ?? HomeSampleCovers())
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onAppear { if samples == nil { samples = .gather(store, reading, library) } }
+            .safeAreaInset(edge: .top, spacing: 0) { if let done { header(done) } }
+            .navigationTitle("Edit Home").navigationBarTitleDisplayMode(.inline)
+            .toolbar(done == nil ? .visible : .hidden, for: .navigationBar)
+            .discoveryFeedEditor($editor)
+            .confirmationDialog("Restore the default Home?", isPresented: $confirmReset, titleVisibility: .visible) {
+                Button("Restore the default Home") { withAnimation(AppMotion.content(reduceMotion)) { saved = HomePreferences().saved } }
+            } message: { Text("This resets the order, styles and sizes of every widget and your shortcuts, and takes feeds off Home. The feeds themselves are kept.") }
+            .accessibilityIdentifier("home-edit-sheet")
     }
-    private func pageButton(_ title: String, _ symbol: String, _ identifier: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                Label(title, systemImage: symbol)
-                Spacer()
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-            }.foregroundStyle(Theme.accent).frame(minHeight: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityIdentifier(identifier)
+    private func header(_ done: @escaping () -> Void) -> some View {
+        HStack {
+            Text("Edit Home").wideText(25).accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button(action: done) {
+                Text("Done").font(.callout.weight(.bold)).foregroundStyle(Theme.onAccent).padding(.horizontal, 20).frame(minHeight: 44).background(Theme.accent, in: Capsule()).contentShape(Capsule())
+            }.buttonStyle(.plain).accessibilityIdentifier("home-finish-editing")
+        }.padding(.horizontal, Spotlight.margin).padding(.top, 26).padding(.bottom, 8).background(fill)
     }
-    private func feedRow(_ feed: DiscoveryFeed) -> some View {
-        HStack(spacing: 8) {
-            Toggle(isOn: Binding(get: { true }, set: { if !$0 { update { $0.unpinFeed(feed.id) } } })) {
-                HStack(spacing: 10) {
-                    DiscoveryFeedIcon(feed: feed, size: 28)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(feed.name).font(.subheadline.weight(.semibold))
-                        Text(feed.style.title).font(.caption).foregroundStyle(.secondary)
-                    }
+
+    // MARK: On Home
+
+    private func row(_ slot: HomeSlot, _ preferences: HomePreferences, _ feeds: DiscoveryFeeds, _ page: [HomeSlot]) -> some View {
+        let feed = slot.feedID.flatMap { feeds[$0] }, title = slot.section?.title ?? feed.map { "Feed: " + $0.name } ?? "Widget"
+        let index = page.firstIndex(of: slot)
+        return HStack(spacing: 4) {
+            HStack(spacing: 14) {
+                picture(slot.section, feed)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.callout.weight(.bold)).lineLimit(2)
+                    Text(slot.section.map { summary($0, preferences) } ?? feed?.style.title ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }.accessibilityElement(children: .combine).accessibilityIdentifier("home-visible-" + identifier(slot, feed))
+                .accessibilityActions {
+                    if let index, index > 0 { Button("Move up") { move(slot, to: index - 1) } }
+                    if let index, index + 1 < page.count { Button("Move down") { move(slot, to: index + 2) } }
                 }
-            }.accessibilityIdentifier("home-visible-feed-" + feed.name)
-            settingsButton(.feed(feed.id), title: feed.name)
-        }.padding(.vertical, 2)
+            Button { navigator?.open { HomeWidgetSettingsView(slot: slot) } } label: {
+                Image(systemName: "slider.horizontal.3").font(.body.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 44, height: 44).contentShape(Rectangle())
+            }.buttonStyle(.borderless).accessibilityLabel("Options for " + title).accessibilityIdentifier("home-settings-" + slot.id)
+            Button { update { value in if let section = slot.section { value.setVisible(section, false) } else if let id = slot.feedID { value.unpinFeed(id) } } } label: {
+                Image(systemName: "minus").font(.footnote.weight(.heavy)).foregroundStyle(Color.primary).frame(width: 26, height: 26).background(Color.primary.opacity(0.16), in: Circle())
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }.buttonStyle(.borderless).accessibilityLabel("Remove \(title) from Home").accessibilityIdentifier("home-remove-" + identifier(slot, feed))
+        }.frame(minHeight: 58).editRow(top: 6, bottom: 6, trailing: Spotlight.margin - 10, line: true)
     }
-    private func sectionRow(_ section: HomeSection) -> some View {
-        let shown = !preferences.hidden.contains(section)
-        return HStack(spacing: 8) {
-            Toggle(isOn: Binding(get: { shown }, set: { value in update { $0.setVisible(section, value) } })) {
-                HStack(spacing: 10) {
-                    Image(systemName: section.symbol).foregroundStyle(shown ? Theme.accent : Color.secondary).frame(width: 28)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(section.title).font(.subheadline.weight(.semibold))
-                        Text(shown ? summary(section) : section.detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    }
-                }
-            }.accessibilityIdentifier("home-visible-" + section.rawValue)
-            if shown { settingsButton(.section(section), title: section.title) }
-        }.padding(.vertical, 2)
+    private func identifier(_ slot: HomeSlot, _ feed: DiscoveryFeed?) -> String { slot.section?.rawValue ?? "feed-" + (feed?.name ?? slot.id) }
+    /// What the widget shows: one of its titles, or its icon when it shows none.
+    @ViewBuilder private func picture(_ section: HomeSection?, _ feed: DiscoveryFeed?) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        if let feed {
+            Image(systemName: feed.symbol).font(.title3.weight(.semibold)).foregroundStyle(.white).frame(width: 44, height: 58).background(feed.accent.color, in: shape).accessibilityHidden(true)
+        } else if let section, section.showsTitles, let cover = (samples ?? HomeSampleCovers()).cover(0, for: section) {
+            HomeSamplePicture(artwork: cover, size: CGSize(width: 44, height: 58)).clipShape(shape).accessibilityHidden(true)
+        } else {
+            Image(systemName: section?.symbol ?? "square").font(.title3).foregroundStyle(Theme.accent).frame(width: 44, height: 58).background(Spotlight.panel, in: shape).accessibilityHidden(true)
+        }
     }
-    /// "Carousel · Medium · up to 6", or what the widget is when it has no choices.
-    private func summary(_ section: HomeSection) -> String {
-        let parts = [section.styles.isEmpty ? nil : section.title(of: preferences.style(for: section)), section.supportsLayout ? preferences.layout(for: section).title : nil,
-                     section.supportsItemLimit ? "up to \(preferences.count(for: section))" : nil].compactMap { $0 }
+    /// "Shelf · Medium · 6 titles", or what the widget is when it has no choices.
+    private func summary(_ section: HomeSection, _ preferences: HomePreferences) -> String {
+        let count = preferences.count(for: section)
+        if preferences.isPicture(section) { return "The picture on top · \(count) title\(count == 1 ? "" : "s")" }
+        var parts = [String]()
+        if section == .featureLinks { parts.append("\(preferences.shortcuts.count) shortcut\(preferences.shortcuts.count == 1 ? "" : "s")") }
+        else if !section.styles.isEmpty { parts.append(section.title(of: preferences.style(for: section))) }
+        if section.supportsLayout { parts.append(preferences.layout(for: section).title) }
+        if section == .weekly { parts.append("7 days") }
+        if section.supportsItemLimit {
+            let noun = section == .news || section == .savedNews ? ("story", "stories") : (section == .community ? ("thread", "threads") : ("title", "titles"))
+            parts.append("\(count) \(count == 1 ? noun.0 : noun.1)")
+        }
         return parts.isEmpty ? section.detail : parts.joined(separator: " · ")
     }
-    // List edit mode disables links, so the page opens from a button.
-    private func settingsButton(_ slot: HomeSlot, title: String) -> some View {
-        Button { navigator?.open { HomeWidgetSettingsView(slot: slot) } } label: { Image(systemName: "gearshape").foregroundStyle(Theme.accent).frame(width: 36, height: 44).contentShape(Rectangle()) }
-            .buttonStyle(.borderless).accessibilityLabel("Settings for " + title).accessibilityIdentifier("home-settings-" + slot.id)
+
+    // MARK: Add more
+
+    @ViewBuilder private func addMore(_ preferences: HomePreferences, _ feeds: DiscoveryFeeds) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("Add more").wideText(21).accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button { navigator?.open { HomeWidgetGallery(closes: false) } } label: { SpotlightLink(title: "See all") }
+                .buttonStyle(.borderless).accessibilityLabel("See all widgets").accessibilityIdentifier("home-gallery-open")
+        }.editRow(top: 26, bottom: 2)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(HomeWidgetCategory.allCases) { category in chip(category.title, .widgets(category), "home-add-group-" + category.rawValue) }
+                chip("Your feeds", .feeds, "home-add-feeds")
+            }.padding(.horizontal, Spotlight.margin)
+        }.editRow(top: 4, bottom: 12, leading: 0, trailing: 0)
+        let across = textSize.isAccessibilitySize ? 1 : max(2, Int((width - Spotlight.margin * 2) / 230))
+        switch offer {
+        case .widgets(let category):
+            ForEach(chunks(category.sections, across)) { line in
+                cards(line, across) { section in
+                    HomeWidgetCard(section: section, preferences: preferences) { navigator?.open { HomeGalleryDetail(section: section) } }
+                        add: { update { $0.setVisible(section, true) } }
+                }
+            }
+        case .feeds:
+            if feeds.items.isEmpty {
+                Text("A feed is a saved manga search that keeps itself up to date. Make one, and it can live on Home.").font(.subheadline).foregroundStyle(.secondary).editRow(top: 0, bottom: 6)
+            }
+            ForEach(chunks(feeds.arranged, across)) { line in
+                cards(line, across) { feed in
+                    HomeFeedCard(feed: feed, shown: preferences.feeds.contains(feed.id)) { navigator?.open(DiscoveryFeedRoute(id: feed.id)) }
+                        add: { update { $0.pinFeed(feed.id) } }
+                }
+            }
+            Button { editor = .new(home: true, explore: false) } label: { SpotlightChip(title: "New feed", symbol: "plus") }
+                .buttonStyle(.borderless).disabled(feeds.isFull).accessibilityIdentifier("home-new-feed").editRow(top: 4, bottom: 4)
+        }
     }
-    private func update(_ change: (inout HomePreferences) -> Void) { var value = preferences; change(&value); saved = value.saved }
+    private func chip(_ title: String, _ value: Offer, _ identifier: String) -> some View {
+        Button { offer = value } label: { SpotlightChip(title: title, selected: offer == value) }
+            .buttonStyle(.borderless).accessibilityAddTraits(offer == value ? .isSelected : []).accessibilityIdentifier(identifier)
+    }
+    private struct Line<Item: Identifiable>: Identifiable {
+        let items: [Item]
+        var id: Item.ID { items[0].id }
+    }
+    private func chunks<Item: Identifiable>(_ items: [Item], _ size: Int) -> [Line<Item>] {
+        stride(from: 0, to: items.count, by: size).map { Line(items: Array(items[$0..<min($0 + size, items.count)])) }
+    }
+    private func cards<Item: Identifiable, Card: View>(_ line: Line<Item>, _ across: Int, @ViewBuilder card: @escaping (Item) -> Card) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            ForEach(line.items) { card($0).frame(maxWidth: .infinity, alignment: .topLeading) }
+            ForEach(line.items.count..<max(across, line.items.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity).frame(height: 1) }
+        }.editRow(top: 0, bottom: 20)
+    }
+
+    // MARK: The page itself
+
+    @ViewBuilder private func options(_ preferences: HomePreferences) -> some View {
+        Spotlight.line.frame(height: 1).editRow(top: 4, bottom: 4).accessibilityHidden(true)
+        Toggle("Color Home from the picture", isOn: $takesColor).optionRow().settingsAnchor(.homeHeader).accessibilityIdentifier("home-header-color").editRow(top: 0, bottom: 0)
+        Toggle("Show a greeting", isOn: Binding(get: { !preferences.hidden.contains(.greeting) }, set: { value in update { $0.setVisible(.greeting, value) } }))
+            .optionRow().accessibilityIdentifier("home-visible-greeting").editRow(top: 0, bottom: 0)
+        if isPad {
+            Picker("Widgets", selection: $columns) { ForEach(HomeColumns.allCases) { Text($0.title).tag($0.rawValue) } }
+                .optionRow().settingsAnchor(.homeColumns).accessibilityIdentifier("home-columns").editRow(top: 0, bottom: 0)
+            Picker("Artwork size", selection: $artworkSize) { ForEach(HomeArtworkSize.allCases) { Text($0.title).tag($0.rawValue) } }
+                .optionRow().accessibilityIdentifier("home-ipad-artwork-size").editRow(top: 0, bottom: 0)
+        }
+        action("Restore the default Home", "arrow.clockwise", "home-restore") { confirmReset = true }
+        action("Show every widget", "eye", "home-show-all") { update { $0.setAllVisible(true) } }
+        action("Remove every widget", "eye.slash", "home-hide-all") { update { $0.setAllVisible(false) } }
+        Color.clear.frame(height: 24).editRow(top: 0, bottom: 0).accessibilityHidden(true)
+    }
+    private func action(_ title: String, _ symbol: String, _ identifier: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Label(title, systemImage: symbol).font(.callout.weight(.semibold)).foregroundStyle(Theme.accent).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
+        }.buttonStyle(.borderless).accessibilityIdentifier(identifier).editRow(top: 0, bottom: 0)
+    }
+
+    private func move(_ slot: HomeSlot, to destination: Int) {
+        let ids = Set(DiscoveryFeeds(saved: savedFeeds).items.map(\.id))
+        update { value in
+            guard let index = value.pageSlots(feeds: ids).firstIndex(of: slot) else { return }
+            value.movePage(feeds: ids, fromOffsets: IndexSet(integer: index), toOffset: destination)
+        }
+    }
+    private func update(_ change: (inout HomePreferences) -> Void) {
+        var value = preferences; change(&value)
+        withAnimation(AppMotion.content(reduceMotion)) { saved = value.saved }
+    }
+}
+
+private extension View {
+    /// A row on the page's color, with its hairline when it is one of a list.
+    func editRow(top: CGFloat, bottom: CGFloat, leading: CGFloat = Spotlight.margin, trailing: CGFloat = Spotlight.margin, line: Bool = false) -> some View {
+        listRowInsets(EdgeInsets(top: top, leading: leading, bottom: bottom, trailing: trailing)).listRowBackground(Color.clear)
+            .listRowSeparator(line ? .visible : .hidden).listRowSeparatorTint(Spotlight.line).alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+    }
+    func optionRow() -> some View { font(.callout.weight(.semibold)).tint(Theme.accent).frame(minHeight: 54) }
+}
+
+private extension HomeSection {
+    /// Whether a cover says what the widget holds.
+    var showsTitles: Bool {
+        switch self {
+        case .greeting, .search, .featureLinks, .shortcuts, .welcome, .syncStatus, .news, .savedNews, .community, .activity, .libraryStats: return false
+        default: return true
+        }
+    }
 }

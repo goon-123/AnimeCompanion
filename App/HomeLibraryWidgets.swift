@@ -24,44 +24,41 @@ struct HomeLibraryWidget: View {
         }
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HomeWidgetHeader(title: section.title) {
-                HomeMoreButton(label: section.title + ", open library") { navigation.openAccountLibrary(.aniList) }
-            }
-            switch section {
-            case .libraryStats: stats
-            case .planned: plannedShelf
-            case .randomPick: randomPick
-            default: EmptyView()
+        if section == .libraryStats { stats }
+        else {
+            VStack(alignment: .leading, spacing: 14) {
+                heading
+                if section == .planned { plannedShelf } else { randomPick }
             }
         }
     }
-    /// Four numbers on one strip, or two by two when the space is narrow.
+    private var heading: some View {
+        HomeWidgetHeader(title: section.title) {
+            HomeMoreButton(label: section.title + ", open library", title: "Library") { navigation.openAccountLibrary(.aniList) }
+        }
+    }
+    /// Four numbers on one line, or two by two when the space is narrow. They
+    /// need no heading, except beside another widget.
     private var stats: some View {
         let columns = textSize.isAccessibilitySize ? 1 : (visuals.pageWidth < 320 ? 2 : 4)
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: columns), spacing: 12) {
-            stat("Watching", count: entries.filter { $0.status == .watching || $0.status == .rewatching }.count, color: .yellow)
-            stat("Completed", count: entries.filter { $0.status == .completed }.count, color: .green)
-            stat("Planned", count: planned.count, color: .blue)
-            stat("Reading", count: visibleBooks.filter { ["reading", "rereading"].contains($0.state) }.count, color: .purple)
-        }.padding(.vertical, 14).background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(Theme.border) }
-    }
-    private func stat(_ title: String, count: Int, color: Color) -> some View {
-        VStack(spacing: 3) {
-            Text(count, format: .number).font(.system(.title2, design: .rounded, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-            HStack(spacing: 4) {
-                Circle().fill(color).frame(width: 6, height: 6)
-                Text(title).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-            }
-        }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
+        return VStack(alignment: .leading, spacing: 18) {
+            if visuals.shared { heading } else { HomeLine() }
+            Button { navigation.openAccountLibrary(.aniList) } label: {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .leading), count: columns), alignment: .leading, spacing: 16) {
+                    SpotlightFigure(value: entries.filter { $0.status == .watching || $0.status == .rewatching }.count, label: "Watching", color: Spotlight.watching)
+                    SpotlightFigure(value: visibleBooks.filter { ["reading", "rereading"].contains($0.state) }.count, label: "Reading", color: Spotlight.reading)
+                    SpotlightFigure(value: planned.count, label: "Planned", color: Spotlight.planned)
+                    SpotlightFigure(value: entries.filter { $0.status == .completed }.count, label: "Finished", color: Spotlight.finished)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityHint("Opens your library").accessibilityIdentifier("home-library-numbers")
+        }
     }
     @ViewBuilder private var plannedShelf: some View {
         let shown = Array(planned.compactMap(\.media).prefix(limit))
         if shown.isEmpty {
             HomeWidgetEmpty(symbol: "bookmark", title: "Your next favorites go here.", detail: "Add titles to Plan to watch in AniList or your library.")
         } else if style == .list || textSize.isAccessibilitySize {
-            HomeRowPanel(items: shown) { value in
+            HomeRows(items: shown) { value in
                 AnimeLink(id: value.id) { HomeCompactRow(artwork: .anime(value), title: value.displayTitle, detail: plannedDetail(value)) }.buttonStyle(.plain)
             }
         } else if style == .grid {
@@ -82,83 +79,62 @@ struct HomeLibraryWidget: View {
             HStack(spacing: 4) {
                 AnimeLink(id: value.id) { HomeCompactRow(artwork: .anime(value), title: value.displayTitle, detail: "From your plan-to-watch list") }.buttonStyle(.plain)
                 Button { pickedID = candidates.filter { $0.id != value.id }.randomElement()?.id } label: {
-                    Image(systemName: "shuffle").font(.headline).foregroundStyle(Theme.accent).frame(width: 40, height: 40)
-                        .background(Theme.accent.opacity(0.14), in: Circle()).frame(width: 44, height: 44).contentShape(Rectangle())
+                    Image(systemName: "shuffle").font(.body.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 44, height: 44).contentShape(Rectangle())
                 }.buttonStyle(.plain).disabled(candidates.count < 2).accessibilityLabel("Another pick").accessibilityIdentifier("home-shuffle-pick")
-            }.padding(12).background {
-                RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.surface)
-                if let tint = PosterAccent(hex: value.coverImage?.color)?.color {
-                    RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(LinearGradient(colors: [tint.opacity(0.30), .clear], startPoint: .leading, endPoint: .trailing))
-                }
-            }.onAppear { if pickedID == nil { pickedID = candidates.randomElement()?.id } }
+            }.padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 12).panelBackground(20)
+                .onAppear { if pickedID == nil { pickedID = candidates.randomElement()?.id } }
         } else {
             HomeWidgetEmpty(symbol: "shuffle", title: "Save a few possibilities.", detail: "Shuffle picks from your planned titles with confirmed aired episodes.")
         }
     }
 }
 
-/// Chapters and episodes finished in the last week, as seven small bars.
+/// Episodes and chapters finished in the last seven days, day by day.
 struct HomeActivityWidget: View {
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var playback: PlaybackStore
     @EnvironmentObject private var navigation: AppNavigationStore
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var activity: HomeActivity?
+    private static let height: CGFloat = 96
     private var finished: Int { playback.progress.values.reduce(0) { $0 + ($1.finished ? 1 : 0) } }
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HomeWidgetHeader(title: "This week") {
-                HomeMoreButton(label: "Reading history", symbol: "clock.arrow.circlepath") { navigation.openReadingHistory() }
+        let value = activity ?? HomeActivity(records: [], playback: [:]), large = textSize.isAccessibilitySize
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: 26))
+        VStack(alignment: .leading, spacing: 14) {
+            HomeWidgetHeader(title: "Your last seven days") {
+                HomeMoreButton(label: "Reading history", title: "History") { navigation.openReadingHistory() }
             }
-            let value = activity ?? HomeActivity(records: [], playback: [:])
-            HStack(alignment: .center, spacing: 18) {
-                VStack(alignment: .leading, spacing: 6) {
-                    total(value.chapters, "chapter", .purple); total(value.episodes, "episode", .orange)
-                }.fixedSize()
-                HStack(alignment: .bottom, spacing: 6) {
-                    ForEach(value.days) { day in
-                        VStack(spacing: 4) {
-                            VStack(spacing: 1) {
-                                Spacer(minLength: 0)
-                                bar(day.episodes, of: value.busiest, .orange); bar(day.chapters, of: value.busiest, .purple)
-                                if day.total == 0 { Capsule().fill(Color.primary.opacity(0.12)).frame(height: 3) }
-                            }.frame(height: 44)
-                            Text(day.date, format: .dateTime.weekday(.narrow)).font(.caption2).foregroundStyle(.secondary)
-                        }.frame(maxWidth: .infinity)
-                    }
-                }.accessibilityHidden(true)
-            }.padding(14).background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).stroke(Theme.border) }
-                .accessibilityElement(children: .combine)
+            layout {
+                VStack(alignment: .leading, spacing: 0) {
+                    SpotlightFigure(value: value.episodes, label: value.episodes == 1 ? "episode" : "episodes", color: Spotlight.episodes, size: 58, inline: true)
+                    SpotlightFigure(value: value.chapters, label: value.chapters == 1 ? "chapter" : "chapters", color: Spotlight.chapters, size: 58, inline: true)
+                }.fixedSize(horizontal: !large, vertical: true)
+                HStack(alignment: .bottom, spacing: 0) {
+                    ForEach(value.days) { day in column(day, busiest: value.busiest).frame(maxWidth: .infinity) }
+                }.frame(maxWidth: 360)
+            }
         }.task(id: "\(reading.state.revision)-\(finished)-\(Calendar.current.startOfDay(for: .now))") {
             let records = reading.state.records, watched = playback.progress
             let value = await Task.detached(priority: .utility) { HomeActivity(records: records, playback: watched) }.value
             if !Task.isCancelled { activity = value }
         }
     }
-    private func total(_ count: Int, _ name: String, _ color: Color) -> some View {
-        HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 7, height: 7)
-            Text("\(count)").font(.system(.headline, design: .rounded, weight: .bold)).monospacedDigit()
-            Text(count == 1 ? name : name + "s").font(.caption).foregroundStyle(.secondary)
-        }
+    private func column(_ day: HomeActivity.Day, busiest: Int) -> some View {
+        VStack(spacing: 7) {
+            VStack(spacing: 2) {
+                Spacer(minLength: 0)
+                if day.total == 0 { Capsule().fill(Color.primary.opacity(0.2)).frame(width: 13, height: 3) }
+                if day.episodes > 0 { bar(day.episodes, of: busiest, Spotlight.episodes, top: true) }
+                if day.chapters > 0 { bar(day.chapters, of: busiest, Spotlight.chapters, top: day.episodes == 0) }
+            }.frame(height: Self.height)
+            Text(day.date, format: .dateTime.weekday(.narrow)).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+        }.accessibilityElement(children: .ignore)
+            .accessibilityLabel(day.date.formatted(.dateTime.weekday(.wide)))
+            .accessibilityValue("\(day.episodes) episode\(day.episodes == 1 ? "" : "s"), \(day.chapters) chapter\(day.chapters == 1 ? "" : "s")")
     }
-    @ViewBuilder private func bar(_ count: Int, of busiest: Int, _ color: Color) -> some View {
-        if count > 0, busiest > 0 { RoundedRectangle(cornerRadius: 2).fill(color).frame(height: max(3, 40 * CGFloat(count) / CGFloat(busiest))) }
-    }
-}
-
-struct HomeWidgetEmpty: View {
-    @Environment(\.homeVisuals) private var visuals
-    let symbol: String
-    let title: String
-    let detail: String
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: symbol).font(visuals.iconFont).foregroundStyle(Theme.accent).frame(width: visuals.value(26, 40))
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.subheadline.weight(.semibold))
-                Text(detail).font(.caption).foregroundStyle(.secondary)
-            }
-        }.frame(maxWidth: .infinity, alignment: .leading).companionPanel(padding: 14)
+    private func bar(_ count: Int, of busiest: Int, _ color: Color, top: Bool) -> some View {
+        UnevenRoundedRectangle(topLeadingRadius: top ? 4 : 0, topTrailingRadius: top ? 4 : 0, style: .continuous).fill(color)
+            .frame(width: 13, height: max(4, (Self.height - 2) * CGFloat(count) / CGFloat(max(1, busiest))))
     }
 }

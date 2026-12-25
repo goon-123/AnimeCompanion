@@ -17,12 +17,13 @@ struct HomeSeasonWidget: View {
     @State private var appliedRefreshID = 0
     @State private var retry = 0
     @State private var pickOffset = 0
+    @State private var watching: Anime?
     private var needsLineup: Bool { [.seasonCountdown, .nextSeason, .returningSeries].contains(section) }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { timeline in
             let countdown = HomeSeasonCountdown(now: timeline.date)
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
                 if section == .seasonCountdown {
                     NavigationLink(value: DiscoveryRoute(category: .seasonal, selection: countdown.next)) {
                         HomeSeasonCountdownCard(countdown: countdown, artwork: visibleLineup)
@@ -30,8 +31,10 @@ struct HomeSeasonWidget: View {
                 } else {
                     heading(countdown)
                     let values = items(at: timeline.date)
-                    if !values.isEmpty {
-                        HomeBannerShelf(items: values, single: section == .tonightPick) { anime in
+                    if section == .tonightPick, let anime = values.first {
+                        HomeTonightCard(anime: anime, reason: reason(anime)) { watching = anime }
+                    } else if !values.isEmpty {
+                        HomeBannerShelf(items: values) { anime in
                             AnimeLink(id: anime.id) {
                                 HomeAnimeBanner(anime: anime, caption: caption(anime))
                                     .overlay(alignment: .topLeading) { if layout == .banner && style != .list { badge(anime) } }
@@ -43,10 +46,10 @@ struct HomeSeasonWidget: View {
                 }
                 if failed {
                     HStack {
-                        Text(lineup.isEmpty ? "Lineup unavailable · Countdown still works offline" : "Showing saved lineup")
-                            .font(.caption2).foregroundStyle(.secondary)
+                        Text(lineup.isEmpty ? "Lineup unavailable. The countdown still works offline." : "Showing the saved lineup.")
+                            .font(.footnote).foregroundStyle(.secondary)
                         Spacer()
-                        Button("Retry") { retry += 1 }.font(.caption.weight(.semibold))
+                        Button("Retry") { retry += 1 }.font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                     }
                 }
             }
@@ -54,7 +57,7 @@ struct HomeSeasonWidget: View {
                     guard needsLineup else { return }
                     await load(countdown.next)
                 }
-        }
+        }.sheet(item: $watching) { WatchAnimeView(anime: $0) }
     }
     private var visibleLineup: [Anime] { lineup.filter { store.isVisible($0) } }
     private func items(at date: Date) -> [Anime] {
@@ -75,37 +78,42 @@ struct HomeSeasonWidget: View {
             if section == .tonightPick {
                 HomeMoreButton(label: "Choose another anime for tonight", symbol: "shuffle") { pickOffset += 1 }
             } else if needsLineup {
-                NavigationLink(value: DiscoveryRoute(category: .seasonal, selection: countdown.next)) { HomeMoreLabel() }
-                    .buttonStyle(.plain).padding(.trailing, -7).accessibilityLabel("Browse " + countdown.next.label)
+                NavigationLink(value: DiscoveryRoute(category: .seasonal, selection: countdown.next)) { SpotlightLink(title: "See all") }
+                    .buttonStyle(.plain).accessibilityLabel("Browse " + countdown.next.label)
             }
         }
     }
     private func subtitle(_ countdown: HomeSeasonCountdown) -> String {
         switch section {
-        case .nextSeason: return countdown.next.label + " · A first look at the popular lineup"
+        case .nextSeason: return countdown.next.label + ", a first look"
         case .returningSeries: return "Sequels and saved premieres in " + countdown.next.label
-        case .hallOfFame: return "The stories you finished, ordered by your ratings"
-        default: return "Something ready to watch from your own library"
+        case .hallOfFame: return "What you finished, by your own scores"
+        default: return "From your lists, new every day"
         }
     }
-    private func caption(_ anime: Anime) -> String {
-        switch section {
-        case .nextSeason, .returningSeries:
-            if let date = anime.startDate, date.year != nil { return "PREMIERES · " + date.label.uppercased() }
-            return "PREMIERE DATE TO BE ANNOUNCED"
-        case .hallOfFame:
-            if layout != .banner || style == .list, let score = store.entry(for: anime.id)?.score, score > 0 { return "YOUR SCORE · \(Int(score.rounded()))/100" }
-            return "COMPLETED · YOUR COLLECTION"
-        default:
-            let next = (store.entry(for: anime.id)?.progressValue ?? 0) + 1
-            return next == 1 ? "TONIGHT · START EPISODE 1" : "TONIGHT · CONTINUE EPISODE \(next)"
+    /// Why this one, on tonight's card.
+    private func reason(_ anime: Anime) -> String {
+        let watched = store.entry(for: anime.id)?.progressValue ?? 0
+        guard watched > 0 else {
+            if anime.format == "MOVIE" { return "A movie from your plan-to-watch list" }
+            return "On your plan-to-watch list" + (anime.episodes.map { $0 == 1 ? "" : ", \($0) episodes" } ?? "")
         }
+        guard let total = anime.episodes, total > watched else { return "Continue with episode \(watched + 1)" }
+        return total - watched == 1 ? "Only the last episode is left" : "\(total - watched) episodes left, next is \(watched + 1)"
+    }
+    private func caption(_ anime: Anime) -> String {
+        if section == .hallOfFame {
+            if let score = store.entry(for: anime.id)?.score, score > 0 { return "You gave it \(Int(score.rounded())) out of 100" }
+            return "Finished"
+        }
+        if let date = anime.startDate, date.year != nil { return "Premieres " + date.label }
+        return "Premiere date to be announced"
     }
     @ViewBuilder private func badge(_ anime: Anime) -> some View {
         if section == .hallOfFame, let score = store.entry(for: anime.id)?.score, score > 0 {
-            Label("\(Int(score.rounded()))/100", systemImage: "star.fill")
-                .font(.caption.weight(.bold)).foregroundStyle(.white)
-                .padding(.horizontal, 10).padding(.vertical, 6).background(.black.opacity(0.6), in: Capsule()).padding(12)
+            Label("\(Int(score.rounded()))", systemImage: "star.fill")
+                .font(.subheadline.weight(.bold)).foregroundStyle(Spotlight.star)
+                .padding(.horizontal, 11).padding(.vertical, 6).background(.black.opacity(0.6), in: Capsule()).padding(12)
                 .accessibilityLabel("Your rating \(Int(score.rounded())) out of 100")
         }
     }
@@ -125,7 +133,7 @@ struct HomeSeasonWidget: View {
         case .returningSeries: return "No matches in the loaded popular lineup yet. Add next-season anime to your library, or check back as sequels are announced."
         case .hallOfFame: return "Complete anime in AniList to build your hall of fame. Your own scores decide the order."
         case .tonightPick: return "Add a released anime to Watching or Plan to Watch. Only confirmed available episodes become a pick."
-        default: return countdown.next.label + " premieres will appear as they are announced. Tap the arrow to explore."
+        default: return countdown.next.label + " premieres appear here as they are announced."
         }
     }
     @MainActor private func load(_ selection: SeasonSelection) async {
@@ -143,125 +151,67 @@ struct HomeSeasonWidget: View {
     }
 }
 
-private struct HomeSeasonCountdownCard: View {
+/// Tonight's pick: its picture, why it was picked, and a button that starts it.
+private struct HomeTonightCard: View {
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.homeVisuals) private var visuals
+    @Environment(\.homeWidgetLayout) private var layout
+    let anime: Anime
+    let reason: String
+    let play: () -> Void
+    var body: some View {
+        AnimeLink(id: anime.id) {
+            HomePictureCard(height: (visuals.card(layout) + 14) * (textSize.isAccessibilitySize ? 1.4 : 1)) { HomeWideArtwork(anime: anime, size: $0) } content: {
+                VStack(alignment: .leading, spacing: 5) {
+                    Spacer(minLength: 0)
+                    Text(anime.displayTitle).wideText(layout == .compact ? 20 : 24).lineLimit(textSize.isAccessibilitySize ? 4 : 2)
+                    Text(reason).font(.subheadline).foregroundStyle(.white.opacity(0.88)).lineLimit(2)
+                }.padding(.leading, 18).padding(.trailing, 84).padding(.bottom, 18).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityIdentifier("home-tonightPick-\(anime.id)")
+            .overlay(alignment: .bottomTrailing) {
+                HomePlayButton(size: 52, action: play).padding(16).accessibilityLabel("Watch \(anime.displayTitle)")
+                    .accessibilityHint("Choose a stream and open it in your video player").accessibilityIdentifier("home-tonightPick-watch")
+            }
+    }
+}
+
+/// How long until the next anime season: one line when Small, otherwise a card
+/// like the next episode's.
+struct HomeSeasonCountdownCard: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.homeVisuals) private var visuals
     @Environment(\.homeWidgetLayout) private var layout
     let countdown: HomeSeasonCountdown
     let artwork: [Anime]
-    private var tint: Color {
-        switch countdown.next.season {
-        case .winter: return Color(red: 0.56, green: 0.88, blue: 1)
-        case .spring: return Color(red: 1, green: 0.69, blue: 0.84)
-        case .summer: return Color(red: 1, green: 0.84, blue: 0.50)
-        case .fall: return Color(red: 1, green: 0.67, blue: 0.40)
-        }
-    }
-    private var symbol: String {
-        switch countdown.next.season { case .winter: return "snowflake"; case .spring: return "leaf.fill"; case .summer: return "sun.max.fill"; case .fall: return "leaf.circle.fill" }
+    private var left: String { "\(countdown.days)d \(countdown.hours)h" + (countdown.days == 0 || layout == .banner ? " \(countdown.minutes)m" : "") }
+    private var words: String {
+        countdown.days > 0 ? "in \(countdown.days) day\(countdown.days == 1 ? "" : "s")" : "in \(countdown.hours) hour\(countdown.hours == 1 ? "" : "s")"
     }
     var body: some View {
-        Group {
-            if layout == .compact { compactCard }
-            else if layout == .poster { mediumCard }
-            else { cinematic }
-        }
-    }
-    private var compactCard: some View {
-        HStack(spacing: 14) {
-            Image(systemName: symbol).font(.title).foregroundStyle(tint).frame(width: 44)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(countdown.next.label).font(.headline)
-                Text("\(countdown.days)d  \(countdown.hours)h  \(countdown.minutes)m").font(.title3.weight(.bold).monospacedDigit()).foregroundStyle(tint)
-                Text("Next anime season · Season dates vary").font(.caption2).foregroundStyle(.white.opacity(0.7))
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "arrow.up.right").font(.headline)
-        }.foregroundStyle(.white).padding(16).background { background }.clipShape(RoundedRectangle(cornerRadius: Theme.radius))
-            .accessibilityElement(children: .combine)
-    }
-    private var mediumCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Image(systemName: symbol).foregroundStyle(tint)
-                Text(countdown.next.label).font(.title2.bold())
-                Spacer(); Image(systemName: "arrow.up.right").font(.subheadline)
-            }
-            HStack(spacing: 10) { counter(countdown.days, label: "DAYS"); counter(countdown.hours, label: "HOURS"); counter(countdown.minutes, label: "MINUTES") }
-            Text(countdown.startsAt, format: .dateTime.month(.wide).day().year()).font(.caption.weight(.semibold))
-            Text("Season boundary · Individual premiere dates vary").font(.caption2).foregroundStyle(.white.opacity(0.65))
-        }.foregroundStyle(.white).padding(18).background { background }.clipShape(RoundedRectangle(cornerRadius: Theme.radius))
-    }
-    private var cinematic: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 6) {
-                Circle().fill(tint).frame(width: 6, height: 6)
-                Text("NOW · " + countdown.current.label.uppercased()).font(.caption2.weight(.bold)).tracking(1)
-                Spacer(minLength: 0)
-                Image(systemName: "arrow.up.right").font(visuals.actionIconFont)
-            }.foregroundStyle(.white.opacity(0.85))
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("THE NEXT SEASON").font(.caption2.weight(.bold)).tracking(2).foregroundStyle(tint)
-                    Text(countdown.next.label).font(.system(.largeTitle, design: .rounded, weight: .heavy))
-                        .tracking(-1).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
-                    Text("New stories. New favorites.").font(.subheadline).foregroundStyle(.white.opacity(0.75))
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                if !textSize.isAccessibilitySize {
-                    Image(systemName: symbol).font(.system(size: visuals.value(34, 46), weight: .light)).foregroundStyle(tint)
-                        .frame(width: visuals.value(64, 88), height: visuals.value(64, 88)).background(tint.opacity(0.12), in: Circle())
-                        .overlay { Circle().strokeBorder(tint.opacity(0.25), lineWidth: 1) }.accessibilityHidden(true)
-                }
-            }
-            HStack(spacing: 10) {
-                counter(countdown.days, label: "DAYS")
-                counter(countdown.hours, label: "HOURS")
-                counter(countdown.minutes, label: "MINUTES")
+        if layout == .compact {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 8) {
+                    Text(countdown.next.label + " begins").foregroundStyle(.primary)
+                    Spacer(minLength: 0)
+                    Text(words).foregroundStyle(Theme.accent)
+                }.font(.callout.weight(.semibold))
+                HomeProgressBar(value: countdown.progress, track: .primary.opacity(0.18), height: 4).accessibilityHidden(true)
+            }.padding(.vertical, 6).contentShape(Rectangle()).accessibilityElement(children: .combine)
+        } else {
+            HomePictureCard(height: visuals.card(layout) * (textSize.isAccessibilitySize ? 1.5 : 1), fromSide: true) { size in
+                if let anime = artwork.first { HomeWideArtwork(anime: anime, size: size) } else { Color(white: 0.16) }
+            } content: {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Next season").font(.callout.weight(.semibold))
+                    HomeCountdownText(left, size: layout == .poster ? 60 : 72).foregroundStyle(Theme.accent).environment(\.colorScheme, .dark)
+                    Spacer(minLength: 2)
+                    Text(countdown.next.label).wideText(20).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(countdown.startsAt.formatted(.dateTime.month(.wide).day().year()) + ", premieres vary").font(.subheadline).foregroundStyle(.white.opacity(0.88)).lineLimit(1).minimumScaleFactor(0.8)
+                    HomeProgressBar(value: countdown.progress, height: 4).environment(\.colorScheme, .dark).padding(.top, 12)
+                }.padding(18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }.accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(countdown.days) days, \(countdown.hours) hours and \(countdown.minutes) minutes until \(countdown.next.label)")
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("\(countdown.current.season.label) → \(countdown.next.season.label)")
-                    Spacer()
-                    Text("\(Int(countdown.progress * 100))% through this season")
-                }.font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.7))
-                GeometryReader { geometry in
-                    Capsule().fill(.white.opacity(0.12))
-                        .overlay(alignment: .leading) { Capsule().fill(LinearGradient(colors: [tint.opacity(0.4), tint], startPoint: .leading, endPoint: .trailing)).frame(width: max(4, geometry.size.width * countdown.progress)) }
-                }.frame(height: 4).accessibilityHidden(true)
-            }
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "calendar").foregroundStyle(tint)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(countdown.startsAt, format: .dateTime.month(.wide).day().year()).font(.caption.weight(.semibold))
-                    Text("Season boundary · Individual premiere dates vary").font(.caption2).foregroundStyle(.white.opacity(0.6))
-                }
-                Spacer(minLength: 0)
-            }.foregroundStyle(.white)
-        }.padding(16).background { background }.clipShape(RoundedRectangle(cornerRadius: Theme.radius))
-            .overlay { RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(tint.opacity(0.2), lineWidth: 1) }
-            .contentShape(RoundedRectangle(cornerRadius: Theme.radius))
-    }
-    private func counter(_ value: Int, label: String) -> some View {
-        VStack(spacing: 5) {
-            Text(String(format: "%02d", value)).font(.system(.title, design: .rounded, weight: .bold)).monospacedDigit()
-                .minimumScaleFactor(0.6).lineLimit(1).foregroundStyle(.white)
-            Text(label).font(.system(.caption2, design: .rounded, weight: .bold)).tracking(1).foregroundStyle(tint)
-                .minimumScaleFactor(0.6).lineLimit(1)
-        }.frame(maxWidth: .infinity).padding(.vertical, 8).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.08), lineWidth: 1) }
-    }
-    private var background: some View {
-        GeometryReader { geometry in
-            ZStack(alignment: .trailing) {
-                Color(red: 0.05, green: 0.08, blue: 0.15)
-                if let anime = artwork.first {
-                    ArtworkImage(url: anime.bannerImage.flatMap(URL.init(string:)) ?? anime.coverURL, pointSize: geometry.size.width) { $0.resizable().scaledToFill() }
-                        placeholder: { Color.clear }
-                        .frame(width: geometry.size.width, height: geometry.size.height).clipped().opacity(0.28)
-                }
-                LinearGradient(colors: [Color(red: 0.04, green: 0.07, blue: 0.14).opacity(0.85), tint.opacity(0.1)], startPoint: .leading, endPoint: .trailing)
-                RadialGradient(colors: [tint.opacity(0.18), .clear], center: .topTrailing, startRadius: 0, endRadius: geometry.size.width * 0.8)
-            }
-        }.accessibilityHidden(true)
+                .accessibilityLabel("\(countdown.next.label) begins \(words), \(Int(countdown.progress * 100)) percent through \(countdown.current.label)")
+        }
     }
 }

@@ -1,0 +1,563 @@
+import SwiftUI
+import UIKit
+import AnimeCore
+
+// The look Home, Explore and Downloads share: one large picture on top, a page
+// in that picture's color, wide headings, and plain rows under hairlines.
+
+enum Spotlight {
+    static let margin: CGFloat = 20
+    /// Between two sections of a page.
+    static let gap: CGFloat = 38
+    static let line = Color.primary.opacity(0.13)
+    /// Filled areas on a page that has a color of its own.
+    static let panel = Color.primary.opacity(0.10)
+    static let star = Color(red: 1, green: 0.82, blue: 0.40)
+    static let time = Theme.adaptive(light: UIColor(red: 0.55, green: 0.36, blue: 0, alpha: 1), dark: UIColor(red: 1, green: 0.85, blue: 0.30, alpha: 1))
+    private static func color(_ light: UInt32, _ dark: UInt32) -> Color {
+        func ink(_ value: UInt32) -> UIColor {
+            UIColor(red: CGFloat(value >> 16 & 255) / 255, green: CGFloat(value >> 8 & 255) / 255, blue: CGFloat(value & 255) / 255, alpha: 1)
+        }
+        return Theme.adaptive(light: ink(light), dark: ink(dark))
+    }
+    // One color for each thing the figures count, wherever it is counted.
+    static let watching = color(0xB07A00, 0xFFD84D)
+    static let reading = color(0x7A4FD6, 0xC5A5FF)
+    static let planned = color(0x2F6FD6, 0x8FB8FF)
+    static let finished = color(0x1F8F4E, 0x7EE0A3)
+    static let episodes = color(0xB8652F, 0xD08A5A)
+    static let chapters = color(0x2A78D6, 0x3987E5)
+    /// The header's own height, below the status bar.
+    static let header: CGFloat = 52
+    /// The page's color changing with its picture.
+    static func change(_ reduced: Bool) -> Animation { .easeInOut(duration: reduced ? 0.15 : 0.5) }
+}
+
+private struct PanelFillKey: EnvironmentKey { static let defaultValue: Color? = nil }
+extension EnvironmentValues {
+    /// What panels are filled with. Nil is the theme's surface; a page with a
+    /// color of its own asks for a see-through one.
+    var panelFill: Color? {
+        get { self[PanelFillKey.self] }
+        set { self[PanelFillKey.self] = newValue }
+    }
+}
+
+/// A filled area in whatever this page uses for one.
+private struct PanelBackground: ViewModifier {
+    @Environment(\.panelFill) private var fill
+    let radius: CGFloat
+    func body(content: Content) -> some View { content.background(fill ?? Theme.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous)) }
+}
+extension View { func panelBackground(_ radius: CGFloat = 20) -> some View { modifier(PanelBackground(radius: radius)) } }
+
+// MARK: Type
+
+/// Wide, heavy type for titles and headings, and narrow figures. Both follow
+/// the device's text size.
+private struct SpotlightType: ViewModifier {
+    @ScaledMetric private var size: CGFloat
+    private let weight: Font.Weight, width: Font.Width, tracking: CGFloat
+    init(_ size: CGFloat, weight: Font.Weight, width: Font.Width, tracking: CGFloat, relativeTo style: Font.TextStyle) {
+        _size = ScaledMetric(wrappedValue: size, relativeTo: style)
+        self.weight = weight; self.width = width; self.tracking = tracking
+    }
+    func body(content: Content) -> some View {
+        content.font(.system(size: size, weight: weight).width(width)).tracking(size * tracking)
+    }
+}
+extension View {
+    func wideText(_ size: CGFloat, weight: Font.Weight = .heavy, relativeTo style: Font.TextStyle = .title3) -> some View {
+        modifier(SpotlightType(size, weight: weight, width: .expanded, tracking: -0.018, relativeTo: style))
+    }
+    func narrowText(_ size: CGFloat, weight: Font.Weight = .bold, relativeTo style: Font.TextStyle = .title) -> some View {
+        modifier(SpotlightType(size, weight: weight, width: .condensed, tracking: -0.005, relativeTo: style))
+    }
+}
+
+// MARK: Headings, chips and buttons
+
+/// "See all" and its kind, beside a heading.
+struct SpotlightLink: View {
+    let title: String
+    var body: some View {
+        Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).lineLimit(1).fixedSize()
+            .frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle())
+    }
+}
+
+struct SpotlightChip: View {
+    let title: String
+    var symbol: String? = nil
+    var selected = false
+    var opensMenu = false
+    var body: some View {
+        HStack(spacing: 7) {
+            if let symbol { Image(systemName: symbol).imageScale(.small) }
+            Text(title).lineLimit(1)
+            if opensMenu { Image(systemName: "chevron.down").font(.caption2.weight(.bold)).accessibilityHidden(true) }
+        }.font(.subheadline.weight(.semibold)).padding(.horizontal, 15).frame(minHeight: 44)
+            .foregroundStyle(selected ? Color(uiColor: .systemBackground) : Color.primary)
+            .background(selected ? Color.primary : Spotlight.panel, in: Capsule()).contentShape(Capsule())
+    }
+}
+
+/// The main action on the picture: a wide pill in the accent color.
+struct SpotlightPill: View {
+    let title: String
+    var symbol: String? = nil
+    var body: some View {
+        HStack(spacing: 8) {
+            if let symbol { Image(systemName: symbol) }
+            Text(title).lineLimit(1).minimumScaleFactor(0.8)
+        }.font(.callout.weight(.bold)).foregroundStyle(Theme.onAccent).padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, minHeight: 50).background(Theme.accent, in: Capsule()).contentShape(Capsule())
+    }
+}
+
+/// A round action beside the pill, or on a picture.
+struct SpotlightRound: View {
+    let symbol: String
+    var size: CGFloat = 50
+    /// On a picture it needs its own dark ground.
+    var onArtwork = false
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: size * 0.36, weight: .semibold)).foregroundStyle(onArtwork ? Color.white : Color.primary)
+            .frame(width: size, height: size)
+            .background(onArtwork ? Color.black.opacity(0.45) : Color.primary.opacity(0.16), in: Circle())
+            .overlay { if onArtwork { Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1) } }
+            .contentShape(Circle())
+    }
+}
+
+/// The quiet wide button that ends a page: "Edit Home", "Customize Explore".
+struct SpotlightFootButton: View {
+    let title: String
+    let symbol: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 48).background(Spotlight.panel, in: Capsule()).contentShape(Capsule())
+        }.buttonStyle(.plain)
+    }
+}
+
+/// Four numbers in a row, and the counts of the last seven days.
+struct SpotlightFigure: View {
+    let value: Int
+    let label: String
+    let color: Color
+    var size: CGFloat = 52
+    /// The label follows the number on its line instead of standing under it.
+    var inline = false
+    var body: some View {
+        Group {
+            if inline { HStack(alignment: .firstTextBaseline, spacing: 8) { number; name } }
+            else { VStack(alignment: .leading, spacing: 2) { number; name } }
+        }.accessibilityElement(children: .combine)
+    }
+    private var number: some View { Text(value, format: .number.grouping(.never)).narrowText(size, relativeTo: .largeTitle).lineLimit(1).minimumScaleFactor(0.5) }
+    private var name: some View {
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true)
+            Text(label).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
+        }
+    }
+}
+
+// MARK: Colors from pictures
+
+/// The color a title is known by. Found once, then kept for the session.
+@MainActor enum SpotlightColor {
+    private static var known: [String: PosterAccent] = [:]
+    static func remembered(_ artwork: HomeArtwork) -> PosterAccent? { artwork.accent ?? known[artwork.key] }
+    static func find(_ artwork: HomeArtwork, extensions: MangaExtensionStore) async -> PosterAccent? {
+        if let accent = remembered(artwork) { return accent }
+        let found: PosterAccent?
+        switch artwork {
+        case .anime(let anime): found = await PosterColor.accent(for: anime)
+        case .source(let title): found = await CoverPalette.shared.color(for: title, extensions: extensions)
+        case .series(let series):
+            guard let url = series.coverURL, let bitmap = try? await ArtworkPipeline.shared.image(at: url, pixels: 128) else { return nil }
+            found = PosterColor.dominant(bitmap.image)
+        }
+        if let found, found != .fallback { known[artwork.key] = found }
+        return found
+    }
+}
+extension HomeArtwork {
+    var key: String {
+        switch self {
+        case .anime(let anime): return "anime-\(anime.id)"
+        case .source(let title): return "source-" + title.id
+        case .series(let series): return "series-\(series.id)"
+        }
+    }
+}
+
+// MARK: The picture
+
+/// The part of the screen a page has, and how tall its picture is.
+struct SpotlightViewport: Equatable {
+    var width: CGFloat = 0
+    /// The whole screen or window, counted from the very top.
+    var height: CGFloat = 0
+    /// The status bar.
+    var top: CGFloat = 0
+    init() {}
+    init(_ geometry: GeometryProxy) {
+        width = geometry.size.width; top = geometry.safeAreaInsets.top
+        height = geometry.size.height + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom
+    }
+    var isWide: Bool { width >= 640 }
+    /// Text on the picture lines up with the page below it, which stops growing
+    /// at `HomeView.maximumWidth`.
+    var inset: CGFloat { max(Spotlight.margin, (width - HomeView.maximumWidth) / 2 + Spotlight.margin) }
+    func picture(_ share: CGFloat) -> CGFloat {
+        isWide ? min(660, max(420, height * 0.58)) : min(760, max(400, height * share))
+    }
+}
+
+/// One title in the picture on top of a page.
+struct SpotlightTitle: Identifiable {
+    let id: String
+    let artwork: HomeArtwork
+    let title: String
+}
+
+@MainActor private enum SpotlightPictures {
+    /// Which picture each show uses, once its text-free artwork was looked up.
+    static var addresses: [String: URL] = [:]
+    static func key(_ anime: Anime, wide: Bool) -> String { "\(anime.id)-\(wide)" }
+    /// Tests draw the page's color instead of asking the artwork services.
+    static var skipsNetwork: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains { $0.hasPrefix("--ui-") } && !SpotlightPolishPreview.active
+        #else
+        return false
+        #endif
+    }
+    static func address(for anime: Anime, wide: Bool, store: AppStore, preferences: SeriesArtworkPreferences, cachedOnly: Bool) async -> URL? {
+        let art = cachedOnly ? await store.seriesArtwork.cachedArtwork(for: anime) : await store.seriesArtwork.spotlightArtwork(for: anime)
+        guard let art else { return nil }
+        let url = preferences.spotlightURL(artwork: art, anime: anime, landscape: wide)
+        if let url { addresses[key(anime, wide: wide)] = url }
+        return url
+    }
+    /// Reads the next pictures ahead, so choosing one shows it at once.
+    static func warm(_ artwork: HomeArtwork, wide: Bool, pixels: Int, store: AppStore, preferences: SeriesArtworkPreferences) async {
+        guard case .anime(let anime) = artwork, !skipsNetwork else { return }
+        guard let url = await address(for: anime, wide: wide, store: store, preferences: preferences, cachedOnly: false) else { return }
+        _ = try? await ArtworkPipeline.shared.image(at: url, pixels: pixels)
+    }
+}
+
+/// A title's artwork filling the top of the page: for a show, a picture without
+/// text when there is one; otherwise the cover.
+private struct SpotlightPicture: View {
+    let artwork: HomeArtwork
+    let size: CGSize
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(SeriesArtworkPreferences.bannerKey) private var bannerFallback = false
+    @AppStorage(SeriesArtworkPreferences.posterKey) private var posterFallback = false
+    @State private var picture: CGImage?
+    /// The saved artwork was looked at, so the cover may stand in.
+    @State private var checked = false
+    private var wide: Bool { size.width > size.height * 1.15 }
+    private var pixels: Int { ArtworkSizing.pixelLimit(points: Double(max(size.width, size.height)), scale: Double(displayScale)) }
+    private var shown: CGImage? {
+        if let picture { return picture }
+        guard case .anime(let anime) = artwork, let url = SpotlightPictures.addresses[SpotlightPictures.key(anime, wide: wide)] else { return nil }
+        return ArtworkPipeline.shared.remembered(url, pixels: pixels)
+    }
+    var body: some View {
+        let shown = self.shown
+        ZStack(alignment: .top) {
+            (SpotlightColor.remembered(artwork) ?? .fallback).backdrop.color
+            if let shown {
+                fill(shown).transition(.opacity)
+            } else if checked || !isAnime { cover.transition(.opacity) }
+        }.frame(width: size.width, height: size.height, alignment: .top).clipped()
+            .task(id: "\(artwork.key)-\(wide)-\(bannerFallback)-\(posterFallback)") { await load() }
+    }
+    private var isAnime: Bool { if case .anime = artwork { return true }; return false }
+    @ViewBuilder private func fill(_ image: CGImage) -> some View {
+        if wide && image.height > image.width { beside }
+        else {
+            Image(decorative: image, scale: displayScale).resizable().scaledToFill()
+                .frame(width: size.width, height: size.height, alignment: wide ? .center : .top).clipped()
+        }
+    }
+    /// The cover, large enough to fill the picture's height or width.
+    @ViewBuilder private var cover: some View {
+        if wide { beside }
+        else { HomeCover(artwork: artwork, width: max(size.width, size.height / 1.45), cornerRadius: 0).frame(width: size.width, height: size.height, alignment: .top).clipped() }
+    }
+    /// A tall cover in a wide space stands at the side, on its own color.
+    private var beside: some View {
+        let height = size.height * 0.62
+        return HomeCover(artwork: artwork, width: height / 1.45, cornerRadius: 20).shadow(color: .black.opacity(0.4), radius: 24, y: 10)
+            .padding(.trailing, size.width * 0.07).frame(width: size.width, height: size.height, alignment: .trailing)
+    }
+    private func load() async {
+        guard case .anime(let anime) = artwork else { checked = true; return }
+        guard !SpotlightPictures.skipsNetwork else { checked = true; return }
+        let preferences = SeriesArtworkPreferences(banner: bannerFallback, poster: posterFallback), wide = self.wide, pixels = self.pixels
+        if let url = await SpotlightPictures.address(for: anime, wide: wide, store: store, preferences: preferences, cachedOnly: true),
+           let bitmap = await ArtworkPipeline.shared.cachedImage(at: url, pixels: pixels), !Task.isCancelled {
+            show(bitmap.image, animated: false)
+        }
+        checked = true
+        guard !Task.isCancelled, let url = await SpotlightPictures.address(for: anime, wide: wide, store: store, preferences: preferences, cachedOnly: false),
+              let bitmap = try? await ArtworkPipeline.shared.image(at: url, pixels: pixels), !Task.isCancelled else { return }
+        show(bitmap.image, animated: picture == nil)
+    }
+    private func show(_ image: CGImage, animated: Bool) {
+        guard picture !== image else { return }
+        if animated { withAnimation(.easeOut(duration: reduceMotion ? 0.12 : 0.35)) { picture = image } } else { picture = image }
+    }
+}
+
+/// One large picture at a time, with its title and actions over it and the
+/// other titles as small covers below. Swipe, or tap a cover, to change it.
+struct SpotlightHero<Open: View, Info: View>: View {
+    let titles: [SpotlightTitle]
+    let viewport: SpotlightViewport
+    /// The picture's height, counted from the top of the screen.
+    let height: CGFloat
+    /// The page's color, which the picture fades into.
+    let fill: Color
+    let identifier: String
+    @Binding var selection: String?
+    /// The text has reached the header, which then needs its own ground.
+    @Binding var passed: Bool
+    /// The empty part of the picture, which opens the title.
+    @ViewBuilder let open: (SpotlightTitle) -> Open
+    @ViewBuilder let info: (SpotlightTitle) -> Info
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(SeriesArtworkPreferences.bannerKey) private var bannerFallback = false
+    @AppStorage(SeriesArtworkPreferences.posterKey) private var posterFallback = false
+    @State private var textHeight: CGFloat = 230
+
+    private var current: SpotlightTitle? { titles.first { $0.id == selection } ?? titles.first }
+    private var hasStrip: Bool { titles.count > 1 }
+    /// From the last button to the picture's lower edge.
+    private var below: CGFloat { hasStrip ? 54 : 20 }
+    private var change: Animation { Spotlight.change(reduceMotion) }
+
+    var body: some View {
+        let current = self.current
+        VStack(spacing: 0) {
+            pager(current)
+            if hasStrip { strip(current) }
+        }
+        .background(alignment: .top) { pictures(current) }
+        .onGeometryChange(for: Bool.self) { [limit = Spotlight.header + 2 * viewport.top - height + below + textHeight] proxy in
+            proxy.frame(in: .global).minY < limit
+        } action: { value in
+            if passed != value { withAnimation(.easeOut(duration: 0.2)) { passed = value } }
+        }
+        .accessibilityElement(children: .contain).accessibilityIdentifier(identifier)
+        // Whatever was watched or read last comes first, and is what shows until
+        // another title is chosen.
+        .onChange(of: titles.first?.id) { old, first in if selection == nil || selection == old { selection = first } }
+        .onChange(of: titles.map(\.id)) { _, ids in if let selection, !ids.contains(selection) { self.selection = ids.first } }
+        .task(id: current?.id) { await warmNeighbors() }
+    }
+    private func pager(_ current: SpotlightTitle?) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .bottom, spacing: 0) {
+                ForEach(titles) { title in
+                    let space = max(200, height - viewport.top - below)
+                    VStack(alignment: .leading, spacing: 0) {
+                        open(title).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        info(title).frame(maxWidth: viewport.isWide ? 520 : .infinity, alignment: .leading)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { value in
+                                if title.id == self.current?.id, abs(value - textHeight) > 1 { withAnimation(change) { textHeight = value } }
+                            }
+                            .padding(.horizontal, viewport.inset)
+                    }
+                    .frame(width: max(1, viewport.width), alignment: .leading)
+                    .frame(minHeight: space, idealHeight: space, alignment: .bottomLeading)
+                    .accessibilityHidden(title.id != current?.id)
+                }
+            }.scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging).scrollPosition(id: $selection, anchor: .center)
+        .scrollDisabled(titles.count < 2).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+    }
+    private func strip(_ current: SpotlightTitle?) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .bottom, spacing: 8) {
+                    ForEach(Array(titles.enumerated()), id: \.element.id) { index, title in
+                        let chosen = title.id == current?.id
+                        Button { withAnimation(AppMotion.page(reduceMotion)) { selection = title.id } } label: {
+                            HomeCover(artwork: title.artwork, width: 60, cornerRadius: 11)
+                                .overlay { if chosen { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color.primary, lineWidth: 2.5) } }
+                                .scaleEffect(chosen ? 1 : 0.84, anchor: .bottom).opacity(chosen ? 1 : 0.72)
+                                .frame(width: chosen ? 60 : 50, height: 88, alignment: .bottom).contentShape(Rectangle())
+                        }.buttonStyle(.plain).id(title.id)
+                            .accessibilityLabel(title.title).accessibilityValue("\(index + 1) of \(titles.count)")
+                            .accessibilityAddTraits(chosen ? .isSelected : []).accessibilityIdentifier(identifier + "-cover-\(index)")
+                    }
+                }.padding(.horizontal, viewport.inset)
+            }
+            .onChange(of: current?.id) { _, id in if let id { withAnimation(AppMotion.page(reduceMotion)) { proxy.scrollTo(id, anchor: .center) } } }
+        }.frame(height: 90).padding(.top, 18)
+    }
+    private func pictures(_ current: SpotlightTitle?) -> some View {
+        ZStack(alignment: .top) {
+            fill
+            if let current {
+                SpotlightPicture(artwork: current.artwork, size: CGSize(width: max(1, viewport.width), height: height))
+                    .id(current.id).transition(.opacity)
+            }
+        }
+        .frame(width: max(1, viewport.width), height: height, alignment: .top)
+        .animation(change, value: current?.id)
+        .overlay { fade }
+        // Pulling the page down stretches the picture instead of uncovering what is behind it.
+        .visualEffect { content, proxy in
+            content.scaleEffect(1 + max(0, proxy.frame(in: .global).minY) / max(1, proxy.size.height), anchor: .bottom)
+        }
+        .padding(.top, -viewport.top)
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+    /// Into the page's color, dark enough behind the text for any picture.
+    private var fade: some View {
+        let text = max(0, height - below - textHeight)
+        func at(_ y: CGFloat, _ amount: Double) -> Gradient.Stop { .init(color: .black.opacity(amount), location: min(1, max(0, y / max(1, height)))) }
+        return fill.mask {
+            LinearGradient(stops: [at(text - 150, 0), at(text - 60, 0.26), at(text - 4, 0.60), at(text + 60, 0.80), at(height - below - 30, 0.95), at(height - 6, 1)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+    }
+    private func warmNeighbors() async {
+        guard let index = titles.firstIndex(where: { $0.id == current?.id }) else { return }
+        do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+        let pixels = ArtworkSizing.pixelLimit(points: Double(max(viewport.width, height)), scale: Double(displayScale))
+        let preferences = SeriesArtworkPreferences(banner: bannerFallback, poster: posterFallback)
+        for next in [index + 1, index - 1] where titles.indices.contains(next) {
+            guard !Task.isCancelled else { return }
+            await SpotlightPictures.warm(titles[next].artwork, wide: viewport.width > height * 1.15, pixels: pixels, store: store, preferences: preferences)
+        }
+    }
+}
+
+/// What stands on the picture before the text and buttons of its title.
+struct SpotlightText: View {
+    let kicker: String?
+    let title: String
+    /// Long titles take a smaller size, so three lines are enough.
+    private var size: CGFloat { title.count <= 16 ? 38 : (title.count <= 34 ? 32 : 26) }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if let kicker { Text(kicker).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).lineLimit(1) }
+            Text(title).wideText(size, weight: .black, relativeTo: .largeTitle).lineLimit(3).minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+        }.dynamicTypeSize(...DynamicTypeSize.accessibility2).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The space the picture will take, while the first titles are on their way.
+struct SpotlightPlaceholder: View {
+    let viewport: SpotlightViewport
+    let height: CGFloat
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Capsule().fill(Spotlight.panel).frame(width: 130, height: 12)
+            RoundedRectangle(cornerRadius: 10).fill(Spotlight.panel).frame(width: 250, height: 36)
+            Capsule().fill(Spotlight.panel).frame(width: 180, height: 12)
+            Capsule().fill(Spotlight.panel).frame(maxWidth: 420).frame(height: 50)
+        }.padding(.horizontal, viewport.inset).padding(.bottom, 20)
+            .frame(maxWidth: .infinity, minHeight: max(200, height - viewport.top), alignment: .bottomLeading)
+            .accessibilityElement(children: .ignore).accessibilityLabel("Loading")
+    }
+}
+
+// MARK: The header
+
+/// Account, the page's own title and its buttons, floating over the picture.
+/// Past the picture it stands on the page's color.
+struct SpotlightHeader<Title: View, Actions: View>: View {
+    /// The picture is under the header.
+    let onPicture: Bool
+    let fill: Color
+    var refreshing = false
+    @ViewBuilder let title: () -> Title
+    @ViewBuilder let actions: () -> Actions
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        HStack(spacing: 12) {
+            AccountSwitcherButton().background { Circle().fill(Color.primary.opacity(0.12)).overlay { Circle().strokeBorder(Color.primary.opacity(0.18), lineWidth: 1) } }
+            title().frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 0) {
+                if refreshing { ProgressView().frame(width: 32, height: 44).accessibilityLabel("Refreshing") }
+                actions()
+            }
+        }
+        .padding(.leading, 16).padding(.trailing, 8).frame(minHeight: Spotlight.header)
+        .shadow(color: onPicture && scheme == .dark ? .black.opacity(0.45) : .clear, radius: 6)
+        // The header owns its whole strip: a tap between its buttons never opens
+        // what is scrolling underneath.
+        .background { Color.clear.contentShape(Rectangle()).onTapGesture {} }
+        .background {
+            shade.opacity(onPicture ? 1 : 0).ignoresSafeArea(edges: .top)
+            ground.opacity(onPicture ? 0 : 1).ignoresSafeArea(edges: .top)
+        }
+        .animation(.easeOut(duration: 0.2), value: onPicture)
+        .accessibilityElement(children: .contain)
+    }
+    /// Darkens the top of the picture, or lightens it in light appearance, so
+    /// the header and the status bar are readable on any artwork.
+    private var shade: some View {
+        let color = scheme == .dark ? Color.black : fill
+        return Color.clear.overlay(alignment: .top) {
+            LinearGradient(stops: [.init(color: color.opacity(scheme == .dark ? 0.62 : 0.9), location: 0),
+                                   .init(color: color.opacity(scheme == .dark ? 0.38 : 0.62), location: 0.5), .init(color: color.opacity(0), location: 1)],
+                           startPoint: .top, endPoint: .bottom).frame(height: 190)
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+    private var ground: some View {
+        fill.opacity(0.97).overlay(alignment: .bottom) {
+            LinearGradient(colors: [fill.opacity(0.97), fill.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 14).offset(y: 14)
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+/// The page's name in its header.
+struct SpotlightHeaderTitle: View {
+    let title: String
+    var detail: String? = nil
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.75).accessibilityAddTraits(.isHeader)
+            if let detail { Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75) }
+        }.dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
+/// An icon in the header, with the header's color.
+struct SpotlightHeaderIcon: View {
+    let symbol: String
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: 20, weight: .medium)).foregroundStyle(.primary).frame(width: 44, height: 44).contentShape(Rectangle())
+    }
+}
+
+/// Tells a page without a picture that its content moved under the header.
+struct SpotlightTopMarker: View {
+    let top: CGFloat
+    @Binding var passed: Bool
+    var body: some View {
+        Color.clear.frame(height: 1).onGeometryChange(for: Bool.self) { [top] in $0.frame(in: .global).minY < top + Spotlight.header } action: { value in
+            if passed != value { withAnimation(.easeOut(duration: 0.2)) { passed = value } }
+        }.accessibilityHidden(true)
+    }
+}

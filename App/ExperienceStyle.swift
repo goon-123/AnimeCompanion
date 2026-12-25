@@ -22,9 +22,10 @@ enum Theme {
 }
 
 struct CompanionPanel: ViewModifier {
+    @Environment(\.panelFill) private var fill
     var padding: CGFloat = 16
     func body(content: Content) -> some View {
-        content.padding(padding).background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius))
+        content.padding(padding).background(fill ?? Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius))
             .overlay { RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.border, lineWidth: 1).allowsHitTesting(false) }
     }
 }
