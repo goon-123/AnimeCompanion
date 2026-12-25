@@ -9,7 +9,7 @@ final class SafariExtensionUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.waitForExplore(timeout: 15))
         app.appTab("My Library").tap()
-        app.buttons["Account and settings"].firstMatch.tap()
+        app.openLibrarySettings()
         app.revealSettingsDestination("settings-safari-vidhub")
         let row = app.buttons["settings-safari-vidhub"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))

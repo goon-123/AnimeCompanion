@@ -62,15 +62,14 @@ final class UnifiedExploreUITests: XCTestCase {
         app.revealInContent(item); XCTAssertTrue(item.isEnabled); item.tap()
     }
     @MainActor private func chooseDesign(_ value: String, _ app: XCUIApplication) {
-        if app.buttons["media-section-anime"].exists { tap(app.buttons["explore-customize"], app) }
-        tap(app.buttons["explore-designs"], app)
+        app.openExploreControl("explore-designs")
         XCTAssertTrue(app.buttons["explore-design-" + value].waitForExistence(timeout: 10))
         app.buttons["explore-design-" + value].tap()
         app.navigationBars["Explore design"].buttons["Done"].tap()
     }
     @MainActor func testCombinedSearchOpensBothProvidersAndPaginatesIndependently() {
         let app = launch()
-        XCTAssertFalse(app.buttons["media-section-anime"].exists)
+        XCTAssertFalse(app.buttons["explore-media-anime"].exists)
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "unified-spotlight").firstMatch.waitForExistence(timeout: 15))
         capture("Unified-Discovery-Home", app)
         app.buttons["unified-explore-search"].tap()
@@ -133,13 +132,13 @@ final class UnifiedExploreUITests: XCTestCase {
         app.appTab("Explore").tap()
         app.contentSurface.swipeDown()
         chooseDesign("classic", app)
-        XCTAssertTrue(app.buttons["media-section-anime"].waitForExistence(timeout: 10))
-        app.buttons["media-section-written"].tap()
+        XCTAssertTrue(app.buttons["explore-media-anime"].waitForExistence(timeout: 10))
+        app.buttons["explore-media-written"].tap()
         XCTAssertTrue(app.buttons["mangabaka-search"].waitForExistence(timeout: 10))
         capture("Classic-Explore-Restored", app)
         app.terminate(); app.launch()
-        XCTAssertTrue(app.buttons["media-section-written"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.buttons["media-section-written"].isSelected)
+        XCTAssertTrue(app.buttons["explore-media-written"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["explore-media-written"].isSelected)
         chooseDesign("discover", app)
         XCTAssertTrue(app.buttons["unified-explore-search"].waitForExistence(timeout: 10))
     }

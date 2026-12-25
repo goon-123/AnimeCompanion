@@ -9,19 +9,17 @@ final class ExploreUpgradeTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication(); app.launch()
         resetFilters(in: app)
-        let page = app.buttons["featured-page-1"]
-        XCTAssertTrue(page.waitForExistence(timeout: 45))
-        reveal(page, in: app); page.tap()
-        XCTAssertEqual(page.value as? String, "Selected")
+        let cover = app.buttons["explore-picture-cover-1"]
+        XCTAssertTrue(cover.waitForExistence(timeout: 45))
+        reveal(cover, in: app); cover.tap()
+        assertSelected(cover)
         let details = try XCTUnwrap(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "featured-details-")).allElementsBoundByIndex.first { $0.isHittable })
         let id = String(details.identifier.dropFirst("featured-details-".count))
-        XCTAssertTrue(app.staticTexts["featured-title-\(id)"].isHittable)
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "featured-genres-\(id)").firstMatch.exists)
-        XCTAssertTrue(app.staticTexts["featured-library-\(id)"].exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "featured-title-\(id)").firstMatch.isHittable)
+        XCTAssertTrue(app.buttons["featured-add-library-\(id)"].exists)
         capture("Featured-Poster-Portrait")
-        let poster = app.buttons["featured-poster-\(id)"]
-        reveal(poster, in: app, upward: false)
-        poster.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22)).tap()
+        // The picture itself opens the show, above its name and buttons.
+        app.descendants(matching: .any).matching(identifier: "explore-picture").firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22)).tap()
         XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 35))
         XCTAssertFalse(app.buttons["Close enlarged image"].exists)
         capture("Featured-Poster-Opens-Series")
@@ -31,11 +29,11 @@ final class ExploreUpgradeTests: XCTestCase {
         XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 35))
         app.returnToBrowsing()
         XCTAssertTrue(app.waitForExplore(timeout: 10))
-        XCTAssertEqual(app.buttons["featured-page-1"].value as? String, "Selected")
+        assertSelected(cover)
         if UIDevice.current.userInterfaceIdiom == .pad {
             XCUIDevice.shared.orientation = .landscapeLeft
             reveal(app.buttons["featured-details-\(id)"], in: app)
-            XCTAssertTrue(app.staticTexts["featured-title-\(id)"].isHittable)
+            XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "featured-title-\(id)").firstMatch.isHittable)
             XCTAssertTrue(app.appTab("My Library").isHittable)
             capture("Featured-Poster-iPad-Landscape-Glass-Bar")
             XCUIDevice.shared.orientation = .portrait
@@ -97,6 +95,11 @@ final class ExploreUpgradeTests: XCTestCase {
         app.openAnimeCatalogSearch()
         app.textFields["discovery-search"].tap(); app.textFields["discovery-search"].typeText("Cowboy\n")
         XCTAssertTrue(app.buttons["discovery-entry-5"].waitForExistence(timeout: 40))
+    }
+    @MainActor
+    private func assertSelected(_ cover: XCUIElement) {
+        let chosen = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND selected == true"), object: cover)
+        XCTAssertEqual(XCTWaiter.wait(for: [chosen], timeout: 10), .completed, XCUIApplication().debugDescription)
     }
     @MainActor
     private func openFilters(in app: XCUIApplication) {

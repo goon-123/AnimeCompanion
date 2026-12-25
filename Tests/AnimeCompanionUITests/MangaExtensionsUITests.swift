@@ -9,7 +9,7 @@ final class MangaExtensionsUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.waitForExplore(timeout: 15))
         app.appTab("My Library").tap()
-        app.buttons["Account and settings"].firstMatch.tap()
+        app.openLibrarySettings()
         app.revealSettingsDestination("settings-manga-extensions")
         let row = app.buttons["settings-manga-extensions"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))

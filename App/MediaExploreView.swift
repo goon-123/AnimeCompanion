@@ -103,6 +103,7 @@ struct MediaExploreView: View {
             }
             Divider()
             Button("Customize Explore", systemImage: "slider.horizontal.3") { customizing = true }
+            Button("Explore design", systemImage: "rectangle.3.group") { designs = true }.accessibilityIdentifier("explore-designs")
             Button("Settings", systemImage: "gearshape") { settings = true }
         } label: { SpotlightHeaderIcon(symbol: "ellipsis") }.menuStyle(.button).buttonStyle(.plain).accessibilityLabel("Explore options").accessibilityIdentifier("explore-customize")
     }

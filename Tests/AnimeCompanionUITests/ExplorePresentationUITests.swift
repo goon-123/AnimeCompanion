@@ -8,21 +8,17 @@ final class ExplorePresentationUITests: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         let app = launchPreview()
-        let featuredDub = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "featured-dub-")).firstMatch
-        XCTAssertTrue(featuredDub.waitForExistence(timeout: 40))
-        reveal(featuredDub, in: app)
-        let id = String(featuredDub.identifier.dropFirst("featured-dub-".count))
-        XCTAssertTrue(app.staticTexts["featured-title-\(id)"].exists)
-        XCTAssertTrue(app.staticTexts["featured-library-\(id)"].exists)
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "featured-genres-\(id)").firstMatch.exists)
+        let open = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "featured-details-")).firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 40))
+        reveal(open, in: app)
+        let id = String(open.identifier.dropFirst("featured-details-".count))
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "featured-title-\(id)").firstMatch.exists)
+        XCTAssertTrue(app.buttons["featured-add-library-\(id)"].exists)
         assertNoEpisodeSchedules(in: app)
         capture("Explore-Simple-Featured")
 
-        let shelfDub = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-dub-")).firstMatch
+        let shelfDub = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "explore-shelf-entry-", "English dub available")).firstMatch
         reveal(shelfDub, in: app)
-        let shelfID = String(shelfDub.identifier.dropFirst("explore-dub-".count))
-        XCTAssertTrue(app.staticTexts["explore-library-\(shelfID)"].exists)
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "explore-genres-\(shelfID)").firstMatch.exists)
         XCTAssertFalse(shelfDub.label.contains("episodes not listed"))
         XCTAssertFalse(shelfDub.label.contains(" released"))
         assertNoEpisodeSchedules(in: app)
@@ -110,9 +106,8 @@ final class ExplorePresentationUITests: XCTestCase {
         selectList(in: app)
     }
 
-    /// Explore's own header opens the dub filters; the shelves then say which
-    /// filter is on, and one tap clears it. Shelf posters carry the same
-    /// rating badges as My Library.
+    /// Explore's Dubs chip opens the dub filters, then says which filter is on,
+    /// and one tap clears it. Titles in the rows say their rating.
     @MainActor
     func testExploreHeaderDubFilterShowsWhatIsActiveAndClears() throws {
         continueAfterFailure = false
@@ -122,22 +117,23 @@ final class ExplorePresentationUITests: XCTestCase {
         XCTAssertTrue(header.waitForExistence(timeout: 10))
         XCTAssertEqual(header.value as? String, "All anime")
         XCTAssertFalse(app.buttons["explore-active-dub-filters"].exists)
-        let rating = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-rating-")).firstMatch
-        XCTAssertTrue(rating.waitForExistence(timeout: 40), "Explore shelves show AniList ratings on their posters")
+        let rated = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "explore-shelf-entry-", "Rated ")).firstMatch
+        reveal(rated, in: app)
+        capture("Explore-Shelf-Ratings")
 
-        header.tap()
+        reveal(header, in: app, upward: false); header.tap()
         XCTAssertTrue(app.buttons["dub-filter-available"].waitForExistence(timeout: 10))
         app.buttons["dub-filter-available"].tap()
         app.buttons["Done"].tap()
         let active = app.buttons["explore-active-dub-filters"]
         XCTAssertTrue(active.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertTrue(active.label.contains("Dub available"), active.label)
-        XCTAssertEqual(header.value as? String, "Dub available")
         capture("Explore-Dub-Filter-Active")
 
         app.buttons["explore-clear-dub-filters"].tap()
         let cleared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: active)
         XCTAssertEqual(XCTWaiter.wait(for: [cleared], timeout: 10), .completed)
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
         XCTAssertEqual(header.value as? String, "All anime")
     }
 

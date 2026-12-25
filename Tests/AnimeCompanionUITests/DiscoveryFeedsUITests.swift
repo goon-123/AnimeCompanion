@@ -39,7 +39,7 @@ final class DiscoveryFeedsUITests: XCTestCase {
         let shortcut = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Harbor Picks")).firstMatch
         XCTAssertTrue(shortcut.waitForExistence(timeout: 10), "The feed has a shortcut on Manga Explore\n" + app.debugDescription)
         let onExplore = element(app, "discovery-feed-Harbor Picks")
-        scroll(app.scrollViews["explore-scroll"], to: onExplore, app)
+        scroll(app.scrollViews["manga-explore-scroll"], to: onExplore, app)
         capture("Explore", app)
 
         // On Home too, after a relaunch, so the feed and its pin are saved.
@@ -60,13 +60,12 @@ final class DiscoveryFeedsUITests: XCTestCase {
         capture("Feed", app)
         goBack(from: "Harbor Picks", app)
 
-        // Customize Home places it with the widgets.
+        // Edit Home places it with the widgets.
         XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["home-customize"].tap()
-        let hide = app.buttons["home-hide-feed-Harbor Picks"]
-        scroll(app.scrollViews["home-dashboard"], to: hide, app)
-        // The drag handle is an image with a label, not a button.
-        XCTAssertTrue(element(app, "home-drag-feed-Harbor Picks").exists, "A pinned feed can be dragged like a widget\n" + app.debugDescription)
+        let remove = app.buttons["home-remove-feed-Harbor Picks"]
+        scroll(element(app, "home-edit-sheet"), to: remove, app)
+        XCTAssertTrue(element(app, "home-visible-feed-Harbor Picks").exists, "A pinned feed has a row like a widget\n" + app.debugDescription)
         capture("Home-Editing", app)
         app.buttons["home-finish-editing"].tap()
     }

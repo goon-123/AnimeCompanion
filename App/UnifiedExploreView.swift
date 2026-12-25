@@ -190,6 +190,7 @@ struct UnifiedExploreView: View {
                     NavigationLink(value: DiscoveryFeedManagerRoute()) { Label("Discovery feeds", systemImage: "rectangle.stack") }
                     NavigationLink(value: MangaBakaStacksRoute()) { Label("MangaBaka Stacks", systemImage: "square.stack.3d.up") }
                     Button("Customize Explore", systemImage: "slider.horizontal.3") { customizing = true }
+                    Button("Explore design", systemImage: "rectangle.3.group") { designs = true }.accessibilityIdentifier("explore-designs")
                     Button("Settings", systemImage: "gearshape") { settings = true }
                 } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
                     .accessibilityLabel("Explore options").accessibilityIdentifier("explore-customize")

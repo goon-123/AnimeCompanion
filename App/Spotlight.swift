@@ -221,6 +221,12 @@ struct SpotlightViewport: Equatable {
     }
 }
 
+/// The page that has all of the picture's titles.
+struct SpotlightMore {
+    let label: String
+    let action: () -> Void
+}
+
 /// One title in the picture on top of a page.
 struct SpotlightTitle: Identifiable {
     let id: String
@@ -336,6 +342,8 @@ struct SpotlightHero<Open: View, Info: View>: View {
     @Binding var selection: String?
     /// The text has reached the header, which then needs its own ground.
     @Binding var passed: Bool
+    /// Where the rest of these titles are, after the last small cover.
+    var more: SpotlightMore? = nil
     /// The empty part of the picture, which opens the title.
     @ViewBuilder let open: (SpotlightTitle) -> Open
     @ViewBuilder let info: (SpotlightTitle) -> Info
@@ -408,6 +416,13 @@ struct SpotlightHero<Open: View, Info: View>: View {
                         }.buttonStyle(.plain).id(title.id)
                             .accessibilityLabel(title.title).accessibilityValue("\(index + 1) of \(titles.count)")
                             .accessibilityAddTraits(chosen ? .isSelected : []).accessibilityIdentifier(identifier + "-cover-\(index)")
+                    }
+                    if let more {
+                        Button(action: more.action) {
+                            Image(systemName: "chevron.right").font(.callout.weight(.bold)).foregroundStyle(Theme.accent)
+                                .frame(width: 50, height: 73).background(Spotlight.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .frame(height: 88, alignment: .bottom).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityLabel(more.label).accessibilityIdentifier(identifier + "-more")
                     }
                 }.padding(.horizontal, viewport.inset)
             }

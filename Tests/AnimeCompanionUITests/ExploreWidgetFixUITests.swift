@@ -5,7 +5,7 @@ import UIKit
 final class ExploreWidgetFixUITests: XCTestCase {
     @MainActor func testSeriesOpensEpisodesFirstAndCommentsHaveTwoDestinations() {
         let app = launch()
-        app.buttons["featured-poster-1"].tap()
+        app.buttons["featured-details-1"].tap()
         let comments = app.buttons["detail-floating-comments"]
         XCTAssertTrue(comments.waitForExistence(timeout: 15))
         capture("Series-Cinematic-Header")
@@ -66,15 +66,17 @@ final class ExploreWidgetFixUITests: XCTestCase {
         let spotlight = app.switches["explore-visible-catalog.spotlight"]
         setSpotlight(spotlight, to: "0")
         app.navigationBars["Customize Explore"].buttons["Done"].tap()
-        let trending = app.buttons["explore-category-trending"]
-        XCTAssertTrue(trending.waitForExistence(timeout: 10))
-        let header = app.buttons["explore-media-switch"]
+        // The season, dub and genre chips come first, then the rows.
+        let first = app.buttons["explore-season"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        let header = element("explore-media-switch", app)
         // The editor may still be sliding away.
-        let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: trending)
+        let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: first)
         XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 8), .completed,
-                       "First row \(trending.frame), header \(header.frame), page \(app.scrollViews["explore-scroll"].frame)\n" + app.debugDescription)
-        XCTAssertGreaterThanOrEqual(trending.frame.minY, header.frame.maxY - 1,
-            "A normal first row must stay below the fixed format controls")
+                       "First chip \(first.frame), header \(header.frame), page \(app.scrollViews["explore-scroll"].frame)\n" + app.debugDescription)
+        XCTAssertGreaterThanOrEqual(first.frame.minY, header.frame.maxY - 1,
+            "Without the picture the page starts below the fixed header")
+        XCTAssertFalse(element("explore-picture", app).exists)
         capture("Explore-Hidden-Spotlight-Safe-Header")
         openCustomizer(app)
         setSpotlight(spotlight, to: "1")
@@ -98,7 +100,7 @@ final class ExploreWidgetFixUITests: XCTestCase {
         app.launchArguments = ["--ui-phase2-preview", "--ui-catalog-loading-preview", "--ui-reset-content-preferences"]
         app.launch()
         XCTAssertTrue(app.buttons["explore-customize"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.buttons["featured-poster-1"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["featured-details-1"].waitForExistence(timeout: 20))
         return app
     }
     @MainActor private func openCustomizer(_ app: XCUIApplication) {
@@ -109,12 +111,15 @@ final class ExploreWidgetFixUITests: XCTestCase {
         XCTAssertTrue(app.buttons["explore-add-widgets"].exists)
     }
     @MainActor private func assertNoSpotlightGap(_ app: XCUIApplication) {
-        let poster = app.buttons["featured-poster-1"]
-        XCTAssertTrue(poster.waitForExistence(timeout: 15))
-        let header = app.buttons["explore-media-switch"]
-        XCTAssertGreaterThan(poster.frame.height, 300)
-        XCTAssertLessThanOrEqual(poster.frame.minY, header.frame.maxY + 1,
-            "Spotlight must touch or extend behind the fixed format controls")
+        let picture = element("explore-picture", app)
+        XCTAssertTrue(picture.waitForExistence(timeout: 15))
+        let header = element("explore-media-switch", app)
+        XCTAssertGreaterThan(picture.frame.height, 300)
+        XCTAssertLessThanOrEqual(picture.frame.minY, header.frame.maxY + 1,
+            "The picture must touch or extend behind the fixed header")
+    }
+    @MainActor private func element(_ id: String, _ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
     @MainActor private func revealInEditor(_ item: XCUIElement, _ app: XCUIApplication) {
         for _ in 0..<8 {

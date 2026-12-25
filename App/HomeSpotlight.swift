@@ -41,6 +41,7 @@ struct HomeSpotlight: View {
     @EnvironmentObject private var books: MangaBakaStore
     @EnvironmentObject private var links: MangaSourceLinkStore
     @EnvironmentObject private var extensions: MangaExtensionStore
+    @EnvironmentObject private var navigation: AppNavigationStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(HomePageColor.rememberedKey) private var remembered = ""
     @AppStorage(HomeReadingWidget.sourceKey) private var showsSource = true
@@ -78,7 +79,8 @@ struct HomeSpotlight: View {
         VStack(alignment: .leading, spacing: 0) {
             if !items.isEmpty {
                 SpotlightHero(titles: items.map { SpotlightTitle(id: $0.id, artwork: $0.artwork, title: $0.title) }, viewport: viewport, height: height,
-                              fill: fill, identifier: "home-picture", selection: $selection, passed: $passed) { title in
+                              fill: fill, identifier: "home-picture", selection: $selection, passed: $passed,
+                              more: SpotlightMore(label: "See all in My Library") { navigation.open(.library) }) { title in
                     if let item = known[title.id] { seriesLink(item) { Color.clear.contentShape(Rectangle()) }.accessibilityHidden(true) }
                 } info: { title in
                     if let item = known[title.id] { info(item) }

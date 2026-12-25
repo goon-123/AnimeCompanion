@@ -24,21 +24,21 @@ final class TabResponsivenessUITests: XCTestCase {
         }
         let metrics = XCTAttachment(string: String(decoding: try JSONSerialization.data(withJSONObject: measurements, options: [.prettyPrinted, .sortedKeys]), as: UTF8.self))
         metrics.name = "Owned-native-tab-timings-and-frame-gaps"; metrics.lifetime = .keepAlways; add(metrics)
-        let firstAnime = app.buttons["featured-poster-1"]
+        let firstAnime = app.buttons["featured-details-1"]
         XCTAssertTrue(firstAnime.waitForExistence(timeout: 20))
-        let switcher = app.buttons["explore-media-switch"]
-        // Exercise the full target, outside the circular glyph/glass content.
-        switcher.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.08)).tap()
+        let anime = app.buttons["explore-media-anime"], reading = app.buttons["explore-media-written"]
+        // Exercise the full target, outside the word itself.
+        reading.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.12)).tap()
         let spotlight = app.descendants(matching: .any).matching(identifier: "reading-spotlight").firstMatch
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Ready"), object: spotlight)
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed)
+        XCTAssertTrue(spotlight.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(reading.isSelected)
         let firstFrame = spotlight.frame
         capture("Reading-Spotlight-Ready", app)
-        switcher.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.92)).tap()
+        anime.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.88)).tap()
         XCTAssertTrue(firstAnime.isHittable, "Returning to Anime must not recreate an empty catalog")
         XCTAssertFalse(app.scrollViews["anime-detail-scroll"].exists, "Header taps must not open an entry behind the switch")
-        switcher.tap()
-        XCTAssertEqual(spotlight.value as? String, "Ready")
+        reading.tap()
+        XCTAssertTrue(spotlight.exists, "The manga page must not load again")
         XCTAssertEqual(spotlight.frame.minY, firstFrame.minY, accuracy: 1)
         XCTAssertEqual(spotlight.frame.height, firstFrame.height, accuracy: 1)
         capture("Reading-Spotlight-Retained", app)

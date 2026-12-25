@@ -271,7 +271,8 @@ extension XCUIApplication {
             if buttons[id].exists && buttons[id].isHittable { buttons[id].tap(); return }
         }
         options.tap()
-        let labels = ["explore-display-options": "Display options", "explore-dub-filter-toolbar": "Dub filters", "explore-settings": "Settings", "explore-season": "Browse seasons"]
+        let labels = ["explore-display-options": "Display options", "explore-dub-filter-toolbar": "Dub filters", "explore-settings": "Settings", "explore-season": "Browse seasons",
+                      "explore-designs": "Explore design"]
         let action = buttons[id].exists ? buttons[id].firstMatch : buttons[labels[id] ?? id].firstMatch
         XCTAssertTrue(action.waitForExistence(timeout: 10)); action.tap()
     }
