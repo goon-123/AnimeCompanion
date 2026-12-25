@@ -45,7 +45,10 @@ final class MangaBakaTrackingUITests: XCTestCase {
         capture("Saved-Linked-And-Tracked", app)
 
         // The filter shows only linked series that aren't in the list.
-        app.revealLibraryControl("saved-filter-Linked, not in list").tap()
+        if XCUIApplication.isPhone {
+            app.revealLibraryControl("saved-filter").tap()
+            app.tapMenuItem("Linked, not in list (1)")
+        } else { app.revealLibraryControl("saved-filter-Linked, not in list").tap() }
         app.closeLibraryControls()
         XCTAssertTrue(lanterns.waitForExistence(timeout: 10))
         XCTAssertFalse(harbor.exists); XCTAssertFalse(orbit.exists)

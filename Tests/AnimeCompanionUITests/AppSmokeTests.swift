@@ -73,6 +73,7 @@ final class AppSmokeTests: XCTestCase {
         app.terminate(); app.launch()
         app.appTab("My Library").tap()
         XCTAssertTrue(entry.waitForExistence(timeout: 35))
+        if XCUIApplication.isPhone { app.openLibraryList("library-status-CURRENT") }
         app.assertLibraryLayout("Grid")
         app.assertLibraryColumns(3)
         app.assertLibraryOrder("AniList rating")
@@ -176,7 +177,7 @@ final class AppSmokeTests: XCTestCase {
         XCTAssertTrue(app.appTab("My Library").waitForExistence(timeout: 20))
         app.appTab("My Library").tap()
         XCTAssertTrue(app.buttons["library-entry-1"].waitForExistence(timeout: 35))
-        XCTAssertTrue(app.buttons["library-search-open"].exists)
+        XCTAssertTrue(XCUIApplication.isPhone ? app.textFields["library-search"].exists : app.buttons["library-search-open"].exists)
         XCTAssertTrue(app.buttons["library-status-CURRENT"].exists)
         capture("My-Library-Reference")
 
@@ -214,7 +215,7 @@ final class AppSmokeTests: XCTestCase {
             tab.tap()
             let navigationTitle = title == "News" ? "Anime News" : title == "Schedule" ? "Weekly schedule" : title
             if title == "Explore" { XCTAssertTrue(app.waitForExplore(timeout: 10)) }
-            else if title == "My Library" { XCTAssertTrue(app.buttons["library-section"].waitForExistence(timeout: 10)) }
+            else if title == "My Library" { XCTAssertTrue(app.librarySection.waitForExistence(timeout: 10)) }
             else { XCTAssertTrue(app.navigationBars[navigationTitle].waitForExistence(timeout: 10)) }
             if title == "Explore" { waitForLoadingToFinish("Finding your season…", in: app) }
             if title == "Schedule" { waitForLoadingToFinish("Loading releases…", in: app) }
@@ -234,7 +235,7 @@ final class AppSmokeTests: XCTestCase {
         XCTAssertFalse(app.switches["settings-mature-stories"].exists)
         capture("Settings")
         app.closeSettings()
-        XCTAssertTrue(app.buttons["library-section"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.librarySection.waitForExistence(timeout: 10))
     }
 
     @MainActor

@@ -100,6 +100,8 @@ final class ExperienceRedesignUITests: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 5)); alert.textFields.firstMatch.typeText("Evening queue"); alert.buttons["Save"].tap()
         XCTAssertTrue(view.waitForExistence(timeout: 5))
         app.navigationBars["Saved views"].buttons.firstMatch.tap(); app.closeLibraryControls()
+        if XCUIApplication.isPhone { app.openLibraryList("combined-library-status-planned") }
+        else {
         // The statuses are a row at the bottom that scrolls sideways.
         let planned = app.buttons["combined-library-status-planned"]
         XCTAssertTrue(planned.waitForExistence(timeout: 10))
@@ -109,8 +111,10 @@ final class ExperienceRedesignUITests: XCTestCase {
                                                                   withVelocity: .slow, thenHoldForDuration: 0.05)
         }
         planned.tap(); XCTAssertTrue(planned.isSelected)
+        }
         app.revealLibraryControl("library-saved-views").tap(); view.tap()
-        XCTAssertTrue(app.buttons["combined-library-status-active"].isSelected)
+        if XCUIApplication.isPhone { XCTAssertTrue(app.navigationBars["In progress"].waitForExistence(timeout: 10), app.debugDescription) }
+        else { XCTAssertTrue(app.buttons["combined-library-status-active"].isSelected) }
         capture("Redesign-Library-Saved-View")
         app.terminate(); app.launchArguments.removeAll { $0 == "--ui-reset-content-preferences" }; app.launch()
         XCTAssertTrue(app.buttons["home-customize"].waitForExistence(timeout: 15)); app.appTab("My Library").tap()

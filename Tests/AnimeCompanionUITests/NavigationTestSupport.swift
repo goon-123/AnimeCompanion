@@ -40,12 +40,22 @@ extension XCUIApplication {
 
     // MARK: My Library
 
-    /// "All", "Anime", "Manga & Novels" or "Local", from the button that starts
-    /// the bar above the tabs.
+    /// iPhone shows My Library as shelves with a page for each list, and its
+    /// options as plain rows. iPad has the wall of covers with a bar below.
+    @MainActor static var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+    /// The words over iPhone's shelves, or the button that starts iPad's bar.
+    @MainActor var librarySection: XCUIElement { Self.isPhone ? segmentedControls["library-section"] : buttons["library-section"] }
+    /// "All", "Anime", "Manga & Novels" or "Local".
     @MainActor func openLibrarySection(_ title: String) {
-        let menu = buttons["library-section"]
+        let menu = librarySection
         leavePages(until: menu)
         XCTAssertTrue(menu.waitForExistence(timeout: 15), debugDescription)
+        if Self.isPhone {
+            let choice = menu.buttons[title == "Manga & Novels" ? "Reading" : title]
+            if !(choice.exists && choice.isHittable) { revealInContent(choice, upward: false) }
+            if !choice.isSelected { choice.tap() }
+            assertLibrarySection(title); return
+        }
         if menu.value as? String == title { return }
         let ids = ["All": "all", "Anime": "anime", "Manga & Novels": "written", "Local": "saved"]
         menu.tap()
@@ -54,8 +64,63 @@ extension XCUIApplication {
         assertLibrarySection(title)
     }
     @MainActor func assertLibrarySection(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+        if Self.isPhone {
+            let choice = librarySection.buttons[title == "Manga & Novels" ? "Reading" : title]
+            let shown = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in choice.exists && choice.isSelected }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 15), .completed, "My Library isn't on \(title)\n" + debugDescription, file: file, line: line)
+            return
+        }
         let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND value == %@", title), object: buttons["library-section"])
         XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 15), .completed, "My Library isn't on \(title)\n" + debugDescription, file: file, line: line)
+    }
+    /// One list, by its identifier such as "library-status-CURRENT": the page
+    /// behind its shelf on iPhone, its word in the bar on iPad.
+    @MainActor func openLibraryList(_ id: String) {
+        let list = buttons[id].firstMatch
+        if Self.isPhone {
+            leavePages(until: librarySection)
+            XCTAssertTrue(librarySection.exists, debugDescription)
+            revealInContent(list); list.tap()
+            XCTAssertTrue(librarySection.waitForNonExistence(timeout: 10), "\(id) has a page of its own\n" + debugDescription)
+            XCTAssertTrue(searchFields.firstMatch.waitForExistence(timeout: 10), debugDescription)
+        } else {
+            XCTAssertTrue(list.waitForExistence(timeout: 10), debugDescription); list.tap()
+            XCTAssertTrue(list.isSelected, debugDescription)
+        }
+    }
+    /// The list the library opens on: iPhone's first shelf, iPad's chosen word.
+    @MainActor func assertFirstLibraryList(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+        let list = buttons[id].firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 15), debugDescription, file: file, line: line)
+        guard Self.isPhone else { return XCTAssertTrue(list.isSelected, debugDescription, file: file, line: line) }
+        let all = buttons.matching(NSPredicate(format: "label BEGINSWITH 'See all, '")).allElementsBoundByIndex
+        let first = all.min { $0.frame.minY < $1.frame.minY }
+        XCTAssertEqual(first?.identifier, id, debugDescription, file: file, line: line)
+    }
+    /// Covers or a list, and how many in a row, are for the page of one list on iPhone.
+    @MainActor private func openFirstListOnPhone() {
+        guard Self.isPhone, librarySection.exists else { return }
+        let local = librarySection.buttons["Local"].isSelected
+        let first = local ? buttons["saved-category-all"].firstMatch : buttons.matching(NSPredicate(format: "label BEGINSWITH 'See all, '")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 15), debugDescription)
+        openLibraryList(first.identifier)
+    }
+    /// Picks from a menu row in iPhone's options.
+    @MainActor private func choosePhoneOption(_ name: String, from id: String) {
+        let row = revealLibraryControl(id)
+        if !says(row, name) { row.tap(); tapMenuItem(name) }
+        let chosen = XCTNSPredicateExpectation(predicate: NSPredicate { [self] _, _ in says(row, name) }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [chosen], timeout: 10), .completed, "\(id) isn't \(name)\n" + debugDescription)
+    }
+    /// A menu row reads its choice in its label or its value.
+    @MainActor private func says(_ row: XCUIElement, _ name: String) -> Bool {
+        guard row.exists else { return false }
+        let value = row.value as? String ?? ""
+        return value == name || row.label == name || row.label.hasSuffix(", " + name) || row.staticTexts[name].exists
+    }
+    @MainActor private func assertPhoneOption(_ name: String, in id: String, file: StaticString, line: UInt) {
+        let row = revealLibraryControl(id)
+        XCTAssertTrue(says(row, name), "\(id) says \(row.label), \(row.value ?? "")", file: file, line: line)
     }
     /// Opens the controls behind the sliders button.
     @MainActor func openLibraryControls() {
@@ -72,7 +137,9 @@ extension XCUIApplication {
     /// A button inside the controls, scrolled into view.
     @MainActor @discardableResult func revealLibraryControl(_ id: String) -> XCUIElement {
         openLibraryControls()
-        let control = buttons[id].firstMatch, page = scrollViews["library-controls-page"]
+        // iPhone's options are a list, whose menu rows aren't always buttons.
+        let control = Self.isPhone ? descendants(matching: .any).matching(identifier: id).firstMatch : buttons[id].firstMatch
+        let page = Self.isPhone ? collectionViews["library-controls-page"] : scrollViews["library-controls-page"]
         for _ in 0..<8 where !(control.exists && control.isHittable) {
             let start = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)), end = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.24))
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.05)
@@ -82,12 +149,21 @@ extension XCUIApplication {
     }
     /// Covers or a list, for the section being shown.
     @MainActor func chooseLibraryLayout(_ name: String) {
+        if Self.isPhone {
+            openFirstListOnPhone()
+            choosePhoneOption(name == "Grid" ? "Covers" : "List", from: "library-layout-switch")
+            closeLibraryControls(); return
+        }
         let change = revealLibraryControl("library-layout-switch")
         // The button names the other layout.
         if change.label != (name == "Grid" ? "Show as a list" : "Show covers") { change.tap() }
         closeLibraryControls()
     }
     @MainActor func assertLibraryLayout(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        if Self.isPhone {
+            assertPhoneOption(name == "Grid" ? "Covers" : "List", in: "library-layout-switch", file: file, line: line)
+            closeLibraryControls(); return
+        }
         let change = revealLibraryControl("library-layout-switch")
         XCTAssertEqual(change.label, name == "Grid" ? "Show as a list" : "Show covers", file: file, line: line)
         closeLibraryControls()
@@ -103,12 +179,18 @@ extension XCUIApplication {
     }
     /// How many covers stand in a row; 0 is Auto.
     @MainActor func chooseLibraryColumns(_ count: Int, scope: String = "library") {
+        if Self.isPhone {
+            openFirstListOnPhone()
+            choosePhoneOption(count == 0 ? "Automatic" : "\(count)", from: scope + "-columns")
+            closeLibraryControls(); return
+        }
         let option = revealLibraryControl("\(scope)-column-option-\(count)")
         option.tap()
         XCTAssertTrue(option.isSelected, debugDescription)
         closeLibraryControls()
     }
     @MainActor func chooseLibraryOrder(_ name: String) {
+        if Self.isPhone { choosePhoneOption(name, from: "library-order"); closeLibraryControls(); return }
         let option = revealLibraryControl("library-order-" + name)
         option.tap()
         XCTAssertTrue(option.isSelected, debugDescription)
@@ -122,18 +204,28 @@ extension XCUIApplication {
         closeLibraryControls()
     }
     @MainActor func assertLibraryColumns(_ count: Int, scope: String = "library", file: StaticString = #filePath, line: UInt = #line) {
+        if Self.isPhone {
+            assertPhoneOption(count == 0 ? "Automatic" : "\(count)", in: scope + "-columns", file: file, line: line)
+            closeLibraryControls(); return
+        }
         XCTAssertTrue(revealLibraryControl("\(scope)-column-option-\(count)").isSelected, debugDescription, file: file, line: line)
         closeLibraryControls()
     }
     @MainActor func assertLibraryOrder(_ name: String, direction: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
-        let option = revealLibraryControl("library-order-" + name)
-        XCTAssertTrue(option.isSelected, debugDescription, file: file, line: line)
+        if Self.isPhone { assertPhoneOption(name, in: "library-order", file: file, line: line) }
+        else {
+            let option = revealLibraryControl("library-order-" + name)
+            XCTAssertTrue(option.isSelected, debugDescription, file: file, line: line)
+        }
         if let direction { XCTAssertEqual(buttons["library-order-direction"].value as? String, direction, file: file, line: line) }
         closeLibraryControls()
     }
-    /// The search in My Library's bar.
+    /// The search in My Library's bar, or the field over iPhone's shelves.
     @MainActor @discardableResult func openLibrarySearch(_ field: String = "library-search") -> XCUIElement {
+        // A list's own page searches from its title bar.
+        if Self.isPhone, !librarySection.exists, searchFields.firstMatch.waitForExistence(timeout: 5) { return searchFields.firstMatch }
         let search = textFields[field]
+        if Self.isPhone, !(search.exists && search.isHittable) { revealInContent(search, upward: false) }
         if !search.exists {
             let open = buttons["library-search-open"]
             XCTAssertTrue(open.waitForExistence(timeout: 10), debugDescription); open.tap()
@@ -174,7 +266,8 @@ extension XCUIApplication {
         let tile = buttons["explore-reading-" + collection]
         revealInContent(tile)
         XCTAssertTrue(tile.waitForExistence(timeout: 15)); tile.tap()
-        // The page opens on the tab used last, also by an earlier test.
+        // iPhone's Sources page has no tabs. iPad's opens on the tab used last, also by an earlier test.
+        if Self.isPhone { return }
         let sources = segmentedControls["manga-sources-tab"].buttons["Sources"]
         if collection == "sources", sources.waitForExistence(timeout: 10), !sources.isSelected { sources.tap() }
     }
@@ -403,6 +496,10 @@ extension XCUIApplication {
         for id in ["home-dashboard", "library-controls-page", "combined-library", "mangabaka-library", "manga-library", "unified-search", "unified-explore-discover", "unified-explore-posterGrid", "discovery-scroll", "library-scroll", "explore-scroll", "manga-explore-scroll", "downloads-page", "schedule-airing-scroll", "news-list"] {
             let scroll = scrollViews[id]
             if scroll.exists { return scroll }
+        }
+        for id in ["library-controls-page", "manga-sources", "manga-manage", "manga-add"] {
+            let list = collectionViews[id]
+            if list.exists { return list }
         }
         return self
     }

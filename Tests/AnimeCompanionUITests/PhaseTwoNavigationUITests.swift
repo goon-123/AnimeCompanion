@@ -20,8 +20,9 @@ final class PhaseTwoNavigationUITests: XCTestCase {
             let mode = app.buttons["schedule-week"]
             XCTAssertTrue(mode.waitForExistence(timeout: 10)); XCTAssertTrue(mode.isHittable)
             app.appTab("My Library").tap()
-            XCTAssertTrue(app.buttons["library-search-open"].waitForExistence(timeout: 10))
-            XCTAssertTrue(app.buttons["library-search-open"].isHittable)
+            let search = XCUIApplication.isPhone ? app.textFields["library-search"] : app.buttons["library-search-open"]
+            XCTAssertTrue(search.waitForExistence(timeout: 10))
+            XCTAssertTrue(search.isHittable)
             XCTAssertFalse(app.buttons["continue-watch-1"].exists)
             XCTAssertFalse(app.buttons["library-coming-up"].exists)
             app.appTab("Explore").tap()
@@ -36,7 +37,7 @@ final class PhaseTwoNavigationUITests: XCTestCase {
     func testLibraryOmitsRemovedShelvesAndWatchStillUsesAniListEpisode() throws {
         let app = launch()
         app.appTab("My Library").tap()
-        XCTAssertTrue(app.buttons["library-search-open"].waitForExistence(timeout: 15))
+        XCTAssertTrue((XCUIApplication.isPhone ? app.textFields["library-search"] : app.buttons["library-search-open"]).waitForExistence(timeout: 15))
         XCTAssertFalse(app.staticTexts["Continue Watching"].exists)
         XCTAssertFalse(app.buttons["library-coming-up"].exists)
         let entry = app.buttons["library-entry-1"]

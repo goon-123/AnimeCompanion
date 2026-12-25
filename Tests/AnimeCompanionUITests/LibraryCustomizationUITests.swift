@@ -72,7 +72,9 @@ final class LibraryCustomizationUITests: XCTestCase {
         capture("Reading-Source-Without-Manga-Tab", app)
     }
     /// Scrolling the controls with a finger that lands on a button only scrolls.
-    @MainActor func testScrollingTheControlsNeverPressesAButton() {
+    @MainActor func testScrollingTheControlsNeverPressesAButton() throws {
+        // iPhone's options are a system list, which tells a scroll from a tap by itself.
+        guard !XCUIApplication.isPhone else { throw XCTSkip("Only iPad has the panel of buttons") }
         let app = launch()
         app.appTab("My Library").tap()
         app.openLibrarySection("Anime")
@@ -96,7 +98,7 @@ final class LibraryCustomizationUITests: XCTestCase {
         let app = launch()
         app.appTab("My Library").tap()
         // Often the first launch on a new simulator, where a tap alone took a minute on iPad.
-        XCTAssertTrue(app.buttons["library-section"].waitForExistence(timeout: 60), app.debugDescription)
+        XCTAssertTrue(app.librarySection.waitForExistence(timeout: 60), app.debugDescription)
         app.openLibrarySection("Manga & Novels")
         app.chooseLibraryLayout("Grid"); capture("Reading-Library-Grid", app)
         app.chooseLibraryLayout("List"); capture("Reading-Library-List", app)

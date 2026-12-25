@@ -60,6 +60,16 @@ final class DesignTourUITests: XCTestCase {
         XCTAssertTrue(app.buttons["explore-media-anime"].waitForExistence(timeout: 20), app.debugDescription)
         scroll(app, "Explore-Anime", screens: 6)
     }
+    /// iPhone's page with anime, manga and novels together, and its novels page.
+    @MainActor func testExploreEverythingAndNovels() throws {
+        guard XCUIApplication.isPhone else { throw XCTSkip("iPad has the anime and the manga page") }
+        let app = launch()
+        app.appTab("Explore").tap()
+        let all = app.buttons["explore-media-all"]
+        XCTAssertTrue(all.waitForExistence(timeout: 20), app.debugDescription)
+        all.tap(); scroll(app, "Explore-All", screens: 7)
+        app.buttons["explore-media-novels"].tap(); scroll(app, "Explore-Novels", screens: 4)
+    }
     @MainActor func testExploreManga() {
         let app = launch()
         app.appTab("Explore").tap()
@@ -81,8 +91,12 @@ final class DesignTourUITests: XCTestCase {
     @MainActor private func library(_ section: String, dark: Bool = true, extra: [String] = []) -> XCUIApplication {
         let app = launch(dark: dark, extra: extra)
         app.appTab("My Library").tap()
-        let menu = app.buttons["library-section"]
+        let menu = app.librarySection
         XCTAssertTrue(menu.waitForExistence(timeout: 20), app.debugDescription)
+        if XCUIApplication.isPhone {
+            app.openLibrarySection(["all": "All", "anime": "Anime", "written": "Manga & Novels", "saved": "Local"][section] ?? "All")
+            return app
+        }
         menu.tap(); wait(1)
         if section == "anime" { capture("Library-Sections") }
         let choice = app.buttons["library-section-" + section]
@@ -98,28 +112,28 @@ final class DesignTourUITests: XCTestCase {
     @MainActor func testLibraryAll() {
         let app = library("all")
         scroll(app, "Library-All", screens: 2)
-        app.buttons["combined-library-status-all"].firstMatch.tap(); wait(1.5); capture("Library-All-Everything")
+        app.openLibraryList("combined-library-status-all"); wait(1.5); capture("Library-All-Everything")
         controls(app, "Library-All-Controls")
     }
     @MainActor func testLibraryAnime() {
         let app = library("anime")
         scroll(app, "Library-Anime", screens: 2)
         controls(app, "Library-Anime-Controls", screens: 3)
-        app.buttons["library-search-open"].tap(); wait(1.5); capture("Library-Anime-Search")
+        let search = app.openLibrarySearch()
+        search.tap(); wait(1.5); capture("Library-Anime-Search")
     }
     @MainActor func testLibraryManga() {
         let app = library("written")
         scroll(app, "Library-Manga", screens: 2)
         controls(app, "Library-Manga-Controls")
-        app.buttons["library-controls"].tap(); wait(1.5)
-        let list = app.buttons["Show as a list"].firstMatch
-        if list.waitForExistence(timeout: 5) { list.tap() }
-        app.buttons["library-controls-done"].tap(); wait(1.5); capture("Library-Manga-List")
+        app.chooseLibraryLayout("Grid"); wait(1.5); capture("Library-Manga-Covers")
+        app.chooseLibraryLayout("List"); wait(1.5); capture("Library-Manga-List")
     }
     @MainActor func testLibraryLocal() {
         let app = library("saved")
         scroll(app, "Library-Local", screens: 2)
         controls(app, "Library-Local-Controls", screens: 3)
+        if XCUIApplication.isPhone { app.openLibraryList("saved-category-all"); wait(1); capture("Library-Local-All-Series") }
         app.buttons["saved-series-select"].tap(); wait(1)
         for index in [0, 1] {
             let title = app.buttons["manga-saved-title-\(index)"]
@@ -131,8 +145,17 @@ final class DesignTourUITests: XCTestCase {
         let app = library("all", dark: false)
         scroll(app, "Library-Light", screens: 1)
         controls(app, "Library-Light-Controls", screens: 1)
-        app.buttons["library-section"].tap(); wait(1)
-        app.buttons["library-section-saved"].tap(); wait(2); capture("Library-Light-Local")
+        app.openLibrarySection("Local"); wait(2); capture("Library-Light-Local")
+    }
+    @MainActor func testSources() throws {
+        guard XCUIApplication.isPhone else { throw XCTSkip("iPad keeps the pages with tabs") }
+        let app = launch()
+        app.openMangaCollection("sources")
+        XCTAssertTrue(app.buttons["manga-sources-manage"].waitForExistence(timeout: 15), app.debugDescription)
+        wait(2); capture("Sources")
+        app.buttons["manga-sources-manage"].tap(); scroll(app, "Sources-Manage", screens: 2)
+        app.returnToBrowsing(); wait(1)
+        app.buttons["manga-sources-add"].tap(); wait(2); capture("Sources-Add")
     }
 
     // MARK: Downloads

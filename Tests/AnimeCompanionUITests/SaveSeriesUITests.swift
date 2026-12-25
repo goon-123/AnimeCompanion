@@ -35,8 +35,9 @@ final class SaveSeriesUITests: XCTestCase {
 
         // My Library has it in the category without a refresh or a relaunch.
         app.openMangaCollection("saved")
-        let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", category)).firstMatch
-        XCTAssertTrue(chip.waitForExistence(timeout: 15), app.debugDescription); chip.tap()
+        // The category's word in iPad's bar, or its shelf's "See all" on iPhone.
+        let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", (XCUIApplication.isPhone ? "See all, " : "") + category)).firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 15), app.debugDescription); app.revealInContent(chip); chip.tap()
         XCTAssertTrue(app.buttons["manga-saved-title-0"].waitForExistence(timeout: 10), app.debugDescription)
         capture("Saved-In-Category", app)
     }
@@ -103,7 +104,7 @@ final class SaveSeriesUITests: XCTestCase {
     @MainActor @discardableResult private func browse(_ app: XCUIApplication) -> XCUIApplication {
         app.openMangaCollection("sources")
         let tabs = app.segmentedControls["manga-sources-tab"].buttons.firstMatch
-        if tabs.waitForExistence(timeout: 5), !tabs.isSelected { tabs.tap() }
+        if !XCUIApplication.isPhone, tabs.waitForExistence(timeout: 5), !tabs.isSelected { tabs.tap() }
         let source = app.buttons["manga-source-preview-en"]
         XCTAssertTrue(source.waitForExistence(timeout: 20), app.debugDescription); source.tap()
         XCTAssertTrue(app.buttons["manga-title-0"].waitForExistence(timeout: 20), app.debugDescription)

@@ -99,8 +99,13 @@ final class MangaBrowsingUITests: XCTestCase {
         let iconID = "manga-icon-loaded-eu.kanade.tachiyomi.extension.en.webtoonpreview"
         XCTAssertTrue(app.images[iconID].firstMatch.waitForExistence(timeout: 15))
         capture("Source-Icon", app)
-        app.buttons["local-reading-options"].tap()
-        app.buttons["Manage sources"].tap()
+        if XCUIApplication.isPhone {
+            app.buttons["manga-sources-manage"].tap()
+            XCTAssertTrue(app.navigationBars["Manage sources"].waitForExistence(timeout: 10), app.debugDescription)
+        } else {
+            app.buttons["local-reading-options"].tap()
+            app.buttons["Manage sources"].tap()
+        }
         let icon = app.images[iconID].firstMatch
         for _ in 0..<5 where !icon.isHittable { app.swipeUp() }
         XCTAssertTrue(icon.waitForExistence(timeout: 10))
@@ -167,6 +172,7 @@ final class MangaBrowsingUITests: XCTestCase {
     @MainActor
     func testCheckSourcesReadsEachListedSourceAndOffersAShareableReport() {
         let app = launch()
+        if XCUIApplication.isPhone { app.buttons["manga-sources-manage"].tap() }
         let card = app.buttons["manga-check-sources"]
         XCTAssertTrue(card.waitForExistence(timeout: 10)); app.revealInContent(card); card.tap()
         let run = app.buttons["source-check-all-run"]
@@ -187,10 +193,12 @@ final class MangaBrowsingUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.waitForExplore(timeout: 15))
         app.openMangaCollection("sources")
-        // The page remembers its tab, and another test may have left it on Extensions.
-        let tabs = app.segmentedControls["manga-sources-tab"]
-        XCTAssertTrue(tabs.waitForExistence(timeout: 15))
-        if !tabs.buttons.element(boundBy: 0).isSelected { tabs.buttons.element(boundBy: 0).tap() }
+        if !XCUIApplication.isPhone {
+            // The page remembers its tab, and another test may have left it on Extensions.
+            let tabs = app.segmentedControls["manga-sources-tab"]
+            XCTAssertTrue(tabs.waitForExistence(timeout: 15))
+            if !tabs.buttons.element(boundBy: 0).isSelected { tabs.buttons.element(boundBy: 0).tap() }
+        }
         XCTAssertTrue(app.buttons["manga-source-preview-en"].waitForExistence(timeout: 15))
         return app
     }
