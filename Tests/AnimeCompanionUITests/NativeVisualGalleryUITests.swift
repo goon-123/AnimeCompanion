@@ -61,6 +61,7 @@ final class NativeVisualGalleryUITests: XCTestCase {
         app.appTab("My Library").tap()
         let title = app.buttons["library-entry-1"]
         app.revealInContent(title); title.tap()
+        app.openAnimeInfo()
         let visuals = app.buttons["Open full artwork gallery"]
         app.revealInContent(visuals); visuals.tap()
         waitForLabel("2 images", on: app.staticTexts["visuals-image-count"])

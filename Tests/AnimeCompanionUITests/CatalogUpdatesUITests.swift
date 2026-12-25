@@ -8,7 +8,7 @@ final class CatalogUpdatesUITests: XCTestCase {
         let skeleton = app.descendants(matching: .any).matching(identifier: "explore-loading").firstMatch
         XCTAssertTrue(skeleton.waitForExistence(timeout: 2))
         capture("Loading-Placeholder", app)
-        let title = app.staticTexts["featured-title-1"]
+        let title = app.descendants(matching: .any).matching(identifier: "featured-title-1").firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 15))
         let settled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: skeleton)
         XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 10), .completed)
@@ -26,6 +26,7 @@ final class CatalogUpdatesUITests: XCTestCase {
         XCTAssertTrue(app.scrollViews["anime-detail-scroll"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.segmentedControls["metadata-source-picker"].exists)
         XCTAssertFalse(app.buttons["LiveChart.me"].exists)
+        app.openAnimeInfo()
         let schedule = app.buttons["detail-episodes-dubbed"]
         app.revealInContent(schedule); schedule.tap()
         XCTAssertTrue(app.navigationBars["English dub"].waitForExistence(timeout: 10))
@@ -65,6 +66,7 @@ final class CatalogUpdatesUITests: XCTestCase {
         XCTAssertTrue(details.isHittable); details.tap()
         XCTAssertTrue(app.scrollViews["anime-detail-scroll"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["detail-title"].waitForExistence(timeout: 10))
+        app.openAnimeInfo()
         let related = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Phase 2 title 5")).firstMatch
         app.revealInContent(related); related.tap()
         let title = app.staticTexts["detail-title"]

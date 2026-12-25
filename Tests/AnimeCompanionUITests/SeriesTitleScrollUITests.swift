@@ -3,7 +3,7 @@ import XCTest
 final class SeriesTitleScrollUITests: XCTestCase {
     @MainActor func testMangaBakaTitleHidesDownAndReappearsOnReverseScroll() {
         let app = launch(["--ui-customization-preview", "--ui-unified-preview"])
-        app.buttons["unified-explore-search"].tap()
+        XCTAssertTrue(app.waitForExplore(timeout: 20)); app.openExploreSearch()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 15)); field.tap(); field.typeText("harbor\n")
         let series = app.buttons["explore-story-mangabaka:73"]
