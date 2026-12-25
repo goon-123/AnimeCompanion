@@ -23,6 +23,7 @@ UI tests: after the IPA
   Hidden gems, Trending anime and Last season start hidden and can be turned on.
 - **Display options (iPhone)**: the settings for the large picture are gone, because
   Explore no longer has one.
+- **Add-ons**: Remove on an installed add-on no longer opens its setup page as well.
 
 ### Checklist
 
@@ -36,6 +37,8 @@ UI tests: after the IPA
 6. "…" on Anime: pick another season and a dub filter; both show on top and clear.
 7. "Customize this page" on both: hide, move and add rows, and turn on Hidden gems.
 8. iPad: Explore and the feed editor look the same as before.
+9. Settings, Sources & playback, Stremio add-ons: open "Details & management" on an
+   add-on. Configure opens its page, and Remove only removes it.
 
 ---
 

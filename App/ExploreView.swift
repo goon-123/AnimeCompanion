@@ -192,10 +192,10 @@ struct ExploreView: View {
     /// The tiles show titles this page already has. Only a kind it has none of is looked up.
     private func fillCovers() async {
         guard shown != nil || error != nil else { return }
+        let store = self.store
         let listed = [DiscoveryCategory.trending, .topRated, .seasonal, .upcoming, .previousSeason].flatMap { shown?.media(for: $0) ?? [] }.filter { store.isVisible($0) }
         var known: [String: HomeArtwork] = [:]
         for value in Self.kinds { known[value.kind.id] = listed.first { $0.format.map(value.formats.contains) == true }.map(HomeArtwork.anime) }
-        let store = self.store
         await covers.fill(Self.kinds.map(\.kind.id), key: "\(store.includeAdult)", known: known) { id in
             guard let formats = Self.kinds.first(where: { $0.kind.id == id })?.formats,
                   let page = try? await store.aniList.browse(DiscoveryFilters(formats: formats)) else { return nil }
