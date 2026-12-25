@@ -27,7 +27,7 @@ final class PolishedDesignUITests: XCTestCase {
         let detailTags = app.descendants(matching: .any).matching(identifier: "detail-genres-1").firstMatch
         XCTAssertTrue(detailTags.waitForExistence(timeout: 45)); reveal(detailTags, in: app)
         detailTags.buttons["genre-1-Action"].tap()
-        assertGenre("Action", from: "My Library", in: app)
+        assertGenre("Action", from: nil, in: app)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "discovery-entry-")).firstMatch.waitForExistence(timeout: 45))
         capture("Detail-Genre-Shortcut")
     }
@@ -129,14 +129,18 @@ final class PolishedDesignUITests: XCTestCase {
         XCTAssertTrue(source.waitForExistence(timeout: 15)); source.tap()
         XCTAssertTrue(app.staticTexts["Preview launch · Episode 9"].waitForExistence(timeout: 10))
         app.buttons["Done"].tap()
-        let progress = app.buttons["tracking-set-episode"]
-        reveal(progress, in: app); XCTAssertTrue(progress.label.contains("8 / 26"))
-        XCTAssertFalse(app.buttons["expand-synopsis"].exists)
+        // More Info counts the episodes; the dubbed count opens the dub schedule.
+        app.openAnimeInfo()
+        let watched = app.descendants(matching: .any).matching(identifier: "detail-episodes-watched").firstMatch
+        reveal(watched, in: app); XCTAssertEqual(watched.label, "Watched: 8")
+        app.buttons["detail-episodes-dubbed"].tap()
+        XCTAssertTrue(app.navigationBars["English dub"].waitForExistence(timeout: 10))
         let dub = app.staticTexts["detail-dub-count"]
-        reveal(dub, in: app)
+        XCTAssertTrue(dub.waitForExistence(timeout: 15), app.debugDescription)
         let count = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "26/26"), object: dub)
         XCTAssertEqual(XCTWaiter.wait(for: [count], timeout: 35), .completed)
         capture("Details-Dub-Counts-And-Schedule")
+        app.navigationBars["English dub"].buttons.firstMatch.tap()
         if UIDevice.current.userInterfaceIdiom == .pad {
             XCUIDevice.shared.orientation = .landscapeLeft
             app.openAnimeActions()
@@ -146,8 +150,7 @@ final class PolishedDesignUITests: XCTestCase {
             app.dismissAnimeActions()
             XCUIDevice.shared.orientation = .portrait
         }
-        reveal(cover, in: app, upward: false); cover.tap()
-        XCTAssertTrue(app.buttons["Close enlarged image"].waitForExistence(timeout: 10)); app.buttons["Close enlarged image"].tap()
+        reveal(cover, in: app, upward: false); app.enlargeCover(); app.buttons["Close enlarged image"].tap()
     }
 
     @MainActor
@@ -172,7 +175,7 @@ final class PolishedDesignUITests: XCTestCase {
         XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 45))
         let tags = app.descendants(matching: .any).matching(identifier: "detail-genres-1").firstMatch
         reveal(tags, in: app); tags.buttons["genre-1-Action"].tap()
-        assertGenre("Action", from: "Home", in: app)
+        assertGenre("Action", from: nil, in: app)
         app.returnToBrowsing()
         XCTAssertTrue(app.buttons["detail-options"].waitForExistence(timeout: 10), "Back returns to the series the genre was opened from")
         app.returnToBrowsing()
@@ -194,13 +197,14 @@ final class PolishedDesignUITests: XCTestCase {
         app.chooseLibraryLayout("List")
         return app
     }
-    @MainActor private func assertGenre(_ name: String, from tab: String = "Explore", in app: XCUIApplication) {
+    @MainActor private func assertGenre(_ name: String, from tab: String? = "Explore", in app: XCUIApplication) {
         XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 15), "The \(name) page did not open\n" + app.debugDescription)
         // The phone tab bar reports the selected tab. On iPad the sidebar folds
         // away once a page opens and the top tab buttons carry no selected trait;
         // there the genre page itself shows Explore is open, as it lives only in
         // Explore's navigation stack.
-        if UIDevice.current.userInterfaceIdiom != .pad { XCTAssertTrue(app.appTab(tab).isSelected, "The genre opens in the tab it was tapped in") }
+        // Over a series there is no tab bar, as on the series itself.
+        if let tab, UIDevice.current.userInterfaceIdiom != .pad { XCTAssertTrue(app.appTab(tab).isSelected, "The genre opens in the tab it was tapped in") }
         let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", name), object: app.buttons["discovery-genre"])
         XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 10), .completed, "The opened page must apply the tapped genre, not retain old filters")
         XCTAssertEqual(app.buttons["discovery-year"].label, "Year")

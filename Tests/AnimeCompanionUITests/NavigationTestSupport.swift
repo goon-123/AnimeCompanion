@@ -485,6 +485,15 @@ extension XCUIApplication {
         XCTAssertTrue(row.waitForExistence(timeout: 5), "Missing \(id)\n" + debugDescription)
         return row
     }
+    /// Enlarges a series cover. It answers once its artwork is there.
+    @MainActor func enlargeCover() {
+        let cover = buttons["expand-anime-cover"]
+        XCTAssertTrue(cover.waitForExistence(timeout: 35), debugDescription)
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: cover)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed, debugDescription)
+        cover.tap()
+        XCTAssertTrue(buttons["Close enlarged image"].waitForExistence(timeout: 15), debugDescription)
+    }
     /// Flips a labelled switch. The whole row is the switch, but only its thumb
     /// answers a tap, and on iPad the middle of the row does nothing.
     @MainActor func flip(_ toggle: XCUIElement, to value: String) {
