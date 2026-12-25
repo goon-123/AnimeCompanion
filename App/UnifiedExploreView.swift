@@ -105,7 +105,7 @@ struct UnifiedExploreView: View {
                     DiscoveryDataNote()
                     MangaBakaAttribution()
                 }.font(.caption).foregroundStyle(.secondary)
-            }.padding(20).padding(.bottom, 20).frame(maxWidth: 1180).frame(maxWidth: .infinity)
+            }.environment(\.homeShelfInset, Spotlight.margin).padding(Spotlight.margin).padding(.bottom, 20).frame(maxWidth: 1180).frame(maxWidth: .infinity)
         }.background(Theme.background).navigationTitle("Explore").navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
             .accessibilityIdentifier("unified-explore-" + design.rawValue)

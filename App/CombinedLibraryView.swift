@@ -46,6 +46,11 @@ struct CombinedLibraryView: View {
                        searchIdentifier: "combined-library-search") { LibraryUndoMessage() }
         }
         .environment(\.showsListStatus, page.combined == .all)
+        .onChange(of: page.request, initial: true) { _, request in
+            guard request == .sync else { return }
+            page.request = nil
+            Task { await refreshLibrary() }
+        }
         .task(id: "\(reading.connected)-\(reading.connectionID)-\(reading.revision)") { await loadReading() }
         .task(id: "\(anime.isSignedIn)-\(anime.entries.count)") { await loadDubs() }
         .task(id: dubs.revision) { applyDubs() }
@@ -151,7 +156,7 @@ struct CombinedLibraryView: View {
             }
         }
     }
-    private func airing(_ media: Anime, entry: LibraryEntry) -> LibraryAiringProgress {
+    private func airing(_ media: Anime, entry: LibraryEntry) -> LibraryAiringProgress? {
         LibraryAiringProgress(anime: media, watched: entry.progressValue, source: anime.airingProgressSource, dub: dubProgress[media.id],
                               nextDub: dubEvents.first { $0.anime.id == media.id && ($0.date ?? .distantPast) > now }, now: now)
     }

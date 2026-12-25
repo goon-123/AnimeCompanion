@@ -531,7 +531,7 @@ private struct DownloadBar: View {
     /// A title without a picture stands in for a show nobody knows.
     func anime(_ item: OfflineDownload, store: AppStore) -> Anime {
         if let id = item.animeID, let anime = known(id, store: store) { return anime }
-        return Self.blank(id: item.animeID ?? -1 - abs(item.title.hashValue % 1_000_000), title: item.title)
+        return Anime(id: item.animeID ?? -1 - abs(item.title.hashValue % 1_000_000), title: item.title)
     }
     func load(_ ids: [Int], store: AppStore) async {
         let missing = Set(ids).filter { known($0, store: store) == nil && !asked.contains($0) }
@@ -542,11 +542,6 @@ private struct DownloadBar: View {
         revision += 1
         let wanted = Set(ids), kept = found.values.filter { wanted.contains($0.id) }, file = file
         Task.detached(priority: .utility) { try? JSONEncoder().encode(Array(kept)).write(to: file, options: .atomic) }
-    }
-    private static func blank(id: Int, title: String) -> Anime {
-        let record: [String: Any] = ["id": id, "title": ["english": title]]
-        // Always valid: an ID and a title are all a show needs.
-        return try! JSONDecoder().decode(Anime.self, from: JSONSerialization.data(withJSONObject: record))
     }
 }
 

@@ -137,7 +137,7 @@ struct SavedCategoryEditor: View {
     private var canAdd: Bool { SavedCategories.clean(newName) != nil && !store.value.nameTaken(newName) }
     private func add() {
         guard canAdd else { return }
-        withAnimation { store.create(newName) }
+        _ = withAnimation { store.create(newName) }
         newName = ""
         creating = true
     }

@@ -395,7 +395,7 @@ struct MangaBakaPersonalShelf: View {
                     ForEach(0..<4, id: \.self) { _ in RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Spotlight.panel).frame(width: width, height: width * 1.45) }
                 }.allowsHitTesting(false).accessibilityElement(children: .ignore).accessibilityLabel("Loading picks for you")
             } else if state.error == nil {
-                Text(state.emptyMessage ?? "No titles match your content ratings.").font(.subheadline).foregroundStyle(.secondary)
+                Text(state.emptyMessage).font(.subheadline).foregroundStyle(.secondary)
                 Link("View recommendations on MangaBaka", destination: URL(string: "https://mangabaka.org/my/recommendations")!).font(.subheadline)
             }
             if let error = state.error { NoticeView(message: error, action: refresh) }

@@ -385,6 +385,9 @@ private struct LibraryMoreControls: View {
         }.buttonStyle(.plain).accessibilityIdentifier("library-saved-views")
         LibraryOpensOnRow(scope: .combined)
         ratings
+        if anime.isSignedIn || books.connected {
+            row(!books.connected ? "Sync with AniList" : anime.isSignedIn ? "Sync both lists" : "Sync with MangaBaka", "arrow.clockwise", .sync).accessibilityIdentifier("library-sync")
+        }
     }
     @ViewBuilder private var animeRows: some View {
         LibraryOpensOnRow(scope: .anime)

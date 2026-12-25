@@ -20,25 +20,117 @@ extension XCUIApplication {
             back.tap()
         }
     }
-    @MainActor func openMangaExplore() {
+    @MainActor func openMangaExplore() { openExploreMedia(written: true) }
+    /// One half of Explore, from the words at the top of its page.
+    @MainActor func openExploreMedia(written: Bool) {
         appTab("Explore").tap()
-        let switcher = buttons["explore-media-switch"]
-        leavePages(until: switcher)
-        XCTAssertTrue(switcher.waitForExistence(timeout: 15))
-        if switcher.value as? String != "Manga & Novels" { switcher.tap() }
+        let choice = buttons[written ? "explore-media-written" : "explore-media-anime"]
+        leavePages(until: choice)
+        XCTAssertTrue(choice.waitForExistence(timeout: 15), debugDescription)
+        if !choice.isSelected { choice.tap() }
     }
-    /// My Library's Saved section, at its root.
+    /// My Library's Local section, at its root.
     @MainActor func openSavedSeries() {
         // Series pages hide the tab bar, so leave them first.
         var tab = appTab("My Library")
         for _ in 0..<4 where !(tab.exists && tab.isHittable) { returnToBrowsing(); tab = appTab("My Library") }
         tab.tap()
-        let picker = segmentedControls["library-media-picker"]
-        leavePages(until: picker)
-        XCTAssertTrue(picker.waitForExistence(timeout: 15))
-        picker.buttons.element(boundBy: 3).tap()
-        XCTAssertTrue(picker.buttons.element(boundBy: 3).isSelected)
+        openLibrarySection("Local")
     }
+
+    // MARK: My Library
+
+    /// "All", "Anime", "Manga & Novels" or "Local", from the button that starts
+    /// the bar above the tabs.
+    @MainActor func openLibrarySection(_ title: String) {
+        let menu = buttons["library-section"]
+        leavePages(until: menu)
+        XCTAssertTrue(menu.waitForExistence(timeout: 15), debugDescription)
+        if menu.value as? String == title { return }
+        let ids = ["All": "all", "Anime": "anime", "Manga & Novels": "written", "Local": "saved"]
+        menu.tap()
+        let choice = buttons["library-section-" + (ids[title] ?? title)].firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 10), debugDescription); choice.tap()
+        assertLibrarySection(title)
+    }
+    @MainActor func assertLibrarySection(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+        let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND value == %@", title), object: buttons["library-section"])
+        XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 15), .completed, "My Library isn't on \(title)\n" + debugDescription, file: file, line: line)
+    }
+    /// Opens the controls behind the sliders button.
+    @MainActor func openLibraryControls() {
+        if buttons["library-controls-done"].exists { return }
+        let button = buttons["library-controls"]
+        XCTAssertTrue(button.waitForExistence(timeout: 15), debugDescription); button.tap()
+        XCTAssertTrue(buttons["library-controls-done"].waitForExistence(timeout: 10), debugDescription)
+    }
+    @MainActor func closeLibraryControls() {
+        let done = buttons["library-controls-done"]
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 10), debugDescription)
+    }
+    /// A button inside the controls, scrolled into view.
+    @MainActor @discardableResult func revealLibraryControl(_ id: String) -> XCUIElement {
+        openLibraryControls()
+        let control = buttons[id].firstMatch, page = scrollViews["library-controls-page"]
+        for _ in 0..<8 where !(control.exists && control.isHittable) {
+            let start = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)), end = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.24))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.05)
+        }
+        XCTAssertTrue(control.waitForExistence(timeout: 5), "Missing \(id)\n" + debugDescription)
+        return control
+    }
+    /// Covers or a list, for the section being shown.
+    @MainActor func chooseLibraryLayout(_ name: String) {
+        let change = revealLibraryControl("library-layout-switch")
+        // The button names the other layout.
+        if change.label != (name == "Grid" ? "Show as a list" : "Show covers") { change.tap() }
+        closeLibraryControls()
+    }
+    @MainActor func assertLibraryLayout(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        let change = revealLibraryControl("library-layout-switch")
+        XCTAssertEqual(change.label, name == "Grid" ? "Show as a list" : "Show covers", file: file, line: line)
+        closeLibraryControls()
+    }
+    /// How many covers stand in a row; 0 is Auto.
+    @MainActor func chooseLibraryColumns(_ count: Int, scope: String = "library") {
+        let option = revealLibraryControl("\(scope)-column-option-\(count)")
+        option.tap()
+        XCTAssertTrue(option.isSelected, debugDescription)
+        closeLibraryControls()
+    }
+    @MainActor func chooseLibraryOrder(_ name: String) {
+        let option = revealLibraryControl("library-order-" + name)
+        option.tap()
+        XCTAssertTrue(option.isSelected, debugDescription)
+        closeLibraryControls()
+    }
+    /// Turns the order around until it reads `direction`, such as "Z–A".
+    @MainActor func chooseLibraryDirection(_ direction: String) {
+        let button = revealLibraryControl("library-order-direction")
+        if button.value as? String != direction { button.tap() }
+        XCTAssertEqual(button.value as? String, direction)
+        closeLibraryControls()
+    }
+    @MainActor func assertLibraryOrder(_ name: String, direction: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        let option = revealLibraryControl("library-order-" + name)
+        XCTAssertTrue(option.isSelected, debugDescription, file: file, line: line)
+        if let direction { XCTAssertEqual(buttons["library-order-direction"].value as? String, direction, file: file, line: line) }
+        closeLibraryControls()
+    }
+    /// The search in My Library's bar.
+    @MainActor @discardableResult func openLibrarySearch(_ field: String = "library-search") -> XCUIElement {
+        let search = textFields[field]
+        if !search.exists {
+            let open = buttons["library-search-open"]
+            XCTAssertTrue(open.waitForExistence(timeout: 10), debugDescription); open.tap()
+        }
+        XCTAssertTrue(search.waitForExistence(timeout: 10), debugDescription)
+        return search
+    }
+
+    // MARK: Layouts
+
     /// The shared layout control: Grid or List, a segmented picker.
     @MainActor func chooseLayout(_ name: String, in identifier: String = "discovery-layout") {
         let control = segmentedControls[identifier]
@@ -72,9 +164,8 @@ extension XCUIApplication {
     }
     @MainActor func openReadingHistory() {
         openMangaCollection("saved")
-        buttons["local-reading-options"].tap()
-        buttons["Reading history"].tap()
-        XCTAssertTrue(navigationBars["Reading history"].waitForExistence(timeout: 10))
+        revealLibraryControl("saved-series-history").tap()
+        XCTAssertTrue(navigationBars["Reading history"].waitForExistence(timeout: 10), debugDescription)
     }
     @MainActor func openAnimeActions() {
         let options = buttons["detail-options"]
@@ -159,10 +250,10 @@ extension XCUIApplication {
         XCTAssertTrue(options.waitForExistence(timeout: 15)); XCTAssertTrue(options.isHittable)
         // Display, dub and season options belong to the anime catalog.
         let animeOnly = ["explore-display-options", "explore-dub-filter-toolbar", "explore-season"]
-        let media = buttons["explore-media-switch"]
-        if animeOnly.contains(id), media.exists, media.value as? String == "Manga & Novels" {
+        let media = buttons["explore-media-anime"]
+        if animeOnly.contains(id), media.exists, !media.isSelected {
             media.tap()
-            let anime = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Anime"), object: media)
+            let anime = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: media)
             XCTAssertEqual(XCTWaiter.wait(for: [anime], timeout: 10), .completed)
             if buttons[id].exists && buttons[id].isHittable { buttons[id].tap(); return }
         }
@@ -171,12 +262,9 @@ extension XCUIApplication {
         let action = buttons[id].exists ? buttons[id].firstMatch : buttons[labels[id] ?? id].firstMatch
         XCTAssertTrue(action.waitForExistence(timeout: 10)); action.tap()
     }
-    /// Settings from My Library's options menu.
+    /// Settings from My Library's controls.
     @MainActor func openLibrarySettings() {
-        let options = buttons["Library options"].firstMatch
-        XCTAssertTrue(options.waitForExistence(timeout: 15), debugDescription); options.tap()
-        let settings = buttons["Account & settings"].firstMatch
-        XCTAssertTrue(settings.waitForExistence(timeout: 5)); settings.tap()
+        revealLibraryControl("library-settings").tap()
         XCTAssertTrue(navigationBars["Settings"].waitForExistence(timeout: 10), debugDescription)
     }
     /// Back through any pages and an open search, then Done, which only the

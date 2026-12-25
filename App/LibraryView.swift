@@ -39,7 +39,7 @@ struct LibraryView: View {
         let entries = shown(all)
         let covers = layout.isGrid && store.isSignedIn && store.libraryError == nil && (firstLoad || !entries.isEmpty)
         LibraryPage(page: page, startsWithCovers: covers, identifier: "library-scroll", list: selected?.rawValue ?? "all",
-                    loading: store.isSignedIn && store.loadingLibrary && !firstLoad, refresh: store.isSignedIn ? { await refreshLibrary() } : nil) { viewport in
+                    loading: store.isSignedIn && store.loadingLibrary && !firstLoad, refresh: pull) { viewport in
             if store.isSignedIn { content(entries, viewport: viewport) }
             else { LibraryGuestView(showSettings: Binding(get: { false }, set: { if $0 { page.request = .settings } })).padding(.top, 56) }
         } bar: {
@@ -125,6 +125,11 @@ struct LibraryView: View {
     }
     private func nextDub(for id: Int) -> ReleaseEvent? {
         dubEvents.first { $0.anime.id == id && ($0.date ?? .distantPast) > now }
+    }
+    /// There is nothing to pull for before AniList is connected.
+    private var pull: (@MainActor () async -> Void)? {
+        guard store.isSignedIn else { return nil }
+        return { await refreshLibrary() }
     }
     /// Pull to refresh: the AniList list reloads in place, then dubs, then the
     /// shown covers are checked.

@@ -38,7 +38,7 @@ struct MangaBakaLibraryView: View {
         let firstLoad = account.connected && account.loadingLibrary && entries.isEmpty && page.query.isEmpty
         let covers = layout.isGrid && account.connected && account.libraryError == nil && (firstLoad || !entries.isEmpty)
         LibraryPage(page: page, startsWithCovers: covers, identifier: "mangabaka-library", list: page.reading,
-                    loading: account.connected && account.loadingLibrary && !firstLoad, refresh: account.connected ? { await refreshLibrary() } : nil) { viewport in
+                    loading: account.connected && account.loadingLibrary && !firstLoad, refresh: pull) { viewport in
             if account.connected { content(entries, firstLoad: firstLoad, viewport: viewport) }
             else {
                 LibraryEmpty(title: "Your reading life, together", symbol: "books.vertical",
@@ -117,6 +117,11 @@ struct MangaBakaLibraryView: View {
                 if page.reading != "all" { LibraryLookWider(title: "Look in Everything") { page.reading = "all" } }
             }
         }
+    }
+    /// There is nothing to pull for before MangaBaka is connected.
+    private var pull: (@MainActor () async -> Void)? {
+        guard account.connected else { return nil }
+        return { await refreshLibrary() }
     }
     /// Pull to refresh: the list updates in place, then the shown titles'
     /// linked reading sources and covers are checked.
