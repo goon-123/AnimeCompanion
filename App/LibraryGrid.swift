@@ -49,10 +49,6 @@ struct SeriesLayoutChoice: DynamicProperty {
     }
     var isGrid: Bool { mode == .grid }
     var binding: Binding<SeriesLayoutMode> { Binding(get: { mode }, set: { mode = $0 }) }
-    /// "grid" or "list", for saved library views.
-    var raw: Binding<String> {
-        Binding(get: { mode.rawValue }, set: { if let value = SeriesLayoutMode(rawValue: $0) { mode = value } })
-    }
 }
 
 /// Titles per row for one collection. iPhone-width and iPad-width windows each

@@ -124,8 +124,7 @@ struct AppSessionView: View {
         ZStack {
             root.opacity(launchRevealing || launchFinished ? 1 : 0)
                 .allowsHitTesting(launchFinished).accessibilityHidden(!launchFinished)
-            // Clear of the tab bar and the series pages' own bar.
-            if launchFinished { WebsiteCheckPill().padding(.bottom, 74).frame(maxHeight: .infinity, alignment: .bottom).zIndex(1) }
+            if launchFinished { FloatingWebsiteCheck().zIndex(1) }
             if !launchFinished { LaunchLoadingView().opacity(launchRevealing ? 0 : 1).zIndex(1) }
         }.background(Theme.background.ignoresSafeArea())
             .environment(\.browseInteractionReady, launchFinished)
@@ -377,6 +376,8 @@ final class AppNavigationStore: ObservableObject {
     let home = TabNavigationState()
     let schedule = TabNavigationState()
     let library = TabNavigationState()
+    /// What My Library is showing, kept while other tabs are open.
+    let libraryPage = LibraryPageState()
     let news = TabNavigationState()
     let downloads = TabNavigationState()
     var manga: TabNavigationState { explore } // Compatibility for older reading routes.
@@ -495,6 +496,7 @@ struct AppTabs: View {
             AppNavigationStack {
                 supplementary(destination.kind)
                     .environment(\.animeSplitPresentation, false)
+                    .environment(\.closePage, { navigation.supplementary = nil })
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { navigation.supplementary = nil } } }
             }.environment(\.companionDockPresentation, nil)
                 .modifier(AppSettingsPresenter(presentation: navigation.settings))
@@ -628,7 +630,7 @@ struct AppTabs: View {
             case .home: HomeView()
             case .explore: MediaExploreView()
             case .library: MediaLibraryView()
-            case .manga: MangaHubView(destination: .saved)
+            case .manga: MediaExploreView()
             case .schedule: ScheduleView()
             case .downloads: DownloadsView()
             case .news: NewsView()
@@ -636,6 +638,17 @@ struct AppTabs: View {
         }
     }
 
+}
+
+/// The website being checked, clear of the tab bar, the series pages' own bar
+/// and My Library's bar.
+private struct FloatingWebsiteCheck: View {
+    @ObservedObject private var libraryBar = LibraryBarPresence.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        WebsiteCheckPill().padding(.bottom, libraryBar.shown ? 138 : 74).frame(maxHeight: .infinity, alignment: .bottom)
+            .animation(AppMotion.content(reduceMotion), value: libraryBar.shown)
+    }
 }
 
 /// Leaves the tab bar to each page unless the sidebar replaces it.

@@ -1,10 +1,58 @@
 import SwiftUI
 import AnimeCore
 
-/// My Library's Local page: Continue reading, then the saved grid with the
-/// person's categories, filters, grid size and multi-select. A series saved
-/// from several linked sources is one entry here.
+/// What Local holds, and where each series stands with MangaBaka. The page and
+/// its controls count by the same rules.
+@MainActor struct SavedLibrary {
+    /// A series saved from several linked sources is one entry.
+    let entries: [MangaLibraryEntry]
+    /// Saved source ID → its MangaBaka link for the connected account.
+    private let links: [String: MangaSourceLink]
+    private let standing: [String: SeriesTracking]
+    init(reading: MangaReadingStore, account: MangaBakaStore, links store: MangaSourceLinkStore, showMature: Bool) {
+        let entries = reading.libraryEntries(showMature: showMature), byTitle = store.linksByTitle
+        self.entries = entries
+        if account.connected, let id = account.profile?.id {
+            links = Dictionary(store.state.links.values.filter { $0.library.accountID == id }.map { ($0.title.id, $0) },
+                               uniquingKeysWith: { $0.updatedAt > $1.updatedAt ? $0 : $1 })
+        } else { links = [:] }
+        standing = byTitle.isEmpty ? [:] : Dictionary(entries.map { ($0.id, account.tracking(memberIDs: $0.memberIDs, byTitle: byTitle)) },
+                                                      uniquingKeysWith: { first, _ in first })
+    }
+    /// The MangaBaka link of any of the series' sources, the open source's first.
+    func link(_ entry: MangaLibraryEntry) -> MangaSourceLink? { entry.memberIDs.lazy.compactMap { links[$0] }.first }
+    func tracking(_ entry: MangaLibraryEntry) -> SeriesTracking { standing[entry.id] ?? .local }
+    func includes(_ entry: MangaLibraryEntry, _ filter: SavedSeriesFilter) -> Bool {
+        switch filter {
+        case .all, .duplicates: return true
+        case .several: return entry.hasSeveralSources
+        case .linked: return link(entry) != nil
+        case .tracked: return tracking(entry).state.isTracked
+        case .notInList: return tracking(entry).state == .notInList
+        case .unlinked: return link(entry) == nil
+        }
+    }
+    func count(_ filter: SavedSeriesFilter) -> Int { filter == .all ? entries.count : entries.filter { includes($0, filter) }.count }
+}
+
+extension SavedSeriesFilter {
+    var symbol: String {
+        switch self {
+        case .all: return "square.grid.2x2"
+        case .several: return "square.stack"
+        case .linked: return "link"
+        case .tracked: return "checklist"
+        case .notInList: return "link.circle"
+        case .unlinked: return "link.badge.plus"
+        case .duplicates: return "square.on.square"
+        }
+    }
+}
+
+/// My Library's Local part: the last chapters read on top, then what is saved
+/// on this device, in the person's own categories.
 struct SavedSeriesLibraryView: View {
+    @ObservedObject var page: LibraryPageState
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var links: MangaSourceLinkStore
@@ -12,179 +60,98 @@ struct SavedSeriesLibraryView: View {
     @EnvironmentObject private var categories: SavedCategoryStore
     @EnvironmentObject private var contentPreferences: AppStore
     @EnvironmentObject private var extensions: MangaExtensionStore
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let query: String
-    let history: [MangaReadingRecord]
-    init(query: String, history: [MangaReadingRecord]) { self.query = query; self.history = history }
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.stackNavigator) private var navigator
 
-    enum Filter: String, CaseIterable {
-        case all = "All series", several = "Several sources", linked = "Linked"
-        case tracked = "In MangaBaka list", notInList = "Linked, not in list"
-        case unlinked = "Not linked", duplicates = "Possible duplicates"
-        var icon: String {
-            switch self {
-            case .all: return "square.grid.2x2"
-            case .several: return "square.stack"
-            case .linked: return "link"
-            case .tracked: return "checklist"
-            case .notInList: return "link.circle"
-            case .unlinked: return "link.badge.plus"
-            case .duplicates: return "square.on.square"
-            }
-        }
-    }
-    enum Order: String, CaseIterable {
-        case recent = "Last read", added = "Date added", title = "Title", unread = "Unread"
-    }
-
-    @AppStorage("savedSeries.filter") private var filter = Filter.all
-    @AppStorage("savedSeries.order") private var order = Order.recent
+    @AppStorage(SavedSeriesFilter.storageKey) private var filter = SavedSeriesFilter.all
+    @AppStorage(SavedSeriesOrder.storageKey) private var order = SavedSeriesOrder.recent
+    @AppStorage(SavedSeriesOrder.reversedKey) private var reversed = false
     @AppStorage("savedSeries.category") private var categoryID = ""
+    @AppStorage(CoverDetails.key(.saved)) private var savedDetails = ""
     private var layout = SeriesLayoutChoice(.saved)
     private var posters = PosterPreferences(.library)
-    @Environment(\.dynamicTypeSize) private var textSize
-    @AppStorage("savedSeries.details") private var showsDetails = true
-    @Namespace private var chipSelection
-    @State private var gridWidth: CGFloat = 360
     @State private var selecting = false
     @State private var selection = Set<String>()
     @State private var removal: [MangaLibraryEntry] = []
     @State private var linkingSelection: [MangaLibraryEntry] = []
-    @State private var editingCategories = false
-    @State private var importing = false
-    @State private var choosingCategories: [String]?
-    /// A series whose sources are being compared, or that's being linked with another.
-    @Environment(\.stackNavigator) private var navigator
-    @State private var comparing: SeriesRef?
-    /// What the sources sheet asked for, and for which series.
+    @State private var sheet: Sheet?
+    /// What the sources sheet asked for, and for which series, once it closed.
     @State private var sourceAction: (String, SourceSheetAction)?
     @State private var web: SeriesWebPage?
-    @State private var linking: SeriesRef?
-    @State private var checkingList = false
-    @State private var migrating: MigrationRequest?
     /// The "not in your list" count the person dismissed; the notice returns when it changes.
     @AppStorage("savedSeries.trackingNotice.dismissed") private var dismissedMissing = -1
     @StateObject private var sourcesLoader = LinkedSourcesLoader()
+    init(page: LibraryPageState) { self.page = page }
 
-    private struct SeriesRef: Identifiable { let id: String }
-    /// Opens the migration page, with series picked already and, from a series' menu, searching.
-    private struct MigrationRequest: Identifiable {
-        let id = UUID()
-        let ids: [String]
-        var searching = false
+    private enum Sheet: Identifiable {
+        case importing, checkingList, editingCategories
+        case choosingCategories([String])
+        /// A series' sources side by side, by its open source.
+        case comparing(String)
+        case linking(String)
+        /// With series picked already and, from a series' menu, searching.
+        case migrating([String], searching: Bool)
+        var id: String {
+            switch self {
+            case .importing: return "import"
+            case .checkingList: return "list"
+            case .editingCategories: return "categories"
+            case .choosingCategories(let ids): return "choose-" + ids.joined(separator: "|")
+            case .comparing(let id): return "compare-" + id
+            case .linking(let id): return "link-" + id
+            case .migrating(let ids, _): return "migrate-" + ids.joined(separator: "|")
+            }
+        }
+    }
+    private struct IndexedEntry: Identifiable {
+        let index: Int
+        let entry: MangaLibraryEntry
+        var id: String { entry.id }
     }
 
-    /// Pull to refresh: the saved list is local, so only its sources are checked.
-    private func refreshSources(_ shown: [MangaLibraryEntry]) async {
-        LibraryRefreshCenter.shared.check(sources: shown.flatMap { $0.sources.map(\.title) }, covers: [],
-                                          extensions: extensions, reading: reading)
-    }
-
+    private var query: String { page.query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var showMature: Bool { contentPreferences.mangaBakaContent.allowsMatureSources }
-    private var regular: Bool { sizeClass == .regular }
+    private var library: SavedLibrary { SavedLibrary(reading: reading, account: account, links: links, showMature: showMature) }
     private var selectedCategory: SavedCategory? { categories.categories.first { $0.id.uuidString == categoryID } }
-
-    private var entries: [MangaLibraryEntry] { reading.libraryEntries(showMature: showMature) }
-    /// Saved source ID → its MangaBaka link for the connected account.
-    private var linkByTitle: [String: MangaSourceLink] {
-        guard account.connected, let id = account.profile?.id else { return [:] }
-        return Dictionary(links.state.links.values.filter { $0.library.accountID == id }.map { ($0.title.id, $0) },
-                          uniquingKeysWith: { $0.updatedAt > $1.updatedAt ? $0 : $1 })
-    }
-    /// The MangaBaka link of any of the series' sources, the open source's first.
-    private func link(_ entry: MangaLibraryEntry, in links: [String: MangaSourceLink]) -> MangaSourceLink? {
-        entry.memberIDs.lazy.compactMap { links[$0] }.first
-    }
-
-    /// Where each saved series stands with MangaBaka, by entry id.
-    private func trackingMap(_ entries: [MangaLibraryEntry]) -> [String: SeriesTracking] {
-        let byTitle = links.linksByTitle
-        guard !byTitle.isEmpty else { return [:] }
-        return Dictionary(entries.map { ($0.id, account.tracking(memberIDs: $0.memberIDs, byTitle: byTitle)) }, uniquingKeysWith: { first, _ in first })
+    /// The last chapter read of each series, newest first.
+    private var recent: [MangaReadingRecord] {
+        guard query.isEmpty, filter != .duplicates else { return [] }
+        let read = reading.state.records.filter { $0.lastReadAt != nil && (showMature || !$0.title.source.adult) }
+        return Array(reading.onePerSeries(read.sorted { ($0.lastReadAt ?? .distantPast) > ($1.lastReadAt ?? .distantPast) }).prefix(8))
     }
 
     var body: some View {
-        let entries = entries
-        let linkMap = linkByTitle
-        let tracking = trackingMap(entries)
-        let shown = visible(entries, links: linkMap, tracking: tracking)
-        let missing = tracking.values.filter { $0.state == .notInList }.count
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 26) {
-                // Kept (dimmed) while selecting, so nothing above the grid moves and the scroll position holds.
-                if !history.isEmpty && query.isEmpty {
-                    continueReading.disabled(selecting).opacity(selecting ? 0.35 : 1)
-                }
-                VStack(alignment: .leading, spacing: 14) {
-                    header(total: entries.count, shown: shown.count)
-                    if missing > 0, missing != dismissedMissing, filter != .duplicates, !selecting { trackingNotice(missing) }
-                    if !categories.categories.isEmpty || !entries.isEmpty { categoryStrip(entries) }
-                    if filter != .all { activeFilter }
-                    if filter != .duplicates && !shown.isEmpty { layoutRow }
-                    content(entries: entries, shown: shown, links: linkMap, tracking: tracking)
-                }
-            }
-            .padding(18)
-            .frame(maxWidth: 1100).frame(maxWidth: .infinity)
-        }
-        // Checks the shown series' sources for new chapters; the status below follows it.
-        .refreshable { await refreshSources(shown) }
-        .libraryRefreshStatus()
-        .accessibilityIdentifier("manga-library")
-        .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom) { if selecting { selectionBar(shown) } }
-        .toolbar {
-            // Select from anywhere in the list, not only from the header.
-            if !entries.isEmpty && filter != .duplicates {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(selecting ? "Done" : "Select") {
-                        withAnimation(AppMotion.content(reduceMotion)) { if selecting { endSelection() } else { selecting = true } }
-                    }
-                    .fontWeight(selecting ? .semibold : .regular)
-                    .accessibilityIdentifier("saved-series-select")
-                }
+        let library = library, shown = visible(library), recent = recent
+        let covers = layout.isGrid && filter != .duplicates && (reading.loading || !recent.isEmpty || !shown.isEmpty)
+        LibraryPage(page: page, startsWithCovers: covers, identifier: "manga-library", list: categoryID + filter.rawValue, selecting: selectButton(library),
+                    refresh: { refreshSources(shown) }) { viewport in
+            content(library, shown: shown, recent: recent, viewport: viewport)
+        } bar: {
+            if selecting { selectionBar(shown).transition(.opacity) }
+            else {
+                LibraryBar(page: page, choices: choices(library), chosen: selectedCategory == nil ? "" : categoryID, choose: { categoryID = $0 }, action: editCategories,
+                           searchIdentifier: "saved-series-search", searchPrompt: "Find a saved series") { activeFilter }.transition(.opacity)
             }
         }
+        .tint(Theme.accent)
         .animation(AppMotion.content(reduceMotion), value: selecting)
         .sensoryFeedback(.selection, trigger: selection)
-        .animation(AppMotion.content(reduceMotion), value: layout.mode)
         .onChange(of: categories.categories) { _, value in
             if !categoryID.isEmpty, !value.contains(where: { $0.id.uuidString == categoryID }) { categoryID = "" }
         }
         .onChange(of: filter) { _, value in if value == .duplicates { endSelection() } }
+        .onChange(of: page.request, initial: true) { _, request in if let request { answer(request) } }
+        .task {
+            async let saved: Void = reading.load()
+            async let sources: Void = extensions.load(refreshCatalog: false)
+            async let linked: Void = links.load()
+            _ = await (saved, sources, linked)
+        }
         // Keeps "in your list" current without a request on every visit.
         .task(id: account.connectionID) { await account.checkReadingListIfStale() }
-        .sheet(isPresented: $importing) { LibraryImportSheet() }
-        .sheet(isPresented: $checkingList) { MangaBakaTrackingCheckView() }
-        .sheet(item: $migrating) { request in
-            SeriesMigrationView(preselected: request.ids, startsSearching: request.searching)
-        }
-        .sheet(isPresented: $editingCategories) {
-            AppNavigationStack { SavedCategoryEditor(savedIDs: Set(entries.map(\.primary.id))) }.presentationDetents([.medium, .large])
-        }
-        .sheet(item: Binding(get: { choosingCategories.map(CategoryChoice.init) }, set: { choosingCategories = $0?.ids })) { choice in
-            AppNavigationStack {
-                SavedCategoryPicker(seriesIDs: choice.ids, title: choice.title)
-            }.presentationDetents([.medium, .large])
-        }
-        .sheet(item: $comparing, onDismiss: {
-            guard let (id, action) = sourceAction else { return }
-            sourceAction = nil
-            switch action {
-            // Here the choice is which source the series opens with.
-            case .read(let next): Task { await reading.setPreferred(next.id) }
-            case .search: if let title = reading.record(id)?.title { navigator?.open(MangaSearchRoute(options: reading.titleOptions(for: title), origin: title)) }
-            case .migrate: migrating = MigrationRequest(ids: [id], searching: true)
-            case .web(let page): web = page
-            // Offered only on a MangaBaka page.
-            case .page, .removeLink: break
-            }
-        }) { series in
-            LinkedSourcesSheet(titleID: series.id, loader: sourcesLoader) { sourceAction = (series.id, $0) }
-        }
+        .sheet(item: $sheet, onDismiss: performSourceAction) { sheetPage($0, library: library) }
         .seriesWebBrowser($web)
-        .sheet(item: $linking) { series in LinkSeriesPicker(titleID: series.id) }
         .confirmationDialog(removalTitle, isPresented: Binding(get: { !removal.isEmpty }, set: { if !$0 { removal = [] } }),
                             titleVisibility: .visible) {
             Button(removal.count == 1 ? "Remove from saved" : "Remove \(removal.count) series", role: .destructive) {
@@ -206,15 +173,53 @@ struct SavedSeriesLibraryView: View {
         } message: {
             Text("They show as one series with every source. Reading progress, bookmarks and categories are kept, and you can unlink a source at any time.")
         }
+        .alert("Manga", isPresented: Binding(get: { reading.error != nil }, set: { if !$0 { reading.error = nil } })) {
+            Button("OK") { reading.error = nil }
+        } message: { Text(reading.error ?? "") }
     }
 
-    private struct CategoryChoice: Identifiable {
-        let ids: [String]
-        var id: String { ids.joined(separator: "|") }
-        var title: String { "Categories" }
+    // MARK: What it opens
+
+    @ViewBuilder private func sheetPage(_ sheet: Sheet, library: SavedLibrary) -> some View {
+        switch sheet {
+        case .importing: LibraryImportSheet()
+        case .checkingList: MangaBakaTrackingCheckView()
+        case .editingCategories:
+            AppNavigationStack { SavedCategoryEditor(savedIDs: Set(library.entries.map(\.primary.id))) }.presentationDetents([.medium, .large])
+        case .choosingCategories(let ids):
+            AppNavigationStack { SavedCategoryPicker(seriesIDs: ids, title: "Categories") }.presentationDetents([.medium, .large])
+        case .comparing(let id): LinkedSourcesSheet(titleID: id, loader: sourcesLoader) { sourceAction = (id, $0) }
+        case .linking(let id): LinkSeriesPicker(titleID: id)
+        case .migrating(let ids, let searching): SeriesMigrationView(preselected: ids, startsSearching: searching)
+        }
+    }
+    private func performSourceAction() {
+        guard let (id, action) = sourceAction else { return }
+        sourceAction = nil
+        switch action {
+        // Here the choice is which source the series opens with.
+        case .read(let next): Task { await reading.setPreferred(next.id) }
+        case .search: if let title = reading.record(id)?.title { navigator?.open(MangaSearchRoute(options: reading.titleOptions(for: title), origin: title)) }
+        case .migrate: sheet = .migrating([id], searching: true)
+        case .web(let page): web = page
+        // Offered only on a MangaBaka page.
+        case .page, .removeLink: break
+        }
+    }
+    /// What the library controls ask of Local.
+    private func answer(_ request: LibraryRequest) {
+        switch request {
+        case .select: if filter == .duplicates { filter = .all }; withAnimation(AppMotion.content(reduceMotion)) { selecting = true }
+        case .categories: sheet = .editingCategories
+        case .checkList: sheet = .checkingList
+        case .migrate: sheet = .migrating([], searching: false)
+        case .importLibrary: sheet = .importing
+        default: return
+        }
+        page.request = nil
     }
 
-    // MARK: Filtering
+    // MARK: Which series
 
     private func matches(_ entry: MangaLibraryEntry) -> Bool {
         if query.isEmpty { return true }
@@ -228,305 +233,203 @@ struct SavedSeriesLibraryView: View {
     private func inCategory(_ entry: MangaLibraryEntry, _ category: SavedCategory) -> Bool {
         entry.memberIDs.contains { categories.value.contains($0, in: category.id) }
     }
-    private func visible(_ entries: [MangaLibraryEntry], links: [String: MangaSourceLink],
-                         tracking: [String: SeriesTracking]) -> [MangaLibraryEntry] {
-        let filtered = entries.filter { entry in
-            if let category = selectedCategory, !inCategory(entry, category) { return false }
-            guard matches(entry) else { return false }
-            switch filter {
-            case .all, .duplicates: return true
-            case .several: return entry.hasSeveralSources
-            case .linked: return link(entry, in: links) != nil
-            case .tracked: return tracking[entry.id]?.state.isTracked == true
-            case .notInList: return tracking[entry.id]?.state == .notInList
-            case .unlinked: return link(entry, in: links) == nil
-            }
-        }
-        return filtered.sorted { left, right in
-            switch order {
-            case .recent:
-                if left.lastReadAt != right.lastReadAt { return (left.lastReadAt ?? .distantPast) > (right.lastReadAt ?? .distantPast) }
-            case .added: break
-            case .title:
-                return left.primary.title.manga.title.localizedStandardCompare(right.primary.title.manga.title) == .orderedAscending
-            case .unread:
-                if left.primary.unreadCount != right.primary.unreadCount { return (left.primary.unreadCount ?? -1) > (right.primary.unreadCount ?? -1) }
-            }
-            return left.savedAt > right.savedAt
-        }
+    private func visible(_ library: SavedLibrary) -> [MangaLibraryEntry] {
+        let category = selectedCategory
+        return order.sorted(library.entries.filter { entry in
+            if let category, !inCategory(entry, category) { return false }
+            return matches(entry) && library.includes(entry, filter)
+        }, reversed: reversed)
     }
 
-    // MARK: Header and controls
+    // MARK: Bar
 
-    private func header(total: Int, shown: Int) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("Local series").font(.title3.bold())
-            Text("\(total)").font(.caption.weight(.semibold)).monospacedDigit()
-                .padding(.horizontal, 9).padding(.vertical, 4)
-                .background(.white.opacity(0.08), in: Capsule()).foregroundStyle(.secondary)
-            Spacer(minLength: 8)
-            HStack(spacing: 4) {
-                filterMenu
-                displayMenu
-            }
+    private func choices(_ library: SavedLibrary) -> [LibraryBarChoice] {
+        [LibraryBarChoice(id: "", title: "All", count: library.entries.count, identifier: "saved-category-all")] + categories.categories.map { category in
+            LibraryBarChoice(id: category.id.uuidString, title: category.name, count: library.entries.filter { inCategory($0, category) }.count,
+                             identifier: "saved-category-" + category.id.uuidString)
         }
     }
-
-    /// Grid or list and titles per row, as on every other page.
-    private var layoutRow: some View {
-        SeriesControlsRow(.saved, identifier: "saved-series-layout", columnsIdentifier: "saved-series-columns") {
-            Picker("Sort by", selection: $order) {
-                ForEach(Order.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }.pickerStyle(.menu).fixedSize().accessibilityIdentifier("saved-series-sort")
-        }
+    private var editCategories: LibraryBarAction {
+        let none = categories.categories.isEmpty
+        return LibraryBarAction(title: none ? "New category" : "Edit", symbol: none ? "plus" : "slider.horizontal.3", identifier: "saved-category-edit") { sheet = .editingCategories }
     }
-
-    private var filterMenu: some View {
-        Menu {
-            Picker("Show", selection: $filter) {
-                ForEach(Filter.allCases, id: \.self) { Label($0.rawValue, systemImage: $0.icon).tag($0) }
-            }
-            if filter != .duplicates {
-                Picker("Sort by", selection: $order) {
-                    ForEach(Order.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+    /// Says why some series are missing, and shows them all again.
+    @ViewBuilder private var activeFilter: some View {
+        if filter != .all {
+            Button { withAnimation(AppMotion.content(reduceMotion)) { filter = .all } } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: filter.symbol).font(.caption.weight(.bold))
+                    Text(filter.rawValue)
+                    Image(systemName: "xmark").font(.caption2.weight(.bold)).opacity(0.7)
                 }
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent).padding(.horizontal, 13).frame(minHeight: 34)
+                .background(Theme.accent.opacity(0.14), in: Capsule()).frame(minHeight: 44).contentShape(Rectangle())
             }
-        } label: {
-            controlIcon(filter == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill", active: filter != .all)
+            .buttonStyle(.plain).padding(.horizontal, 16).padding(.vertical, -5).accessibilityLabel("Showing \(filter.rawValue). Show all series")
+            .accessibilityIdentifier("saved-filter-clear").transition(.opacity)
         }
-        .accessibilityLabel("Filter and sort").accessibilityIdentifier("saved-series-filter")
     }
-
-    private var displayMenu: some View {
-        Menu {
-            Toggle("Show source and unread", isOn: $showsDetails.animation(AppMotion.content(reduceMotion)))
-            Divider()
-            Button("Edit categories", systemImage: "folder.badge.gearshape") { editingCategories = true }
-            Button("Check MangaBaka list…", systemImage: "checklist") { checkingList = true }
-                .accessibilityIdentifier("saved-series-check-list")
-            Button("Migrate series…", systemImage: "arrow.triangle.swap") { migrating = MigrationRequest(ids: []) }
-                .accessibilityIdentifier("saved-series-migrate")
-            Button("Import from Tachimanga…", systemImage: "tray.and.arrow.down") { importing = true }
-        } label: {
-            controlIcon("ellipsis", active: false)
+    private func selectButton(_ library: SavedLibrary) -> LibrarySelecting? {
+        guard !library.entries.isEmpty, filter != .duplicates else { return nil }
+        return LibrarySelecting(title: selecting ? "Done" : "Select") {
+            withAnimation(AppMotion.content(reduceMotion)) { if selecting { endSelection() } else { selecting = true } }
         }
-        .accessibilityLabel("Local series options").accessibilityIdentifier("saved-series-display")
     }
 
-    private func controlIcon(_ name: String, active: Bool) -> some View {
-        Image(systemName: name).font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(active ? Theme.accent : .primary)
-            .frame(width: 36, height: 36)
-            .background(active ? Theme.accent.opacity(0.14) : Theme.surface, in: Circle())
-            .contentShape(Circle())
-    }
+    // MARK: Content
 
-    private func categoryStrip(_ entries: [MangaLibraryEntry]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip("All", count: entries.count, selected: selectedCategory == nil) { categoryID = "" }
-                ForEach(categories.categories) { category in
-                    chip(category.name, count: entries.filter { inCategory($0, category) }.count,
-                         selected: selectedCategory?.id == category.id) { categoryID = category.id.uuidString }
-                        .contextMenu {
-                            Button("Edit categories", systemImage: "folder.badge.gearshape") { editingCategories = true }
-                        }
-                }
-                Button { editingCategories = true } label: {
-                    Label(categories.categories.isEmpty ? "New category" : "Edit", systemImage: categories.categories.isEmpty ? "plus" : "slider.horizontal.3")
-                        .font(.subheadline.weight(.medium)).padding(.horizontal, 13).frame(height: 36)
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: categories.categories.isEmpty ? [4, 3] : [])))
-                        .foregroundStyle(.secondary)
-                }.buttonStyle(.plain).accessibilityIdentifier("saved-category-edit")
-            }.padding(.vertical, 1)
-        }
-        .scrollClipDisabled()
-    }
-
-    private func chip(_ title: String, count: Int, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button {
-            withAnimation(.snappy(duration: reduceMotion ? 0.12 : 0.28)) { action() }
-        } label: {
-            HStack(spacing: 6) {
-                Text(title).lineLimit(1)
-                Text("\(count)").monospacedDigit().opacity(0.6)
+    @ViewBuilder
+    private func content(_ library: SavedLibrary, shown: [MangaLibraryEntry], recent: [MangaReadingRecord], viewport: SpotlightViewport) -> some View {
+        if reading.loading {
+            if layout.isGrid { CoverWallPlaceholder(collection: .saved, viewport: viewport, leads: false) }
+            else { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60) }
+        } else {
+            if !recent.isEmpty {
+                // Dimmed, not removed, while selecting: nothing below it moves.
+                SavedContinueRow(records: recent, viewport: viewport, underHeader: layout.isGrid, showsSource: CoverDetails(.saved, saved: savedDetails).shows(.source))
+                    .disabled(selecting).opacity(selecting ? 0.4 : 1).padding(.bottom, CGFloat(CoverWallLayout.gap))
             }
-            .font(.subheadline.weight(selected ? .semibold : .medium))
-            .padding(.horizontal, 14).frame(height: 36)
-            .foregroundStyle(selected ? Theme.background : Color.primary)
-            .background {
-                if selected { Capsule().fill(Color.primary).matchedGeometryEffect(id: "category", in: chipSelection) }
-                else { Capsule().fill(Theme.surface) }
-            }
+            if filter == .duplicates { LibraryColumn { comparisons(library) }.padding(.top, 14) }
+            else if shown.isEmpty { emptyState(library) }
+            else if layout.isGrid { wall(shown, library: library, width: viewport.width, underHeader: recent.isEmpty) }
+            else { rows(shown, library: library, width: min(viewport.width, 1040) - Spotlight.margin * 2) }
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
-
     /// Linked series that aren't in the MangaBaka list, once the list was checked.
-    private func trackingNotice(_ missing: Int) -> some View {
+    private func missing(_ library: SavedLibrary) -> Int? {
+        let count = library.count(.notInList)
+        return count > 0 && count != dismissedMissing && !selecting && query.isEmpty ? count : nil
+    }
+    private func missingText(_ count: Int) -> String {
+        count == 1 ? "1 linked series isn’t in your MangaBaka list" : "\(count) linked series aren’t in your MangaBaka list"
+    }
+    private func wall(_ shown: [MangaLibraryEntry], library: SavedLibrary, width: CGFloat, underHeader: Bool) -> some View {
+        let missing = missing(library), details = CoverDetails(.saved, saved: savedDetails)
+        return CoverWall(shown.enumerated().map { IndexedEntry(index: $0.offset, entry: $0.element) }, collection: .saved, width: width, leads: false,
+                         underHeader: underHeader, identifier: "saved-series-grid", extraIndex: missing == nil ? nil : 5) { item, place in
+            cell(item.entry, library: library) {
+                SavedSeriesTile(record: item.entry.primary, tracking: library.tracking(item.entry), sources: item.entry.sources.count, place: place, details: details,
+                                selecting: selecting, selected: selection.contains(item.entry.id))
+            }.accessibilityIdentifier("manga-saved-title-\(item.index)")
+        } extra: { place in
+            if let missing {
+                Button { sheet = .checkingList } label: {
+                    CoverWallNotice(title: missingText(missing), action: "Review", symbol: "link", tint: Color(red: 0.50, green: 0.91, blue: 0.78), place: place)
+                }.buttonStyle(.plain).accessibilityIdentifier("saved-series-tracking-notice")
+                    .overlay(alignment: .topTrailing) {
+                        Button { withAnimation(AppMotion.content(reduceMotion)) { dismissedMissing = missing } } label: {
+                            Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(.black.opacity(0.6)).frame(width: 44, height: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityLabel("Hide this notice").padding(.top, place.isTop ? 96 : 0)
+                    }
+            }
+        }
+    }
+    private func rows(_ shown: [MangaLibraryEntry], library: SavedLibrary, width: CGFloat) -> some View {
+        LibraryColumn {
+            if let missing = missing(library) { notice(missing) }
+            SeriesList(items: shown.enumerated().map { IndexedEntry(index: $0.offset, entry: $0.element) }, identifier: "saved-series-list") { item in
+                cell(item.entry, library: library) {
+                    SavedSeriesRow(record: item.entry.primary, tracking: library.tracking(item.entry), sources: item.entry.sources.count,
+                                   posterWidth: posters.seriesRowWidth(in: width, accessible: textSize.isAccessibilitySize),
+                                   selecting: selecting, selected: selection.contains(item.entry.id))
+                }.accessibilityIdentifier("manga-saved-title-\(item.index)")
+            }
+        }.padding(.top, 14)
+    }
+    private func notice(_ missing: Int) -> some View {
         HStack(spacing: 12) {
-            Button { checkingList = true } label: {
+            Button { sheet = .checkingList } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "link").font(.subheadline.weight(.bold)).foregroundStyle(LinkStyle.tint)
                         .frame(width: 32, height: 32).background(LinkStyle.tint.opacity(0.14), in: Circle())
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(missing == 1 ? "1 linked series isn't in your MangaBaka list" : "\(missing) linked series aren't in your MangaBaka list")
-                            .font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
+                        Text(missingText(missing)).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
                         Text("Review and choose which to add").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
                 }.contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("saved-series-tracking-notice")
+            .buttonStyle(.plain).accessibilityIdentifier("saved-series-tracking-notice")
             Button { withAnimation(AppMotion.content(reduceMotion)) { dismissedMissing = missing } } label: {
-                Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28).contentShape(Rectangle())
+                Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary).frame(width: 36, height: 44).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("Hide this notice")
         }
-        .padding(12).background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
-        .transition(.opacity)
+        .padding(12).background(Theme.surface, in: RoundedRectangle(cornerRadius: 16)).transition(.opacity)
     }
 
-    private var activeFilter: some View {
-        Button { withAnimation(AppMotion.content(reduceMotion)) { filter = .all } } label: {
-            HStack(spacing: 6) {
-                Image(systemName: filter.icon).font(.caption.weight(.bold))
-                Text(filter.rawValue)
-                Image(systemName: "xmark").font(.caption2.weight(.bold)).opacity(0.7)
-            }
-            .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
-            .padding(.horizontal, 11).padding(.vertical, 6)
-            .background(Theme.accent.opacity(0.14), in: Capsule())
-        }
-        .buttonStyle(.plain).accessibilityLabel("Showing \(filter.rawValue). Show all series")
-        .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
-    }
-
-    // MARK: Content
-
+    /// A series with its touch-and-hold actions, or something to tick while selecting.
     @ViewBuilder
-    private func content(entries: [MangaLibraryEntry], shown: [MangaLibraryEntry], links: [String: MangaSourceLink],
-                         tracking: [String: SeriesTracking]) -> some View {
-        if filter == .duplicates {
-            comparisons(entries: entries, links: links)
-        } else if shown.isEmpty {
-            emptyState(entries: entries)
-        } else {
-            grid(shown, links: links, tracking: tracking)
-        }
-    }
-
-    private struct IndexedEntry: Identifiable {
-        let index: Int
-        let entry: MangaLibraryEntry
-        var id: String { entry.id }
-    }
-
-    @ViewBuilder
-    private func grid(_ entries: [MangaLibraryEntry], links: [String: MangaSourceLink], tracking: [String: SeriesTracking]) -> some View {
-        let items = entries.enumerated().map { IndexedEntry(index: $0.offset, entry: $0.element) }
-        Group {
-            if layout.isGrid {
-                SeriesGrid(items, collection: .saved, identifier: "saved-series-grid") { item in
-                    cell(item.entry, link: link(item.entry, in: links), tracking: tracking[item.entry.id] ?? .local, asRow: false)
-                        .accessibilityIdentifier("manga-saved-title-\(item.index)")
-                }
-            } else {
-                SeriesList(items: items, identifier: "saved-series-list") { item in
-                    cell(item.entry, link: link(item.entry, in: links), tracking: tracking[item.entry.id] ?? .local, asRow: true)
-                        .accessibilityIdentifier("manga-saved-title-\(item.index)")
-                }
-            }
-        }
-        .environment(\.keepsArtwork, true)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = max(1, $0) }
-    }
-
-    @ViewBuilder
-    private func cell(_ entry: MangaLibraryEntry, link: MangaSourceLink?, tracking: SeriesTracking, asRow: Bool) -> some View {
-        let card = Group {
-            if asRow {
-                SavedSeriesRow(record: entry.primary, tracking: tracking, sources: entry.sources.count,
-                               posterWidth: posters.seriesRowWidth(in: gridWidth, accessible: textSize.isAccessibilitySize),
-                               selecting: selecting, selected: selection.contains(entry.id))
-            } else {
-                SavedSeriesCard(record: entry.primary, tracking: tracking, sources: entry.sources.count,
-                                showsDetails: showsDetails, selecting: selecting, selected: selection.contains(entry.id))
-            }
-        }
+    private func cell<Card: View>(_ entry: MangaLibraryEntry, library: SavedLibrary, @ViewBuilder card: () -> Card) -> some View {
+        let card = card()
         if selecting {
             Button { toggle(entry.id) } label: { card }.buttonStyle(.plain)
         } else {
-            SavedSeriesLink(title: entry.primary.title, link: link) { card }
+            SavedSeriesLink(title: entry.primary.title, link: library.link(entry)) { card }
                 .buttonStyle(.plain)
-                .contextMenu {
-                    NavigationLink(value: MangaTitleRoute(title: entry.primary.title, resume: true)) {
-                        Label("Continue reading", systemImage: "play.fill")
-                    }
-                    if link != nil {
-                        NavigationLink(value: MangaTitleRoute(title: entry.primary.title)) {
-                            Label("Open \(entry.primary.title.source.name) page", systemImage: "book")
-                        }
-                    }
-                    if entry.hasSeveralSources {
-                        Button("Compare \(entry.sources.count) sources", systemImage: "square.stack") { comparing = SeriesRef(id: entry.primary.id) }
-                    }
-                    Button(entry.hasSeveralSources ? "Link another source…" : "Link with another series…", systemImage: "link.badge.plus") {
-                        linking = SeriesRef(id: entry.primary.id)
-                    }.disabled(entry.sources.count >= MangaSeriesGroup.maximumMembers)
-                    SavedCategoryMenu(seriesIDs: entry.memberIDs) { choosingCategories = entry.memberIDs }
-                    Button("Migrate to another source…", systemImage: "arrow.triangle.swap") {
-                        migrating = MigrationRequest(ids: [entry.id], searching: true)
-                    }
-                    Button("Select series", systemImage: "checkmark.circle") {
-                        withAnimation { selecting = true; selection = [entry.id] }
-                    }
-                    Divider()
-                    Button("Remove from saved", systemImage: "bookmark.slash", role: .destructive) { removal = [entry] }
-                } preview: {
+                .contextMenu { actions(entry, linked: library.link(entry) != nil) } preview: {
                     // The system hosts the preview away from this screen: give it what it reads.
-                    SavedSeriesPreview(entry: entry, tracking: tracking)
+                    SavedSeriesPreview(entry: entry, tracking: library.tracking(entry))
                         .environmentObject(extensions)
                         .environment(\.keepsArtwork, true)
                 }
         }
     }
+    @ViewBuilder private func actions(_ entry: MangaLibraryEntry, linked: Bool) -> some View {
+        NavigationLink(value: MangaTitleRoute(title: entry.primary.title, resume: true)) { Label("Continue reading", systemImage: "play.fill") }
+        if linked {
+            NavigationLink(value: MangaTitleRoute(title: entry.primary.title)) { Label("Open \(entry.primary.title.source.name) page", systemImage: "book") }
+        }
+        if entry.hasSeveralSources {
+            Button("Compare \(entry.sources.count) sources", systemImage: "square.stack") { sheet = .comparing(entry.primary.id) }
+        }
+        Button(entry.hasSeveralSources ? "Link another source…" : "Link with another series…", systemImage: "link.badge.plus") { sheet = .linking(entry.primary.id) }
+            .disabled(entry.sources.count >= MangaSeriesGroup.maximumMembers)
+        SavedCategoryMenu(seriesIDs: entry.memberIDs) { sheet = .choosingCategories(entry.memberIDs) }
+        Button("Migrate to another source…", systemImage: "arrow.triangle.swap") { sheet = .migrating([entry.id], searching: true) }
+        Button("Select series", systemImage: "checkmark.circle") { withAnimation { selecting = true; selection = [entry.id] } }
+        Divider()
+        Button("Remove from saved", systemImage: "bookmark.slash", role: .destructive) { removal = [entry] }
+    }
 
-    @ViewBuilder
-    private func emptyState(entries: [MangaLibraryEntry]) -> some View {
-        if entries.isEmpty {
-            ContentUnavailableView {
-                Label("Your next story belongs here", systemImage: "books.vertical")
-            } description: { Text("Save series from a source to keep their covers and reading progress together, or bring your library over from Tachimanga.") }
-            actions: {
-                NavigationLink("Browse sources", value: MangaReadingDestination.sources).buttonStyle(.borderedProminent)
-                Button("Import from Tachimanga", systemImage: "tray.and.arrow.down") { importing = true }.buttonStyle(.bordered)
+    @ViewBuilder private func emptyState(_ library: SavedLibrary) -> some View {
+        if library.entries.isEmpty {
+            LibraryEmpty(title: "Your next story belongs here", symbol: "books.vertical",
+                         detail: "Save series from a source to keep their covers and reading progress together, or bring your library over from Tachimanga.") {
+                NavigationLink("Browse sources", value: MangaReadingDestination.sources).buttonStyle(.borderedProminent).foregroundStyle(Theme.onAccent)
+                Button("Import from Tachimanga", systemImage: "tray.and.arrow.down") { sheet = .importing }.buttonStyle(.bordered)
                     .accessibilityIdentifier("saved-series-import")
             }
-        } else if let category = selectedCategory, query.isEmpty, filter == .all {
-            ContentUnavailableView {
-                Label("Nothing in \(category.name) yet", systemImage: "folder")
-            } description: { Text("Touch and hold a series, or tap Select, to add series to this category.") }
-            actions: { Button("Show all series") { withAnimation { categoryID = "" } }.buttonStyle(.bordered) }
-        } else if filter == .several, query.isEmpty {
-            ContentUnavailableView {
-                Label("No series with several sources", systemImage: "square.stack")
-            } description: {
-                Text("When you save a series you already have from another source, choose Link to read both from one entry. You can also select series here and tap Link.")
+        } else if !query.isEmpty {
+            LibraryEmpty(title: "No results for “\(query)”", symbol: "magnifyingglass", detail: "Check the spelling or try another title.") {
+                if selectedCategory != nil || filter != .all { LibraryLookWider(title: "Look in all series") { categoryID = ""; filter = .all } }
+            }
+        } else if let category = selectedCategory, filter == .all {
+            LibraryEmpty(title: "Nothing in \(category.name) yet", symbol: "folder", detail: "Touch and hold a series, or tap Select, to add series to this category.") {
+                Button("Show all series") { categoryID = "" }.buttonStyle(.bordered)
+            }
+        } else if filter == .several {
+            LibraryEmpty(title: "No series with several sources", symbol: "square.stack",
+                         detail: "When you save a series you already have from another source, choose Link to read both from one entry. You can also select series here and tap Link.") {
+                Button("Show all series") { filter = .all; categoryID = "" }.buttonStyle(.bordered)
             }
         } else {
-            ContentUnavailableView.search(text: query)
+            LibraryEmpty(title: "No series here", symbol: filter.symbol, detail: "No saved series match “\(filter.rawValue)”.") {
+                Button("Show all series") { filter = .all; categoryID = "" }.buttonStyle(.bordered)
+            }
         }
     }
 
-    private func comparisons(entries: [MangaLibraryEntry], links: [String: MangaSourceLink]) -> some View {
-        let pairs = catalog.pairs(in: entries).filter { matches($0.first) || matches($0.second) }
-        return DuplicateReviewList(
-            pairs: pairs,
-            link: { link($0, in: links) },
+    // MARK: Refreshing and linking
+
+    /// Pull to refresh: the saved list is local, so only its sources are checked.
+    private func refreshSources(_ shown: [MangaLibraryEntry]) {
+        LibraryRefreshCenter.shared.check(sources: shown.flatMap { $0.sources.map(\.title) }, covers: [], extensions: extensions, reading: reading)
+    }
+    private func comparisons(_ library: SavedLibrary) -> some View {
+        DuplicateReviewList(
+            pairs: catalog.pairs(in: library.entries).filter { matches($0.first) || matches($0.second) },
+            link: { library.link($0) },
             linkPair: { chosen in Task { await link(chosen) } },
             linkAll: { chosen in Task { await linkAll(chosen) } },
             ignore: { pair in withAnimation(AppMotion.content(reduceMotion)) { catalog.ignore(pair) } },
@@ -568,179 +471,155 @@ struct SavedSeriesLibraryView: View {
 
     // MARK: Selection
 
-    /// Floats over the list while selecting: the count, a hint, and what can be done with the selection.
+    /// Takes the bar's place while selecting: how many, and what can be done with them.
     private func selectionBar(_ shown: [MangaLibraryEntry]) -> some View {
         let chosen = shown.filter { selection.contains($0.id) }
-        let sourceCount = chosen.reduce(0) { $0 + $1.sources.count }
-        let canLink = chosen.count >= 2 && sourceCount <= MangaSeriesGroup.maximumMembers
-        let allShown = !shown.isEmpty && shown.allSatisfy { selection.contains($0.id) }
-        let hint: String = {
-            switch chosen.count {
-            case 0: return "Tap series to select them"
-            case 1: return "Select another to link them as one"
-            default:
-                return sourceCount > MangaSeriesGroup.maximumMembers
-                    ? "One series can link up to \(MangaSeriesGroup.maximumMembers) sources"
-                    : "Link as one series with \(sourceCount) sources"
-            }
-        }()
+        let sourceCount = chosen.reduce(0) { $0 + $1.sources.count }, tooMany = sourceCount > MangaSeriesGroup.maximumMembers
+        let hint = chosen.isEmpty ? "Tap series to select them" : chosen.count == 1 ? "Select another to link them as one"
+            : tooMany ? "One series can link up to \(MangaSeriesGroup.maximumMembers) sources" : "Link as one series with \(sourceCount) sources"
         return VStack(spacing: 12) {
             HStack(spacing: 12) {
-                Button { withAnimation(AppMotion.content(reduceMotion)) { endSelection() } } label: {
-                    Image(systemName: "xmark").font(.subheadline.weight(.bold))
-                        .frame(width: 34, height: 34).background(Color.white.opacity(0.1), in: Circle())
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain).accessibilityLabel("Done selecting").accessibilityIdentifier("saved-selection-done")
+                Button { withAnimation(AppMotion.content(reduceMotion)) { endSelection() } } label: { SpotlightRound(symbol: "xmark", size: 44) }
+                    .buttonStyle(.plain).accessibilityLabel("Done selecting").accessibilityIdentifier("saved-selection-done")
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(chosen.isEmpty ? "Select series" : "\(chosen.count) selected")
-                        .font(.headline).monospacedDigit().contentTransition(.numericText())
-                    Text(hint).font(.caption).foregroundStyle(sourceCount > MangaSeriesGroup.maximumMembers ? Color.orange : .secondary)
-                        .lineLimit(1).contentTransition(.opacity)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
-                Button(allShown ? "Deselect all" : "Select all") { toggleSelectAll() }
-                    .font(.subheadline.weight(.semibold)).disabled(shown.isEmpty)
-                    .accessibilityIdentifier("saved-selection-all")
+                    Text(chosen.isEmpty ? "Select series" : "\(chosen.count) selected").narrowText(21, relativeTo: .headline).monospacedDigit().contentTransition(.numericText())
+                    Text(hint).font(.caption).foregroundStyle(tooMany ? StatusPalette.orange : .secondary).lineLimit(1).minimumScaleFactor(0.8)
+                }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+                Button(!shown.isEmpty && chosen.count == shown.count ? "Deselect all" : "Select all") { toggleAll(shown) }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).frame(minHeight: 44).disabled(shown.isEmpty).accessibilityIdentifier("saved-selection-all")
             }
-            HStack(spacing: 8) {
-                Button { linkingSelection = chosen } label: {
-                    Label("Link", systemImage: "link").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(SelectionActionStyle(prominent: canLink))
-                .disabled(!canLink)
-                .accessibilityHint("Links the selected series as one series with several sources")
-                .accessibilityIdentifier("saved-selection-link")
-                Button { choosingCategories = chosen.flatMap(\.memberIDs) } label: {
-                    Label("Categories", systemImage: "folder").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(SelectionActionStyle(prominent: false))
-                .disabled(chosen.isEmpty)
-                .accessibilityIdentifier("saved-selection-categories")
-                Button(role: .destructive) { removal = chosen } label: {
-                    Label("Remove", systemImage: "bookmark.slash").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(SelectionActionStyle(prominent: false, destructive: true))
-                .disabled(chosen.isEmpty)
-                .accessibilityIdentifier("saved-selection-remove")
-                Menu {
-                    Button("Migrate to another source…", systemImage: "arrow.triangle.swap") {
-                        let ids = chosen.map(\.id)
+            HStack(spacing: 6) {
+                SelectionAction(title: "Link", symbol: "link", prominent: chosen.count >= 2 && !tooMany) { linkingSelection = chosen }
+                    .disabled(chosen.count < 2 || tooMany).accessibilityHint("Links the selected series as one series with several sources")
+                    .accessibilityIdentifier("saved-selection-link")
+                Group {
+                    SelectionAction(title: "Categories", symbol: "folder") { sheet = .choosingCategories(chosen.flatMap(\.memberIDs)) }
+                        .accessibilityIdentifier("saved-selection-categories")
+                    SelectionAction(title: "Migrate", symbol: "arrow.left.arrow.right") {
                         withAnimation(AppMotion.content(reduceMotion)) { endSelection() }
-                        migrating = MigrationRequest(ids: ids, searching: true)
-                    }
-                    .accessibilityIdentifier("saved-selection-migrate")
-                } label: {
-                    Image(systemName: "ellipsis").font(.subheadline.weight(.bold)).foregroundStyle(.primary)
-                        .frame(width: 44, height: 44).background(Color.white.opacity(0.1), in: Circle())
-                        .contentShape(Circle())
-                }
-                .disabled(chosen.isEmpty).opacity(chosen.isEmpty ? 0.4 : 1)
-                .accessibilityLabel("More actions").accessibilityIdentifier("saved-selection-more")
+                        sheet = .migrating(chosen.map(\.id), searching: true)
+                    }.accessibilityHint("Moves the selected series to another source").accessibilityIdentifier("saved-selection-migrate")
+                    SelectionAction(title: "Update", symbol: "arrow.clockwise") {
+                        refreshSources(chosen)
+                        withAnimation(AppMotion.content(reduceMotion)) { endSelection() }
+                    }.accessibilityHint("Checks the selected series for new chapters").accessibilityIdentifier("saved-selection-update")
+                    SelectionAction(title: "Remove", symbol: "bookmark.slash", destructive: true) { removal = chosen }
+                        .accessibilityIdentifier("saved-selection-remove")
+                }.disabled(chosen.isEmpty)
             }
-            .labelStyle(SelectionLabelStyle(compact: !regular))
         }
-        .padding(14)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(.white.opacity(0.08)))
-        .shadow(color: .black.opacity(0.3), radius: 18, y: 8)
-        .frame(maxWidth: 560)
-        .padding(.horizontal, 14).padding(.bottom, 6)
+        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 10).frame(maxWidth: 640).frame(maxWidth: .infinity)
+        .background { LibraryBarGround() }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .animation(.snappy(duration: reduceMotion ? 0.12 : 0.25), value: chosen.count)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .accessibilityElement(children: .contain).accessibilityIdentifier("saved-selection-bar")
     }
-
     private func toggle(_ id: String) {
         if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
     }
-    private func toggleSelectAll() {
-        let entries = entries
-        let ids = Set(visible(entries, links: linkByTitle, tracking: trackingMap(entries)).map(\.id))
-        withAnimation(.snappy(duration: 0.2)) {
-            if !ids.isEmpty && ids.isSubset(of: selection) { selection.subtract(ids) } else { selection.formUnion(ids) }
-        }
+    private func toggleAll(_ shown: [MangaLibraryEntry]) {
+        let ids = Set(shown.map(\.id))
+        if !ids.isEmpty && ids.isSubset(of: selection) { selection.subtract(ids) } else { selection.formUnion(ids) }
     }
     private func endSelection() { selecting = false; selection = [] }
-
     private var removalTitle: String {
         removal.count == 1 ? "Remove “\(removal[0].primary.title.manga.title)” from saved?" : "Remove \(removal.count) series from saved?"
     }
-
-    // MARK: Continue reading
-
-    private var continueReading: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Continue reading").font(.headline)
-                Spacer()
-                NavigationLink(value: MangaReadingDestination.history) {
-                    Text("History").font(.subheadline.weight(.medium))
-                }
-            }
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 14) {
-                    ForEach(reading.onePerSeries(history).prefix(8)) { recent in
-                        NavigationLink(value: MangaTitleRoute(title: recent.title, resume: true)) {
-                            continueCard(recent).frame(width: regular ? 340 : 300)
-                        }.buttonStyle(.plain)
-                    }
-                }.scrollTargetLayout()
-            }
-            .scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned).scrollClipDisabled()
-            .environment(\.keepsArtwork, true)
-        }
-        .transition(.opacity)
-    }
-
-    private func continueCard(_ record: MangaReadingRecord) -> some View {
-        HStack(spacing: 14) {
-            MangaCover(title: record.title, width: 72).frame(width: 72, height: 108).clipShape(RoundedRectangle(cornerRadius: 10))
-            VStack(alignment: .leading, spacing: 6) {
-                Text(record.title.manga.title).font(.headline).lineLimit(2)
-                Text(record.title.source.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                Spacer(minLength: 0)
-                if let url = record.lastChapterURL, let point = record.position(for: url) {
-                    Text(point.chapterName).font(.subheadline.weight(.medium)).foregroundStyle(Theme.accent).lineLimit(1)
-                    ProgressView(value: point.completed ? 1 : Double(point.pageIndex + 1) / Double(max(point.pageCount, 1)))
-                        .tint(Theme.accent).accessibilityLabel("Chapter progress")
-                }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(Theme.accent).accessibilityHidden(true)
-        }
-        .padding(12).frame(height: 132)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
-        .accessibilityElement(children: .combine).accessibilityHint("Continues reading")
-    }
 }
 
-/// The selection bar's buttons: the main action filled with the accent once it can run.
-private struct SelectionActionStyle: ButtonStyle {
-    let prominent: Bool
+/// One of the things to do with the selected series.
+private struct SelectionAction: View {
+    let title: String
+    let symbol: String
+    /// The main action, once it can run.
+    var prominent = false
     var destructive = false
+    let action: () -> Void
     @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(prominent ? Color.black : destructive ? Color.red : Color.primary)
-            .frame(minHeight: 44)
-            .padding(.horizontal, 10)
-            .background(prominent ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color.white.opacity(0.1)), in: Capsule())
-            .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.snappy(duration: 0.2), value: prominent)
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).frame(height: 20)
+                Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(prominent ? Theme.onAccent : destructive ? Color.red : Color.primary)
+            .padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 56)
+            .background(prominent ? Theme.accent : Color.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .opacity(enabled ? 1 : 0.4).contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }.buttonStyle(.plain).accessibilityLabel(title)
     }
 }
 
-/// Icons and titles on wide screens; titles alone on a phone, so three actions fit.
-private struct SelectionLabelStyle: LabelStyle {
-    let compact: Bool
-    @ViewBuilder
-    func makeBody(configuration: Configuration) -> some View {
-        if compact {
-            configuration.title
-        } else {
-            HStack(spacing: 6) { configuration.icon; configuration.title }
+// MARK: Continue reading
+
+/// The last chapters read, wide, at the top of Local. The history ends the row.
+private struct SavedContinueRow: View {
+    let records: [MangaReadingRecord]
+    let viewport: SpotlightViewport
+    let underHeader: Bool
+    let showsSource: Bool
+    var body: some View {
+        let gap = CGFloat(CoverWallLayout.gap), width = viewport.isWide ? min(480, viewport.width * 0.46) : (viewport.width * 0.802).rounded()
+        // Below a header there is no status bar to stand under.
+        let height: CGFloat = underHeader ? (viewport.isWide ? 330 : max(236, (viewport.width * 0.628).rounded())) : 200
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: gap) {
+                ForEach(Array(records.enumerated()), id: \.element.id) { index, record in
+                    NavigationLink(value: MangaTitleRoute(title: record.title, resume: true)) {
+                        SavedContinueCard(record: record, showsSource: showsSource, width: width, height: height)
+                    }.buttonStyle(.plain).accessibilityIdentifier("saved-continue-\(index)")
+                }
+                NavigationLink(value: MangaReadingDestination.history) {
+                    VStack(spacing: 10) {
+                        Image(systemName: "clock.arrow.circlepath").font(.system(size: 24, weight: .medium))
+                        Text("Reading history").font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
+                    }.foregroundStyle(Theme.accent).padding(.horizontal, 10).padding(.top, underHeader ? viewport.top : 0)
+                        .frame(width: max(116, viewport.width - width * CGFloat(records.count) - gap * CGFloat(records.count)), height: height)
+                        .background(Color.primary.opacity(0.07)).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("saved-continue-history")
+            }.scrollTargetLayout()
         }
+        .scrollTargetBehavior(.viewAligned).frame(height: height)
+        .visualEffect { [underHeader] content, proxy in
+            content.scaleEffect(underHeader ? 1 + max(0, proxy.frame(in: .global).minY) / max(1, proxy.size.height) : 1, anchor: .bottom)
+        }
+        .accessibilityElement(children: .contain).accessibilityLabel("Continue reading").accessibilityIdentifier("saved-continue")
+    }
+}
+
+private struct SavedContinueCard: View {
+    let record: MangaReadingRecord
+    let showsSource: Bool
+    let width: CGFloat
+    let height: CGFloat
+    private var position: MangaReadingPosition? { record.lastChapterURL.flatMap { record.position(for: $0) } }
+    var body: some View {
+        let position = position
+        ZStack(alignment: .bottomLeading) {
+            MangaCover(title: record.title, width: width).frame(width: width, height: height).clipped()
+            LinearGradient(stops: [.init(color: .clear, location: 0.25), .init(color: .black.opacity(0.55), location: 0.65), .init(color: .black.opacity(0.88), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+            HStack(alignment: .center, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(record.title.manga.title).narrowText(31, relativeTo: .title).lineLimit(2).minimumScaleFactor(0.72).multilineTextAlignment(.leading)
+                    if let position { Text(CoverCaption.place(position)).font(.subheadline).foregroundStyle(.white.opacity(0.88)).lineLimit(1).minimumScaleFactor(0.8) }
+                    if showsSource { Text(record.title.source.name).font(.footnote).foregroundStyle(.white.opacity(0.7)).lineLimit(1) }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "play.fill").font(.system(size: 19, weight: .bold)).foregroundStyle(Theme.onAccent).offset(x: 1.5)
+                    .frame(width: 50, height: 50).background(Theme.accent, in: Circle()).accessibilityHidden(true)
+            }
+            .foregroundStyle(.white).padding(.horizontal, 16).padding(.bottom, 20)
+            if let position, position.pageCount > 0 {
+                let done = position.completed ? 1 : min(1, CGFloat(position.pageIndex + 1) / CGFloat(position.pageCount))
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(.black.opacity(0.5))
+                    Rectangle().fill(.white.opacity(0.24))
+                    Rectangle().fill(Theme.accent).frame(width: width * done)
+                }.frame(height: 4).accessibilityHidden(true)
+            }
+        }
+        .frame(width: width, height: height).clipped().contentShape(Rectangle())
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1).environment(\.colorScheme, .dark)
+        .accessibilityElement(children: .combine).accessibilityHint("Continues reading")
     }
 }

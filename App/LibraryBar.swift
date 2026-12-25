@@ -37,7 +37,7 @@ struct LibraryBar<Above: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             above()
-            if page.searching { search.transition(.opacity) } else { row.transition(.opacity) }
+            if page.searching && !choices.isEmpty { search.transition(.opacity) } else { row.transition(.opacity) }
         }
         .frame(maxWidth: 900).frame(maxWidth: .infinity)
         .padding(.top, 9).padding(.bottom, 9)
@@ -52,10 +52,13 @@ struct LibraryBar<Above: View>: View {
     private var row: some View {
         HStack(spacing: 0) {
             LibrarySectionMenu().padding(.leading, 16)
-            words
-            Button { page.searching = true } label: { SpotlightRound(symbol: "magnifyingglass", size: 45) }
-                .buttonStyle(.plain).padding(.trailing, 14)
-                .accessibilityLabel("Search this list").accessibilityIdentifier("library-search-open")
+            // An account that isn't connected yet has no lists, and nothing to search.
+            if choices.isEmpty { Spacer(minLength: 0) } else {
+                words
+                Button { page.searching = true } label: { SpotlightRound(symbol: "magnifyingglass", size: 45) }
+                    .buttonStyle(.plain).padding(.trailing, 14)
+                    .accessibilityLabel("Search this list").accessibilityIdentifier("library-search-open")
+            }
         }
     }
     private var words: some View {

@@ -37,60 +37,6 @@ struct LibraryAnimeRow: View {
     }
 }
 
-/// An anime in a library grid: the shared card shell, so every card in the
-/// grid is the same size whatever the title's length or the details it has.
-struct LibraryAnimeTile: View {
-    @Environment(\.showsListStatus) private var showsStatus
-    let entry: LibraryEntry
-    let anime: Anime
-    let dub: LibraryDubProgress?
-    var posterWidth: CGFloat = 360
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            AnimeLink(id: anime.id) {
-                VStack(alignment: .leading, spacing: 0) {
-                    SeriesCardCover {
-                        AnimePoster(anime: anime, dub: dub, identifierPrefix: "library", cornerRadius: 0, badgeStyle: .tile)
-                    }.overlay { SeriesCoverProgress(value: completion) }
-                    SeriesCardInfo(title: anime.displayTitle) { detail in
-                        HStack(spacing: 4) {
-                            if showsStatus { LibraryStatusIcon(entry: entry, identifier: "library-list-status-\(anime.id)") }
-                            Text("Watched \(entry.progressValue)/\(anime.episodes.map(String.init) ?? "?")")
-                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary).layoutPriority(1)
-                            // One line: the countdown follows the count and truncates.
-                            if detail == .standard { LibraryNextEpisodeLabel(entry: entry, anime: anime) }
-                        }
-                        if detail.detailLines > 1 { LibraryNextEpisodeLabel(entry: entry, anime: anime) }
-                    }
-                }.contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityIdentifier("library-entry-\(anime.id)")
-            SeriesCardChips { AnimeGenres(anime: anime).accessibilityIdentifier("library-genres-\(anime.id)") }
-        }
-        .seriesCardChrome()
-        .frame(maxWidth: posterWidth)
-        .frame(maxWidth: .infinity, alignment: .top)
-        .modifier(LibraryEntryActions(entry: entry, anime: anime))
-    }
-    private var completion: Double? {
-        guard let total = anime.episodes, total > 0 else { return nil }
-        return min(1, Double(entry.progressValue) / Double(total))
-    }
-}
-
-/// A list status as its coloured symbol, for cards with room for one line.
-/// VoiceOver reads the status name.
-struct LibraryStatusIcon: View {
-    let entry: LibraryEntry
-    var identifier: String? = nil
-    var body: some View {
-        let tone = TrackingStatusTone(entry.status)
-        Image(systemName: tone.symbol())
-            .font(.caption.weight(.semibold)).foregroundStyle(tone.color)
-            .accessibilityLabel(entry.status?.label ?? "In library")
-            .accessibilityIdentifier(ifPresent: identifier)
-    }
-}
-
 struct LibraryNextEpisodeLabel: View {
     let entry: LibraryEntry
     let anime: Anime

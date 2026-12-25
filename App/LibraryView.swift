@@ -1,245 +1,139 @@
 import SwiftUI
 import AnimeCore
 
-private enum LibrarySort: String, CaseIterable {
-    case airing = "Airing schedule", title = "Title", rating = "AniList rating"
-    case updated = "Last updated", progress = "Progress", score = "Your score", behind = "Behind first"
-    case year = "Release year", completion = "Completion"
-}
-
+/// My Library's anime, from AniList.
 struct LibraryView: View {
+    @ObservedObject var page: LibraryPageState
     @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var navigation: AppNavigationStore
     @EnvironmentObject private var dubs: ExploreDubStore
     @EnvironmentObject private var mangaExtensions: MangaExtensionStore
     @EnvironmentObject private var mangaReading: MangaReadingStore
-    private var layoutChoice = SeriesLayoutChoice(.libraryAnime)
-    private var layout: String { layoutChoice.mode.rawValue }
-    @Environment(\.dynamicTypeSize) private var textSize
-    @Environment(\.animeSplitPresentation) private var usesSplit
     @Environment(\.scenePhase) private var scenePhase
+    private var layout = SeriesLayoutChoice(.libraryAnime)
     private var posters = PosterPreferences(.library)
-    @AppStorage("library.sort") private var sortValue = LibrarySort.airing.rawValue
-    @AppStorage("library.anime.defaultStatus") private var defaultStatus = LibraryScope.anime.initialStatus
-    @State private var selected: LibraryStatus? = LibraryStatus(rawValue: LibraryScope.anime.openingStatus())
-    @State private var query = ""
-    @AppStorage("library.reversed") private var reversed = false
-    @State private var showSettings = false
-    @State private var showDisplay = false
-    @State private var showTorBoxFiles = false
+    @AppStorage(AnimeLibrarySort.storageKey) private var sortValue = AnimeLibrarySort.airing.rawValue
+    @AppStorage(AnimeLibrarySort.reversedKey) private var reversed = false
+    @AppStorage(CoverDetails.key(.libraryAnime)) private var savedDetails = ""
     @State private var dubEvents: [ReleaseEvent] = []
     @State private var dubProgress: [Int: LibraryDubProgress] = [:]
     @State private var now = Date()
-    @FocusState private var searchFocused: Bool
-    private let statuses: [LibraryStatus] = [.watching, .planning, .completed, .dropped, .paused, .rewatching]
-    private var sort: LibrarySort { LibrarySort(rawValue: sortValue) ?? .airing }
-    private var syncKey: String { "\(store.isSignedIn)-\(store.viewer?.id ?? 0)-\(store.entries.map(\.mediaId).sorted())" }
+    private static let statuses: [LibraryStatus] = [.watching, .planning, .completed, .paused, .dropped, .rewatching]
+    init(page: LibraryPageState) { self.page = page }
 
-    private var filtered: [LibraryEntry] {
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let entries = selectedEntries.filter { entry in
-            guard (selected == nil || entry.status == selected), let anime = entry.media else { return false }
+    private var selected: LibraryStatus? { page.anime }
+    private var syncKey: String { "\(store.isSignedIn)-\(store.viewer?.id ?? 0)-\(store.entries.map(\.mediaId).sorted())" }
+    private var firstLoad: Bool { store.loadingLibrary && store.entries.isEmpty }
+
+    private func shown(_ all: [LibraryEntry]) -> [LibraryEntry] {
+        let text = page.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let entries = all.filter { entry in
+            guard selected == nil || entry.status == selected, let anime = entry.media else { return false }
             return text.isEmpty || [anime.displayTitle, anime.title?.romaji ?? "", anime.title?.english ?? ""].contains { $0.localizedCaseInsensitiveContains(text) }
         }
-        return entries.sorted { a, b in
-            switch sort {
-            case .behind:
-                let first = airing(for: a)?.behindCount ?? 0, second = airing(for: b)?.behindCount ?? 0
-                if first != second { return reversed ? first < second : first > second }
-            case .airing:
-                let first = a.media?.nextAiringEpisode?.date, second = b.media?.nextAiringEpisode?.date
-                if (first == nil) != (second == nil) { return first != nil }
-                if let first, let second, first != second { return reversed ? first > second : first < second }
-            case .rating:
-                let first = a.media?.averageScore, second = b.media?.averageScore
-                if (first == nil) != (second == nil) { return first != nil }
-                if let first, let second, first != second { return reversed ? first < second : first > second }
-            case .title: break
-            case .updated:
-                let first = a.updatedAt, second = b.updatedAt
-                if (first == nil) != (second == nil) { return first != nil }
-                if let first, let second, first != second { return reversed ? first < second : first > second }
-            case .progress:
-                if a.progressValue != b.progressValue { return reversed ? a.progressValue < b.progressValue : a.progressValue > b.progressValue }
-            case .score:
-                let first = a.score.flatMap { $0 > 0 ? $0 : nil }, second = b.score.flatMap { $0 > 0 ? $0 : nil }
-                if (first == nil) != (second == nil) { return first != nil }
-                if let first, let second, first != second { return reversed ? first < second : first > second }
-            case .year:
-                let first = a.media?.seasonYear, second = b.media?.seasonYear
-                if (first == nil) != (second == nil) { return first != nil }
-                if let first, let second, first != second { return reversed ? first < second : first > second }
-            case .completion:
-                let first = completion(a), second = completion(b)
-                if (first == nil) != (second == nil) { return first != nil }
-                if let first, let second, first != second { return reversed ? first < second : first > second }
-            }
-            let order = (a.media?.displayTitle ?? "").localizedStandardCompare(b.media?.displayTitle ?? "")
-            if order == .orderedSame { return a.mediaId < b.mediaId }
-            return reversed && sort == .title ? order == .orderedDescending : order == .orderedAscending
-        }
+        return (AnimeLibrarySort(rawValue: sortValue) ?? .airing).sorted(entries, reversed: reversed) { airing(for: $0)?.behindCount ?? 0 }
     }
 
     var body: some View {
-        Group {
-            if store.isSignedIn {
-              GeometryReader { geometry in
-                let contentWidth = max(0, min(geometry.size.width, layout == "grid" ? 1180 : 1000) - 40)
-                ScrollView {
-                    // Keep controls stable while the results below remain lazy.
-                    VStack(alignment: .leading, spacing: 14) {
-                        searchBar
-                        if let anime = store.lastTrackedAnime, store.isVisible(anime), store.canUndo(anime.id) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(anime.displayTitle).font(.caption.bold())
-                                TrackingFeedback(anime: anime)
-                            }.padding(12).background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
-                        }
-                        statusTabs
-                        libraryControls.zIndex(1)
-                        if layout == "list", posters.listPosterWidth(in: contentWidth) < posters.listWidth - 1 {
-                            Text("Covers fit this pane at \(Int(posters.listPosterWidth(in: contentWidth))) pt. Your saved width is \(Int(posters.listWidth)) pt.")
-                                .font(.caption2).foregroundStyle(.secondary).accessibilityIdentifier("library-list-size-constrained")
-                        }
-                        if let error = store.libraryError { NoticeView(message: error) { Task { await store.reloadLibrary() } } }
-                        if store.loadingLibrary { ProgressView("Syncing AniList…").frame(maxWidth: .infinity) }
-                        Group {
-                            if layout == "grid" {
-                                SeriesGrid(filtered, collection: .libraryAnime, identifier: "library-grid") { entry in
-                                    if let anime = entry.media {
-                                        LibraryAnimeTile(entry: entry, anime: anime, dub: dubProgress[anime.id], posterWidth: .infinity)
-                                    }
-                                }
-                            } else {
-                                SeriesList(items: filtered, identifier: "library-list") { entry in
-                                    if let anime = entry.media {
-                                        LibraryAnimeRow(entry: entry, anime: anime, dub: dubProgress[anime.id], posterWidth: posters.listPosterWidth(in: contentWidth))
-                                    }
-                                }
-                            }
-                        }.environment(\.showsListStatus, selected == nil)
-                        if filtered.isEmpty && !store.loadingLibrary && store.libraryError == nil {
-                            ContentUnavailableView(query.isEmpty ? "Your \(selected?.label.lowercased() ?? "all anime") list is empty" : "No matching anime",
-                                                   systemImage: "books.vertical", description: Text(query.isEmpty ? "Add a title from Explore." : "Try another title or list status."))
-                        }
-                        if let notice = dubs.notice { Text(notice).font(.caption).foregroundStyle(.secondary) }
-                        Text("DUB marks English audio availability. Yellow: behind the original broadcast. Green: caught up. Countdown uses the original broadcast. List status uses the same colours everywhere: yellow watching, green completed, red dropped.").font(.caption2).foregroundStyle(.secondary)
-                        if let date = store.savedAt { Text("Last synced \(date.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.secondary) }
-                    }.padding(.horizontal, 20).padding(.vertical).readableContent(width: layout == "grid" ? 1180 : 1000)
-                }.accessibilityIdentifier("library-scroll").scrollDismissesKeyboard(.interactively).refreshable { await refreshLibrary() }
-                .libraryRefreshStatus()
-              }
-            } else { LibraryGuestView(showSettings: $showSettings) }
-        }.environment(\.keepsArtwork, true).background(Theme.background).navigationTitle("My Library").navigationBarTitleDisplayMode(.inline).toolbarBackground(.hidden, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("Display options", systemImage: "rectangle.grid.2x2") { showDisplay = true }.accessibilityIdentifier("library-display-options")
-                        Button("TorBox files", systemImage: "folder") { showTorBoxFiles = true }.accessibilityIdentifier("library-torbox-files")
-                        Button("Account & settings", systemImage: "gearshape") { showSettings = true }
-                    } label: { Image(systemName: "ellipsis") }.accessibilityLabel("Library options")
+        let all = store.isSignedIn ? store.visibleEntries : []
+        let entries = shown(all)
+        let covers = layout.isGrid && store.isSignedIn && store.libraryError == nil && (firstLoad || !entries.isEmpty)
+        LibraryPage(page: page, startsWithCovers: covers, identifier: "library-scroll", list: selected?.rawValue ?? "all",
+                    loading: store.isSignedIn && store.loadingLibrary && !firstLoad, refresh: store.isSignedIn ? { await refreshLibrary() } : nil) { viewport in
+            if store.isSignedIn { content(entries, viewport: viewport) }
+            else { LibraryGuestView(showSettings: Binding(get: { false }, set: { if $0 { page.request = .settings } })).padding(.top, 56) }
+        } bar: {
+            LibraryBar(page: page, choices: store.isSignedIn ? choices(all) : [], chosen: selected?.rawValue ?? "all",
+                       choose: { page.anime = LibraryStatus(rawValue: $0) }, searchIdentifier: "library-search") { LibraryUndoMessage() }
+        }
+        .environment(\.showsListStatus, selected == nil)
+        .onChange(of: page.request, initial: true) { _, request in
+            guard request == .sync else { return }
+            page.request = nil
+            Task { await refreshLibrary() }
+        }
+        .task(id: syncKey) { await loadDubs() }
+        .task(id: dubs.revision) { applyDubs() }
+        .task(id: "\(store.isSignedIn)-\(scenePhase)") {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                now = Date()
+                await store.refreshLibraryIfNeeded(now: now)
+                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            }
+        }
+    }
+    private func choices(_ all: [LibraryEntry]) -> [LibraryBarChoice] {
+        let counts = Dictionary(grouping: all, by: \.status).mapValues(\.count)
+        return Self.statuses.map { LibraryBarChoice(id: $0.rawValue, title: $0.label, count: counts[$0] ?? 0, identifier: "library-status-" + $0.rawValue) }
+            + [LibraryBarChoice(id: "all", title: "Everything", count: all.count, identifier: "library-status-all")]
+    }
+
+    @ViewBuilder private func content(_ entries: [LibraryEntry], viewport: SpotlightViewport) -> some View {
+        if let error = store.libraryError {
+            LibraryColumn { NoticeView(message: error) { Task { await store.reloadLibrary() } } }.padding(.vertical, 14)
+        }
+        if firstLoad && layout.isGrid { CoverWallPlaceholder(collection: .libraryAnime, viewport: viewport) }
+        else if firstLoad { ProgressView("Syncing AniList…").frame(maxWidth: .infinity).padding(.vertical, 60) }
+        else if entries.isEmpty { if store.libraryError == nil { empty } }
+        else {
+            if layout.isGrid {
+                CoverWall(entries, collection: .libraryAnime, width: viewport.width, underHeader: store.libraryError == nil, identifier: "library-grid") { entry, place in
+                    if let anime = entry.media {
+                        LibraryAnimeCover(entry: entry, anime: anime, dub: dubProgress[anime.id], airing: airing(for: entry), now: now, place: place,
+                                          details: CoverDetails(.libraryAnime, saved: savedDetails))
+                    }
+                }
+            } else { rows(entries, width: min(viewport.width, 1040) - Spotlight.margin * 2) }
+            LibraryFootnotes {
+                if let notice = dubs.notice { Text(notice) }
+                if let date = store.savedAt { Text("Last synced \(date.formatted(.relative(presentation: .named)))").accessibilityIdentifier("library-last-synced") }
+            }
+        }
+    }
+    private func rows(_ entries: [LibraryEntry], width: CGFloat) -> some View {
+        LibraryColumn {
+            if posters.listPosterWidth(in: width) < posters.listWidth - 1 {
+                Text("Covers fit this pane at \(Int(posters.listPosterWidth(in: width))) pt. Your saved width is \(Int(posters.listWidth)) pt.")
+                    .font(.caption2).foregroundStyle(.secondary).accessibilityIdentifier("library-list-size-constrained")
+            }
+            SeriesList(items: entries, identifier: "library-list") { entry in
+                if let anime = entry.media {
+                    LibraryAnimeRow(entry: entry, anime: anime, dub: dubProgress[anime.id], posterWidth: posters.listPosterWidth(in: width))
                 }
             }
-            .appSettingsSheet(isPresented: $showSettings)
-            .sheet(isPresented: $showDisplay) { DisplayOptionsView(scope: .library) }
-            .sheet(isPresented: $showTorBoxFiles) { TorBoxFilesView() }
-            .onChange(of: defaultStatus) { _, _ in selected = LibraryStatus(rawValue: LibraryScope.anime.openingStatus()) }
-            .task(id: syncKey) { await loadDubs() }
-            .task(id: dubs.revision) { applyDubs() }
-            .task(id: "\(store.isSignedIn)-\(scenePhase)") {
-                guard scenePhase == .active else { return }
-                while !Task.isCancelled {
-                    now = Date()
-                    await store.refreshLibraryIfNeeded(now: now)
-                    do { try await Task.sleep(for: .seconds(60)) } catch { return }
-                }
+        }.padding(.top, 14)
+    }
+    @ViewBuilder private var empty: some View {
+        if page.query.isEmpty {
+            LibraryEmpty(title: "Your \(selected?.label.lowercased() ?? "anime") list is empty", symbol: "books.vertical", detail: "Add a title from Explore.") {
+                Button("Explore anime") { UserDefaults.standard.set("anime", forKey: "app.mediaSection"); navigation.open(.explore) }.buttonStyle(.bordered)
             }
+        } else {
+            LibraryEmpty(title: "No matching anime", symbol: "magnifyingglass", detail: "Try another title or list.") {
+                if selected != nil { LibraryLookWider(title: "Look in Everything") { page.anime = nil } }
+            }
+        }
     }
-    private var selectedEntries: [LibraryEntry] { store.visibleEntries.filter { selected == nil || $0.status == selected } }
-    private func completion(_ entry: LibraryEntry) -> Double? {
-        guard let total = entry.media?.episodes, total > 0 else { return nil }
-        return min(1, Double(entry.progressValue) / Double(total))
-    }
+
+    // MARK: Progress and dubs
+
     private func airing(for entry: LibraryEntry) -> LibraryAiringProgress? {
         guard let anime = entry.media else { return nil }
         return LibraryAiringProgress(anime: anime, watched: entry.progressValue, source: store.airingProgressSource,
                                     dub: dubProgress[anime.id], nextDub: nextDub(for: anime.id), now: now)
     }
-    private var searchBar: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Search your anime", text: $query).textInputAutocapitalization(.never).autocorrectionDisabled()
-                .focused($searchFocused).submitLabel(.search).onSubmit { searchFocused = false }.accessibilityIdentifier("library-search")
-            if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.accessibilityLabel("Clear library search") }
-        }.padding(.horizontal, 14).frame(minHeight: 46).background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-            .overlay { RoundedRectangle(cornerRadius: 14).stroke(Theme.border, lineWidth: 1).allowsHitTesting(false) }
-    }
-    private var statusTabs: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 9) {
-                CompanionFilterChip(title: "All", selected: selected == nil) { selected = nil }
-                    .accessibilityIdentifier("library-status-all")
-                ForEach(statuses) { status in
-                    CompanionFilterChip(title: status.label, selected: selected == status, tone: TrackingStatusTone(status)) { selected = status }
-                        .accessibilityIdentifier("library-status-\(status.rawValue)")
-                }
-            }
-        }
-    }
-    private var libraryControls: some View {
-        Group {
-            if textSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 8) {
-                    resultCount
-                    HStack(spacing: 10) { layoutControl; sortMenu }
-                }
-            } else {
-                SeriesControlsRow(.libraryAnime, identifier: "library-layout", columnsIdentifier: "library-columns") {
-                    resultCount
-                } trailing: { sortMenu }
-            }
-        }
-    }
-    private var layoutControl: some View {
-        SeriesLayoutControl(.libraryAnime, identifier: "library-layout", columnsIdentifier: "library-columns")
-    }
-    private var resultCount: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text("\(filtered.count) \(filtered.count == 1 ? "title" : "titles")").font(.subheadline.weight(.semibold))
-                .accessibilityLabel("\(filtered.count) anime in this list")
-            Text(sort.rawValue + (reversed ? " · Reversed" : "")).font(.caption2).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-    private var sortMenu: some View {
-        Menu {
-            ForEach(LibrarySort.allCases, id: \.self) { order in
-                MenuChoice(title: order.rawValue, selected: sort == order) { sortValue = order.rawValue }
-            }
-            Section {
-                Button { reversed.toggle() } label: {
-                    Label(reversed ? "Use default direction" : "Reverse direction", systemImage: reversed ? "arrow.down" : "arrow.up")
-                }
-                .accessibilityLabel("Reverse library sort")
-                .accessibilityValue(reversed ? "Reversed" : "Default direction")
-            }
-            Section("Default view") { LibraryDefaultMenu(scope: .anime) }
-        } label: {
-            Image(systemName: "arrow.up.arrow.down").font(.subheadline.weight(.semibold))
-                .frame(width: 44, height: 44).background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
-                .overlay { RoundedRectangle(cornerRadius: 12).stroke(Theme.border).allowsHitTesting(false) }
-        }.accessibilityLabel("Sort by \(sort.rawValue)").accessibilityIdentifier("library-sort")
-    }
     private func nextDub(for id: Int) -> ReleaseEvent? {
         dubEvents.first { $0.anime.id == id && ($0.date ?? .distantPast) > now }
     }
-    /// Pull to refresh: the AniList list reloads in place (no inline progress
-    /// above it, so nothing shifts), then dubs, then the shown covers are checked.
+    /// Pull to refresh: the AniList list reloads in place, then dubs, then the
+    /// shown covers are checked.
     private func refreshLibrary() async {
         let before = store.entries
         await store.reloadLibrary(silent: true)
         await loadDubs(refresh: true)
         guard !Task.isCancelled else { return }
-        LibraryRefreshCenter.shared.check(sources: [], covers: filtered.compactMap { $0.media?.coverURL },
+        LibraryRefreshCenter.shared.check(sources: [], covers: shown(store.visibleEntries).compactMap { $0.media?.coverURL },
             listSummary: LibraryRefreshCenter.newEpisodes(before: before, after: store.entries),
             listFailed: store.libraryError != nil, extensions: mangaExtensions, reading: mangaReading)
     }
@@ -251,9 +145,8 @@ struct LibraryView: View {
         applyDubs()
     }
     private func applyDubs() {
-        let known = Dictionary(uniqueKeysWithValues: store.entries.compactMap { $0.media.map { ($0.id, $0) } })
+        let known = Dictionary(store.entries.compactMap { $0.media.map { ($0.id, $0) } }, uniquingKeysWith: { first, _ in first })
         dubEvents = dubs.snapshot?.events(knownMedia: known).filter { known[$0.anime.id] != nil } ?? []
         dubProgress = dubs.loaded ? known.mapValues { LibraryDubProgress(anime: $0, snapshot: dubs.snapshot, index: dubs.index) } : [:]
     }
 }
-

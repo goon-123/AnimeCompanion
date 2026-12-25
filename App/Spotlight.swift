@@ -485,6 +485,28 @@ struct SpotlightPlaceholder: View {
 
 // MARK: The header
 
+private struct ClosePageKey: EnvironmentKey { static let defaultValue: (() -> Void)? = nil }
+extension EnvironmentValues {
+    /// Set where a page was opened over the tabs, because its own tab is hidden.
+    var closePage: (() -> Void)? {
+        get { self[ClosePageKey.self] }
+        set { self[ClosePageKey.self] = newValue }
+    }
+}
+
+/// The way out of a page opened over the tabs. Its header stands where a
+/// navigation bar would have shown Close.
+struct PageCloseButton: View {
+    var onArtwork = false
+    @Environment(\.closePage) private var close
+    var body: some View {
+        if let close {
+            Button(action: close) { SpotlightRound(symbol: "xmark", size: 44, onArtwork: onArtwork) }
+                .buttonStyle(.plain).accessibilityLabel("Close").accessibilityIdentifier("page-close")
+        }
+    }
+}
+
 /// Account, the page's own title and its buttons, floating over the picture.
 /// Past the picture it stands on the page's color.
 struct SpotlightHeader<Title: View, Actions: View>: View {
@@ -497,6 +519,7 @@ struct SpotlightHeader<Title: View, Actions: View>: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         HStack(spacing: 12) {
+            PageCloseButton()
             AccountSwitcherButton().background { Circle().fill(Color.primary.opacity(0.12)).overlay { Circle().strokeBorder(Color.primary.opacity(0.18), lineWidth: 1) } }
             title().frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 0) {

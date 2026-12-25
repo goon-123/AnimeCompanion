@@ -7,16 +7,29 @@ import AnimeCore
 
 // MARK: One cover
 
+/// Which list a title is on, where the wall shows several lists at once.
+struct CoverTileStatus {
+    let title: String
+    let symbol: String
+    let color: Color
+    init(_ tone: TrackingStatusTone, title: String, reading: Bool = false) {
+        self.title = title; symbol = tone.symbol(reading: reading); color = tone.color
+    }
+}
+
 /// What a cover says about its title.
 struct CoverTileText {
     let title: String
     var caption: CoverCaption?
-    /// "Anime", "Novel": said before the large cover's line where both kinds share the wall.
+    /// "Anime", "Novel": before the large cover's line, and alone where a cover says nothing else.
     var kind: String?
+    var status: CoverTileStatus?
     /// Genres, or the source a series is read from.
     var note: String?
     /// "Dub", "Manhwa": in the corner, or in the line on covers under the page's buttons.
     var badges: [String] = []
+    /// Its reading source and its MangaBaka page belong together.
+    var linked = false
     /// Out of 10.
     var score: Double?
 }
@@ -68,11 +81,12 @@ struct CoverWallTile<Cover: View, Corner: View>: View {
             bar
         }
         .frame(width: place.width, height: place.height)
-        .overlay(alignment: .topTrailing) { trailingCorner.padding(inset * 0.8) }
+        // Marks on the first row stand below the page's buttons.
+        .overlay(alignment: place.isTop ? .trailing : .topTrailing) { trailingCorner.padding(inset * 0.8) }
         .overlay(alignment: .topLeading) { if !place.isTop, let score { CoverWallBadge(title: score, symbol: "star.fill", tileWidth: place.width).padding(inset * 0.8) } }
         .clipped().contentShape(Rectangle())
         .environment(\.colorScheme, .dark)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .combine).accessibilityValue(text.status?.title ?? "")
     }
     private var hasText: Bool { details.shows(.title) || line != nil || !(text.note ?? "").isEmpty }
     /// Dark enough under white text for any artwork.
@@ -84,7 +98,7 @@ struct CoverWallTile<Cover: View, Corner: View>: View {
     /// What comes next, in its color, with what a covered corner would have said.
     private var line: Text? {
         let caption = details.shows(.status) ? text.caption : nil
-        let kind = place.isLead ? text.kind : nil
+        let kind = details.shows(.kind) && (place.isLead || caption == nil) ? text.kind : nil
         var parts: [Text] = []
         if let caption {
             let words = place.isLead ? (kind == nil ? caption.long : caption.afterKind) : caption.text
@@ -93,14 +107,16 @@ struct CoverWallTile<Cover: View, Corner: View>: View {
         if place.isTop {
             parts += badges.map { Text($0).foregroundStyle(.white.opacity(0.86)) }
             if let score { parts.append(Text(Image(systemName: "star.fill")).foregroundStyle(CoverWallColor.behind) + Text(" " + score).foregroundStyle(.white.opacity(0.86))) }
+            if text.linked { parts.append(Text(Image(systemName: "link")).foregroundStyle(LinkStyle.tint)) }
         }
         if let kind {
             let name = Text(kind).foregroundStyle(caption.map { color($0.tone) } ?? .white)
             parts.insert(name, at: 0)
         }
-        guard var text = parts.first else { return nil }
-        for part in parts.dropFirst() { text = text + Text(" · ").foregroundStyle(.white.opacity(0.6)) + part }
-        return text
+        let mark = details.shows(.status) ? text.status.map { Text(Image(systemName: $0.symbol)).foregroundStyle($0.color) } : nil
+        guard var line = parts.first else { return mark }
+        for part in parts.dropFirst() { line = line + Text(" · ").foregroundStyle(.white.opacity(0.6)) + part }
+        return mark.map { $0 + Text(" ") + line } ?? line
     }
     private func color(_ tone: CoverCaption.Tone) -> Color {
         switch tone { case .plain: return .white.opacity(0.92); case .behind: return CoverWallColor.behind; case .caughtUp: return CoverWallColor.done }
@@ -120,6 +136,7 @@ struct CoverWallTile<Cover: View, Corner: View>: View {
             VStack(alignment: .trailing, spacing: 4) {
                 corner
                 ForEach(badges, id: \.self) { CoverWallBadge(title: $0, tileWidth: place.width) }
+                if text.linked { LinkedMark(diameter: 18) }
             }
         } else { corner }
     }

@@ -76,52 +76,6 @@ struct LinkedPill: View {
 
 // MARK: Card
 
-/// A saved series in the grid: the shared card, with the title under the
-/// cover. Narrow columns keep the cover and title only.
-/// `record` is the source the series opens with; `sources` counts every linked source.
-struct SavedSeriesCard: View {
-    let record: MangaReadingRecord
-    var tracking: SeriesTracking = .local
-    var sources = 1
-    var showsDetails = true
-    var selecting = false
-    var selected = false
-    private var reader = SeriesCardDetailReader()
-    init(record: MangaReadingRecord, tracking: SeriesTracking = .local, sources: Int = 1, showsDetails: Bool = true,
-         selecting: Bool = false, selected: Bool = false) {
-        self.record = record; self.tracking = tracking; self.sources = sources
-        self.showsDetails = showsDetails; self.selecting = selecting; self.selected = selected
-    }
-    var body: some View {
-        let compact = reader.detail == .compact
-        VStack(alignment: .leading, spacing: 0) {
-            SeriesCardCover { GeometryReader { MangaCover(title: record.title, width: $0.size.width) } }
-                .overlay { SeriesCoverProgress(value: SavedSeriesText.progress(record)) }
-                .overlay(alignment: .topTrailing) {
-                    if !selecting {
-                        SeriesBadge(sources: sources, tracking: tracking.state, syncFailed: tracking.syncFailed, compact: compact)
-                            .padding(compact ? 5 : 8)
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                }
-                .overlay(alignment: .topLeading) {
-                    if selecting { SelectionMark(selected: selected, compact: compact).transition(.scale.combined(with: .opacity)) }
-                }
-            SeriesCardInfo(title: record.title.manga.title, showsDetails: showsDetails) { detail in
-                SavedSourceLine(record: record, sources: sources)
-                if detail.detailLines > 1 { SeriesTrackingLine(tracking: tracking, font: .caption) }
-            }
-        }
-        .seriesCardChrome(highlighted: selecting && selected)
-        .scaleEffect(selecting && selected ? 0.96 : 1)
-        .animation(.snappy(duration: 0.22), value: selected)
-        .animation(.snappy(duration: 0.22), value: selecting)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(SavedSeriesText.accessibility(record, sources: sources, tracking: tracking))
-        .accessibilityAddTraits(selecting && selected ? .isSelected : [])
-    }
-}
-
 /// A saved series in the list: the same row shape as the rest of My Library.
 struct SavedSeriesRow: View {
     let record: MangaReadingRecord

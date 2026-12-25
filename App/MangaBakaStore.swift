@@ -392,6 +392,8 @@ final class MangaBakaStore: ObservableObject {
         let elapsed = Date().timeIntervalSince(done)
         return elapsed >= 0 && elapsed < age
     }
+    /// When the whole list was last read, on this run of the app or an earlier one.
+    var librarySyncedAt: Date? { libraryCompletedAt ?? currentReadingList?.checkedAt }
     func loadSourceLinkingLibrary(refresh: Bool = false) async {
         guard connected else { return }
         let connection = connectionID

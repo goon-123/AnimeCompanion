@@ -1,148 +1,133 @@
 import SwiftUI
 import AnimeCore
 
+/// My Library's manga and novels, from MangaBaka. The whole list is kept, so
+/// changing between its lists never waits.
 struct MangaBakaLibraryView: View {
+    @ObservedObject var page: LibraryPageState
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var preferences: AppStore
     @EnvironmentObject private var links: MangaSourceLinkStore
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var extensions: MangaExtensionStore
-    @AppStorage("library.reading.defaultStatus") private var defaultStatus = LibraryScope.reading.initialStatus
-    @State private var state = LibraryScope.reading.openingStatus()
-    @State private var search = ""
-    private var layoutChoice = SeriesLayoutChoice(.libraryReading)
-    private var layout: String { layoutChoice.mode.rawValue }
+    @EnvironmentObject private var navigation: AppNavigationStore
+    private var layout = SeriesLayoutChoice(.libraryReading)
+    private var posterWidth = SeriesListPosterWidth()
     @AppStorage("mangabaka.library.sort") private var sortValue = ReadingLibrarySort.updated.rawValue
     @AppStorage("mangabaka.library.ascending") private var ascending = false
-    @Environment(\.dynamicTypeSize) private var textSize
-    @State private var connection = false
-    @State private var appSettings = false
-    @State private var contentRatings = false
-    @State private var display = false
-    @State private var availableWidth: CGFloat = 390
-    private var posters = PosterPreferences(.library)
-    private var entries: [MangaBakaLibraryEntry] {
-        let values = account.library.filter { entry in
-            guard selectedState == nil || entry.state == selectedState else { return false }
-            guard let series = entry.series, series.isVisible(contentFilter: preferences.mangaBakaContent) else { return false }
-            return search.isEmpty || series.searchTitles.contains { $0.localizedCaseInsensitiveContains(search) }
+    @AppStorage(CoverDetails.key(.libraryReading)) private var savedDetails = ""
+    private static let statuses: [MangaBakaReadingStatus] = [.reading, .planToRead, .completed, .paused, .dropped, .rereading, .considering]
+    init(page: LibraryPageState) { self.page = page }
+
+    /// Everything the content ratings allow.
+    private var visible: [MangaBakaLibraryEntry] {
+        account.library.filter { $0.series?.isVisible(contentFilter: preferences.mangaBakaContent) == true }
+    }
+    private func shown(_ all: [MangaBakaLibraryEntry]) -> [MangaBakaLibraryEntry] {
+        let text = page.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let values = all.filter { entry in
+            guard page.reading == "all" || entry.state == page.reading, let series = entry.series else { return false }
+            return text.isEmpty || series.searchTitles.contains { $0.localizedCaseInsensitiveContains(text) }
         }
         return (ReadingLibrarySort(rawValue: sortValue) ?? .updated).sorted(values, ascending: ascending)
     }
+
     var body: some View {
-        Group {
-            if account.connected { connectedLibrary.environment(\.keepsArtwork, true) }
+        let all = account.connected ? visible : []
+        let entries = shown(all)
+        let firstLoad = account.connected && account.loadingLibrary && entries.isEmpty && page.query.isEmpty
+        let covers = layout.isGrid && account.connected && account.libraryError == nil && (firstLoad || !entries.isEmpty)
+        LibraryPage(page: page, startsWithCovers: covers, identifier: "mangabaka-library", list: page.reading,
+                    loading: account.connected && account.loadingLibrary && !firstLoad, refresh: account.connected ? { await refreshLibrary() } : nil) { viewport in
+            if account.connected { content(entries, firstLoad: firstLoad, viewport: viewport) }
             else {
-                ContentUnavailableView {
-                    Label("Your reading life, together", systemImage: "books.vertical")
-                } description: {
-                    Text("Connect MangaBaka to keep manga, manhwa, novels and more in My Library. You can explore without signing in.")
-                } actions: { Button("Connect MangaBaka") { connection = true }.buttonStyle(.borderedProminent) }
+                LibraryEmpty(title: "Your reading life, together", symbol: "books.vertical",
+                             detail: "Connect MangaBaka to keep manga, manhwa, novels and more in My Library. You can explore without signing in.") {
+                    Button("Connect MangaBaka") { page.request = .connectReading }.buttonStyle(.borderedProminent).foregroundStyle(Theme.onAccent)
+                }
             }
-        }.background(Theme.background).navigationTitle("My Library").navigationBarTitleDisplayMode(.inline).toolbarBackground(.hidden, for: .navigationBar)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
-            .toolbar { ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button("Display options", systemImage: "rectangle.grid.2x2") { display = true }
-                    Button("Content preferences", systemImage: "eye") { contentRatings = true }
-                    Button("Account & settings", systemImage: "gearshape") { appSettings = true }
-                } label: { Image(systemName: "ellipsis") }.accessibilityLabel("Library options")
-            } }
-            .appSettingsSheet(isPresented: $appSettings)
-            .sheet(isPresented: $display) { DisplayOptionsView(scope: .library) }
-            .sheet(isPresented: $contentRatings) {
-                AppNavigationStack { MangaBakaContentSettingsView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { contentRatings = false } } } }
-            }
-            .sheet(isPresented: $connection) {
-                AppNavigationStack { MangaBakaAccountView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { connection = false } } } }
-            }
-            .onChange(of: defaultStatus) { _, _ in state = LibraryScope.reading.openingStatus() }
-            // Opening the tab again within a few minutes reuses the list instead of the network.
-            .task(id: "\(state)-\(account.revision)") {
-                await account.loadCompleteLibrary(state: selectedState, refresh: !account.libraryIsFresh(state: selectedState))
-            }
+        } bar: {
+            LibraryBar(page: page, choices: account.connected ? choices(all) : [], chosen: page.reading, choose: { page.reading = $0 },
+                       searchIdentifier: "mangabaka-library-search") { EmptyView() }
+        }
+        .environment(\.showsListStatus, page.reading == "all")
+        .onChange(of: page.request, initial: true) { _, request in
+            guard request == .sync else { return }
+            page.request = nil
+            Task { await refreshLibrary() }
+        }
+        // Opening the page again within a few minutes reuses the list instead of the network.
+        .task(id: "\(account.connectionID)-\(account.revision)") {
+            await account.loadCompleteLibrary(state: nil, refresh: !account.libraryIsFresh(state: nil))
+        }
     }
-    private var selectedState: String? { state == "all" ? nil : state }
-    private var connectedLibrary: some View {
-        ScrollView {
-            // Not lazy: only the grid or list inside is. A lazy grid in a lazy stack
-            // can come out blank after more titles load.
-            VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("MangaBaka").font(.title2.bold())
-                        Text(account.profile?.name ?? "Your reading library").font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if let total = account.libraryTotal { Text("\(total.formatted()) titles").font(.caption).foregroundStyle(.secondary) }
+    private func choices(_ all: [MangaBakaLibraryEntry]) -> [LibraryBarChoice] {
+        let counts = Dictionary(grouping: all, by: \.state).mapValues(\.count)
+        return Self.statuses.map { LibraryBarChoice(id: $0.rawValue, title: $0.label, count: counts[$0.rawValue] ?? 0, identifier: "mangabaka-library-status-" + $0.rawValue) }
+            + [LibraryBarChoice(id: "all", title: "Everything", count: all.count, identifier: "mangabaka-library-status-all")]
+    }
+
+    @ViewBuilder private func content(_ entries: [MangaBakaLibraryEntry], firstLoad: Bool, viewport: SpotlightViewport) -> some View {
+        if let error = account.libraryError {
+            LibraryColumn { NoticeView(message: error) { Task { await account.loadCompleteLibrary(state: nil, refresh: true) } } }.padding(.vertical, 14)
+        }
+        if firstLoad && layout.isGrid { CoverWallPlaceholder(collection: .libraryReading, viewport: viewport) }
+        else if firstLoad { ProgressView("Loading your library…").frame(maxWidth: .infinity).padding(.vertical, 60) }
+        else if entries.isEmpty { if account.libraryError == nil && !account.loadingLibrary { empty } }
+        else if layout.isGrid {
+            CoverWall(entries, collection: .libraryReading, width: viewport.width, underHeader: account.libraryError == nil, identifier: "mangabaka-library-grid") { entry, place in
+                if let series = entry.series {
+                    LibraryReadingCover(entry: entry, series: series, place: place, details: CoverDetails(.libraryReading, saved: savedDetails),
+                                        identifier: "reading-library-title-\(series.id)")
                 }
-                SeriesControlsRow(.libraryReading, identifier: "reading-library-layout", columnsIdentifier: "reading-library-columns") {
-                    ReadingLibrarySortControls(scope: .reading, sortValue: $sortValue, ascending: $ascending)
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        status("All", value: "all")
-                        ForEach(MangaBakaReadingStatus.allCases, id: \.self) { value in status(value.label, value: value.rawValue) }
-                    }
-                }
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Filter loaded titles", text: $search).textInputAutocapitalization(.never)
-                    if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }.accessibilityLabel("Clear filter") }
-                }.padding(13).background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-                // Not during a refresh in place: a line appearing above the grid would move it.
-                if account.hasMoreLibrary && !account.isRefreshingLibraryInPlace {
-                    Text("\(account.library.count.formatted()) titles loaded. Syncing the rest of this list for complete search and sorting…").font(.caption).foregroundStyle(.secondary)
-                }
-                if let error = account.libraryError { NoticeView(message: error) { Task { await account.loadCompleteLibrary(state: selectedState, refresh: true) } } }
-                if let notice = account.notice { Text(notice).font(.caption).foregroundStyle(.mint) }
-                if entries.isEmpty && !account.loadingLibrary && account.libraryError == nil {
-                    ContentUnavailableView("No visible titles", systemImage: "book.closed",
-                        description: Text(account.hasMoreLibrary ? "More entries are available as you scroll." : "Add a series from Explore, or choose another reading status."))
-                }
-                if layout == "grid" {
-                    SeriesGrid(entries, collection: .libraryReading, identifier: "mangabaka-library-grid") { entry in
-                        if let series = entry.series {
-                            NavigationLink(value: MangaBakaSeriesRoute(series: series)) { MangaBakaLibraryTile(entry: entry, series: series) }
-                                .buttonStyle(.plain)
-                                .contextMenu { MangaLibrarySourceMenu(series: series) }
-                        }
-                    }
-                } else {
-                    SeriesList(items: entries, identifier: "mangabaka-library-list") { entry in
-                        if let series = entry.series {
-                            NavigationLink(value: MangaBakaSeriesRoute(series: series)) {
-                                MangaBakaLibraryRow(entry: entry, series: series,
-                                    posterWidth: CGFloat(LibraryArtworkSizing.listWidth(preferred: posters.listWidth, availableWidth: Double(max(0, min(availableWidth, 1000) - 40)), accessible: textSize.isAccessibilitySize)))
-                            }
-                                .buttonStyle(.plain)
-                                .contextMenu { MangaLibrarySourceMenu(series: series) }
-                        }
+            }
+        } else {
+            LibraryColumn {
+                SeriesList(items: entries, identifier: "mangabaka-library-list") { entry in
+                    if let series = entry.series {
+                        NavigationLink(value: MangaBakaSeriesRoute(series: series)) {
+                            MangaBakaLibraryRow(entry: entry, series: series, posterWidth: posterWidth.width(in: min(viewport.width, 1040) - Spotlight.margin * 2))
+                        }.buttonStyle(.plain).contextMenu { MangaLibrarySourceMenu(series: series) }
                     }
                 }
-                if account.loadingLibrary { ProgressView("Loading your library…").frame(maxWidth: .infinity).padding() }
+            }.padding(.top, 14)
+        }
+        if account.connected && !firstLoad {
+            LibraryFootnotes {
                 AutomaticPageFooter(cursor: account.library.count, ready: account.hasMoreLibrary && !account.loadingLibrary && account.libraryError == nil) {
-                    await account.loadCompleteLibrary(state: selectedState)
-                }.id("\(account.connectionID)-\(selectedState ?? "")")
-                MangaBakaAttribution().padding(.top, 12)
-            }.padding(20).frame(maxWidth: layout == "grid" ? 1180 : 1000).frame(maxWidth: .infinity)
-        }.refreshable { await refreshLibrary() }
-            .libraryRefreshStatus()
+                    await account.loadCompleteLibrary(state: nil)
+                }.id(account.connectionID)
+                // Not during a refresh in place, which changes nothing that can be seen.
+                if account.hasMoreLibrary && !account.isRefreshingLibraryInPlace {
+                    Text("\(account.library.count.formatted()) titles loaded. Syncing the rest of the list for complete search and sorting…")
+                }
+                if let notice = account.notice { Text(notice).foregroundStyle(LinkStyle.tint) }
+                if let date = account.librarySyncedAt { Text("Last synced \(date.formatted(.relative(presentation: .named)))") }
+                MangaBakaAttribution()
+            }
+        }
+    }
+    @ViewBuilder private var empty: some View {
+        if page.query.isEmpty {
+            LibraryEmpty(title: "No titles here", symbol: "book.closed", detail: "Add a series from Explore, or choose another list.") {
+                Button("Explore manga and novels") { navigation.openReading() }.buttonStyle(.bordered)
+            }
+        } else {
+            LibraryEmpty(title: "No matching titles", symbol: "magnifyingglass", detail: "Try another title or list.") {
+                if page.reading != "all" { LibraryLookWider(title: "Look in Everything") { page.reading = "all" } }
+            }
+        }
     }
     /// Pull to refresh: the list updates in place, then the shown titles'
     /// linked reading sources and covers are checked.
     private func refreshLibrary() async {
-        await account.loadCompleteLibrary(state: selectedState, refresh: true)
+        await account.loadCompleteLibrary(state: nil, refresh: true)
         guard !Task.isCancelled else { return }
-        let shown = entries.compactMap(\.series)
+        let shown = shown(visible).compactMap(\.series)
         LibraryRefreshCenter.shared.check(
             sources: LibraryRefreshCenter.sources(for: shown, account: account, links: links, reading: reading),
             covers: shown.compactMap(\.coverURL), listFailed: account.libraryError != nil,
             extensions: extensions, reading: reading)
-    }
-    private func status(_ title: String, value: String) -> some View {
-        CompanionFilterChip(title: title, selected: state == value, tone: value == "all" ? nil : TrackingStatusTone(reading: value)) { state = value }
-            .accessibilityIdentifier("mangabaka-library-status-" + value)
     }
 }
 

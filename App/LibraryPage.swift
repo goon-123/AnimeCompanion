@@ -6,8 +6,9 @@ import AnimeCore
 
 /// Something the controls were asked for that happens on the page, once they closed.
 enum LibraryRequest: Equatable {
-    case sync, displayOptions, torBox, settings, connectReading
-    case select, categories, history, sources, searchSources, manageSources, checkList, migrate, importLibrary
+    case sync, displayOptions, torBox, settings, connectReading, history, sources, searchSources, manageSources
+    /// Local answers these itself.
+    case select, categories, checkList, migrate, importLibrary
 }
 
 /// The open controls, the search, and the list each part shows.
@@ -53,7 +54,9 @@ struct LibraryPage<Content: View, Bar: View>: View {
     /// The list being shown. Another one starts at its own top.
     let list: String
     var selecting: LibrarySelecting? = nil
-    var refresh: (() async -> Void)? = nil
+    /// The list is being synced without a pull.
+    var loading = false
+    var refresh: (@MainActor () async -> Void)? = nil
     @ViewBuilder let content: (SpotlightViewport) -> Content
     @ViewBuilder let bar: () -> Bar
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -69,6 +72,8 @@ struct LibraryPage<Content: View, Bar: View>: View {
                     .libraryRefreshStatus()
                     .safeAreaInset(edge: .bottom, spacing: 0) { bar() }
                 header(viewport)
+                // The wall stays bright and live above the controls; a tap on it closes them.
+                if page.controls { Color.black.opacity(0.001).ignoresSafeArea().onTapGesture { page.controls = false }.accessibilityHidden(true) }
             }
         }
         .background(Theme.background.ignoresSafeArea())
@@ -98,9 +103,9 @@ struct LibraryPage<Content: View, Bar: View>: View {
     }
     @ViewBuilder private func header(_ viewport: SpotlightViewport) -> some View {
         if startsWithCovers {
-            LibraryCoverHeader(refreshing: refreshing, selecting: selecting) { page.controls = true }
+            LibraryCoverHeader(refreshing: refreshing || loading, selecting: selecting) { page.controls = true }
         } else {
-            SpotlightHeader(onPicture: false, fill: Theme.background, refreshing: refreshing) {
+            SpotlightHeader(onPicture: false, fill: Theme.background, refreshing: refreshing || loading) {
                 SpotlightHeaderTitle(title: "My Library")
             } actions: {
                 if let selecting {
@@ -123,6 +128,7 @@ private struct LibraryCoverHeader: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         HStack(spacing: 10) {
+            PageCloseButton(onArtwork: true)
             AccountSwitcherButton().foregroundStyle(.white).background { glass(Circle()) }
             Spacer(minLength: 0)
             if refreshing {
