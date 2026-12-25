@@ -17,6 +17,8 @@ struct DiscoveryBrowseView: View {
     let category: DiscoveryCategory
     let selection: SeasonSelection
     var titleOverride: String? = nil
+    /// The formats the page opened with; Reset goes back to them.
+    private let initialFormats: [String]
     @State private var filters: DiscoveryFilters
     @State private var results: [Anime] = []
     @State private var page = 1
