@@ -1,3 +1,15 @@
+## Fixes for the new design (0.62.84, build 239)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- `SheetTapStyle` (`LibraryControls.swift`): on iOS 18 a `Button` in a scrolling
+  sheet also fires when the finger that pressed it scrolls. Use this style for
+  buttons in a `ScrollView` inside a sheet.
+  `testScrollingTheControlsNeverPressesAButton` covers it.
+- `SpotlightViewport.picture` follows its share on wide screens too.
+
+---
+
 ## The new design: Home, Explore, My Library and Downloads (0.62.83, build 238)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

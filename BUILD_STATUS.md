@@ -1,3 +1,26 @@
+## Fixes for the new design (0.62.84, build 239)
+
+Everything in builds 227 to 238, plus the changes below. Not on main until it's
+approved.
+
+IPA: building
+UI tests: the page tour passed on iPad for every page, and on iPhone for every page
+but Local, stopped by the first bug below. The updated tests of the new pages are
+running (run 51731092039).
+
+- **My Library, top right button**: scrolling the sheet no longer presses the button
+  under your finger. It could change the order or turn on Select. The widget gallery
+  in Edit Home had the same kind of buttons and got the same fix.
+- **iPad, Explore**: "Shorter picture" makes the picture shorter again.
+
+### Checklist
+
+1. My Library, top right button: scroll the sheet starting on a button. Nothing
+   changes. A normal tap still works on every button.
+2. Edit Home, See all: scroll the widgets, then tap one to open it.
+
+---
+
 ## The new design: Home, Explore, My Library and Downloads (0.62.83, build 238)
 
 Everything in builds 227 to 237, plus the changes below. Not on main until it's
