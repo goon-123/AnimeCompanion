@@ -3,8 +3,9 @@
 Everything in builds 227 to 242, plus the changes below. Not on main until it's
 approved.
 
-IPA: building
-UI tests: not run yet
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51830043952/artifacts/17865518943
+(expires Jan 24 2027)
+UI tests: running
 
 - **iPhone and iPad differ now**: these three pages are new on iPhone only. iPad keeps
   the pages it had in build 242.
