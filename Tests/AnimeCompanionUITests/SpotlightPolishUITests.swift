@@ -11,7 +11,11 @@ final class SpotlightPolishUITests: XCTestCase {
         let picture = app.descendants(matching: .any).matching(identifier: "explore-picture").firstMatch
         XCTAssertTrue(picture.waitForExistence(timeout: 25), app.debugDescription)
         let title = app.descendants(matching: .any).matching(identifier: "featured-title-1").firstMatch
-        let logoReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", "Logo"), object: title)
+        // iPhone joins the logo's value into the button; iPad leaves it on the logo.
+        let logo = title.descendants(matching: .any).matching(NSPredicate(format: "value == 'Logo'")).firstMatch
+        let logoReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            title.exists && ((title.value as? String)?.contains("Logo") == true || logo.exists)
+        }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [logoReady], timeout: 20), .completed, "The official logo stands in for the name\n" + app.debugDescription)
         let watch = app.buttons["featured-watch-1"]
         XCTAssertTrue(watch.isHittable, app.debugDescription)
