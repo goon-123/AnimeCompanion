@@ -93,20 +93,11 @@ final class PolishedDesignUITests: XCTestCase {
     @MainActor
     func testExploreFeaturedAndEveryShelfGenreOpenTheSelectedCatalog() throws {
         let app = launchPreview(); app.appTab("Explore").tap()
-        let featured = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "featured-genres-")).firstMatch
-        XCTAssertTrue(featured.waitForExistence(timeout: 45)); reveal(featured, in: app)
-        let featuredGenre = featured.buttons.firstMatch
-        let name = featuredGenre.label
-        featuredGenre.tap(); assertGenre(name, in: app)
-        app.returnToBrowsing()
-        for category in ["trending", "seasonal", "upcoming"] {
-            let shelf = app.descendants(matching: .any).matching(identifier: "explore-shelf-\(category)").firstMatch
-            reveal(shelf, in: app)
-            let tags = shelf.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-genres-")).firstMatch
-            XCTAssertTrue(tags.waitForExistence(timeout: 20)); reveal(tags, in: app)
-            let genre = tags.buttons.firstMatch
-            let selected = genre.label
-            XCTAssertTrue(genre.isHittable); genre.tap(); assertGenre(selected, in: app)
+        // The picture names its genres; the Genres menu under it opens them.
+        let menu = app.buttons["explore-genre-menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 45))
+        for name in ["Action", "Comedy"] {
+            app.revealInContent(menu); menu.tap(); app.tapMenuItem(name); assertGenre(name, in: app)
             app.returnToBrowsing()
         }
         capture("Explore-All-Section-Genre-Shortcuts")

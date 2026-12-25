@@ -100,8 +100,10 @@ final class ExperienceRedesignUITests: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 5)); alert.textFields.firstMatch.typeText("Evening queue"); alert.buttons["Save"].tap()
         XCTAssertTrue(view.waitForExistence(timeout: 5))
         app.navigationBars["Saved views"].buttons.firstMatch.tap(); app.closeLibraryControls()
-        tap(app.buttons["combined-library-status-planned"], in: app)
-        XCTAssertTrue(app.buttons["combined-library-status-planned"].isSelected)
+        // The statuses are a row at the bottom that scrolls sideways.
+        let planned = app.buttons["combined-library-status-planned"]
+        for _ in 0..<4 where !planned.isHittable { app.buttons["combined-library-status-all"].swipeLeft(velocity: .slow) }
+        planned.tap(); XCTAssertTrue(planned.isSelected)
         app.revealLibraryControl("library-saved-views").tap(); view.tap()
         XCTAssertTrue(app.buttons["combined-library-status-active"].isSelected)
         capture("Redesign-Library-Saved-View")

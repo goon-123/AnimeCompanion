@@ -9,6 +9,7 @@ final class UnifiedExploreUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText("harbor\n")
         tap(app.buttons["explore-story-anilist:1"], app)
         XCTAssertTrue(app.scrollViews["anime-detail-scroll"].waitForExistence(timeout: 15))
+        app.openAnimeInfo()
         for id in [30073, 30074] {
             tap(app.buttons["related-mangabaka-\(id)"], app)
             XCTAssertTrue(app.buttons["mangabaka-series-cover"].waitForExistence(timeout: 15))
@@ -27,6 +28,7 @@ final class UnifiedExploreUITests: XCTestCase {
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText("harbor\n")
         tap(app.buttons["explore-story-anilist:1"], app)
+        app.openAnimeInfo()
         tap(app.buttons["related-mangabaka-30073"], app)
         XCTAssertTrue(app.staticTexts["No linked MangaBaka listing"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.buttons["mangabaka-series-cover"].exists)

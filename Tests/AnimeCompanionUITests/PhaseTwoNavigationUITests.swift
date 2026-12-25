@@ -60,7 +60,7 @@ final class PhaseTwoNavigationUITests: XCTestCase {
     @MainActor
     func testAiringGroupsSeparateReadyCaughtUpUpcomingAndUnknown() throws {
         let app = launch()
-        app.appTab("Schedule").tap()
+        app.appTab("Airing Now").tap()
         for group in ["ready", "caughtUp", "upcoming", "unverified"] {
             let header = app.descendants(matching: .any)["schedule-group-\(group)"].firstMatch
             reveal(header, in: app)

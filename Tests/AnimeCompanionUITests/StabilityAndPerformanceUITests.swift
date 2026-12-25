@@ -24,7 +24,7 @@ final class StabilityAndPerformanceUITests: XCTestCase {
         XCTAssertTrue(app.waitForExplore(timeout: 15), app.debugDescription)
         let headers = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'explore-category-'"))
         let placeholders = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'explore-shelf-loading-'"))
-        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'explore-shelf-entry-'"))
+        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'explore-shelf-entry-' OR identifier BEGINSWITH 'top-ten-'"))
         var bareHeaders = 0, samples = 0
         let started = Date()
         while Date().timeIntervalSince(started) < 3 {

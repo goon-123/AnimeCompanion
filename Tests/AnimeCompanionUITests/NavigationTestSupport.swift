@@ -174,6 +174,9 @@ extension XCUIApplication {
         let tile = buttons["explore-reading-" + collection]
         revealInContent(tile)
         XCTAssertTrue(tile.waitForExistence(timeout: 15)); tile.tap()
+        // The page opens on the tab used last, also by an earlier test.
+        let sources = segmentedControls["manga-sources-tab"].buttons["Sources"]
+        if collection == "sources", sources.waitForExistence(timeout: 10), !sources.isSelected { sources.tap() }
     }
     @MainActor func openReadingHistory() {
         openMangaCollection("saved")
@@ -205,9 +208,15 @@ extension XCUIApplication {
     }
     /// Explore is on screen: its options button ("…") is in every Explore
     /// design's header.
+    @MainActor private func openExploreTab() {
+        if buttons["explore-customize"].waitForExistence(timeout: 5) { return }
+        // While the app starts, only its launch screen may be there.
+        if UIDevice.current.userInterfaceIdiom == .phone { _ = tabBars.buttons["Explore"].waitForExistence(timeout: 20) }
+        appTab("Explore").tap()
+    }
     @MainActor func waitForExplore(timeout: TimeInterval = 15) -> Bool {
         // A launch without preview flags opens on the last tab used, or Home.
-        if !buttons["explore-customize"].waitForExistence(timeout: 5) { appTab("Explore").tap() }
+        openExploreTab()
         return buttons["explore-customize"].waitForExistence(timeout: timeout)
     }
     /// Opens the floating catalog search or the Manga toolbar search.
@@ -260,7 +269,7 @@ extension XCUIApplication {
     @MainActor func openExploreControl(_ id: String) {
         if buttons[id].exists && buttons[id].isHittable { buttons[id].tap(); return }
         // A launch without preview flags opens on the last tab used.
-        if !buttons["explore-customize"].waitForExistence(timeout: 5) { appTab("Explore").tap() }
+        openExploreTab()
         let options = buttons["explore-customize"]
         XCTAssertTrue(options.waitForExistence(timeout: 15)); XCTAssertTrue(options.isHittable)
         // Display, dub and season options belong to the anime catalog.
@@ -385,6 +394,10 @@ extension XCUIApplication {
         let picker = scrollViews["stream-picker-scroll"].firstMatch
         if picker.exists && picker.isHittable { return picker }
         if descendants(matching: .any).matching(identifier: "torbox-webdav-list").firstMatch.exists { return self }
+        // Edit Home and a widget's settings are a sheet over Home.
+        let editing = descendants(matching: .any).matching(identifier: "home-edit-sheet").firstMatch
+        if editing.exists && editing.isHittable { return editing }
+        if buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'home-style-'")).firstMatch.exists { return self }
         // A sheet sits over the browse/detail panes; drag its form, not the
         // retained view underneath. The screen center is inside these sheets.
         // One query for all of them: asking for each in turn took over half a minute.
