@@ -5,6 +5,7 @@ struct PlaybackSettingsView: View {
     @EnvironmentObject private var playback: PlaybackStore
     @State private var installURL = ""
     @State private var saved = false
+    @State private var configuring: URL?
     @State private var installationTask: Task<Void, Never>?
     @FocusState private var enteringManifest: Bool
     var body: some View {
@@ -34,12 +35,12 @@ struct PlaybackSettingsView: View {
                                 AddonCompatibilityText(addon: installation.addon)
                                 Text(installation.addon.endpoint.manifestURL.absoluteString).font(.caption).textSelection(.enabled)
                                 if installation.addon.manifest.behaviorHints?.configurable == true || installation.addon.manifest.behaviorHints?.configurationRequired == true {
-                                    NavigationLink("Configure \(installation.addon.manifest.name)") {
-                                        AddonDirectoryBrowser(startURL: installation.addon.endpoint.configurationURL)
-                                    }
+                                    // A link here would answer taps anywhere in the row, Remove included.
+                                    Button("Configure \(installation.addon.manifest.name)") { configuring = installation.addon.endpoint.configurationURL }
+                                        .buttonStyle(.borderless)
                                 }
                                 Button("Remove \(installation.addon.manifest.name)", role: .destructive) { playback.remove(id: installation.id); saved = false }
-                                    .disabled(playback.installing).accessibilityIdentifier("addon-remove-\(installation.id)")
+                                    .buttonStyle(.borderless).disabled(playback.installing).accessibilityIdentifier("addon-remove-\(installation.id)")
                             }.accessibilityIdentifier("addon-manage-\(installation.addon.manifest.name)")
                         }.padding(.vertical, 4)
                     }
@@ -75,6 +76,7 @@ struct PlaybackSettingsView: View {
                 }
             }.font(.caption).foregroundStyle(.secondary)
         }.navigationTitle("Stremio add-ons").navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(item: $configuring) { AddonDirectoryBrowser(startURL: $0) }
             .onDisappear { installationTask?.cancel(); installURL = "" }
     }
 }

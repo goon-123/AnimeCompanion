@@ -64,6 +64,8 @@ final class AddonDirectoryUITests: XCTestCase {
         let manage = app.buttons["addon-manage-Configured sources"]; app.revealInContent(manage); manage.tap()
         let remove = app.buttons["Remove Configured sources"]
         app.revealInContent(remove); remove.tap()
+        XCTAssertFalse(app.webViews.firstMatch.waitForExistence(timeout: 3), "Remove opens no website")
+        XCTAssertTrue(app.navigationBars["Stremio add-ons"].exists, app.debugDescription)
         XCTAssertFalse(app.staticTexts["Configured sources"].exists)
         let kept = app.staticTexts["UI preview"]
         if !kept.waitForExistence(timeout: 5) {
