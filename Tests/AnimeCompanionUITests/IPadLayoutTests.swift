@@ -108,7 +108,7 @@ final class IPadLayoutTests: XCTestCase {
                        "The visible shelf must grow after the display sheet finishes dismissing")
         capture("Explore-Large-Shelves-Portrait")
 
-        app.buttons["explore-category-topTen"].tap()
+        app.revealInContent(app.buttons["explore-category-topTen"]); app.buttons["explore-category-topTen"].tap()
         XCTAssertTrue(app.textFields["discovery-search"].waitForExistence(timeout: 15))
         app.chooseLayout("List")
         waitForLoading("Loading anime…", in: app)
@@ -168,7 +168,7 @@ final class IPadLayoutTests: XCTestCase {
         XCTAssertEqual(app.sliders["library-list-size"].value as? String, originalLibrarySize)
         app.buttons["Done"].tap()
         selectTab("Explore", in: app)
-        app.buttons["explore-category-topTen"].tap()
+        app.revealInContent(app.buttons["explore-category-topTen"]); app.buttons["explore-category-topTen"].tap()
         XCTAssertTrue(app.textFields["discovery-search"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.showsLayout("Grid"))
         XCTAssertTrue(app.buttons["discovery-columns"].label.contains("3 per row"))
