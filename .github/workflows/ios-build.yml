@@ -36,6 +36,14 @@ on:
         description: Build the IPA (turn off to rerun tests only)
         type: boolean
         default: true
+      show_screens:
+        description: Print the UI tests' pictures into their job log
+        type: boolean
+        default: false
+      simulator:
+        description: iPhone simulator to use, for example iOS-26 iPhone 17 Pro Max
+        type: string
+        default: ''
   push:
     branches: [main]
   pull_request:
@@ -653,6 +661,8 @@ jobs:
         env:
           PREBUILT_TESTS: '1'
           UI_TESTS: ${{ matrix.tests }}
+          SHOW_SCREENS: ${{ inputs.show_screens }}
+          SIMULATOR: ${{ inputs.simulator }}
         run: bash scripts/check-simulator.sh ${{ matrix.device }} ${{ matrix.scope }}
       - name: Upload screenshots and results
         if: always()

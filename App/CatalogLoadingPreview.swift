@@ -20,6 +20,7 @@ struct CatalogArtworkPreviewTransport: HTTPTransport {
         if SpotlightPolishPreview.active, url.lastPathComponent.hasPrefix("owned-spotlight-") { return spotlight(url) }
         if url.path.hasPrefix("/owned-visuals/") { return visualCard(url) }
         let wide = url.path.contains("banner")
+        if DesignTourPreview.active { return DesignTourPreview.picture(DesignTourPreview.seed(url), wide: wide) }
         if let cached = wide ? banner : poster { return cached }
         let size = CGSize(width: wide ? 1100 : 600, height: wide ? 450 : 900)
         let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true

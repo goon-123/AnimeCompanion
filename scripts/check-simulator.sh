@@ -86,12 +86,16 @@ export_attachments() {
   if [ -d "$result_path" ]; then
     xcrun xcresulttool export attachments --path "$result_path" \
       --output-path "$screenshot_path" || true
+    # Pictures in the log, for a design that should be looked at right away.
+    if [[ "${SHOW_SCREENS:-}" == true ]]; then
+      python3 scripts/print-screens.py "$screenshot_path" || true
+    fi
   fi
 }
 trap export_attachments EXIT
 
 simulator_id="$(xcrun simctl list devices available --json | python3 -c '
-import json,sys
+import json,os,sys
 devices=json.load(sys.stdin)["devices"]
 family=sys.argv[1]
 scope=sys.argv[2]
@@ -106,6 +110,10 @@ if not candidates:
 if scope == "dock-gallery":
     candidates=[item for item in candidates if "iOS-26" in item[0]]
     if not candidates: raise SystemExit("The Liquid Glass dock check requires an iOS 26 simulator")
+# SIMULATOR asks for one kind, for example "iOS-26 iPhone 17 Pro Max".
+wanted=os.environ.get("SIMULATOR", "").split(" ", 1)
+if family == "iphone" and wanted[0]:
+    candidates=[item for item in candidates if wanted[0] in item[0] and (len(wanted) == 1 or item[1]["name"] == wanted[1])] or candidates
 candidates.sort(key=lambda item: (0 if "iOS-18" in item[0] else 1, item[0], item[1]["name"]))
 runtime,device=candidates[0]
 print("Testing " + device["name"] + " with " + runtime, file=sys.stderr)

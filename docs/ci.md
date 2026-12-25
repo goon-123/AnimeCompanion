@@ -29,6 +29,11 @@ gh workflow run ios-build.yml --ref <branch> -R goon-123/AnimeCompanion \
 - `make_ipa=false` when only tests changed. It runs beside an IPA run on the
   same branch instead of cancelling it.
 - `run_ui_tests=true` with no `ui_tests` runs every suite.
+- `show_screens=true` prints every picture the UI tests keep into the job's log,
+  small. `DesignTourUITests` opens every page with made-up titles for this:
+  `scripts/read-screens.py job.log <folder>` turns the log back into pictures.
+- `simulator`: another iPhone simulator, such as `iOS-26 iPhone 17 Pro Max`.
+  The first iPhone with iOS 18 is the default, and also the fallback.
 
 Throwaway branches for picking tests are no longer needed, and are slower:
 a branch can only use caches from itself and from `main`.

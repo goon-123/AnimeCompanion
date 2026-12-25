@@ -34,6 +34,7 @@ enum MangaTrackingPreview {
                                                searchTitles: [reference.manga.title])
             if links.link(for: target) == nil { await links.setSource(reference, for: target) }
         }
+        await DesignTourPreview.seed(reading: reading)
     }
 
     /// The entries added to the preview list in this launch.

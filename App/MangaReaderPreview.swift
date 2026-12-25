@@ -91,8 +91,8 @@ enum MangaReaderPreview {
         }
         return ArtworkPipeline(data: ArtworkDataClient(transport: MangaPreviewIconTransport(data: data)))
     }()
-    static let titles = ["The Glass Harbor", "Orbit Runner", "Lanterns After Rain", "A Map of Tomorrow", "Silent Tide", "Blue Hour"]
-        .enumerated().map { index, title in
+    static let titles = DesignTourPreview.active ? (0..<14).map(DesignTourPreview.savedTitle)
+        : ["The Glass Harbor", "Orbit Runner", "Lanterns After Rain", "A Map of Tomorrow", "Silent Tide", "Blue Hour"].enumerated().map { index, title in
             if detailsActive, index == 3 { return detailedTitle }
             // The last one has no author or status, like many sources' titles.
             return SourceManga(url: "/series/\(index)", title: title, author: index == 5 ? "" : "AnimeCompanion Preview", description:
@@ -194,7 +194,7 @@ enum MangaReaderPreview {
     }
     static func book(_ manga: SourceManga) -> MangaBook {
         if chapterGroupsActive { return MangaBook(manga: manga, chapters: groupedChapters(manga)) }
-        return MangaBook(manga: manga, chapters: (1...4).reversed().map {
+        return MangaBook(manga: manga, chapters: (1...(DesignTourPreview.active ? 24 : 4)).reversed().map {
             SourceMangaChapter(url: manga.url + "/chapter/\($0)", name: "Chapter \($0)", uploadedAt: 1_790_000_000_000,
                               scanlator: "Owned preview", chapterNumber: Double($0))
         })
@@ -219,6 +219,7 @@ enum MangaReaderPreview {
            MangaRuntime.quietSourceLoad || failed.insert(image.imageURL).inserted { throw ArtworkError.invalidData }
         let cover = image.imageURL.contains("/cover/")
         let index = Int(image.imageURL.split(separator: "/").last ?? "0") ?? 0
+        if cover, DesignTourPreview.active { return DesignTourPreview.picture(index * 13 + 5) }
         let size = CGSize(width: 600, height: cover ? 900 : (LibraryCustomizationPreview.active ? 1200 : (index == 0 ? 2400 : 1300)))
         let renderer = UIGraphicsImageRenderer(size: size, format: {
             let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = true; return f

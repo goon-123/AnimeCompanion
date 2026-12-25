@@ -100,7 +100,8 @@ final class AppStore: ObservableObject {
             UserDefaults.standard.set(TabletLayout.sidebar.rawValue, forKey: TabletLayout.preferenceKey)
             UserDefaults.standard.set(ProcessInfo.processInfo.arguments.contains("--ui-redesign-dark") ? AppAppearance.dark.rawValue : AppAppearance.light.rawValue, forKey: AppAppearance.storageKey)
         }
-        if UnifiedExplorePreview.active { aniList = AniListClient(transport: UnifiedAnimePreviewTransport(), minimumRequestInterval: 0) }
+        if DesignTourPreview.active { aniList = AniListClient(transport: DesignTourAnimeTransport(), minimumRequestInterval: 0) }
+        else if UnifiedExplorePreview.active { aniList = AniListClient(transport: UnifiedAnimePreviewTransport(), minimumRequestInterval: 0) }
         else if phaseTwoPreview { aniList = AniListClient(transport: PhaseTwoPreviewTransport(), minimumRequestInterval: 0) }
         else { aniList = discoveryPreview ? AniListClient(transport: DiscoveryPreviewTransport(), minimumRequestInterval: 0) : AniListClient() }
         exploreCache = PerformancePreview.persistExplore ? ExploreCache(directory: PerformancePreview.cacheDirectory())
@@ -183,7 +184,7 @@ final class AppStore: ObservableObject {
             if ProcessInfo.processInfo.arguments.contains("--ui-library-detail-dub-preference") { airingProgressSource = .dub }
             isSignedIn = true
             do {
-                entries = try PhaseTwoPreviewTransport.library(); savedAt = Date()
+                entries = try DesignTourPreview.active ? DesignTourPreview.library() : PhaseTwoPreviewTransport.library(); savedAt = Date()
                 if AccountSwitcherPreview.active { viewer = try AccountSwitcherPreview.viewer() }
             }
             catch { libraryError = error.localizedDescription }

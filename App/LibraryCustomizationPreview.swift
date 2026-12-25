@@ -8,6 +8,7 @@ enum LibraryCustomizationPreview {
     static var active: Bool { ProcessInfo.processInfo.arguments.contains("--ui-customization-preview") }
     static var controlsActive: Bool { ProcessInfo.processInfo.arguments.contains("--ui-library-controls-preview") }
     static func series(_ id: Int) -> [String: Any] {
+        if DesignTourPreview.active { return DesignTourPreview.series(id) }
         if controlsActive, (801...807).contains(id) {
             let titles = ["Alpine Letters", "Beacon Letters", "Cedar Letters", "Dawn Letters", "Evergreen Letters", "Finished Letters", "Zinnia Letters"]
             let ratings = ["safe", "suggestive", "erotica", "pornographic", "unknown", "safe", "safe"]
@@ -83,7 +84,7 @@ enum LibraryCustomizationPreview {
             .filter { state == nil || $0.state == state }
     }
     static var listValues: [[String: Any]] {
-        [73, 74, 75].map { id in
+        DesignTourPreview.active ? DesignTourPreview.listValues : [73, 74, 75].map { id in
             ["series_id": id, "series": series(id), "state": id == 75 ? "completed" : "reading", "progress_chapter": id == 75 ? 40 : 4.5]
         }
     }
