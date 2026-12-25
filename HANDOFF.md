@@ -1,3 +1,14 @@
+## Covers in My Library count episodes like the list (0.62.85, build 240)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- Covers in Anime and All use `.broadcast` for the airing progress; only "Behind
+  first" sorting reads `store.airingProgressSource`.
+- UI tests: `XCUIApplication.flip(_:to:)` for switches (only the thumb answers a tap
+  on iPad), `openAnimeInfo()` for what moved to a series page's More Info tab.
+
+---
+
 ## Fixes for the new design (0.62.84, build 239)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

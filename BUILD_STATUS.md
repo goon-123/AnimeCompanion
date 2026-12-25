@@ -1,3 +1,23 @@
+## Covers in My Library count episodes like the list (0.62.85, build 240)
+
+Everything in builds 227 to 239, plus the change below. Not on main until it's
+approved.
+
+IPA: being built
+UI tests: the updated tests of the new pages ran on build 239's code with this fix
+(run 51748802996). The tests that still looked for the old pages are being rerun.
+
+- **My Library covers**: how far behind you are now follows the original broadcast,
+  the same as in the list, even when Airing Now is set to English · Dub.
+
+### Checklist
+
+1. My Library, Anime: a show you are behind on says the same number on its cover and
+   in the list (top right button, Show as a list), also with Airing Now set to
+   English · Dub.
+
+---
+
 ## Fixes for the new design (0.62.84, build 239)
 
 Everything in builds 227 to 238, plus the changes below. Not on main until it's
@@ -6,10 +26,7 @@ approved.
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51738097927/artifacts/17831249170
 (expires Jan 24 2027)
 UI tests: the page tour passed on iPad for every page, and on iPhone for every page
-but Local, stopped by the first bug below. The updated tests of the new pages
-(run 51731092039) hit the two-hour limit: the scroll fix passed on iPhone, one bug
-came up (the covers' dub comparison, fixed for the next build), and the other
-failures traced so far were tests of the old pages. The rest runs in run 51748802996.
+but Local, stopped by the first bug below. The rest: see build 240.
 
 - **My Library, top right button**: scrolling the sheet no longer presses the button
   under your finger. It could change the order or turn on Select. The widget gallery
@@ -31,8 +48,8 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51726235704/artifacts/17826931061
 (expires Jan 24 2027)
-UI tests: being moved to the new pages. The page tour (real screenshots of every
-page) passed on iPhone for Home, Edit Home, Explore and Downloads. iPad is next.
+UI tests: the page tour (real screenshots of every page) passed on iPhone for Home,
+Edit Home, Explore and Downloads. The rest: see builds 239 and 240.
 
 - **Home and Explore** open with one large picture that colors the page, with the
   other titles as small covers under it. Swipe the picture or tap a cover.
