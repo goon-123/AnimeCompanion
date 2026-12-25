@@ -50,4 +50,87 @@ final class DesignTourUITests: XCTestCase {
         guard gallery.isHittable else { return }
         gallery.tap(); wait(1.5); capture("Edit-Home-Gallery")
     }
+
+    // MARK: Explore
+
+    @MainActor func testExploreAnime() {
+        let app = launch()
+        app.appTab("Explore").tap()
+        XCTAssertTrue(app.buttons["explore-media-anime"].waitForExistence(timeout: 20), app.debugDescription)
+        scroll(app, "Explore-Anime", screens: 6)
+    }
+    @MainActor func testExploreManga() {
+        let app = launch()
+        app.appTab("Explore").tap()
+        let written = app.buttons["explore-media-written"]
+        XCTAssertTrue(written.waitForExistence(timeout: 20), app.debugDescription)
+        written.tap()
+        scroll(app, "Explore-Manga", screens: 7)
+    }
+    @MainActor func testExploreInLight() {
+        let app = launch(dark: false)
+        app.appTab("Explore").tap()
+        XCTAssertTrue(app.buttons["explore-media-anime"].waitForExistence(timeout: 20), app.debugDescription)
+        scroll(app, "Explore-Light", screens: 2)
+        app.buttons["explore-customize"].tap(); wait(1); capture("Explore-Light-Menu")
+    }
+
+    // MARK: My Library
+
+    @MainActor private func library(_ section: String, dark: Bool = true, extra: [String] = []) -> XCUIApplication {
+        let app = launch(dark: dark, extra: extra)
+        app.appTab("My Library").tap()
+        let menu = app.buttons["library-section"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 20), app.debugDescription)
+        menu.tap(); wait(1)
+        if section == "anime" { capture("Library-Sections") }
+        let choice = app.buttons["library-section-" + section]
+        XCTAssertTrue(choice.waitForExistence(timeout: 5), app.debugDescription); choice.tap()
+        return app
+    }
+    @MainActor private func controls(_ app: XCUIApplication, _ title: String, screens: Int = 2) {
+        app.buttons["library-controls"].tap()
+        XCTAssertTrue(app.buttons["library-controls-done"].waitForExistence(timeout: 10), app.debugDescription)
+        scroll(app, title, screens: screens)
+        app.buttons["library-controls-done"].tap(); wait(1)
+    }
+    @MainActor func testLibraryAll() {
+        let app = library("all")
+        scroll(app, "Library-All", screens: 2)
+        app.buttons["combined-library-status-all"].firstMatch.tap(); wait(1.5); capture("Library-All-Everything")
+        controls(app, "Library-All-Controls")
+    }
+    @MainActor func testLibraryAnime() {
+        let app = library("anime")
+        scroll(app, "Library-Anime", screens: 2)
+        controls(app, "Library-Anime-Controls", screens: 3)
+        app.buttons["library-search-open"].tap(); wait(1.5); capture("Library-Anime-Search")
+    }
+    @MainActor func testLibraryManga() {
+        let app = library("written")
+        scroll(app, "Library-Manga", screens: 2)
+        controls(app, "Library-Manga-Controls")
+        app.buttons["library-controls"].tap(); wait(1.5)
+        let list = app.buttons["Show as a list"].firstMatch
+        if list.waitForExistence(timeout: 5) { list.tap() }
+        app.buttons["library-controls-done"].tap(); wait(1.5); capture("Library-Manga-List")
+    }
+    @MainActor func testLibraryLocal() {
+        let app = library("saved")
+        scroll(app, "Library-Local", screens: 2)
+        controls(app, "Library-Local-Controls", screens: 3)
+        app.buttons["saved-series-select"].tap(); wait(1)
+        for index in [0, 1] {
+            let title = app.buttons["manga-saved-title-\(index)"]
+            if title.exists && title.isHittable { title.tap() }
+        }
+        wait(1); capture("Library-Local-Selecting")
+    }
+    @MainActor func testLibraryInLight() {
+        let app = library("all", dark: false)
+        scroll(app, "Library-Light", screens: 1)
+        controls(app, "Library-Light-Controls", screens: 1)
+        app.buttons["library-section"].tap(); wait(1)
+        app.buttons["library-section-saved"].tap(); wait(2); capture("Library-Light-Local")
+    }
 }
