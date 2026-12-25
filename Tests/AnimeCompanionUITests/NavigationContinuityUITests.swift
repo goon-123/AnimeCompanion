@@ -65,7 +65,7 @@ final class NavigationContinuityUITests: XCTestCase {
         XCTAssertTrue(app.waitForExplore())
         let media = app.buttons["explore-media-anime"]
         XCTAssertTrue(media.isSelected)
-        let entry = app.buttons["explore-shelf-entry-2"].firstMatch
+        let entry = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["top-ten-2", "explore-shelf-entry-2"])).firstMatch
         app.revealInContent(entry); entry.tap()
         app.openAnimeActions()
         let action = app.buttons["detail-find-manga"]

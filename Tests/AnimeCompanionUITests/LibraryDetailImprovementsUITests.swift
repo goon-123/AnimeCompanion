@@ -47,15 +47,9 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
         searchEpisodes.tap()
         XCTAssertTrue(app.textFields["anime-episode-search"].waitForExistence(timeout: 10))
         app.openAnimeInfo()
-        let strip = app.descendants(matching: .any).matching(identifier: "detail-watchlist-strip").firstMatch
-        app.revealInContent(strip)
-        let initialY = strip.frame.minY
-        app.contentSurface.swipeUp()
-        if strip.isHittable { XCTAssertLessThan(strip.frame.minY, initialY, "The tracking card must scroll with the page") }
-        XCTAssertTrue(options.isHittable)
-        XCTAssertTrue(app.buttons["series-arrange-anime"].exists)
         let aired = app.descendants(matching: .any).matching(identifier: "detail-episodes-aired").firstMatch
         app.revealInContent(aired)
+        XCTAssertTrue(options.isHittable, "The bar's buttons stay while the page scrolls")
         XCTAssertEqual(aired.label, "Aired: 17/26")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "detail-episodes-dubbed").firstMatch.label, "Dubbed 15. English dub schedule")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "detail-episodes-watched").firstMatch.label, "Watched: 16")

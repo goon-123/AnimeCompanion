@@ -17,7 +17,7 @@ final class PolishedDesignUITests: XCTestCase {
         XCTAssertLessThan(tags.frame.height, 65, "Genres must stay in one compact row")
         capture("Library-Scrollable-Genres")
         sciFi.tap()
-        assertGenre("Sci-Fi", in: app)
+        assertGenre("Sci-Fi", from: "My Library", in: app)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "discovery-entry-")).firstMatch.waitForExistence(timeout: 45))
         capture("Genre-Filtered-Explore")
         app.returnToBrowsing()
@@ -27,7 +27,7 @@ final class PolishedDesignUITests: XCTestCase {
         let detailTags = app.descendants(matching: .any).matching(identifier: "detail-genres-1").firstMatch
         XCTAssertTrue(detailTags.waitForExistence(timeout: 45)); reveal(detailTags, in: app)
         detailTags.buttons["genre-1-Action"].tap()
-        assertGenre("Action", in: app)
+        assertGenre("Action", from: "My Library", in: app)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "discovery-entry-")).firstMatch.waitForExistence(timeout: 45))
         capture("Detail-Genre-Shortcut")
     }
@@ -112,7 +112,7 @@ final class PolishedDesignUITests: XCTestCase {
         XCTAssertTrue(app.buttons["expand-anime-banner"].exists)
         // The hero shows the series logo when it has one, the text title otherwise.
         let named = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            let text = app.staticTexts["detail-title"], logo = app.descendants(matching: .any)["detail-series-logo"]
+            let text = app.staticTexts["detail-title"], logo = app.descendants(matching: .any).matching(identifier: "detail-series-logo").firstMatch
             return (text.exists && text.label.contains("Cowboy")) || (logo.exists && logo.label.contains("Cowboy"))
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [named], timeout: 15), .completed, "The hero names the series\n" + app.debugDescription)
@@ -193,13 +193,13 @@ final class PolishedDesignUITests: XCTestCase {
         app.chooseLibraryLayout("List")
         return app
     }
-    @MainActor private func assertGenre(_ name: String, in app: XCUIApplication) {
+    @MainActor private func assertGenre(_ name: String, from tab: String = "Explore", in app: XCUIApplication) {
         XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 15), "The \(name) page did not open\n" + app.debugDescription)
         // The phone tab bar reports the selected tab. On iPad the sidebar folds
         // away once a page opens and the top tab buttons carry no selected trait;
         // there the genre page itself shows Explore is open, as it lives only in
         // Explore's navigation stack.
-        if UIDevice.current.userInterfaceIdiom != .pad { XCTAssertTrue(app.appTab("Explore").isSelected) }
+        if UIDevice.current.userInterfaceIdiom != .pad { XCTAssertTrue(app.appTab(tab).isSelected, "The genre opens in the tab it was tapped in") }
         let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", name), object: app.buttons["discovery-genre"])
         XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 10), .completed, "The opened page must apply the tapped genre, not retain old filters")
         XCTAssertEqual(app.buttons["discovery-year"].label, "Year")
