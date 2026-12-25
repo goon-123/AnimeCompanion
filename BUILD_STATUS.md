@@ -3,7 +3,8 @@
 Everything in builds 227 to 238, plus the changes below. Not on main until it's
 approved.
 
-IPA: building
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51738097927/artifacts/17831249170
+(expires Jan 24 2027)
 UI tests: the page tour passed on iPad for every page, and on iPhone for every page
 but Local, stopped by the first bug below. The updated tests of the new pages are
 running (run 51731092039).
