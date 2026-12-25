@@ -106,7 +106,7 @@ struct AnimeEpisodesSection: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if searching {
                         TextField("Search loaded episodes or titles", text: $query).textFieldStyle(.roundedBorder).autocorrectionDisabled()
-                            .focused($searchFocused).submitLabel(.search)
+                            .focused($searchFocused).submitLabel(.search).staysAboveKeyboard(searchFocused, text: query)
                             .accessibilityIdentifier("anime-episode-search")
                     }
                     feedback

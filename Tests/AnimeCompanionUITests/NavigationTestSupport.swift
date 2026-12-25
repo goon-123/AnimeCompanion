@@ -282,7 +282,10 @@ extension XCUIApplication {
         // A launch without preview flags opens on the last tab used.
         openExploreTab()
         let options = buttons["explore-customize"]
-        XCTAssertTrue(options.waitForExistence(timeout: 15)); XCTAssertTrue(options.isHittable)
+        XCTAssertTrue(options.waitForExistence(timeout: 15))
+        // The first screen can still be fading in on a slow Mac.
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in options.exists && options.isHittable }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed, "Explore's options can't be tapped\n" + debugDescription)
         // Display, dub and season options belong to the anime catalog.
         let animeOnly = ["explore-display-options", "explore-dub-filter-toolbar", "explore-season"]
         let media = buttons["explore-media-anime"]
@@ -552,6 +555,8 @@ extension XCUIApplication {
             let end = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: backwards ? (typing ? 0.42 : 0.70) : (typing ? 0.18 : 0.40)))
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.05)
         }
+        // Asking something that isn't there for its identifier would hide the screen's own report.
+        guard element.exists else { XCTFail("Could not find \(element)\n" + debugDescription); return }
         XCTAssertTrue(element.isHittable, "Could not reveal \(element.identifier)\n" + debugDescription)
     }
 }

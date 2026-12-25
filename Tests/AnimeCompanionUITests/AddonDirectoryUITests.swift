@@ -66,7 +66,11 @@ final class AddonDirectoryUITests: XCTestCase {
         app.revealInContent(remove); remove.tap()
         XCTAssertFalse(app.staticTexts["Configured sources"].exists)
         let kept = app.staticTexts["UI preview"]
-        app.revealInContent(kept, upward: false); XCTAssertTrue(kept.exists)
+        if !kept.waitForExistence(timeout: 5) {
+            print("After removing the add-on:\n" + app.debugDescription)
+            app.revealInContent(kept, upward: false)
+        }
+        XCTAssertTrue(kept.exists)
         capture("Configured-Install-Disable-Remove")
     }
 

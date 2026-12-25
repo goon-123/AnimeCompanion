@@ -537,7 +537,7 @@ private struct MangaTitleDetailContent: View {
                 LazyVStack(alignment: .leading, spacing: 8) {
                     if searchChapters {
                         TextField("Chapter name or number", text: $chapterQuery).textFieldStyle(.roundedBorder).autocorrectionDisabled()
-                            .focused($chapterSearchFocused).submitLabel(.search)
+                            .focused($chapterSearchFocused).submitLabel(.search).staysAboveKeyboard(chapterSearchFocused, text: chapterQuery)
                             .accessibilityIdentifier("manga-chapter-search")
                     }
                     if filtersPaused {
