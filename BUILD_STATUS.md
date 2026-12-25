@@ -3,7 +3,8 @@
 Everything in builds 227 to 240, plus the change below. Not on main until it's
 approved.
 
-IPA: building
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51803028443/artifacts/17856222484
+(expires Jan 24 2027)
 UI tests: the older tests ran on the new design for the first time in run
 51790597710 (90 on iPhone, build 240's code): 67 passed. The 23 that failed led to
 this fix or were updated for the new pages, and run again on this build.
