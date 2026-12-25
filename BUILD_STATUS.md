@@ -5,7 +5,7 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51830043952/artifacts/17865518943
 (expires Jan 24 2027)
-UI tests: running
+UI tests: iPhone run 51833889536 had 88 pass and 19 fail; most failures were tests written for the old pages, now updated. Rerunning those and the waiting iPad tests in 51845759242
 
 - **iPhone and iPad differ now**: these three pages are new on iPhone only. iPad keeps
   the pages it had in build 242.
