@@ -25,24 +25,20 @@ final class MetadataTrackingUITests: XCTestCase {
         openCowboy(app)
         XCTAssertFalse(app.segmentedControls["metadata-source-picker"].exists)
         XCTAssertFalse(app.buttons["LiveChart.me"].exists)
-        let edit = app.buttons["tracking-edit"]
-        reveal(edit, app: app); edit.tap()
+        app.openAnimeActions(); app.buttons["detail-edit-entry"].tap()
         XCTAssertTrue(app.textFields["tracking-episode-input"].waitForExistence(timeout: 15))
         XCTAssertEqual(app.textFields["tracking-episode-input"].value as? String, "8")
         if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
         capture("Tracking-Editor")
         app.buttons["Cancel"].tap()
-        reveal(app.buttons["tracking-set-episode"], app: app)
-        XCTAssertTrue(app.buttons["tracking-set-episode"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.buttons["tracking-set-episode"].label.contains("8 / 26"))
+        assertWatchedEight(app)
     }
     @MainActor
     func testInvalidEpisodeIsRejectedWithoutChangingConfirmedProgress() throws {
         let app = launchPreview()
         defer { reset(app) }
         openCowboy(app)
-        let edit = app.buttons["tracking-edit"]
-        reveal(edit, app: app); edit.tap()
+        app.openAnimeActions(); app.buttons["detail-edit-entry"].tap()
         let input = app.textFields["tracking-episode-input"]
         XCTAssertTrue(input.waitForExistence(timeout: 15)); input.tap()
         input.typeText(XCUIKeyboardKey.delete.rawValue + "999")
@@ -50,7 +46,13 @@ final class MetadataTrackingUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Enter an episode number within this anime’s AniList episode total."].waitForExistence(timeout: 10))
         capture("Invalid-Episode-Preserves-Progress")
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(app.buttons["tracking-set-episode"].label.contains("8 / 26"))
+        assertWatchedEight(app)
+    }
+    /// The series page counts the episodes in More Info.
+    @MainActor private func assertWatchedEight(_ app: XCUIApplication) {
+        app.openAnimeInfo()
+        let watched = app.descendants(matching: .any).matching(identifier: "detail-episodes-watched").firstMatch
+        app.revealInContent(watched); XCTAssertEqual(watched.label, "Watched: 8")
     }
     @MainActor private func launchPreview() -> XCUIApplication {
         continueAfterFailure = false; XCUIDevice.shared.orientation = .portrait
