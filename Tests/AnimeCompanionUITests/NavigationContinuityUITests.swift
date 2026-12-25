@@ -63,8 +63,8 @@ final class NavigationContinuityUITests: XCTestCase {
     @MainActor func testFindingMangaFromExploreKeepsTheAnimeSection() {
         let app = launch(["--ui-webtoon-preview"])
         XCTAssertTrue(app.waitForExplore())
-        let media = app.buttons["explore-media-switch"]
-        XCTAssertEqual(media.value as? String, "Anime")
+        let media = app.buttons["explore-media-anime"]
+        XCTAssertTrue(media.isSelected)
         let entry = app.buttons["explore-shelf-entry-2"].firstMatch
         app.revealInContent(entry); entry.tap()
         app.openAnimeActions()
@@ -75,7 +75,7 @@ final class NavigationContinuityUITests: XCTestCase {
         XCTAssertTrue(app.buttons["detail-options"].waitForExistence(timeout: 10), app.debugDescription)
         app.returnToBrowsing()
         XCTAssertTrue(media.waitForExistence(timeout: 10))
-        XCTAssertEqual(media.value as? String, "Anime", "Explore keeps its section")
+        XCTAssertTrue(media.isSelected, "Explore keeps its section")
         XCTAssertTrue(entry.waitForExistence(timeout: 5))
     }
 
@@ -83,8 +83,7 @@ final class NavigationContinuityUITests: XCTestCase {
     @MainActor func testFindingASourceFromALibrarySeriesStaysInMyLibrary() {
         let app = launch(["--ui-customization-preview", "--ui-webtoon-preview"])
         XCTAssertTrue(app.appTab("My Library").waitForExistence(timeout: 20)); app.appTab("My Library").tap()
-        let picker = app.segmentedControls["library-media-picker"]
-        XCTAssertTrue(picker.waitForExistence(timeout: 15)); picker.buttons.element(boundBy: 2).tap()
+        app.openLibrarySection("Manga & Novels")
         let entry = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "The Archivist Who Woke Up")).firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 15), app.debugDescription); entry.tap()
         let page = app.scrollViews["mangabaka-detail-scroll"], find = app.buttons["mangabaka-read-now"]
@@ -94,8 +93,7 @@ final class NavigationContinuityUITests: XCTestCase {
         back(app)
         XCTAssertTrue(page.waitForExistence(timeout: 10)); XCTAssertTrue(find.exists)
         back(app)
-        XCTAssertTrue(picker.waitForExistence(timeout: 10), "Back returns to My Library")
-        XCTAssertTrue(picker.buttons.element(boundBy: 2).isSelected)
+        app.assertLibrarySection("Manga & Novels")
     }
 
     @MainActor private func back(_ app: XCUIApplication) { app.returnToBrowsing() }

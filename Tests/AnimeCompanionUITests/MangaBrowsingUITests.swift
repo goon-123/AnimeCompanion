@@ -56,8 +56,7 @@ final class MangaBrowsingUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10)); app.returnToBrowsing()
         XCTAssertTrue(app.buttons["detail-options"].waitForExistence(timeout: 10)); app.returnToBrowsing()
         XCTAssertTrue(entry.waitForExistence(timeout: 10))
-        app.openMangaExplore()
-        app.buttons["explore-media-switch"].tap()
+        app.openMangaExplore(); app.openExploreMedia(written: false)
         let explore = app.buttons["explore-shelf-entry-2"].firstMatch
         app.revealInContent(explore); explore.tap()
         openMangaShortcut(app, expected: "Phase 2 title 2")

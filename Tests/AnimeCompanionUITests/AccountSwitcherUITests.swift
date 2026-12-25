@@ -28,12 +28,11 @@ final class AccountSwitcherUITests: XCTestCase {
         openAccounts(app); assertBothConnected(app, active: "anilist")
         capture("Accounts-Both-Connected")
         app.buttons["account-switch-mangabaka"].tap()
-        let picker = app.segmentedControls["library-media-picker"]
-        XCTAssertTrue(picker.waitForExistence(timeout: 10)); XCTAssertTrue(picker.buttons.element(boundBy: 2).isSelected)
-        XCTAssertTrue(app.staticTexts["LanternReader"].waitForExistence(timeout: 10))
+        app.assertLibrarySection("Manga & Novels")
+        XCTAssertTrue(app.scrollViews["mangabaka-library"].waitForExistence(timeout: 10))
         openAccounts(app); assertBothConnected(app, active: "mangabaka")
         app.buttons["account-switch-anilist"].tap()
-        XCTAssertTrue(picker.waitForExistence(timeout: 10)); XCTAssertTrue(picker.buttons["Anime"].isSelected)
+        app.assertLibrarySection("Anime")
         XCTAssertTrue(app.scrollViews["library-scroll"].waitForExistence(timeout: 10))
         openAccounts(app); assertBothConnected(app, active: "anilist")
         if UIDevice.current.userInterfaceIdiom == .pad {
@@ -44,13 +43,13 @@ final class AccountSwitcherUITests: XCTestCase {
     @MainActor func testSelectedAccountAndLibrarySurviveRelaunch() {
         let app = launch()
         openAccounts(app); app.buttons["account-switch-mangabaka"].tap()
-        XCTAssertTrue(app.segmentedControls["library-media-picker"].waitForExistence(timeout: 10))
+        app.assertLibrarySection("Manga & Novels")
         app.terminate(); app.launchArguments.removeAll { $0 == "--ui-reset-content-preferences" }; app.launch()
         XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 20))
         openAccounts(app); assertBothConnected(app, active: "mangabaka")
         app.navigationBars["Accounts"].buttons["Done"].tap()
         app.appTab("My Library").tap()
-        XCTAssertTrue(app.segmentedControls["library-media-picker"].buttons.element(boundBy: 2).isSelected)
+        app.assertLibrarySection("Manga & Novels")
         capture("Accounts-Saved-Library")
     }
     @MainActor func testSecondAccountSignInAndSettingsStayReachable() {
@@ -83,12 +82,11 @@ final class AccountSwitcherUITests: XCTestCase {
         app.navigationBars["AniList account"].buttons["Accounts"].tap()
         XCTAssertTrue(app.buttons["account-switch-mangabaka"].exists)
         app.buttons["account-switch-mangabaka"].tap()
-        XCTAssertTrue(app.segmentedControls["library-media-picker"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["LanternReader"].waitForExistence(timeout: 10))
+        app.assertLibrarySection("Manga & Novels")
         // The page's own title has the same name, so look only at the tabs.
         XCTAssertFalse(app.tabBars.buttons["My Library"].exists)
         capture("Accounts-Hidden-Library")
-        app.navigationBars["My Library"].buttons["Close"].tap()
+        app.buttons["page-close"].tap()
         XCTAssertTrue(app.buttons["unified-explore-search"].waitForExistence(timeout: 10))
     }
     @MainActor private func capture(_ name: String) {

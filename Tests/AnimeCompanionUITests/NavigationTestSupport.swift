@@ -339,7 +339,7 @@ extension XCUIApplication {
     }
 
     @MainActor var browseSurface: XCUIElement {
-        for id in ["home-dashboard", "combined-library", "unified-search", "unified-explore-discover", "unified-explore-posterGrid", "discovery-scroll", "library-scroll", "explore-scroll", "schedule-airing-scroll", "news-list"] {
+        for id in ["home-dashboard", "library-controls-page", "combined-library", "mangabaka-library", "manga-library", "unified-search", "unified-explore-discover", "unified-explore-posterGrid", "discovery-scroll", "library-scroll", "explore-scroll", "manga-explore-scroll", "downloads-page", "schedule-airing-scroll", "news-list"] {
             let scroll = scrollViews[id]
             if scroll.exists { return scroll }
         }
