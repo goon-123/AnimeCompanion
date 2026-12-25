@@ -72,7 +72,7 @@ final class TabletPresentationUITests: XCTestCase {
         capture("Optional-Split-Portrait")
         rotate(.landscapeLeft, app: app)
         app.appTab("Explore").tap()
-        let hero = app.descendants(matching: .any).matching(identifier: "explore-featured-carousel").firstMatch
+        let hero = app.descendants(matching: .any).matching(identifier: "explore-picture").firstMatch
         XCTAssertTrue(hero.waitForExistence(timeout: 15))
         let explore = app.scrollViews["explore-scroll"]
         XCTAssertLessThanOrEqual(hero.frame.height, max(400, explore.frame.width * 1.5) + 4)

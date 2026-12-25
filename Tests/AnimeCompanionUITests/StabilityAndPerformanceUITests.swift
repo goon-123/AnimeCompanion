@@ -47,7 +47,8 @@ final class StabilityAndPerformanceUITests: XCTestCase {
         app.launchArguments = ["--ui-phase2-preview", "--ui-reset-content-preferences", "--ui-catalog-loading-preview",
                                "--ui-classic-explore", "--ui-persist-explore-cache"]
         app.launch()
-        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'explore-shelf-entry-'")).firstMatch
+        // The picture on top is the first thing the catalog fills.
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'featured-details-'")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 25), app.debugDescription)
         // The catalog is saved after it arrives.
         sleep(2)

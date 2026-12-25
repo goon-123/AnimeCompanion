@@ -16,19 +16,20 @@ final class ImmersivePlaybackTests: XCTestCase {
         if fill.value as? String == "0" { fill.tap() }
         if balanced.value as? String == "1" { balanced.tap() }
         app.buttons["Done"].tap()
-        let carousel = app.descendants(matching: .any).matching(identifier: "explore-featured-carousel").firstMatch
+        let carousel = app.descendants(matching: .any).matching(identifier: "explore-picture").firstMatch
         XCTAssertTrue(carousel.waitForExistence(timeout: 60))
         let pane = app.scrollViews["explore-scroll"]
         XCTAssertEqual(carousel.frame.minX, pane.frame.minX, accuracy: 2)
         XCTAssertEqual(carousel.frame.width, pane.frame.width, accuracy: 2)
-        XCTAssertGreaterThan(carousel.frame.height, pane.frame.height * 0.6)
+        XCTAssertGreaterThan(carousel.frame.height, pane.frame.height * (UIDevice.current.userInterfaceIdiom == .pad ? 0.4 : 0.6))
         XCTAssertFalse(app.navigationBars["Explore"].isHittable)
         XCTAssertEqual(carousel.frame.minY, pane.frame.minY, accuracy: 3)
         capture("Full-Bleed-Explore-First")
-        let page = app.buttons["featured-page-1"]
+        let page = app.buttons["explore-picture-cover-1"]
         for _ in 0..<4 where !page.isHittable { app.contentSurface.swipeUp() }
         XCTAssertTrue(page.isHittable); page.tap()
-        XCTAssertEqual(page.value as? String, "Selected")
+        let chosen = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: page)
+        XCTAssertEqual(XCTWaiter.wait(for: [chosen], timeout: 10), .completed)
         // Return to the top to inspect the complete poster and its tinted page.
         app.contentSurface.swipeDown()
         capture("Full-Bleed-Explore-Second")

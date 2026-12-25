@@ -45,7 +45,7 @@ final class ExperienceRedesignUITests: XCTestCase {
             XCTAssertFalse(app.tabBars.buttons["Schedule"].exists)
         }
         capture("Redesign-Home-Light")
-        app.buttons["home-search"].tap()
+        app.buttons["home-toolbar-search"].tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 10)); search.tap(); search.typeText("harbor\n")
         XCTAssertTrue(app.buttons["explore-story-anilist:1"].waitForExistence(timeout: 15))
@@ -66,22 +66,19 @@ final class ExperienceRedesignUITests: XCTestCase {
     @MainActor func testHomeSectionsPersistAndHiddenScheduleRemainsReachable() {
         let app = launch(dark: true)
         app.buttons["home-customize"].tap()
-        app.buttons["home-manage-widgets"].tap()
-        let toggle = app.switches["home-visible-reading"]
-        app.revealInContent(toggle)
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
-        let previous = toggle.value as? String
-        (toggle.descendants(matching: .switch).allElementsBoundByIndex.last ?? toggle).tap()
-        XCTAssertNotEqual(toggle.value as? String, previous)
-        app.buttons["Done"].firstMatch.tap()
+        let done = app.buttons["home-finish-editing"], reading = app.buttons["home-remove-reading"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        tap(reading, in: app)
+        XCTAssertTrue(reading.waitForNonExistence(timeout: 5))
+        done.tap()
         app.terminate(); app.launchArguments.removeAll { $0 == "--ui-reset-content-preferences" }; app.launch()
         XCTAssertTrue(app.buttons["home-customize"].waitForExistence(timeout: 15)); app.buttons["home-customize"].tap()
-        app.buttons["home-manage-widgets"].tap()
-        app.revealInContent(app.switches["home-visible-reading"])
-        XCTAssertNotEqual(app.switches["home-visible-reading"].value as? String, previous)
-        tap(app.buttons["Restore Home layout"], in: app)
-        app.buttons["Restore layout"].tap(); app.buttons["Done"].firstMatch.tap()
-        app.buttons["home-finish-editing"].tap()
+        XCTAssertTrue(app.buttons["home-remove-watching"].waitForExistence(timeout: 5))
+        XCTAssertFalse(reading.exists, "A widget taken off Home stays off")
+        tap(app.buttons["home-restore"], in: app)
+        app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Restore the default Home", "home-restore")).firstMatch.tap()
+        app.revealInContent(reading, upward: false)
+        done.tap()
         capture("Redesign-Home-Dark")
         tap(app.buttons["home-open-schedule"], in: app)
         XCTAssertTrue(app.buttons["schedule-week"].waitForExistence(timeout: 15))
@@ -96,28 +93,29 @@ final class ExperienceRedesignUITests: XCTestCase {
     @MainActor func testSavedLibraryViewRestoresFiltersAndSurvivesRelaunch() {
         let app = launch()
         app.appTab("My Library").tap()
-        XCTAssertTrue(app.buttons["library-saved-views"].waitForExistence(timeout: 15))
-        app.buttons["library-saved-views"].tap(); app.buttons["Save current view"].tap()
+        app.revealLibraryControl("library-saved-views").tap(); app.buttons["library-save-view"].tap()
         let alert = app.alerts["Save library view"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5)); alert.textFields.firstMatch.typeText("Evening queue"); alert.buttons["Save"].tap()
+        XCTAssertTrue(app.buttons["Evening queue"].firstMatch.waitForExistence(timeout: 5))
+        app.navigationBars["Saved views"].buttons.firstMatch.tap(); app.closeLibraryControls()
         tap(app.buttons["combined-library-status-planned"], in: app)
         XCTAssertTrue(app.buttons["combined-library-status-planned"].isSelected)
-        tap(app.buttons["library-saved-views"], in: app); app.buttons["Evening queue"].firstMatch.tap()
+        app.revealLibraryControl("library-saved-views").tap(); app.buttons["Evening queue"].firstMatch.tap()
         XCTAssertTrue(app.buttons["combined-library-status-active"].isSelected)
         capture("Redesign-Library-Saved-View")
         app.terminate(); app.launchArguments.removeAll { $0 == "--ui-reset-content-preferences" }; app.launch()
         XCTAssertTrue(app.buttons["home-customize"].waitForExistence(timeout: 15)); app.appTab("My Library").tap()
-        XCTAssertTrue(app.buttons["library-saved-views"].waitForExistence(timeout: 15)); app.buttons["library-saved-views"].tap()
-        XCTAssertTrue(app.buttons["Evening queue"].firstMatch.exists)
+        app.revealLibraryControl("library-saved-views").tap()
+        XCTAssertTrue(app.buttons["Evening queue"].firstMatch.waitForExistence(timeout: 5))
     }
     @MainActor func testSwitchingDestinationsKeepsSearchAndResults() {
         let app = launch()
-        app.buttons["home-search"].tap()
+        app.buttons["home-toolbar-search"].tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 10)); search.tap(); search.typeText("harbor\n")
         XCTAssertTrue(app.buttons["explore-story-anilist:1"].waitForExistence(timeout: 15))
         app.appTab("My Library").tap()
-        XCTAssertTrue(app.buttons["library-saved-views"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["library-controls"].waitForExistence(timeout: 10))
         app.appTab("Home").tap()
         XCTAssertTrue(search.waitForExistence(timeout: 10), "The search left open on Home must still be there\n" + app.debugDescription)
         XCTAssertTrue((search.value as? String ?? "").contains("harbor"))
@@ -127,11 +125,15 @@ final class ExperienceRedesignUITests: XCTestCase {
     @MainActor func testSearchingLibraryDuringHomeSyncCompletesEveryPage() {
         let app = launch(extra: ["--ui-library-controls-preview", "--ui-home-library-delay", "--ui-account-hidden-library"])
         // The sync takes 15 seconds; a slow launch can outlast its notice.
-        XCTAssertTrue(app.buttons["Continue watching, see all"].firstMatch.waitForExistence(timeout: 25), app.debugDescription)
+        let more = app.buttons["home-picture-more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 25), app.debugDescription)
         XCTAssertFalse(app.appTab("My Library").exists)
-        app.buttons["Continue watching, see all"].firstMatch.tap()
-        let search = app.textFields["combined-library-search"]
-        XCTAssertTrue(search.waitForExistence(timeout: 10)); search.tap(); search.typeText("Zinnia\n")
+        // It comes after the last small cover.
+        let covers = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'home-picture-cover-'"))
+        for _ in 0..<6 where !more.isHittable { covers.allElementsBoundByIndex.last { $0.isHittable }?.swipeLeft() }
+        more.tap()
+        let search = app.openLibrarySearch("combined-library-search")
+        search.tap(); search.typeText("Zinnia\n")
         let lastPage = app.descendants(matching: .any).matching(identifier: "combined-title-mangabaka:807").firstMatch
         XCTAssertTrue(lastPage.waitForExistence(timeout: 40), "The full library must finish without tapping Continue syncing after Home's first-page request")
         capture("Redesign-Library-After-Home-Sync")
@@ -146,7 +148,7 @@ final class ExperienceRedesignUITests: XCTestCase {
             capture("Redesign-iPad-Landscape-Large-Text")
         }
         XCTAssertTrue(app.buttons["home-customize"].exists)
-        tap(app.buttons["home-search"], in: app)
+        app.buttons["home-toolbar-search"].tap()
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 10))
     }
 }

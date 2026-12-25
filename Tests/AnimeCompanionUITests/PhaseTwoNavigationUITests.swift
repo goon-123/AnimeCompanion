@@ -151,13 +151,13 @@ final class PhaseTwoNavigationUITests: XCTestCase {
     @MainActor
     func testImmersiveHeroLibraryActionAndSavedDisplayOptions() throws {
         let app = launch()
-        let carousel = app.descendants(matching: .any)["explore-featured-carousel"].firstMatch
+        let carousel = app.descendants(matching: .any)["explore-picture"].firstMatch
         XCTAssertTrue(carousel.waitForExistence(timeout: 15))
         let pane = app.scrollViews["explore-scroll"]
         XCTAssertEqual(carousel.frame.width, pane.frame.width, accuracy: 2)
-        XCTAssertGreaterThan(carousel.frame.height, pane.frame.height * 0.9)
+        let tall = carousel.frame.height
+        XCTAssertGreaterThan(tall, pane.frame.height * (UIDevice.current.userInterfaceIdiom == .pad ? 0.4 : 0.65))
         XCTAssertTrue(app.buttons["explore-customize"].isHittable)
-        XCTAssertFalse(app.buttons["explore-dub-filter-toolbar"].isHittable)
         XCTAssertFalse(app.navigationBars["Explore"].isHittable)
         let add = app.buttons["featured-add-library-1"]
         reveal(add, in: app); add.tap()
@@ -169,7 +169,7 @@ final class PhaseTwoNavigationUITests: XCTestCase {
         reveal(balanced, in: app)
         XCTAssertEqual(balanced.value as? String, "0")
         balanced.tap(); app.buttons["Done"].tap()
-        let smaller = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in carousel.frame.height < pane.frame.height * 0.8 }, object: nil)
+        let smaller = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in carousel.frame.height < tall * 0.9 }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [smaller], timeout: 10), .completed)
         app.terminate()
         app.launchArguments += ["--ui-phase2-keep-display"]

@@ -227,7 +227,7 @@ struct SpotlightViewport: Equatable {
     /// at `HomeView.maximumWidth`.
     var inset: CGFloat { max(Spotlight.margin, (width - HomeView.maximumWidth) / 2 + Spotlight.margin) }
     func picture(_ share: CGFloat) -> CGFloat {
-        isWide ? min(660, max(420, height * 0.58)) : min(760, max(400, height * share))
+        isWide ? min(660, max(360, height * share * 0.78)) : min(760, max(400, height * share))
     }
 }
 

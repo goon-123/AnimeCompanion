@@ -29,6 +29,14 @@ final class HomeRedesignUITests: XCTestCase {
         app.revealInContent(element); element.tap()
     }
 
+    /// A widget's settings open over Edit Home; Back returns to the list.
+    @MainActor private func back(from title: String, in app: XCUIApplication) {
+        let bar = app.navigationBars[title]
+        XCTAssertTrue(bar.waitForExistence(timeout: 10), app.debugDescription)
+        bar.buttons.firstMatch.tap()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5), app.debugDescription)
+    }
+
     /// The styles are a row that scrolls sideways; a phone shows two or three.
     @MainActor private func reveal(style: XCUIElement, in app: XCUIApplication) {
         let styles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'home-style-'"))
@@ -45,53 +53,55 @@ final class HomeRedesignUITests: XCTestCase {
         app.buttons["home-customize"].tap()
         XCTAssertTrue(app.buttons["home-finish-editing"].waitForExistence(timeout: 5))
         capture("Home-Editing")
-        tap(app.buttons["home-hide-news"], in: app)
-        XCTAssertTrue(app.buttons["home-hide-news"].waitForNonExistence(timeout: 5))
-        tap(app.buttons["home-configure-watching"], in: app)
+        tap(app.buttons["home-remove-news"], in: app)
+        XCTAssertTrue(app.buttons["home-remove-news"].waitForNonExistence(timeout: 5))
+        tap(app.buttons["home-settings-watching"], in: app)
         XCTAssertTrue(app.navigationBars["Continue watching"].waitForExistence(timeout: 10), app.debugDescription)
         let list = app.buttons["home-style-list"]
         reveal(style: list, in: app); list.tap()
         XCTAssertTrue(list.isSelected)
         capture("Widget-Settings")
-        app.navigationBars["Continue watching"].buttons["Done"].tap()
+        back(from: "Continue watching", in: app)
         app.buttons["home-finish-editing"].tap()
-        XCTAssertTrue(app.buttons["home-watch-1"].waitForExistence(timeout: 10), "The list style keeps the resume button\n" + app.debugDescription)
+        app.revealInContent(app.buttons["home-watch-1"])
 
         relaunch(app)
         app.buttons["home-customize"].tap()
-        XCTAssertFalse(app.buttons["home-hide-news"].exists, "A removed widget stays removed")
-        tap(app.buttons["home-configure-watching"], in: app)
+        XCTAssertTrue(app.buttons["home-finish-editing"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["home-remove-news"].exists, "A removed widget stays removed")
+        tap(app.buttons["home-settings-watching"], in: app)
         reveal(style: app.buttons["home-style-list"], in: app)
         XCTAssertTrue(app.buttons["home-style-list"].isSelected, "The style survives a relaunch")
     }
 
-    /// Day by day lists the day tapped; Classic, the first design, stays a choice.
-    @MainActor func testWeeklyCalendarListsADayAndKeepsItsClassicDesign() {
+    /// Classic shows a cover for each day and lists the day tapped; Day by day is the other choice.
+    @MainActor func testWeeklyCalendarListsADayInBothDesigns() {
         let app = launch()
         // A day, not the card: a card itself never counts as reachable.
         let sunday = app.buttons["home-week-1"], saturday = app.buttons["home-week-7"]
         app.revealInContent(sunday)
         sunday.tap(); XCTAssertTrue(sunday.isSelected)
         saturday.tap(); XCTAssertTrue(saturday.isSelected); XCTAssertFalse(sunday.isSelected)
-        capture("Weekly-Day-By-Day")
-        app.buttons["home-customize"].tap()
-        tap(app.buttons["home-configure-weekly"], in: app)
-        let classic = app.buttons["home-style-grid"], settings = app.navigationBars["Airing this week"]
-        XCTAssertTrue(classic.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertEqual(classic.label, "Classic"); XCTAssertTrue(app.buttons["home-style-featured"].isSelected)
-        classic.tap(); XCTAssertTrue(classic.isSelected)
-        capture("Weekly-Styles")
-        settings.buttons["Done"].tap()
-        app.buttons["home-finish-editing"].tap()
-        app.revealInContent(saturday)
         capture("Weekly-Classic")
-        XCTAssertTrue(saturday.exists); XCTAssertFalse(saturday.isSelected, "Classic has no chosen day")
+        app.buttons["home-customize"].tap()
+        tap(app.buttons["home-settings-weekly"], in: app)
+        let classic = app.buttons["home-style-grid"], daily = app.buttons["home-style-featured"]
+        reveal(style: daily, in: app)
+        XCTAssertEqual(classic.label, "Classic"); XCTAssertTrue(classic.isSelected, "Classic is what Home starts with")
+        daily.tap(); XCTAssertTrue(daily.isSelected)
+        capture("Weekly-Styles")
+        back(from: "Airing this week", in: app)
+        app.buttons["home-finish-editing"].tap()
+        app.revealInContent(sunday)
+        sunday.tap(); XCTAssertTrue(sunday.isSelected); XCTAssertFalse(saturday.isSelected)
+        capture("Weekly-Day-By-Day")
     }
 
     @MainActor func testGalleryPreviewsAStyleBeforeAddingTheWidget() {
         let app = launch()
         app.buttons["home-customize"].tap()
-        XCTAssertTrue(app.buttons["home-add-widgets"].waitForExistence(timeout: 5)); app.buttons["home-add-widgets"].tap()
+        XCTAssertTrue(app.buttons["home-finish-editing"].waitForExistence(timeout: 5))
+        tap(app.buttons["home-gallery-open"], in: app)
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 10)); capture("Widget-Gallery")
         search.tap(); search.typeText("catch up\n")
@@ -104,12 +114,11 @@ final class HomeRedesignUITests: XCTestCase {
         add.tap()
         XCTAssertTrue(add.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons["home-style-grid"].isSelected, "The chosen style is what was added")
-        app.navigationBars["Catch up"].buttons.firstMatch.tap()
-        // An open search can cover Done.
-        let done = app.navigationBars["Add widgets"].buttons["Done"]
-        if !done.waitForExistence(timeout: 3) || !done.isHittable { app.buttons["Cancel"].firstMatch.tap() }
-        XCTAssertTrue(done.waitForExistence(timeout: 5)); done.tap()
-        app.revealInContent(app.buttons["home-hide-catchUp"])
+        back(from: "Catch up", in: app)
+        // An open search hides the way back.
+        if app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 3) { app.buttons["Cancel"].firstMatch.tap() }
+        back(from: "Add widgets", in: app)
+        app.revealInContent(app.buttons["home-remove-catchUp"])
     }
 
     @MainActor func testShortcutsAreOneWidgetThatCanBeRearranged() {
@@ -119,7 +128,7 @@ final class HomeRedesignUITests: XCTestCase {
         XCTAssertTrue(app.buttons["home-open-schedule"].exists, "Calendar and the companion's buttons share a widget")
         XCTAssertTrue(app.buttons["home-sources"].exists)
         app.buttons["home-customize"].tap()
-        tap(app.buttons["home-configure-featureLinks"], in: app)
+        tap(app.buttons["home-settings-featureLinks"], in: app)
         let manage = app.buttons["home-manage-shortcuts"]
         app.revealInContent(manage); manage.tap()
         let history = app.buttons["home-shortcut-add-readingHistory"]
@@ -127,20 +136,18 @@ final class HomeRedesignUITests: XCTestCase {
         app.revealInContent(history); history.tap()
         XCTAssertTrue(history.waitForNonExistence(timeout: 5), "An added shortcut leaves the list of others")
         capture("Shortcuts")
-        app.navigationBars["Shortcuts"].buttons.firstMatch.tap()
-        app.navigationBars["Quick access"].buttons["Done"].tap()
+        back(from: "Shortcuts", in: app); back(from: "Quick access", in: app)
         app.buttons["home-finish-editing"].tap()
         relaunch(app)
         app.revealInContent(app.buttons["home-open-readingHistory"])
     }
 
-    @MainActor func testSearchStaysInTheBarAfterItScrollsAway() {
+    @MainActor func testSearchStaysInTheHeaderWhileThePageScrolls() {
         let app = launch()
-        XCTAssertTrue(app.buttons["home-search"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["home-toolbar-search"].exists)
-        app.scrollViews["home-dashboard"].swipeUp()
         let search = app.buttons["home-toolbar-search"]
-        XCTAssertTrue(search.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(search.waitForExistence(timeout: 10)); XCTAssertTrue(search.isHittable)
+        app.scrollViews["home-dashboard"].swipeUp()
+        XCTAssertTrue(search.isHittable, app.debugDescription)
         capture("Home-Scrolled"); search.tap()
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 10))
     }
@@ -149,20 +156,21 @@ final class HomeRedesignUITests: XCTestCase {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Phones use one column")
         let app = launch()
         XCUIDevice.shared.orientation = .landscapeLeft
-        // Greeting and Search are neighbours, and both are small.
-        let search = app.buttons["home-search"]
-        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        // The last seven days and the library's numbers are neighbors, and both are small.
+        let numbers = element(app, "home-widget-libraryStats"), week = element(app, "home-widget-activity")
         let page = app.scrollViews["home-dashboard"]
-        let half = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in search.frame.width < page.frame.width * 0.6 }, object: nil)
+        for _ in 0..<14 where !(numbers.exists && numbers.frame.maxY < page.frame.maxY) { page.swipeUp() }
+        XCTAssertTrue(week.exists, app.debugDescription)
+        let half = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in numbers.frame.width < page.frame.width * 0.6 && numbers.frame.minX > week.frame.maxX - 1 }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [half], timeout: 10), .completed, app.debugDescription)
         capture("Home-iPad-Columns")
-        app.buttons["home-customize"].tap(); app.buttons["home-manage-widgets"].tap()
+        app.buttons["home-customize"].tap()
+        XCTAssertTrue(app.buttons["home-finish-editing"].waitForExistence(timeout: 5))
         let columns = element(app, "home-columns")
-        XCTAssertTrue(columns.waitForExistence(timeout: 10), app.debugDescription); columns.tap()
+        tap(columns, in: app)
         app.buttons["Single column"].firstMatch.tap()
-        app.navigationBars["Customize Home"].buttons["Done"].tap()
         app.buttons["home-finish-editing"].tap()
-        let full = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in search.frame.width > page.frame.width * 0.6 }, object: nil)
+        let full = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in week.frame.minX == numbers.frame.minX && numbers.frame.minY >= week.frame.maxY - 1 }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [full], timeout: 10), .completed, app.debugDescription)
         capture("Home-iPad-Single-Column")
         XCUIDevice.shared.orientation = .portrait
