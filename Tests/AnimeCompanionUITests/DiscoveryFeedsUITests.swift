@@ -8,7 +8,7 @@ final class DiscoveryFeedsUITests: XCTestCase {
     func testSaveAFeedPinItToHomeAndExploreAndOpenIt() {
         let app = launch()
         app.openMangaExplore()
-        openTool("mangabaka-search", menu: "Search with filters", app)
+        app.openReadingTool("mangabaka-search", menu: "Search with filters")
 
         // Save as feed, with a live preview, a name, a style and a Home pin.
         let save = app.buttons["discovery-save-feed"]
@@ -16,6 +16,7 @@ final class DiscoveryFeedsUITests: XCTestCase {
         let name = app.textFields["discovery-feed-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 10), app.debugDescription)
         // The name starts as a suggestion from the filters; clear it first.
+        if XCUIApplication.isPhone { reveal(name, app) }
         name.tap()
         let clear = app.buttons["Clear name"]
         if clear.waitForExistence(timeout: 3) { clear.tap(); name.tap() }
@@ -79,7 +80,7 @@ final class DiscoveryFeedsUITests: XCTestCase {
     func testManagerOffersExamplesAndKeepsFeedsInOrder() {
         let app = launch()
         app.openMangaExplore()
-        openTool("discovery-feeds-manage", menu: "Discovery feeds", app)
+        app.openReadingTool("discovery-feeds-manage", menu: "Discovery feeds")
         XCTAssertTrue(element(app, "discovery-feeds-empty").waitForExistence(timeout: 10), app.debugDescription)
         capture("Manager-Empty", app)
         let hiddenGems = app.buttons["Add Hidden Gems"]
@@ -109,11 +110,6 @@ final class DiscoveryFeedsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 20), app.debugDescription)
         return app
     }
-    /// A button on iPad's page; in the "…" menu on iPhone.
-    @MainActor private func openTool(_ id: String, menu: String, _ app: XCUIApplication) {
-        guard XCUIApplication.isPhone else { tap(app.buttons[id], app); return }
-        app.buttons["explore-customize"].tap(); app.tapMenuItem(menu)
-    }
     @MainActor private func tap(_ item: XCUIElement, _ app: XCUIApplication) {
         XCTAssertTrue(item.waitForExistence(timeout: 15), app.debugDescription)
         app.revealInContent(item); item.tap()
@@ -125,7 +121,9 @@ final class DiscoveryFeedsUITests: XCTestCase {
         XCTAssertTrue(bar.waitForExistence(timeout: 10), app.debugDescription)
         for _ in 0..<10 where !(item.exists && item.isHittable) {
             let top = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
-            top.withOffset(CGVector(dx: 0, dy: 260)).press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 40)))
+            // What the feed finds stays on top of iPhone's form, so drag below it.
+            let phone = XCUIApplication.isPhone
+            top.withOffset(CGVector(dx: 0, dy: phone ? 520 : 260)).press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: phone ? 300 : 40)))
         }
         XCTAssertTrue(item.waitForExistence(timeout: 2) && item.isHittable, "Could not reveal \(item.identifier)\n" + app.debugDescription)
     }

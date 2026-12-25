@@ -70,8 +70,7 @@ final class StabilityAndPerformanceUITests: XCTestCase {
     @MainActor func testFeedEditorFromManagerKeepsItsDraftThroughTags() {
         let app = launchFeeds()
         app.openMangaExplore()
-        let manage = app.buttons["discovery-feeds-manage"]
-        XCTAssertTrue(manage.waitForExistence(timeout: 15), app.debugDescription); manage.tap()
+        app.openReadingTool("discovery-feeds-manage", menu: "Discovery feeds")
         XCTAssertTrue(element(app, "discovery-feeds-empty").waitForExistence(timeout: 10), app.debugDescription)
         let build = app.buttons["Build one here"]
         XCTAssertTrue(build.waitForExistence(timeout: 5)); build.tap()
@@ -85,9 +84,7 @@ final class StabilityAndPerformanceUITests: XCTestCase {
     @MainActor func testFeedEditorFromSearchKeepsItsDraftThroughTags() {
         let app = launchFeeds()
         app.openMangaExplore()
-        let search = app.buttons["mangabaka-search"]
-        XCTAssertTrue(search.waitForExistence(timeout: 15), app.debugDescription)
-        app.revealInContent(search); search.tap()
+        app.openReadingTool("mangabaka-search", menu: "Search with filters")
         let save = app.buttons["discovery-save-feed"]
         XCTAssertTrue(save.waitForExistence(timeout: 15), app.debugDescription); save.tap()
         editTags(app, from: "Search")
@@ -110,10 +107,13 @@ final class StabilityAndPerformanceUITests: XCTestCase {
         let survivalBehind = survivalTexts.count
         XCTAssertFalse(app.navigationBars["Most popular"].exists && entry == "Manager",
                        "Build one here doesn't also open Discovery\n" + app.debugDescription)
+        if XCUIApplication.isPhone { revealInEditor(name, app) }
         name.tap()
         let clear = app.buttons["Clear name"]
         if clear.waitForExistence(timeout: 2) { clear.tap(); name.tap() }
         name.typeText("Tag Picks\n")
+        // iPhone's form has the name near its end and the filters near its start.
+        if XCUIApplication.isPhone { for _ in 0..<3 { app.scrollViews["discovery-feed-form"].swipeDown() } }
 
         let filters = app.buttons["discovery-feed-filters"]
         revealInEditor(filters, app); filters.tap()
@@ -160,7 +160,7 @@ final class StabilityAndPerformanceUITests: XCTestCase {
 
         XCTAssertTrue(name.waitForExistence(timeout: 10), "The editor is still open\n" + app.debugDescription)
         XCTAssertEqual(name.value as? String, "Tag Picks", "The draft's name is kept")
-        let chip = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Time Loop'")).firstMatch
+        let chip = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Time Loop'")).firstMatch
         XCTAssertTrue(chip.waitForExistence(timeout: 5), "The editor shows the chosen tag\n" + app.debugDescription)
         XCTAssertEqual(survivalTexts.count, survivalBehind, "The removed tag is gone from the editor\n" + app.debugDescription)
         capture("\(entry)-Editor-After-Tags", app)
@@ -328,7 +328,9 @@ final class StabilityAndPerformanceUITests: XCTestCase {
         XCTAssertTrue(bar.waitForExistence(timeout: 10), app.debugDescription)
         for _ in 0..<12 where !(item.exists && item.isHittable) {
             let top = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
-            top.withOffset(CGVector(dx: 0, dy: 300)).press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 40)))
+            // What the feed finds stays on top of iPhone's form, so drag below it.
+            let phone = XCUIApplication.isPhone
+            top.withOffset(CGVector(dx: 0, dy: phone ? 520 : 300)).press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: phone ? 300 : 40)))
         }
         XCTAssertTrue(item.waitForExistence(timeout: 2) && item.isHittable, "Could not reveal \(item.identifier)\n" + app.debugDescription)
     }

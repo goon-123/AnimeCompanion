@@ -420,6 +420,17 @@ extension XCUIApplication {
                       "explore-designs": "Explore design"]
         tapMenuItem(labels[id] ?? id)
     }
+    /// A button on iPad's Manga & Novels page; in the "…" menu on iPhone.
+    @MainActor func openReadingTool(_ id: String, menu: String) {
+        if Self.isPhone {
+            let options = buttons["explore-customize"]
+            XCTAssertTrue(options.waitForExistence(timeout: 15), debugDescription)
+            options.tap(); tapMenuItem(menu); return
+        }
+        let tool = buttons[id]
+        XCTAssertTrue(tool.waitForExistence(timeout: 15), debugDescription)
+        revealInContent(tool); tool.tap()
+    }
     /// The series page's Info tab, called More Info outside the Classic design.
     @MainActor func openAnimeInfo() {
         let info = descendants(matching: .any).matching(identifier: "anime-detail-tabs").firstMatch.buttons.matching(NSPredicate(format: "label IN %@", ["More Info", "Info"])).firstMatch

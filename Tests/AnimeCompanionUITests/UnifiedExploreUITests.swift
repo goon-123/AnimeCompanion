@@ -137,7 +137,7 @@ final class UnifiedExploreUITests: XCTestCase {
         chooseDesign("classic", app)
         XCTAssertTrue(app.buttons["explore-media-anime"].waitForExistence(timeout: 10))
         app.buttons["explore-media-written"].tap()
-        XCTAssertTrue(app.buttons["mangabaka-search"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons[XCUIApplication.isPhone ? "explore-new-feed" : "mangabaka-search"].waitForExistence(timeout: 15))
         capture("Classic-Explore-Restored", app)
         app.terminate(); app.launch()
         XCTAssertTrue(app.buttons["explore-media-written"].waitForExistence(timeout: 20))
