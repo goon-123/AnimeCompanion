@@ -18,15 +18,15 @@ public struct CoverWallLayout: Equatable, Sendable {
     }
     public var tileWidth: Double { max(1, (width - Self.gap * Double(columns - 1)) / Double(columns)) }
     public var tileHeight: Double { (tileWidth * Self.aspect).rounded() }
-    /// One column has no room beside a large cover, so it stays a plain column.
-    public var leadWidth: Double { columns > 1 ? tileWidth * 2 + Self.gap : tileWidth }
-    public var leadHeight: Double { columns > 1 ? tileHeight * 2 + Self.gap : tileHeight }
-    public var hasLead: Bool { leads && columns > 1 }
+    public var leadWidth: Double { hasLead ? tileWidth * 2 + Self.gap : tileWidth }
+    public var leadHeight: Double { hasLead ? tileHeight * 2 + Self.gap : tileHeight }
+    /// One or two in a row are large as they are, and leave no room beside a larger one.
+    public var hasLead: Bool { leads && columns > 2 }
 
     /// The titles in the two short rows beside the large one, top row first.
     public func beside(count: Int) -> [Range<Int>] {
         let across = columns - 2
-        guard hasLead, across > 0, count > 1 else { return [] }
+        guard hasLead, count > 1 else { return [] }
         return split(1..<min(count, 1 + across * 2), by: across)
     }
     /// The even rows after the large cover and the titles beside it.
@@ -88,7 +88,7 @@ public struct CoverDetails: Equatable, Sendable {
         case .status:
             switch collection {
             case .libraryAnime: return "Next episode"
-            case .libraryReading: return "Chapter"
+            case .libraryReading: return "New chapters"
             case .saved: return "Unread"
             default: return "What's next"
             }

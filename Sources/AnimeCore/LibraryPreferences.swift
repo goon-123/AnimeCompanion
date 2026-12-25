@@ -90,3 +90,99 @@ public enum ReadingLibrarySort: String, CaseIterable, Identifiable, Sendable {
         return format.date(from: value)?.timeIntervalSince1970
     }
 }
+
+// MARK: Anime
+
+/// My Library's orders for anime. The raw values are what older versions saved.
+public enum AnimeLibrarySort: String, CaseIterable, Identifiable, Sendable {
+    case airing = "Airing schedule", behind = "Behind first", updated = "Last updated", title = "Title", rating = "AniList rating"
+    case score = "Your score", progress = "Progress", completion = "Completion", year = "Release year"
+    public static let storageKey = "library.sort", reversedKey = "library.reversed"
+    public var id: String { rawValue }
+    public func directionLabel(reversed: Bool) -> String {
+        switch self {
+        case .airing: return reversed ? "Latest first" : "Soonest first"
+        case .title: return reversed ? "Z–A" : "A–Z"
+        case .updated, .year: return reversed ? "Oldest first" : "Newest first"
+        case .rating, .score: return reversed ? "Lowest first" : "Highest first"
+        case .behind, .progress, .completion: return reversed ? "Fewest first" : "Most first"
+        }
+    }
+    /// A title without the value sorted by stays last either way, and equal ones go by name.
+    public func sorted(_ entries: [LibraryEntry], reversed: Bool = false, behind: (LibraryEntry) -> Int = { _ in 0 }) -> [LibraryEntry] {
+        let numbers = Dictionary(entries.compactMap { entry in number(entry, behind: behind).map { (entry.mediaId, $0) } }, uniquingKeysWith: { first, _ in first })
+        let ascending = self == .airing ? !reversed : reversed
+        return entries.sorted { first, second in
+            if self != .title {
+                let a = numbers[first.mediaId], b = numbers[second.mediaId]
+                if (a == nil) != (b == nil) { return a != nil }
+                if let a, let b, a != b { return ascending ? a < b : a > b }
+            }
+            let order = (first.media?.displayTitle ?? "").localizedStandardCompare(second.media?.displayTitle ?? "")
+            if order == .orderedSame { return first.mediaId < second.mediaId }
+            return self == .title && reversed ? order == .orderedDescending : order == .orderedAscending
+        }
+    }
+    private func number(_ entry: LibraryEntry, behind: (LibraryEntry) -> Int) -> Double? {
+        switch self {
+        case .airing: return entry.media?.nextAiringEpisode.map { $0.date.timeIntervalSince1970 }
+        case .behind: return Double(behind(entry))
+        case .updated: return entry.updatedAt.map(Double.init)
+        case .title: return nil
+        case .rating: return entry.media?.averageScore.map(Double.init)
+        case .score: return entry.score.flatMap { $0 > 0 ? $0 : nil }
+        case .progress: return Double(entry.progressValue)
+        case .completion: return entry.media?.episodes.flatMap { $0 > 0 ? min(1, Double(entry.progressValue) / Double($0)) : nil }
+        case .year: return entry.media?.seasonYear.map(Double.init)
+        }
+    }
+}
+
+// MARK: Local
+
+/// Which saved series My Library's Local section shows. The raw values are
+/// what older versions saved.
+public enum SavedSeriesFilter: String, CaseIterable, Identifiable, Sendable {
+    case all = "All series", several = "Several sources", linked = "Linked"
+    case tracked = "In MangaBaka list", notInList = "Linked, not in list"
+    case unlinked = "Not linked", duplicates = "Possible duplicates"
+    public static let storageKey = "savedSeries.filter"
+    public var id: String { rawValue }
+}
+
+public enum SavedSeriesOrder: String, CaseIterable, Identifiable, Sendable {
+    case recent = "Last read", added = "Date added", title = "Title", unread = "Unread"
+    public static let storageKey = "savedSeries.order", reversedKey = "savedSeries.reversed"
+    public var id: String { rawValue }
+    public func directionLabel(reversed: Bool) -> String {
+        switch self {
+        case .recent, .added: return reversed ? "Oldest first" : "Newest first"
+        case .title: return reversed ? "Z–A" : "A–Z"
+        case .unread: return reversed ? "Fewest first" : "Most first"
+        }
+    }
+    /// Series never read, or whose chapters weren't loaded yet, stay last either
+    /// way; equal ones go by when they were saved, newest first.
+    public func sorted(_ entries: [MangaLibraryEntry], reversed: Bool = false) -> [MangaLibraryEntry] {
+        let numbers = Dictionary(entries.compactMap { entry in number(entry).map { (entry.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        return entries.sorted { first, second in
+            if self == .title {
+                let order = first.primary.title.manga.title.localizedStandardCompare(second.primary.title.manga.title)
+                if order != .orderedSame { return reversed ? order == .orderedDescending : order == .orderedAscending }
+            } else {
+                let a = numbers[first.id], b = numbers[second.id]
+                if (a == nil) != (b == nil) { return a != nil }
+                if let a, let b, a != b { return reversed ? a < b : a > b }
+            }
+            return first.savedAt == second.savedAt ? first.id < second.id : first.savedAt > second.savedAt
+        }
+    }
+    private func number(_ entry: MangaLibraryEntry) -> Double? {
+        switch self {
+        case .recent: return entry.lastReadAt?.timeIntervalSince1970
+        case .added: return entry.savedAt.timeIntervalSince1970
+        case .title: return nil
+        case .unread: return entry.primary.unreadCount.map(Double.init)
+        }
+    }
+}

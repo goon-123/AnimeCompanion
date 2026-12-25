@@ -81,6 +81,10 @@ struct SeriesGridDensity: DynamicProperty {
     func columns(width: CGFloat) -> Int {
         SeriesGridLayout.columns(width: Double(width), preferred: preferred, minimum: minimum, accessible: accessible)
     }
+    /// Covers in a row of My Library's wall, where Automatic is three on a phone.
+    func wallColumns(width: CGFloat) -> Int {
+        CoverWallLayout.columns(width: Double(width), preferred: preferred, minimum: minimum, accessible: accessible)
+    }
     /// The counts this window can show, or the usual ones before a grid has been measured.
     func choices(width: CGFloat?) -> ClosedRange<Int> {
         guard let width, width > 0 else { return isRegular ? 3...10 : 2...5 }
