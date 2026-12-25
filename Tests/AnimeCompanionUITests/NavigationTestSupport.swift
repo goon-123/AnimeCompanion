@@ -206,7 +206,9 @@ extension XCUIApplication {
     /// Explore is on screen: its options button ("…") is in every Explore
     /// design's header.
     @MainActor func waitForExplore(timeout: TimeInterval = 15) -> Bool {
-        buttons["explore-customize"].waitForExistence(timeout: timeout)
+        // A launch without preview flags opens on the last tab used, or Home.
+        if !buttons["explore-customize"].waitForExistence(timeout: 5) { appTab("Explore").tap() }
+        return buttons["explore-customize"].waitForExistence(timeout: timeout)
     }
     /// Opens the floating catalog search or the Manga toolbar search.
     @MainActor func openExploreSearch() {
@@ -273,8 +275,24 @@ extension XCUIApplication {
         options.tap()
         let labels = ["explore-display-options": "Display options", "explore-dub-filter-toolbar": "Dub filters", "explore-settings": "Settings", "explore-season": "Browse seasons",
                       "explore-designs": "Explore design"]
-        let action = buttons[id].exists ? buttons[id].firstMatch : buttons[labels[id] ?? id].firstMatch
-        XCTAssertTrue(action.waitForExistence(timeout: 10)); action.tap()
+        tapMenuItem(labels[id] ?? id)
+    }
+    /// The series page's Info tab, called More Info outside the Classic design.
+    @MainActor func openAnimeInfo() {
+        let info = descendants(matching: .any).matching(identifier: "anime-detail-tabs").firstMatch.buttons.matching(NSPredicate(format: "label IN %@", ["More Info", "Info"])).firstMatch
+        XCTAssertTrue(info.waitForExistence(timeout: 15), debugDescription)
+        if !info.isSelected { revealInContent(info); info.tap() }
+    }
+    /// An item of the open menu. The page behind it can hold a button with the
+    /// same name, which the menu covers.
+    @MainActor func tapMenuItem(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        let items = buttons.matching(NSPredicate(format: "label == %@", label))
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 10), debugDescription, file: file, line: line)
+        for _ in 0..<5 {
+            if let item = items.allElementsBoundByIndex.first(where: { $0.isHittable }) { item.tap(); return }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTFail("No menu item \(label)\n" + debugDescription, file: file, line: line)
     }
     /// Settings from My Library's controls.
     @MainActor func openLibrarySettings() {
@@ -324,7 +342,7 @@ extension XCUIApplication {
             let home = appTab("Home")
             if home.waitForExistence(timeout: 10) { home.tap() }
             // Quick access names each shortcut; an older layout's tile is found by its label.
-            let id = title == "Schedule" ? "home-open-schedule" : (title == "Airing Now" ? "home-open-airing" : "home-open-news")
+            let id = title == "Schedule" ? "home-open-schedule" : (title == "Airing Now" ? "home-open-catchUp" : "home-open-news")
             let label = title == "Schedule" ? "Calendar," : title + ","
             let action = buttons.matching(NSPredicate(format: "identifier == %@ OR (identifier BEGINSWITH 'home-widget-' AND label BEGINSWITH %@)", id, label)).firstMatch
             for _ in 0..<8 {
@@ -447,6 +465,14 @@ extension XCUIApplication {
             let bounds = surface.frame
             if element.isHittable, element.frame.midY > bounds.minY + 12,
                element.frame.midY < bounds.maxY - 35 { return }
+            // The end of a row that scrolls sideways, such as Home's shortcuts.
+            if element.exists, element.frame.height > 0, element.frame.minX >= bounds.maxX - 20,
+               element.frame.midY > bounds.minY + 60, element.frame.midY < bounds.maxY - 60 {
+                let y = element.frame.midY - bounds.minY, row = surface.coordinate(withNormalizedOffset: .zero)
+                row.withOffset(CGVector(dx: bounds.width * 0.8, dy: y))
+                    .press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: bounds.width * 0.25, dy: y)), withVelocity: .slow, thenHoldForDuration: 0.05)
+                continue
+            }
             let backwards = element.exists && element.frame.height > 0 ? element.frame.midY < bounds.midY : !upward
             let start = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: backwards ? 0.35 : 0.75))
             let end = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: backwards ? 0.70 : 0.40))

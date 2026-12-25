@@ -16,7 +16,6 @@ struct CombinedLibraryView: View {
     @AppStorage("combined.library.sort") private var sortValue = ReadingLibrarySort.title.rawValue
     @AppStorage("combined.library.ascending") private var ascending = true
     @AppStorage(CoverDetails.key(.libraryAll)) private var savedDetails = ""
-    @State private var dubEvents: [ReleaseEvent] = []
     @State private var dubProgress: [Int: LibraryDubProgress] = [:]
     @State private var now = Date()
     private static let statuses: [CombinedLibraryStatus] = [.active, .all, .planned, .completed, .paused, .dropped]
@@ -157,8 +156,7 @@ struct CombinedLibraryView: View {
         }
     }
     private func airing(_ media: Anime, entry: LibraryEntry) -> LibraryAiringProgress? {
-        LibraryAiringProgress(anime: media, watched: entry.progressValue, source: anime.airingProgressSource, dub: dubProgress[media.id],
-                              nextDub: dubEvents.first { $0.anime.id == media.id && ($0.date ?? .distantPast) > now }, now: now)
+        LibraryAiringProgress(anime: media, watched: entry.progressValue, source: .broadcast, now: now)
     }
 
     // MARK: Loading
@@ -193,7 +191,6 @@ struct CombinedLibraryView: View {
     }
     private func applyDubs() {
         let known = Dictionary(anime.entries.compactMap { $0.media.map { ($0.id, $0) } }, uniquingKeysWith: { first, _ in first })
-        dubEvents = dubs.snapshot?.events(knownMedia: known).filter { known[$0.anime.id] != nil } ?? []
         dubProgress = dubs.loaded ? known.mapValues { LibraryDubProgress(anime: $0, snapshot: dubs.snapshot, index: dubs.index) } : [:]
     }
     private func loadReading(refresh: Bool = false) async {

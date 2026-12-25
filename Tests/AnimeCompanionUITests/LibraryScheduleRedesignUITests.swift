@@ -34,7 +34,7 @@ final class LibraryScheduleRedesignUITests: XCTestCase {
 
     @MainActor func testAiringNowKeepsCatchUpAndNextReleaseWithoutActionStacks() {
         let app = launch()
-        app.appTab("Schedule").tap()
+        app.appTab("Airing Now").tap()
         let behind = app.staticTexts["library-airing-status-990101"]
         XCTAssertTrue(behind.waitForExistence(timeout: 15))
         app.revealInContent(behind)
@@ -50,7 +50,7 @@ final class LibraryScheduleRedesignUITests: XCTestCase {
         capture("Clean-Airing-Grid")
         app.terminate()
         app.launchArguments.removeAll { $0 == "--ui-reset-content-preferences" }
-        app.launch(); app.appTab("Schedule").tap()
+        app.launch(); app.appTab("Airing Now").tap()
         XCTAssertTrue(app.buttons["schedule-airing-layout"].waitForExistence(timeout: 15))
         XCTAssertEqual(app.buttons["schedule-airing-layout"].value as? String, "Grid")
     }

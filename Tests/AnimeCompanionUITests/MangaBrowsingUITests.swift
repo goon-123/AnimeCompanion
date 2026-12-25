@@ -57,7 +57,8 @@ final class MangaBrowsingUITests: XCTestCase {
         XCTAssertTrue(app.buttons["detail-options"].waitForExistence(timeout: 10)); app.returnToBrowsing()
         XCTAssertTrue(entry.waitForExistence(timeout: 10))
         app.openMangaExplore(); app.openExploreMedia(written: false)
-        let explore = app.buttons["explore-shelf-entry-2"].firstMatch
+        // Trending is the Top 10 row, which has its own buttons.
+        let explore = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["top-ten-2", "explore-shelf-entry-2"])).firstMatch
         app.revealInContent(explore); explore.tap()
         openMangaShortcut(app, expected: "Phase 2 title 2")
         XCTAssertFalse(app.buttons["manga-read"].exists)

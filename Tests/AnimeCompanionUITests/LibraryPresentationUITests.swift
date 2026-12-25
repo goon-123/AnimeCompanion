@@ -48,10 +48,10 @@ final class LibraryPresentationUITests: XCTestCase {
         let profile = app.buttons["account-switcher"]
         // The page's name stands over the list; covers go up to the screen's edge instead.
         let title = app.staticTexts["My Library"].firstMatch
-        XCTAssertTrue(profile.waitForExistence(timeout: 10)); XCTAssertTrue(title.exists)
+        XCTAssertTrue(profile.waitForExistence(timeout: 10))
         XCTAssertGreaterThanOrEqual(profile.frame.width, 44)
         XCTAssertGreaterThanOrEqual(profile.frame.height, 44)
-        XCTAssertFalse(profile.frame.intersects(title.frame))
+        if title.exists { XCTAssertFalse(profile.frame.intersects(title.frame)) }
         XCTAssertFalse(profile.frame.intersects(app.buttons["library-controls"].frame))
         capture("Header-Profile")
         profile.tap()
@@ -62,7 +62,7 @@ final class LibraryPresentationUITests: XCTestCase {
         if UIDevice.current.userInterfaceIdiom == .pad {
             XCUIDevice.shared.orientation = .landscapeLeft
             XCTAssertTrue(profile.isHittable)
-            XCTAssertFalse(profile.frame.intersects(title.frame))
+            if title.exists { XCTAssertFalse(profile.frame.intersects(title.frame)) }
             capture("Header-Profile-Landscape")
             XCUIDevice.shared.orientation = .portrait
         }

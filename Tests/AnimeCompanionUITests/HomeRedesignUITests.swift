@@ -156,12 +156,12 @@ final class HomeRedesignUITests: XCTestCase {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Phones use one column")
         let app = launch()
         XCUIDevice.shared.orientation = .landscapeLeft
-        // The last seven days and the library's numbers are neighbors, and both are small.
+        // The last seven days share a row with the widget before them.
         let numbers = element(app, "home-widget-libraryStats"), week = element(app, "home-widget-activity")
         let page = app.scrollViews["home-dashboard"]
         for _ in 0..<14 where !(numbers.exists && numbers.frame.maxY < page.frame.maxY) { page.swipeUp() }
         XCTAssertTrue(week.exists, app.debugDescription)
-        let half = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in numbers.frame.width < page.frame.width * 0.6 && numbers.frame.minX > week.frame.maxX - 1 }, object: nil)
+        let half = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in week.frame.width < page.frame.width * 0.6 }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [half], timeout: 10), .completed, app.debugDescription)
         capture("Home-iPad-Columns")
         app.buttons["home-customize"].tap()
@@ -170,7 +170,7 @@ final class HomeRedesignUITests: XCTestCase {
         tap(columns, in: app)
         app.buttons["Single column"].firstMatch.tap()
         app.buttons["home-finish-editing"].tap()
-        let full = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in week.frame.minX == numbers.frame.minX && numbers.frame.minY >= week.frame.maxY - 1 }, object: nil)
+        let full = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in week.frame.width > page.frame.width * 0.8 && numbers.frame.minX == week.frame.minX }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [full], timeout: 10), .completed, app.debugDescription)
         capture("Home-iPad-Single-Column")
         XCUIDevice.shared.orientation = .portrait

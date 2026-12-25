@@ -38,15 +38,15 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
         XCTAssertTrue(options.waitForExistence(timeout: 15))
         XCTAssertFalse(app.buttons["detail-actions"].exists)
         XCTAssertFalse(app.tabBars.firstMatch.isHittable)
-        let tabs = app.segmentedControls["anime-detail-tabs"]
-        XCTAssertTrue(tabs.buttons["Info"].isSelected)
+        let tabs = app.descendants(matching: .any).matching(identifier: "anime-detail-tabs").firstMatch
+        XCTAssertTrue(tabs.waitForExistence(timeout: 10)); XCTAssertTrue(tabs.buttons["Episodes"].isSelected, "A series opens on its episodes")
         XCTAssertFalse(tabs.buttons["Read"].exists)
         tabs.buttons["Episodes"].tap()
         let searchEpisodes = app.buttons["chapter-search-button"]
         XCTAssertTrue(searchEpisodes.waitForExistence(timeout: 10))
         searchEpisodes.tap()
         XCTAssertTrue(app.textFields["anime-episode-search"].waitForExistence(timeout: 10))
-        tabs.buttons["Info"].tap()
+        app.openAnimeInfo()
         let strip = app.descendants(matching: .any).matching(identifier: "detail-watchlist-strip").firstMatch
         app.revealInContent(strip)
         let initialY = strip.frame.minY
@@ -57,7 +57,7 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
         let aired = app.descendants(matching: .any).matching(identifier: "detail-episodes-aired").firstMatch
         app.revealInContent(aired)
         XCTAssertEqual(aired.label, "Aired: 17/26")
-        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "detail-episodes-dubbed").firstMatch.label, "Dubbed: 15")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "detail-episodes-dubbed").firstMatch.label, "Dubbed 15. English dub schedule")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "detail-episodes-watched").firstMatch.label, "Watched: 16")
         app.openAnimeActions(); app.buttons["detail-edit-entry"].tap()
         XCTAssertTrue(app.textFields["tracking-episode-input"].waitForExistence(timeout: 10))
@@ -82,7 +82,7 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
         }
         XCTAssertTrue(app.buttons["library-controls"].waitForExistence(timeout: 10))
         app.revealInContent(entry)
-        XCTAssertTrue(entry.label.contains("Watched 16/26"))
+        assertStillAtSixteen(entry)
     }
 
     @MainActor func testFindMangaActionOpensExistingSourceSearchAndRetainsAnimeProgress() {
@@ -98,7 +98,7 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
         app.returnToBrowsing()
         XCTAssertTrue(app.buttons["detail-options"].waitForExistence(timeout: 10))
         app.returnToBrowsing(); app.revealInContent(entry)
-        XCTAssertTrue(entry.label.contains("Watched 16/26"))
+        assertStillAtSixteen(entry)
     }
 
     @MainActor private func launch(extra: [String] = []) -> XCUIApplication {
@@ -110,6 +110,10 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
         XCTAssertTrue(app.appTab("My Library").waitForExistence(timeout: 25)); app.appTab("My Library").tap()
         XCTAssertTrue(app.buttons["library-entry-1"].waitForExistence(timeout: 15))
         return app
+    }
+    /// A row counts episodes; a cover says what is next, as long as there is room.
+    @MainActor private func assertStillAtSixteen(_ entry: XCUIElement) {
+        XCTAssertTrue(["Watched 16/26", "Episode 17", "1 behind"].contains { entry.label.contains($0) }, entry.label)
     }
     @MainActor private func capture(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())

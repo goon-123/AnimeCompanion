@@ -94,19 +94,21 @@ final class ExperienceRedesignUITests: XCTestCase {
         let app = launch()
         app.appTab("My Library").tap()
         app.revealLibraryControl("library-saved-views").tap(); app.buttons["library-save-view"].tap()
+        // Its label goes on with what it remembers.
+        let view = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Evening queue'")).firstMatch
         let alert = app.alerts["Save library view"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5)); alert.textFields.firstMatch.typeText("Evening queue"); alert.buttons["Save"].tap()
-        XCTAssertTrue(app.buttons["Evening queue"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(view.waitForExistence(timeout: 5))
         app.navigationBars["Saved views"].buttons.firstMatch.tap(); app.closeLibraryControls()
         tap(app.buttons["combined-library-status-planned"], in: app)
         XCTAssertTrue(app.buttons["combined-library-status-planned"].isSelected)
-        app.revealLibraryControl("library-saved-views").tap(); app.buttons["Evening queue"].firstMatch.tap()
+        app.revealLibraryControl("library-saved-views").tap(); view.tap()
         XCTAssertTrue(app.buttons["combined-library-status-active"].isSelected)
         capture("Redesign-Library-Saved-View")
         app.terminate(); app.launchArguments.removeAll { $0 == "--ui-reset-content-preferences" }; app.launch()
         XCTAssertTrue(app.buttons["home-customize"].waitForExistence(timeout: 15)); app.appTab("My Library").tap()
         app.revealLibraryControl("library-saved-views").tap()
-        XCTAssertTrue(app.buttons["Evening queue"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(view.waitForExistence(timeout: 5))
     }
     @MainActor func testSwitchingDestinationsKeepsSearchAndResults() {
         let app = launch()
@@ -134,7 +136,7 @@ final class ExperienceRedesignUITests: XCTestCase {
         more.tap()
         let search = app.openLibrarySearch("combined-library-search")
         search.tap(); search.typeText("Zinnia\n")
-        let lastPage = app.descendants(matching: .any).matching(identifier: "combined-title-mangabaka:807").firstMatch
+        let lastPage = app.descendants(matching: .any).matching(identifier: "combined-entry-mangabaka:807").firstMatch
         XCTAssertTrue(lastPage.waitForExistence(timeout: 40), "The full library must finish without tapping Continue syncing after Home's first-page request")
         capture("Redesign-Library-After-Home-Sync")
     }

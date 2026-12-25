@@ -16,8 +16,8 @@ final class AppSmokeTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Display options"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.sliders["explore-list-size"].value as? String, saved)
         app.buttons["Done"].tap()
-        revealExplore(app.buttons["explore-category-trending"], in: app)
-        app.buttons["explore-category-trending"].tap()
+        revealExplore(app.buttons["explore-category-topTen"], in: app)
+        app.buttons["explore-category-topTen"].tap()
         XCTAssertTrue(app.textFields["discovery-search"].waitForExistence(timeout: 15))
         waitForLoadingToFinish("Loading anime…", in: app)
         app.chooseLayout("Grid")
@@ -30,11 +30,12 @@ final class AppSmokeTests: XCTestCase {
     func testExploreCategoryFilters() throws {
         continueAfterFailure = false
         let app = XCUIApplication(); app.launch()
-        XCTAssertTrue(app.buttons["explore-category-trending"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.waitForExplore(timeout: 20))
+        XCTAssertTrue(app.buttons["explore-category-topTen"].waitForExistence(timeout: 20))
         XCTAssertFalse(app.staticTexts["Continue watching"].exists)
         waitForLoadingToFinish("Finding your season…", in: app)
-        revealExplore(app.buttons["explore-category-trending"], in: app)
-        app.buttons["explore-category-trending"].tap()
+        revealExplore(app.buttons["explore-category-topTen"], in: app)
+        app.buttons["explore-category-topTen"].tap()
         XCTAssertTrue(app.textFields["discovery-search"].waitForExistence(timeout: 15))
         waitForLoadingToFinish("Loading anime…", in: app)
         let entry = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "discovery-entry-")).firstMatch
@@ -188,6 +189,7 @@ final class AppSmokeTests: XCTestCase {
         capture("Expanded-cover")
         app.buttons["Close enlarged image"].tap()
         XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 15))
+        app.openAnimeInfo()
         let dubLink = app.buttons["detail-episodes-dubbed"]
         app.revealInContent(dubLink); dubLink.tap()
         XCTAssertTrue(app.navigationBars["English dub"].waitForExistence(timeout: 10))

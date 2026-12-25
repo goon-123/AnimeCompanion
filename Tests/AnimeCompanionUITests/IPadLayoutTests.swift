@@ -108,7 +108,7 @@ final class IPadLayoutTests: XCTestCase {
                        "The visible shelf must grow after the display sheet finishes dismissing")
         capture("Explore-Large-Shelves-Portrait")
 
-        app.buttons["explore-category-trending"].tap()
+        app.buttons["explore-category-topTen"].tap()
         XCTAssertTrue(app.textFields["discovery-search"].waitForExistence(timeout: 15))
         app.chooseLayout("List")
         waitForLoading("Loading anime…", in: app)
@@ -168,7 +168,7 @@ final class IPadLayoutTests: XCTestCase {
         XCTAssertEqual(app.sliders["library-list-size"].value as? String, originalLibrarySize)
         app.buttons["Done"].tap()
         selectTab("Explore", in: app)
-        app.buttons["explore-category-trending"].tap()
+        app.buttons["explore-category-topTen"].tap()
         XCTAssertTrue(app.textFields["discovery-search"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.showsLayout("Grid"))
         XCTAssertTrue(app.buttons["discovery-columns"].label.contains("3 per row"))
@@ -185,7 +185,7 @@ final class IPadLayoutTests: XCTestCase {
             selectTab(title, in: app)
             if title == "Explore" { XCTAssertTrue(app.waitForExplore(timeout: 15)) }
             else if title == "My Library" { XCTAssertTrue(app.buttons["library-section"].waitForExistence(timeout: 15)) }
-            else { XCTAssertTrue(app.navigationBars[title == "News" ? "Anime News" : title].waitForExistence(timeout: 15)) }
+            else { XCTAssertTrue(app.navigationBars[title == "News" ? "Anime News" : "Weekly schedule"].waitForExistence(timeout: 15)) }
             if title == "Explore" { waitForLoading("Finding your season…", in: app) }
             if title == "Schedule" { waitForLoading("Loading releases…", in: app) }
             if title == "News" { waitForLoading("Loading headlines…", in: app) }

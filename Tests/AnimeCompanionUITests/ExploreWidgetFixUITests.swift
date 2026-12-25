@@ -105,8 +105,7 @@ final class ExploreWidgetFixUITests: XCTestCase {
     }
     @MainActor private func openCustomizer(_ app: XCUIApplication) {
         app.buttons["explore-customize"].tap()
-        let action = app.buttons["Customize Explore"]
-        XCTAssertTrue(action.waitForExistence(timeout: 10)); action.tap()
+        app.tapMenuItem("Customize Explore")
         XCTAssertTrue(app.navigationBars["Customize Explore"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["explore-add-widgets"].exists)
     }

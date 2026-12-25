@@ -83,6 +83,7 @@ final class PhaseTwoNavigationUITests: XCTestCase {
         app.appTab("My Library").tap()
         let entry = app.buttons["library-entry-1"]
         reveal(entry, in: app); entry.tap()
+        app.openAnimeInfo()
         let dubLink = app.buttons["detail-episodes-dubbed"]
         reveal(dubLink, in: app); dubLink.tap()
         XCTAssertTrue(app.navigationBars["English dub"].waitForExistence(timeout: 10))

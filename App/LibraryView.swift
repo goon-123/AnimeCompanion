@@ -31,7 +31,7 @@ struct LibraryView: View {
             guard selected == nil || entry.status == selected, let anime = entry.media else { return false }
             return text.isEmpty || [anime.displayTitle, anime.title?.romaji ?? "", anime.title?.english ?? ""].contains { $0.localizedCaseInsensitiveContains(text) }
         }
-        return (AnimeLibrarySort(rawValue: sortValue) ?? .airing).sorted(entries, reversed: reversed) { airing(for: $0)?.behindCount ?? 0 }
+        return (AnimeLibrarySort(rawValue: sortValue) ?? .airing).sorted(entries, reversed: reversed) { airing(for: $0, source: store.airingProgressSource)?.behindCount ?? 0 }
     }
 
     var body: some View {
@@ -80,7 +80,7 @@ struct LibraryView: View {
             if layout.isGrid {
                 CoverWall(entries, collection: .libraryAnime, width: viewport.width, underHeader: store.libraryError == nil, identifier: "library-grid") { entry, place in
                     if let anime = entry.media {
-                        LibraryAnimeCover(entry: entry, anime: anime, dub: dubProgress[anime.id], airing: airing(for: entry), now: now, place: place,
+                        LibraryAnimeCover(entry: entry, anime: anime, dub: dubProgress[anime.id], airing: airing(for: entry, source: .broadcast), now: now, place: place,
                                           details: CoverDetails(.libraryAnime, saved: savedDetails))
                     }
                 }
@@ -118,9 +118,10 @@ struct LibraryView: View {
 
     // MARK: Progress and dubs
 
-    private func airing(for entry: LibraryEntry) -> LibraryAiringProgress? {
+    /// Covers and rows compare with the original broadcast; "Behind first" with what Settings says.
+    private func airing(for entry: LibraryEntry, source: AiringProgressSource) -> LibraryAiringProgress? {
         guard let anime = entry.media else { return nil }
-        return LibraryAiringProgress(anime: anime, watched: entry.progressValue, source: store.airingProgressSource,
+        return LibraryAiringProgress(anime: anime, watched: entry.progressValue, source: source,
                                     dub: dubProgress[anime.id], nextDub: nextDub(for: anime.id), now: now)
     }
     private func nextDub(for id: Int) -> ReleaseEvent? {

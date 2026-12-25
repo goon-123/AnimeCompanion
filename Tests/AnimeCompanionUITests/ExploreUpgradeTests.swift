@@ -65,6 +65,9 @@ final class ExploreUpgradeTests: XCTestCase {
         // SwiftUI exposes the whole labelled row as a Switch on iOS 26.
         // Tap its actual trailing thumb and verify the selected state.
         hideCompleted.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        // A wide iPad row can report a frame past the thumb.
+        let thumb = hideCompleted.switches.firstMatch
+        if hideCompleted.value as? String != "1", thumb.exists { thumb.tap() }
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: hideCompleted)
         XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 10), .completed)
         capture("Saved-Dub-Filters")
