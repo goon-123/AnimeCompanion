@@ -71,6 +71,8 @@ final class TabletPresentationUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["detail-title"].waitForExistence(timeout: 10))
         capture("Optional-Split-Portrait")
         rotate(.landscapeLeft, app: app)
+        // A series page has its own bar in place of the tabs, beside a list too.
+        app.buttons["back-to-browsing"].tap()
         app.appTab("Explore").tap()
         let hero = app.descendants(matching: .any).matching(identifier: "explore-picture").firstMatch
         XCTAssertTrue(hero.waitForExistence(timeout: 15))

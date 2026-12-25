@@ -212,6 +212,11 @@ extension XCUIApplication {
         if buttons["explore-customize"].waitForExistence(timeout: 5) { return }
         // While the app starts, only its launch screen may be there.
         if UIDevice.current.userInterfaceIdiom == .phone { _ = tabBars.buttons["Explore"].waitForExistence(timeout: 20) }
+        else {
+            // iPad: the sidebar's row, or the tab bar beside a split view.
+            _ = descendants(matching: .any).matching(NSPredicate(format: "identifier == 'sidebar-tab-explore' OR (elementType == %d AND label == 'Explore')",
+                XCUIElement.ElementType.button.rawValue)).firstMatch.waitForExistence(timeout: 20)
+        }
         appTab("Explore").tap()
     }
     @MainActor func waitForExplore(timeout: TimeInterval = 15) -> Bool {
