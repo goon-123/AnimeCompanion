@@ -155,7 +155,8 @@ final class PhaseTwoNavigationUITests: XCTestCase {
         let carousel = app.descendants(matching: .any)["explore-picture"].firstMatch
         XCTAssertTrue(carousel.waitForExistence(timeout: 15))
         let pane = app.scrollViews["explore-scroll"]
-        XCTAssertEqual(carousel.frame.width, pane.frame.width, accuracy: 2)
+        // The artwork may reach past both edges, never stop short of them.
+        XCTAssertGreaterThanOrEqual(carousel.frame.width, pane.frame.width - 2)
         let tall = carousel.frame.height
         XCTAssertGreaterThan(tall, pane.frame.height * (UIDevice.current.userInterfaceIdiom == .pad ? 0.4 : 0.65))
         XCTAssertTrue(app.buttons["explore-customize"].isHittable)

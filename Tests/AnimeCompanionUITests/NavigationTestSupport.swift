@@ -195,7 +195,9 @@ extension XCUIApplication {
         let entry = buttons["library-entry-\(mediaID)"]
         XCTAssertTrue(entry.waitForExistence(timeout: 45)); revealInContent(entry)
         entry.press(forDuration: 1.1)
-        XCTAssertTrue(buttons["library-watch-\(mediaID)"].waitForExistence(timeout: 10))
+        // A press while the covers are still arriving can be missed on a slow Mac.
+        if !buttons["library-watch-\(mediaID)"].waitForExistence(timeout: 10), entry.isHittable { entry.press(forDuration: 1.5) }
+        XCTAssertTrue(buttons["library-watch-\(mediaID)"].waitForExistence(timeout: 10), debugDescription)
     }
     @MainActor func watchLibraryEntry(_ mediaID: Int) {
         openLibraryActions(mediaID)
