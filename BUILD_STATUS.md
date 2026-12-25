@@ -1,3 +1,41 @@
+## New Explore, My Library and Sources on iPhone (0.62.88, build 243)
+
+Everything in builds 227 to 242, plus the changes below. Not on main until it's
+approved.
+
+IPA: building
+UI tests: not run yet
+
+- **iPhone and iPad differ now**: these three pages are new on iPhone only. iPad keeps
+  the pages it had in build 242.
+- **Explore on iPhone**: one page for anime, manga and novels, with All, Anime, Manga
+  and Novels on top. The picture fills the width with the title and two buttons in the
+  middle and dots below; the row of small covers under it is gone. Your picks from the
+  sources and MangaBaka stand among the anime rows on All.
+- **My Library on iPhone**: every list is a row of covers with its name, how many
+  titles it has and a page of its own. Search and All, Anime, Reading, Local are on top.
+  Local also has rows for Reading, Not started and Finished, and your categories.
+- **Library options on iPhone** are one plain list: how it looks, the order, which row
+  comes first, files, accounts and the tools for Local.
+- **Sources on iPhone** are one plain list with search, pinned sources first. Adding
+  extensions and managing them are pages of their own.
+- **Episode and chapter search**: the field stays above the keyboard.
+
+### Checklist
+
+1. iPhone, Explore: try All, Anime, Manga and Novels. Swipe the picture, open a title
+   and add one to your library.
+2. iPhone, My Library: All, Anime, Reading and Local show rows of covers. "See all"
+   opens that list; search finds a title.
+3. iPhone, the button with sliders in My Library: change the look, the order and the
+   first row.
+4. iPhone, Local: touch and hold a cover, open a category, and try Select in a list.
+5. iPhone, Sources: search, pin one, open Add and Manage, update an extension.
+6. iPad: Explore, My Library and Sources look the same as before.
+7. A series page: tap the episode or chapter search; you can see what you type.
+
+---
+
 ## Torrent searches no longer get stuck (0.62.87, build 242)
 
 Everything in builds 227 to 241, plus the change below. Not on main until it's

@@ -13,6 +13,7 @@ private struct MangaReadingNavigation: ViewModifier {
     func body(content: Content) -> some View {
         content.navigationDestination(for: MangaReadingDestination.self) { destination in
             if destination == .history { MangaReadingHistoryView() }
+            else if PhoneDesign.isOn { PhoneSourcesView() }
             else { MangaHubView(destination: destination).toolbar(.visible, for: .navigationBar) }
         }.navigationDestination(for: MangaSearchRoute.self) { route in
             MangaTitleSearchView(options: route.options, linkingTo: route.linkingTo, origin: route.origin).id(route.id)

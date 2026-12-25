@@ -19,6 +19,10 @@ struct MangaBakaLibraryView: View {
     private static let statuses: [MangaBakaReadingStatus] = [.reading, .planToRead, .completed, .paused, .dropped, .rereading, .considering]
     init(page: LibraryPageState) { self.page = page }
 
+    @Environment(\.libraryStyle) private var style
+    /// The iPhone's shelves hold every list.
+    private var list: String { style == .shelves ? "all" : page.reading }
+    private var showsShelves: Bool { style == .shelves && page.query.isEmpty }
     /// Everything the content ratings allow.
     private var visible: [MangaBakaLibraryEntry] {
         account.library.filter { $0.series?.isVisible(contentFilter: preferences.mangaBakaContent) == true }
@@ -26,7 +30,7 @@ struct MangaBakaLibraryView: View {
     private func shown(_ all: [MangaBakaLibraryEntry]) -> [MangaBakaLibraryEntry] {
         let text = page.query.trimmingCharacters(in: .whitespacesAndNewlines)
         let values = all.filter { entry in
-            guard page.reading == "all" || entry.state == page.reading, let series = entry.series else { return false }
+            guard list == "all" || entry.state == list, let series = entry.series else { return false }
             return text.isEmpty || series.searchTitles.contains { $0.localizedCaseInsensitiveContains(text) }
         }
         return (ReadingLibrarySort(rawValue: sortValue) ?? .updated).sorted(values, ascending: ascending)
@@ -37,9 +41,10 @@ struct MangaBakaLibraryView: View {
         let entries = shown(all)
         let firstLoad = account.connected && account.loadingLibrary && entries.isEmpty && page.query.isEmpty
         let covers = layout.isGrid && account.connected && account.libraryError == nil && (firstLoad || !entries.isEmpty)
-        LibraryPage(page: page, startsWithCovers: covers, identifier: "mangabaka-library", list: page.reading,
+        let lists = LibraryLists(choices: account.connected ? choices(all) : [], chosen: list, choose: { page.reading = $0 }, searchIdentifier: "mangabaka-library-search")
+        LibraryPage(page: page, startsWithCovers: covers, identifier: "mangabaka-library", list: list, lists: lists,
                     loading: account.connected && account.loadingLibrary && !firstLoad, refresh: pull) { viewport in
-            if account.connected { content(entries, firstLoad: firstLoad, viewport: viewport) }
+            if account.connected { content(entries, lists: lists, firstLoad: firstLoad, viewport: viewport) }
             else {
                 LibraryEmpty(title: "Your reading life, together", symbol: "books.vertical",
                              detail: "Connect MangaBaka to keep manga, manhwa, novels and more in My Library. You can explore without signing in.") {
@@ -47,10 +52,9 @@ struct MangaBakaLibraryView: View {
                 }
             }
         } bar: {
-            LibraryBar(page: page, choices: account.connected ? choices(all) : [], chosen: page.reading, choose: { page.reading = $0 },
-                       searchIdentifier: "mangabaka-library-search") { EmptyView() }
+            LibraryBar(page: page, lists: lists) { EmptyView() }
         }
-        .environment(\.showsListStatus, page.reading == "all")
+        .environment(\.showsListStatus, list == "all" && !showsShelves)
         .onChange(of: page.request, initial: true) { _, request in
             guard request == .sync else { return }
             page.request = nil
@@ -67,20 +71,19 @@ struct MangaBakaLibraryView: View {
             + [LibraryBarChoice(id: "all", title: "Everything", count: all.count, identifier: "mangabaka-library-status-all")]
     }
 
-    @ViewBuilder private func content(_ entries: [MangaBakaLibraryEntry], firstLoad: Bool, viewport: SpotlightViewport) -> some View {
+    @ViewBuilder private func content(_ entries: [MangaBakaLibraryEntry], lists: LibraryLists, firstLoad: Bool, viewport: SpotlightViewport) -> some View {
         if let error = account.libraryError {
             LibraryColumn { NoticeView(message: error) { Task { await account.loadCompleteLibrary(state: nil, refresh: true) } } }.padding(.vertical, 14)
         }
         if firstLoad && layout.isGrid { CoverWallPlaceholder(collection: .libraryReading, viewport: viewport) }
         else if firstLoad { ProgressView("Loading your library…").frame(maxWidth: .infinity).padding(.vertical, 60) }
         else if entries.isEmpty { if account.libraryError == nil && !account.loadingLibrary { empty } }
-        else if layout.isGrid {
-            CoverWall(entries, collection: .libraryReading, width: viewport.width, underHeader: account.libraryError == nil, identifier: "mangabaka-library-grid") { entry, place in
-                if let series = entry.series {
-                    LibraryReadingCover(entry: entry, series: series, place: place, details: CoverDetails(.libraryReading, saved: savedDetails),
-                                        identifier: "reading-library-title-\(series.id)")
-                }
-            }
+        else if showsShelves {
+            let groups = Dictionary(grouping: entries, by: \.state)
+            LibraryShelves(shelves: lists.shelves(first: page.reading) { $0 == "all" ? entries : groups[$0] ?? [] }, section: .written,
+                           everything: page.reading == "all" ? nil : lists.choices.last) { entry, place in cover(entry, place: place) }
+        } else if layout.isGrid {
+            CoverWall(entries, collection: .libraryReading, width: viewport.width, underHeader: account.libraryError == nil, identifier: "mangabaka-library-grid") { entry, place in cover(entry, place: place) }
         } else {
             LibraryColumn {
                 SeriesList(items: entries, identifier: "mangabaka-library-list") { entry in
@@ -107,6 +110,12 @@ struct MangaBakaLibraryView: View {
             }
         }
     }
+    @ViewBuilder private func cover(_ entry: MangaBakaLibraryEntry, place: CoverWallPlace) -> some View {
+        if let series = entry.series {
+            LibraryReadingCover(entry: entry, series: series, place: place, details: CoverDetails(.libraryReading, saved: savedDetails),
+                                identifier: "reading-library-title-\(series.id)")
+        }
+    }
     @ViewBuilder private var empty: some View {
         if page.query.isEmpty {
             LibraryEmpty(title: "No titles here", symbol: "book.closed", detail: "Add a series from Explore, or choose another list.") {
@@ -114,7 +123,7 @@ struct MangaBakaLibraryView: View {
             }
         } else {
             LibraryEmpty(title: "No matching titles", symbol: "magnifyingglass", detail: "Try another title or list.") {
-                if page.reading != "all" { LibraryLookWider(title: "Look in Everything") { page.reading = "all" } }
+                if list != "all" { LibraryLookWider(title: "Look in Everything") { page.reading = "all" } }
             }
         }
     }

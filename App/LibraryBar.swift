@@ -22,19 +22,20 @@ struct LibraryBarAction {
 
 struct LibraryBar<Above: View>: View {
     @ObservedObject var page: LibraryPageState
-    let choices: [LibraryBarChoice]
-    let chosen: String
-    let choose: (String) -> Void
-    var action: LibraryBarAction? = nil
-    let searchIdentifier: String
-    /// Local searches what is saved, so its field says so.
-    var searchPrompt: String? = nil
+    let lists: LibraryLists
     /// What has to be seen now, such as Undo after a change.
     @ViewBuilder let above: () -> Above
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.libraryStyle) private var style
     @FocusState private var focused: Bool
+    private var choices: [LibraryBarChoice] { lists.choices }
+    private var chosen: String { lists.chosen }
 
     var body: some View {
+        // The iPhone's lists are on the page itself.
+        if style == .wall { bar } else { VStack(spacing: 0) { above() }.padding(.vertical, 6) }
+    }
+    private var bar: some View {
         VStack(alignment: .leading, spacing: 10) {
             above()
             if page.searching && !choices.isEmpty { search.transition(.opacity) } else { row.transition(.opacity) }
@@ -66,7 +67,7 @@ struct LibraryBar<Above: View>: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 2) {
                     ForEach(choices) { choice in word(choice).id(choice.id) }
-                    if let action {
+                    if let action = lists.action {
                         Button(action: action.action) {
                             Label(action.title, systemImage: action.symbol).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).lineLimit(1).fixedSize()
                                 .padding(.horizontal, 9).frame(minHeight: 45).contentShape(Rectangle())
@@ -88,7 +89,7 @@ struct LibraryBar<Above: View>: View {
     }
     private func word(_ choice: LibraryBarChoice) -> some View {
         let selected = choice.id == chosen
-        return Button { choose(choice.id) } label: {
+        return Button { lists.choose(choice.id) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(choice.title).narrowText(20, relativeTo: .body)
                 if let count = choice.count { Text(count, format: .number.grouping(.never)).narrowText(14, weight: .semibold, relativeTo: .footnote).opacity(selected ? 0.72 : 0.9) }
@@ -104,7 +105,7 @@ struct LibraryBar<Above: View>: View {
     // MARK: Search
 
     private var prompt: String {
-        if let searchPrompt { return searchPrompt }
+        if let searchPrompt = lists.searchPrompt { return searchPrompt }
         return choices.first { $0.id == chosen }.map { "Search in \($0.title)" } ?? "Search"
     }
     private var search: some View {
@@ -112,7 +113,7 @@ struct LibraryBar<Above: View>: View {
             HStack(spacing: 9) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
                 TextField(prompt, text: $page.query).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .submitLabel(.search).focused($focused).onSubmit { focused = false }.accessibilityIdentifier(searchIdentifier)
+                    .submitLabel(.search).focused($focused).onSubmit { focused = false }.accessibilityIdentifier(lists.searchIdentifier)
                 if !page.query.isEmpty {
                     Button { page.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 32, height: 44).contentShape(Rectangle()) }
                         .buttonStyle(.plain).accessibilityLabel("Clear library search")

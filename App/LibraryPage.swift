@@ -25,6 +25,22 @@ enum LibraryRequest: Equatable {
     /// A MangaBaka state, or "all".
     @Published var reading = LibraryScope.reading.openingStatus()
     @Published var combined = CombinedLibraryStatus(rawValue: LibraryScope.combined.openingStatus()) ?? .active
+    /// Local's list on iPhone: a category, how far it was read, or empty for all.
+    @Published var saved = ""
+    /// One list opened from its shelf, on iPhone.
+    let isList: Bool
+    /// A saved view chosen in the options, which opens as a list once they closed.
+    var opens: (list: String, query: String)?
+    init() { isList = false }
+    init(section: LibrarySection, list: String, query: String) {
+        isList = true; self.query = query
+        switch section {
+        case .all: combined = CombinedLibraryStatus(rawValue: list) ?? .all
+        case .anime: anime = LibraryStatus(rawValue: list)
+        case .written: reading = list
+        case .saved: saved = list
+        }
+    }
     func endSearch() {
         if !query.isEmpty { query = "" }
         if searching { searching = false }
@@ -53,6 +69,7 @@ struct LibraryPage<Content: View, Bar: View>: View {
     let identifier: String
     /// The list being shown. Another one starts at its own top.
     let list: String
+    let lists: LibraryLists
     var selecting: LibrarySelecting? = nil
     /// The list is being synced without a pull.
     var loading = false
@@ -60,10 +77,58 @@ struct LibraryPage<Content: View, Bar: View>: View {
     @ViewBuilder let content: (SpotlightViewport) -> Content
     @ViewBuilder let bar: () -> Bar
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.libraryStyle) private var style
     @State private var refreshing = false
     @State private var id = UUID()
 
     var body: some View {
+        switch style {
+        case .wall: wall
+        case .shelves: shelves
+        case .list: onePage
+        }
+    }
+
+    // MARK: iPhone
+
+    private var shelves: some View {
+        GeometryReader { geometry in
+            scroll(SpotlightViewport(geometry)).libraryRefreshStatus()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { bar() }
+        .safeAreaInset(edge: .top, spacing: 0) { PhoneLibraryHeader(refreshing: refreshing || loading, selecting: selecting) { page.controls = true } }
+        .background(Theme.background.ignoresSafeArea())
+        .navigationTitle("My Library").navigationBarTitleDisplayMode(.inline).toolbar(.hidden, for: .navigationBar)
+    }
+    private var onePage: some View {
+        GeometryReader { geometry in
+            ZStack { scroll(SpotlightViewport(geometry)).id(list).transition(.opacity) }
+                .animation(AppMotion.catalogSwitch(reduceMotion), value: list).libraryRefreshStatus()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { bar() }
+        .background(Theme.background.ignoresSafeArea())
+        .navigationTitle(lists.title).navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
+        .searchable(text: $page.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search in " + lists.title)
+        .toolbarTitleMenu {
+            ForEach(lists.choices) { choice in
+                Button { lists.choose(choice.id) } label: {
+                    Text(choice.title)
+                    if let count = choice.count { Text(count == 1 ? "1 title" : "\(count) titles") }
+                    if choice.id == lists.chosen { Image(systemName: "checkmark") }
+                }
+            }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if let selecting { Button(selecting.title, action: selecting.action).accessibilityIdentifier("saved-series-select") }
+                Button("Library options", systemImage: "slider.horizontal.3") { page.controls = true }.accessibilityIdentifier("library-controls")
+            }
+        }
+    }
+
+    // MARK: iPad
+
+    private var wall: some View {
         GeometryReader { geometry in
             let viewport = SpotlightViewport(geometry)
             ZStack(alignment: .top) {
@@ -85,12 +150,15 @@ struct LibraryPage<Content: View, Bar: View>: View {
         let page = ScrollView {
             // Not lazy: only the wall or list inside is. A lazy grid in a lazy stack
             // can come out blank after more titles load.
-            VStack(alignment: .leading, spacing: 0) { content(viewport) }
+            VStack(alignment: .leading, spacing: 0) {
+                if style == .shelves { PhoneLibraryTop(page: self.page, lists: lists) }
+                content(viewport)
+            }
                 .frame(width: viewport.width > 0 ? viewport.width : nil, alignment: .topLeading)
-                .padding(.top, startsWithCovers ? -viewport.top : Spotlight.header)
+                .padding(.top, style == .wall ? (startsWithCovers ? -viewport.top : Spotlight.header) : 0)
                 .padding(.bottom, 18)
         }
-        .scrollIndicators(startsWithCovers ? .hidden : .automatic).scrollDismissesKeyboard(.interactively)
+        .scrollIndicators(style == .wall && startsWithCovers ? .hidden : .automatic).scrollDismissesKeyboard(.interactively)
         .environment(\.keepsArtwork, true).accessibilityIdentifier(identifier)
         if let refresh {
             page.refreshable {

@@ -1,3 +1,24 @@
+## New Explore, My Library and Sources on iPhone (0.62.88, build 243)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- `PhoneDesign.isOn` (`PhoneExplore.swift`) decides by device, not by width: an iPad in
+  a narrow window keeps the iPad pages. A change to one of these pages needs a look at
+  the other device's version.
+- Explore: `PhoneExploreTab` picks what is shown; `ExploreView` draws All and Anime,
+  `ReadingExploreView` Manga and Novels. `SpotlightHero(dots:)` is the picture with
+  centered text. Rows still come from Customize Explore.
+- My Library: `LibraryStyle` in the environment is `.wall` on iPad, `.shelves` on the
+  iPhone's first page and `.list` on a page with one list. The four library views build
+  a `LibraryLists` once, for the bar and for the shelves. `CoverWallTile` puts the
+  words under the cover for `.shelf` and `.grid`.
+- Options: `PhoneLibraryOptions`. Sources: `PhoneSourcesView`, `PhoneManageSources`,
+  `PhoneAddSources`. They use the same saved settings as the iPad pages.
+- `staysAboveKeyboard(_:text:)` (`KeyboardReveal.swift`): a field that appears and takes
+  the keyboard in one step isn't scrolled into view by the system.
+
+---
+
 ## Torrent searches no longer get stuck (0.62.87, build 242)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

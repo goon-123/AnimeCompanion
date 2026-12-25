@@ -21,7 +21,10 @@ struct LibraryView: View {
     private static let statuses: [LibraryStatus] = [.watching, .planning, .completed, .paused, .dropped, .rewatching]
     init(page: LibraryPageState) { self.page = page }
 
-    private var selected: LibraryStatus? { page.anime }
+    @Environment(\.libraryStyle) private var style
+    /// The iPhone's shelves hold every list.
+    private var selected: LibraryStatus? { style == .shelves ? nil : page.anime }
+    private var showsShelves: Bool { style == .shelves && page.query.isEmpty }
     private var syncKey: String { "\(store.isSignedIn)-\(store.viewer?.id ?? 0)-\(store.entries.map(\.mediaId).sorted())" }
     private var firstLoad: Bool { store.loadingLibrary && store.entries.isEmpty }
 
@@ -38,15 +41,16 @@ struct LibraryView: View {
         let all = store.isSignedIn ? store.visibleEntries : []
         let entries = shown(all)
         let covers = layout.isGrid && store.isSignedIn && store.libraryError == nil && (firstLoad || !entries.isEmpty)
-        LibraryPage(page: page, startsWithCovers: covers, identifier: "library-scroll", list: selected?.rawValue ?? "all",
+        let lists = LibraryLists(choices: store.isSignedIn ? choices(all) : [], chosen: selected?.rawValue ?? "all",
+                                 choose: { page.anime = LibraryStatus(rawValue: $0) }, searchIdentifier: "library-search")
+        LibraryPage(page: page, startsWithCovers: covers, identifier: "library-scroll", list: selected?.rawValue ?? "all", lists: lists,
                     loading: store.isSignedIn && store.loadingLibrary && !firstLoad, refresh: pull) { viewport in
-            if store.isSignedIn { content(entries, viewport: viewport) }
+            if store.isSignedIn { content(entries, lists: lists, viewport: viewport) }
             else { LibraryGuestView(showSettings: Binding(get: { false }, set: { if $0 { page.request = .settings } })).padding(.top, 56) }
         } bar: {
-            LibraryBar(page: page, choices: store.isSignedIn ? choices(all) : [], chosen: selected?.rawValue ?? "all",
-                       choose: { page.anime = LibraryStatus(rawValue: $0) }, searchIdentifier: "library-search") { LibraryUndoMessage() }
+            LibraryBar(page: page, lists: lists) { LibraryUndoMessage() }
         }
-        .environment(\.showsListStatus, selected == nil)
+        .environment(\.showsListStatus, selected == nil && !showsShelves)
         .onChange(of: page.request, initial: true) { _, request in
             guard request == .sync else { return }
             page.request = nil
@@ -69,7 +73,7 @@ struct LibraryView: View {
             + [LibraryBarChoice(id: "all", title: "Everything", count: all.count, identifier: "library-status-all")]
     }
 
-    @ViewBuilder private func content(_ entries: [LibraryEntry], viewport: SpotlightViewport) -> some View {
+    @ViewBuilder private func content(_ entries: [LibraryEntry], lists: LibraryLists, viewport: SpotlightViewport) -> some View {
         if let error = store.libraryError {
             LibraryColumn { NoticeView(message: error) { Task { await store.reloadLibrary() } } }.padding(.vertical, 14)
         }
@@ -77,18 +81,23 @@ struct LibraryView: View {
         else if firstLoad { ProgressView("Syncing AniList…").frame(maxWidth: .infinity).padding(.vertical, 60) }
         else if entries.isEmpty { if store.libraryError == nil { empty } }
         else {
-            if layout.isGrid {
-                CoverWall(entries, collection: .libraryAnime, width: viewport.width, underHeader: store.libraryError == nil, identifier: "library-grid") { entry, place in
-                    if let anime = entry.media {
-                        LibraryAnimeCover(entry: entry, anime: anime, dub: dubProgress[anime.id], airing: airing(for: entry, source: .broadcast), now: now, place: place,
-                                          details: CoverDetails(.libraryAnime, saved: savedDetails))
-                    }
-                }
+            if showsShelves {
+                let groups = Dictionary(grouping: entries) { $0.status?.rawValue ?? "" }
+                LibraryShelves(shelves: lists.shelves(first: page.anime?.rawValue ?? "all") { $0 == "all" ? entries : groups[$0] ?? [] }, section: .anime,
+                               everything: page.anime == nil ? nil : lists.choices.last) { entry, place in cover(entry, place: place) }
+            } else if layout.isGrid {
+                CoverWall(entries, collection: .libraryAnime, width: viewport.width, underHeader: store.libraryError == nil, identifier: "library-grid") { entry, place in cover(entry, place: place) }
             } else { rows(entries, width: min(viewport.width, 1040) - Spotlight.margin * 2) }
             LibraryFootnotes {
                 if let notice = dubs.notice { Text(notice) }
                 if let date = store.savedAt { Text("Last synced \(date.formatted(.relative(presentation: .named)))").accessibilityIdentifier("library-last-synced") }
             }
+        }
+    }
+    @ViewBuilder private func cover(_ entry: LibraryEntry, place: CoverWallPlace) -> some View {
+        if let anime = entry.media {
+            LibraryAnimeCover(entry: entry, anime: anime, dub: dubProgress[anime.id], airing: airing(for: entry, source: .broadcast), now: now, place: place,
+                              details: CoverDetails(.libraryAnime, saved: savedDetails))
         }
     }
     private func rows(_ entries: [LibraryEntry], width: CGFloat) -> some View {

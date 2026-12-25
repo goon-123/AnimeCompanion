@@ -77,10 +77,11 @@ struct SavedSeriesTile: View {
         }
         .overlay {
             if selecting {
+                let shape = RoundedRectangle(cornerRadius: place.look == .overlay ? 0 : 12, style: .continuous)
                 ZStack {
-                    if !selected { Color.black.opacity(0.28) }
-                    if selected { Rectangle().strokeBorder(Theme.accent, lineWidth: 4) }
-                }.allowsHitTesting(false)
+                    if !selected { shape.fill(.black.opacity(0.28)) }
+                    if selected { shape.strokeBorder(Theme.accent, lineWidth: 4) }
+                }.frame(height: place.height).frame(maxHeight: .infinity, alignment: .top).allowsHitTesting(false)
             }
         }
         .animation(.easeOut(duration: 0.16), value: selected).animation(.easeOut(duration: 0.16), value: selecting)

@@ -59,8 +59,10 @@ struct LibrarySavedViewsPage: View {
         preset.query == page.query && preset.status == page.combined.rawValue && preset.sort == sort && preset.ascending == ascending && preset.layout == layout.mode.rawValue
     }
     private func apply(_ value: LibraryViewPreset) {
-        page.combined = CombinedLibraryStatus(rawValue: value.status) ?? .active
         sort = value.sort; ascending = value.ascending; layout.mode = SeriesLayoutMode(rawValue: value.layout) ?? layout.mode
+        // The iPhone's shelves show every list, so a view opens on a page of its own.
+        if PhoneDesign.isOn && !page.isList { page.opens = (value.status, value.query); page.controls = false; return }
+        page.combined = CombinedLibraryStatus(rawValue: value.status) ?? .active
         page.query = value.query; page.searching = !value.query.isEmpty
         page.controls = false
     }

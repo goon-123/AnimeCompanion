@@ -21,6 +21,10 @@ struct CombinedLibraryView: View {
     private static let statuses: [CombinedLibraryStatus] = [.active, .all, .planned, .completed, .paused, .dropped]
     init(page: LibraryPageState) { self.page = page }
 
+    @Environment(\.libraryStyle) private var style
+    /// The iPhone's shelves hold every list.
+    private var status: CombinedLibraryStatus { style == .shelves ? .all : page.combined }
+    private var showsShelves: Bool { style == .shelves && page.query.isEmpty }
     private var loading: Bool { (anime.isSignedIn && anime.loadingLibrary) || (reading.connected && reading.loadingLibrary) }
     private var error: Bool { (anime.isSignedIn && anime.libraryError != nil) || (reading.connected && reading.libraryError != nil) }
     private var connected: Bool { anime.isSignedIn && reading.connected }
@@ -30,21 +34,21 @@ struct CombinedLibraryView: View {
                                   includeAdult: anime.includeAdult, query: query, status: status, contentFilter: anime.mangaBakaContent)
     }
     private var shown: [CombinedLibraryItem] {
-        (ReadingLibrarySort(rawValue: sortValue) ?? .title).sorted(merged(query: page.query, status: page.combined), ascending: ascending)
+        (ReadingLibrarySort(rawValue: sortValue) ?? .title).sorted(merged(query: page.query, status: status), ascending: ascending)
     }
 
     var body: some View {
         let values = shown
         let firstLoad = loading && values.isEmpty && page.query.isEmpty
         let covers = layout.isGrid && !error && (firstLoad || !values.isEmpty)
-        LibraryPage(page: page, startsWithCovers: covers, identifier: "combined-library", list: page.combined.rawValue, loading: loading && !firstLoad,
+        let lists = LibraryLists(choices: choices, chosen: status.rawValue, choose: { page.combined = CombinedLibraryStatus(rawValue: $0) ?? .active }, searchIdentifier: "combined-library-search")
+        LibraryPage(page: page, startsWithCovers: covers, identifier: "combined-library", list: status.rawValue, lists: lists, loading: loading && !firstLoad,
                     refresh: { await refreshLibrary() }) { viewport in
-            content(values, firstLoad: firstLoad, viewport: viewport)
+            content(values, lists: lists, firstLoad: firstLoad, viewport: viewport)
         } bar: {
-            LibraryBar(page: page, choices: choices, chosen: page.combined.rawValue, choose: { page.combined = CombinedLibraryStatus(rawValue: $0) ?? .active },
-                       searchIdentifier: "combined-library-search") { LibraryUndoMessage() }
+            LibraryBar(page: page, lists: lists) { LibraryUndoMessage() }
         }
-        .environment(\.showsListStatus, page.combined == .all)
+        .environment(\.showsListStatus, status == .all && !showsShelves)
         .onChange(of: page.request, initial: true) { _, request in
             guard request == .sync else { return }
             page.request = nil
@@ -71,7 +75,7 @@ struct CombinedLibraryView: View {
         }
     }
 
-    @ViewBuilder private func content(_ values: [CombinedLibraryItem], firstLoad: Bool, viewport: SpotlightViewport) -> some View {
+    @ViewBuilder private func content(_ values: [CombinedLibraryItem], lists: LibraryLists, firstLoad: Bool, viewport: SpotlightViewport) -> some View {
         if error {
             LibraryColumn {
                 if anime.isSignedIn, let message = anime.libraryError { NoticeView(message: message) { Task { await anime.reloadLibrary() } } }
@@ -81,7 +85,15 @@ struct CombinedLibraryView: View {
         if firstLoad && layout.isGrid { CoverWallPlaceholder(collection: .libraryAll, viewport: viewport) }
         else if firstLoad { ProgressView("Loading your stories…").frame(maxWidth: .infinity).padding(.vertical, 60) }
         else if values.isEmpty { if !loading && !error { empty } }
-        else if layout.isGrid {
+        else if showsShelves {
+            let groups = Dictionary(grouping: values, by: \.status)
+            let shelves = lists.shelves(first: page.combined.rawValue) { id -> [CombinedLibraryItem] in
+                guard let status = CombinedLibraryStatus(rawValue: id) else { return [] }
+                return status == .all ? values : groups[status] ?? []
+            }
+            LibraryShelves(shelves: shelves, section: .all, everything: page.combined == .all ? nil : lists.choices.first { $0.id == "all" }) { item, place in tile(item, place: place) }
+            if !connected { connect.padding(.horizontal, Spotlight.margin).padding(.top, 22) }
+        } else if layout.isGrid {
             CoverWall(values, collection: .libraryAll, width: viewport.width, underHeader: !error, identifier: "combined-library-grid",
                       extraIndex: connected ? nil : values.count) { item, place in tile(item, place: place) } extra: { place in
                 Button { page.request = .settings } label: {
@@ -111,7 +123,7 @@ struct CombinedLibraryView: View {
                          detail: "Connect AniList for anime and MangaBaka for manga and novels. What you save from sources is under Local.") { connect }
         } else if !page.query.isEmpty {
             LibraryEmpty(title: "No matching titles", symbol: "magnifyingglass", detail: "Try another title or list.") {
-                if page.combined != .all { LibraryLookWider(title: "Look in Everything") { page.combined = .all } }
+                if status != .all { LibraryLookWider(title: "Look in Everything") { page.combined = .all } }
             }
         } else {
             LibraryEmpty(title: "Nothing here yet", symbol: "books.vertical", detail: "Choose another list, or add a title from Explore.") { if !connected { connect } }
