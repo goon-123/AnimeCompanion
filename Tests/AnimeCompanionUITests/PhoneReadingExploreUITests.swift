@@ -1,33 +1,48 @@
 import XCTest
 
-/// iPhone's Manga page in Explore: the whole cover on top, the genre tiles, and
-/// the short end of the page.
+/// iPhone's Explore: the tiles on top of both pages, the rows of Manga &
+/// Novels, feeds inside For you, and the short end of the page.
 final class PhoneReadingExploreUITests: XCTestCase {
-    @MainActor func testCoverGenresSettingsAndCreditsOpen() throws {
+    @MainActor private func launch() throws -> XCUIApplication {
         guard XCUIApplication.isPhone else { throw XCTSkip("iPad keeps its own page") }
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launchArguments = ["--ui-reset-content-preferences", "--ui-phase2-preview", "--ui-customization-preview", "--ui-unified-preview", "--ui-classic-explore",
-                               "--ui-redesign-preview", "--ui-news-preview", "--ui-webtoon-preview", "--ui-tracking-preview", "--ui-tour-preview", "--ui-redesign-dark"]
+                               "--ui-redesign-preview", "--ui-news-preview", "--ui-webtoon-preview", "--ui-tracking-preview", "--ui-tour-preview", "--ui-redesign-dark",
+                               "--ui-fresh-feeds-and-chapters"]
         app.launch()
-        app.openMangaExplore()
+        return app
+    }
+    @MainActor func testKindsRowsGenresSettingsAndCreditsOpen() throws {
+        let app = try launch()
+        app.openExploreMedia(written: false)
+        let movies = app.buttons["explore-kind-movie"], shows = app.buttons["explore-kind-tv"]
+        XCTAssertTrue(movies.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertEqual(movies.frame.minY, shows.frame.minY, accuracy: 1, "Two tiles stand side by side")
+        XCTAssertFalse(app.buttons["explore-media-all"].exists)
+        capture("Anime", app)
+        movies.tap()
+        XCTAssertTrue(app.navigationBars["Movies"].waitForExistence(timeout: 15), app.debugDescription)
+        app.returnToBrowsing()
 
-        let read = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'reading-featured-details-'")).firstMatch
-        XCTAssertTrue(read.waitForExistence(timeout: 30), app.debugDescription)
-        XCTAssertTrue(app.frame.contains(read.frame), "The buttons under the cover fit on the screen: \(read.frame)")
-        // The cover itself, halfway between the page's header and the title.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32)).tap()
-        XCTAssertTrue(read.waitForNonExistence(timeout: 15), "A tap on the cover opens the series\n" + app.debugDescription)
+        app.openMangaExplore()
+        let manga = app.buttons["explore-format-manga"]
+        XCTAssertTrue(manga.waitForExistence(timeout: 30), app.debugDescription)
+        for format in ["novel", "manhwa", "manhua", "oel", "other"] { XCTAssertTrue(app.buttons["explore-format-" + format].exists, format) }
+        capture("Reading", app)
+        manga.tap()
+        XCTAssertTrue(manga.waitForNonExistence(timeout: 15), app.debugDescription)
         app.returnToBrowsing()
         app.openMangaExplore()
 
+        app.revealInContent(app.buttons["explore-reading-sources"])
+        capture("Sources", app)
+        app.revealInContent(app.buttons["explore-reading-list-recentlyAdded"])
         let all = app.buttons["explore-all-tags"]
         app.revealInContent(all)
-        let tile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'explore-reading-genre-'")).firstMatch
-        app.revealInContent(tile)
-        XCTAssertLessThan(tile.frame.width, app.frame.width / 2, "Two tiles stand side by side")
-        tile.tap()
+        let genre = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'explore-reading-genre-'")).firstMatch
+        app.revealInContent(genre); genre.tap()
         XCTAssertTrue(all.waitForNonExistence(timeout: 15), app.debugDescription)
         app.returnToBrowsing()
         app.openMangaExplore()
@@ -41,5 +56,44 @@ final class PhoneReadingExploreUITests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 15), app.debugDescription)
         done.tap()
         XCTAssertTrue(done.waitForNonExistence(timeout: 15), app.debugDescription)
+    }
+    /// A feed made with + is chosen in For you, and holding it removes it again.
+    @MainActor func testAFeedIsMadeChosenAndDeletedInsideForYou() throws {
+        let app = try launch()
+        app.openMangaExplore()
+        let new = app.buttons["explore-new-feed"]
+        app.revealInContent(new); new.tap()
+        let create = app.buttons["discovery-feed-save"]
+        XCTAssertTrue(create.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertEqual(create.label, "Create")
+        let genre = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'discovery-feed-genre-'")).firstMatch
+        XCTAssertTrue(genre.waitForExistence(timeout: 20), app.debugDescription)
+        let name = genre.label
+        genre.tap()
+        let picked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: genre)
+        XCTAssertEqual(XCTWaiter.wait(for: [picked], timeout: 10), .completed)
+        let preview = app.descendants(matching: .any).matching(identifier: "discovery-feed-preview").firstMatch
+        XCTAssertTrue(preview.label.contains(name), "The feed is named after what is picked: \(preview.label)")
+        capture("Form", app)
+        create.tap()
+        XCTAssertTrue(create.waitForNonExistence(timeout: 15), app.debugDescription)
+
+        let feed = app.buttons["explore-feed-" + name]
+        XCTAssertTrue(feed.waitForExistence(timeout: 15), app.debugDescription)
+        let chosen = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: feed)
+        XCTAssertEqual(XCTWaiter.wait(for: [chosen], timeout: 10), .completed, "A new feed is the one shown")
+        capture("Chosen", app)
+        let picks = app.buttons["explore-feed-for-you"]
+        picks.tap()
+        let back = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: picks)
+        XCTAssertEqual(XCTWaiter.wait(for: [back], timeout: 10), .completed)
+        feed.press(forDuration: 1.2)
+        app.tapMenuItem("Delete")
+        let delete = app.buttons["Delete feed"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 10), app.debugDescription); delete.tap()
+        XCTAssertTrue(feed.waitForNonExistence(timeout: 10), app.debugDescription)
+    }
+    @MainActor private func capture(_ name: String, _ app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "Phone-Explore-\(name)"; attachment.lifetime = .keepAlways; add(attachment)
     }
 }

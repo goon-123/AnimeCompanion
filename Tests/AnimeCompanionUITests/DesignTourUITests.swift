@@ -60,15 +60,20 @@ final class DesignTourUITests: XCTestCase {
         XCTAssertTrue(app.buttons["explore-media-anime"].waitForExistence(timeout: 20), app.debugDescription)
         scroll(app, "Explore-Anime", screens: 6)
     }
-    /// iPhone's page with anime, manga and novels together, and its novels page.
-    @MainActor func testExploreEverythingAndNovels() throws {
-        guard XCUIApplication.isPhone else { throw XCTSkip("iPad has the anime and the manga page") }
+    /// Making a feed on iPhone, on one page.
+    @MainActor func testNewFeedForm() throws {
+        guard XCUIApplication.isPhone else { throw XCTSkip("iPad has its own feed editor") }
         let app = launch()
         app.appTab("Explore").tap()
-        let all = app.buttons["explore-media-all"]
-        XCTAssertTrue(all.waitForExistence(timeout: 20), app.debugDescription)
-        all.tap(); scroll(app, "Explore-All", screens: 7)
-        app.buttons["explore-media-novels"].tap(); scroll(app, "Explore-Novels", screens: 4)
+        app.openMangaExplore()
+        let new = app.buttons["explore-new-feed"]
+        app.revealInContent(new); capture("Explore-For-You"); new.tap()
+        XCTAssertTrue(app.buttons["discovery-feed-save"].waitForExistence(timeout: 15), app.debugDescription)
+        wait(2); capture("New-Feed")
+        let genre = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'discovery-feed-genre-'")).firstMatch
+        if genre.exists { genre.tap(); wait(2); capture("New-Feed-Genre") }
+        let form = app.scrollViews["discovery-feed-form"]
+        form.swipeUp(); wait(1); capture("New-Feed-2"); form.swipeUp(); wait(1); capture("New-Feed-3")
     }
     @MainActor func testExploreManga() {
         let app = launch()

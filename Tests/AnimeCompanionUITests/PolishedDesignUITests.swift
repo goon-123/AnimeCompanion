@@ -93,6 +93,15 @@ final class PolishedDesignUITests: XCTestCase {
     @MainActor
     func testExploreFeaturedAndEveryShelfGenreOpenTheSelectedCatalog() throws {
         let app = launchPreview(); app.appTab("Explore").tap()
+        if XCUIApplication.isPhone {
+            // Every genre is a button in one row near the end of the page.
+            for name in ["Action", "Comedy"] {
+                let genre = app.buttons["explore-genre-" + name]
+                app.revealInContent(genre); genre.tap(); assertGenre(name, in: app)
+                app.returnToBrowsing()
+            }
+            return
+        }
         // The picture names its genres; the Genres menu under it opens them.
         let menu = app.buttons["explore-genre-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 45))

@@ -8,7 +8,7 @@ final class DiscoveryFeedsUITests: XCTestCase {
     func testSaveAFeedPinItToHomeAndExploreAndOpenIt() {
         let app = launch()
         app.openMangaExplore()
-        tap(app.buttons["mangabaka-search"], app)
+        openTool("mangabaka-search", menu: "Search with filters", app)
 
         // Save as feed, with a live preview, a name, a style and a Home pin.
         let save = app.buttons["discovery-save-feed"]
@@ -21,13 +21,17 @@ final class DiscoveryFeedsUITests: XCTestCase {
         if clear.waitForExistence(timeout: 3) { clear.tap(); name.tap() }
         name.typeText("Harbor Picks\n")
         XCTAssertEqual(name.value as? String, "Harbor Picks")
-        let grid = app.buttons["discovery-feed-style-grid"]
-        reveal(grid, app); grid.tap()
+        if !XCUIApplication.isPhone { let grid = app.buttons["discovery-feed-style-grid"]; reveal(grid, app); grid.tap() }
         let home = app.switches["discovery-feed-pin-home"]
         reveal(home, app)
         if (home.value as? String) != "1" { (home.descendants(matching: .switch).allElementsBoundByIndex.last ?? home).tap() }
         let pinned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: home)
         XCTAssertEqual(XCTWaiter.wait(for: [pinned], timeout: 5), .completed, "Show on Home turns on")
+        if XCUIApplication.isPhone {
+            // The look is one row, there while the feed shows on Home.
+            let look = app.buttons["discovery-feed-style"]
+            reveal(look, app); look.tap(); app.tapMenuItem("Grid")
+        }
         XCTAssertEqual(app.switches["discovery-feed-pin-explore"].value as? String, "1", "New feeds show in Manga Explore")
         capture("Editor", app)
         app.buttons["discovery-feed-save"].tap()
@@ -38,6 +42,7 @@ final class DiscoveryFeedsUITests: XCTestCase {
         goBack(from: "Most popular", app) // Discovery's title is its sort.
         let shortcut = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Harbor Picks")).firstMatch
         XCTAssertTrue(shortcut.waitForExistence(timeout: 10), "The feed has a shortcut on Manga Explore\n" + app.debugDescription)
+        if XCUIApplication.isPhone { app.revealInContent(shortcut); shortcut.tap() }
         let onExplore = element(app, "discovery-feed-Harbor Picks")
         scroll(app.scrollViews["manga-explore-scroll"], to: onExplore, app)
         capture("Explore", app)
@@ -74,8 +79,7 @@ final class DiscoveryFeedsUITests: XCTestCase {
     func testManagerOffersExamplesAndKeepsFeedsInOrder() {
         let app = launch()
         app.openMangaExplore()
-        let manage = app.buttons["discovery-feeds-manage"]
-        XCTAssertTrue(manage.waitForExistence(timeout: 15)); manage.tap()
+        openTool("discovery-feeds-manage", menu: "Discovery feeds", app)
         XCTAssertTrue(element(app, "discovery-feeds-empty").waitForExistence(timeout: 10), app.debugDescription)
         capture("Manager-Empty", app)
         let hiddenGems = app.buttons["Add Hidden Gems"]
@@ -104,6 +108,11 @@ final class DiscoveryFeedsUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["home-actions"].waitForExistence(timeout: 20), app.debugDescription)
         return app
+    }
+    /// A button on iPad's page; in the "…" menu on iPhone.
+    @MainActor private func openTool(_ id: String, menu: String, _ app: XCUIApplication) {
+        guard XCUIApplication.isPhone else { tap(app.buttons[id], app); return }
+        app.buttons["explore-customize"].tap(); app.tapMenuItem(menu)
     }
     @MainActor private func tap(_ item: XCUIElement, _ app: XCUIApplication) {
         XCTAssertTrue(item.waitForExistence(timeout: 15), app.debugDescription)

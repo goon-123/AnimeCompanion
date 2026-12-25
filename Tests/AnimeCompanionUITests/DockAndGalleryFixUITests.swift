@@ -12,7 +12,7 @@ final class DockAndGalleryFixUITests: XCTestCase {
         let app = launch()
         let explore = app.buttons["dock-tab-explore"]
         explore.tap()
-        let top = app.buttons["featured-watch-1"]
+        let top = app.pictureTitle(1)
         XCTAssertTrue(top.waitForExistence(timeout: 20))
         for fromAnotherTab in [false, true] {
             for _ in 0..<3 { app.swipeUp() }

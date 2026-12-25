@@ -37,11 +37,8 @@ final class SpotlightPolishUITests: XCTestCase {
     }
     /// A title's small cover is ringed, and its own buttons are the ones to tap.
     @MainActor private func assertShown(_ id: Int, _ app: XCUIApplication) {
-        let cover = app.buttons["explore-picture-cover-\(id - 1)"], dots = app.descendants(matching: .any).matching(identifier: "explore-picture-dots").firstMatch
-        // iPhone has dots under the picture, iPad small covers.
-        let chosen = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            XCUIApplication.isPhone ? dots.exists && (dots.value as? String ?? "").hasPrefix("\(id) of ") : cover.exists && cover.isSelected
-        }, object: nil)
+        let cover = app.buttons["explore-picture-cover-\(id - 1)"]
+        let chosen = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in cover.exists && cover.isSelected }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [chosen], timeout: 15), .completed, "Title \(id) must be the one shown\n" + app.debugDescription)
         let open = app.pictureTitle(id)
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND isHittable == true"), object: open)

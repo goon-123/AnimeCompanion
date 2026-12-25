@@ -74,7 +74,8 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
         XCTAssertTrue(app.textFields["playback-episode-number"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.textFields["playback-episode-number"].value as? String, "17")
         app.enterPlaybackEpisode(2); app.buttons["playback-episode-go"].tap()
-        XCTAssertEqual(app.textFields["playback-episode-number"].value as? String, "2")
+        let second = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '2'"), object: app.textFields["playback-episode-number"])
+        XCTAssertEqual(XCTWaiter.wait(for: [second], timeout: 15), .completed)
         app.buttons["Done"].tap()
         if UIDevice.current.userInterfaceIdiom == .pad {
             XCUIDevice.shared.orientation = .landscapeLeft

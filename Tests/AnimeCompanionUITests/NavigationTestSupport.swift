@@ -40,16 +40,27 @@ extension XCUIApplication {
 
     // MARK: Explore's picture
 
-    /// What opens a title on Explore's picture: its name on iPhone, whose two
-    /// buttons watch and add, or iPad's own button.
+    /// What opens a title on Explore's picture. iPhone has no picture, so its
+    /// first row stands in: the Top 10.
     @MainActor func pictureTitle(_ id: Int) -> XCUIElement {
-        guard Self.isPhone else { return buttons["featured-details-\(id)"] }
-        return descendants(matching: .any).matching(identifier: "featured-title-\(id)").firstMatch
+        buttons[(Self.isPhone ? "top-ten-" : "featured-details-") + "\(id)"]
     }
-    /// The title on the picture, whichever it is.
+    /// The title on the picture, whichever it is. The first of the Top 10 on iPhone.
     @MainActor var anyPictureTitle: XCUIElement {
         guard Self.isPhone else { return buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'featured-details-'")).firstMatch }
-        return descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'featured-title-'")).firstMatch
+        return buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'top-ten-' AND NOT identifier BEGINSWITH 'top-ten-library-'")).firstMatch
+    }
+    /// Opens the streams of a show on Explore: the picture's play button, or
+    /// what holding its cover offers on iPhone.
+    @MainActor func watchFromExplore(_ id: Int) {
+        guard Self.isPhone else {
+            let watch = buttons["featured-watch-\(id)"]
+            revealInContent(watch); watch.tap(); return
+        }
+        let title = pictureTitle(id)
+        XCTAssertTrue(title.waitForExistence(timeout: 20), debugDescription)
+        revealInContent(title); title.press(forDuration: 1.2)
+        tapMenuItem("Watch")
     }
     @MainActor func pictureID(_ title: XCUIElement) -> Int { Int(title.identifier.split(separator: "-").last ?? "") ?? 0 }
 
