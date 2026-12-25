@@ -61,7 +61,7 @@ struct LibraryControls: View {
                 Button { page.controls = false } label: {
                     Text("Done").font(.callout.weight(.semibold)).foregroundStyle(Theme.onAccent).padding(.horizontal, 20).frame(minHeight: 44)
                         .background(Theme.accent, in: Capsule()).contentShape(Capsule())
-                }.buttonStyle(.plain).accessibilityIdentifier("library-controls-done")
+                }.buttonStyle(SheetTapStyle()).accessibilityIdentifier("library-controls-done")
             }.padding(.horizontal, Spotlight.margin)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) { ForEach(LibrarySection.allCases) { tab($0) } }.padding(.horizontal, Spotlight.margin - 10)
@@ -83,7 +83,7 @@ struct LibraryControls: View {
                 .overlay(alignment: .bottom) {
                     if selected { Capsule().fill(Theme.accent).frame(height: 3).padding(.horizontal, 10).matchedGeometryEffect(id: "tab", in: underline) }
                 }.contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : []).accessibilityIdentifier("library-controls-" + value.rawValue)
+        }.buttonStyle(SheetTapStyle()).accessibilityAddTraits(selected ? .isSelected : []).accessibilityIdentifier("library-controls-" + value.rawValue)
     }
 }
 
@@ -95,6 +95,19 @@ extension LibrarySection {
 }
 
 // MARK: Parts
+
+/// A button in a sheet that scrolls. On iOS 18 a normal button there also fires
+/// when a finger that lands on it scrolls the sheet, so this one waits for a
+/// real tap: a finger that moves is scrolling.
+struct SheetTapStyle: PrimitiveButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(enabled ? 1 : 0.4)
+            .onTapGesture { if enabled { configuration.trigger() } }
+            .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+            .accessibilityAction { if enabled { configuration.trigger() } }
+    }
+}
 
 /// A heading, sometimes with a link beside it, over the choices it names.
 struct ControlsGroup<Link: View, Content: View>: View {
@@ -143,7 +156,7 @@ struct ControlsChip: View {
             .padding(.horizontal, 15).frame(minHeight: 44)
             .background(selected ? Theme.accent : Color.primary.opacity(0.085), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }.buttonStyle(.plain).accessibilityLabel(title).accessibilityValue(count.map { "\($0)" } ?? "").accessibilityAddTraits(selected ? .isSelected : [])
+        }.buttonStyle(SheetTapStyle()).accessibilityLabel(title).accessibilityValue(count.map { "\($0)" } ?? "").accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -180,7 +193,7 @@ private struct LibraryColumnsControl: View {
         ControlsGroup(title: layout.isGrid ? "Covers per row" : "Shown as a list") {
             Button { change { layout.mode = layout.isGrid ? .list : .grid } } label: {
                 ControlsLink(title: layout.isGrid ? "Show as a list" : "Show covers", symbol: layout.isGrid ? "list.bullet" : "square.grid.2x2")
-            }.buttonStyle(.plain).accessibilityIdentifier("library-layout-switch")
+            }.buttonStyle(SheetTapStyle()).accessibilityIdentifier("library-layout-switch")
         } content: {
             let counts = [0] + Array(density.choices(width: widths.widths[collection]))
             if counts.count <= 6 { HStack(spacing: 8) { ForEach(counts, id: \.self) { tile($0).frame(maxWidth: .infinity) } } }
@@ -199,7 +212,7 @@ private struct LibraryColumnsControl: View {
             .frame(maxWidth: .infinity, minHeight: 64)
             .background(selected ? Theme.accent : Color.primary.opacity(0.085), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }.buttonStyle(.plain).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        }.buttonStyle(SheetTapStyle()).dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .accessibilityLabel(count == 0 ? "Automatic covers per row" : "\(count) covers per row")
             .accessibilityAddTraits(selected ? .isSelected : []).accessibilityIdentifier("\(prefix)-column-option-\(count)")
     }
@@ -276,7 +289,7 @@ private struct LibraryOrderControl: View {
     var body: some View {
         ControlsGroup(title: "Order") {
             Button { withAnimation(AppMotion.content(reduceMotion), turn) } label: { ControlsLink(title: direction, symbol: "arrow.up.arrow.down") }
-                .buttonStyle(.plain).accessibilityLabel("Direction").accessibilityValue(direction).accessibilityHint("Turns the order around")
+                .buttonStyle(SheetTapStyle()).accessibilityLabel("Direction").accessibilityValue(direction).accessibilityHint("Turns the order around")
                 .accessibilityIdentifier("library-order-direction")
         } content: {
             MangaBakaFlowLayout(spacing: 8) {
@@ -363,6 +376,7 @@ private struct LibraryMoreControls: View {
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var categories: SavedCategoryStore
     @AppStorage(LibraryViewPresets.storageKey) private var presets = ""
+    @Environment(\.stackNavigator) private var navigator
 
     var body: some View {
         ControlsGroup(title: section == .saved ? "Tools" : "More") {
@@ -381,9 +395,9 @@ private struct LibraryMoreControls: View {
         }
     }
     @ViewBuilder private var all: some View {
-        NavigationLink { LibrarySavedViewsPage(page: page) } label: {
+        Button { navigator?.open { LibrarySavedViewsPage(page: page) } } label: {
             ControlsRow(title: "Saved views", symbol: "bookmark", value: LibraryViewPresets(saved: presets).items.count.formatted())
-        }.buttonStyle(.plain).accessibilityIdentifier("library-saved-views")
+        }.buttonStyle(SheetTapStyle()).accessibilityIdentifier("library-saved-views")
         LibraryOpensOnRow(scope: .combined)
         ratings
         if anime.isSignedIn || books.connected {
@@ -416,9 +430,9 @@ private struct LibraryMoreControls: View {
         row("Import from Tachimanga", "square.and.arrow.down", .importLibrary).accessibilityIdentifier("saved-series-import-tool")
     }
     private var ratings: some View {
-        NavigationLink { MangaBakaContentSettingsView().toolbar(.visible, for: .navigationBar) } label: {
+        Button { navigator?.open { MangaBakaContentSettingsView().toolbar(.visible, for: .navigationBar) } } label: {
             ControlsRow(title: "Content ratings", symbol: "eye", value: anime.mangaBakaContent.summary)
-        }.buttonStyle(.plain).accessibilityIdentifier("library-content-ratings")
+        }.buttonStyle(SheetTapStyle()).accessibilityIdentifier("library-content-ratings")
     }
     private var sourceCount: Int {
         let mature = anime.mangaBakaContent.allowsMatureSources
@@ -433,7 +447,7 @@ private struct LibraryMoreControls: View {
         }
     }
     private func row(_ title: String, _ symbol: String, _ request: LibraryRequest, value: String? = nil) -> some View {
-        Button { page.ask(request) } label: { ControlsRow(title: title, symbol: symbol, value: value) }.buttonStyle(.plain)
+        Button { page.ask(request) } label: { ControlsRow(title: title, symbol: symbol, value: value) }.buttonStyle(SheetTapStyle())
     }
     private func ago(_ date: Date?) -> String? {
         guard let date else { return nil }

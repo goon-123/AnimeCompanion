@@ -272,7 +272,7 @@ private struct HomeOfferCard<Picture: View>: View {
                     Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
                 }.multilineTextAlignment(.leading)
             }.foregroundStyle(Color.primary).frame(maxWidth: .infinity, alignment: .topLeading).opacity(shown ? 0.55 : 1).contentShape(Rectangle())
-        }.buttonStyle(.borderless).accessibilityLabel(title + (shown ? ", on Home" : "")).accessibilityValue(detail).accessibilityHint("Shows it with its styles and sizes")
+        }.buttonStyle(SheetTapStyle()).accessibilityLabel(title + (shown ? ", on Home" : "")).accessibilityValue(detail).accessibilityHint("Shows it with its styles and sizes")
             .accessibilityIdentifier("home-gallery-" + identifier)
             .overlay(alignment: .topTrailing) {
                 ZStack(alignment: .bottomTrailing) {
@@ -284,7 +284,7 @@ private struct HomeOfferCard<Picture: View>: View {
                         Button(action: add) {
                             Image(systemName: "plus").font(.body.weight(.bold)).foregroundStyle(Theme.onAccent).frame(width: 44, height: 44).background(Theme.accent, in: Circle())
                                 .contentShape(Circle())
-                        }.buttonStyle(.borderless).accessibilityLabel("Add " + title).accessibilityIdentifier("home-add-" + identifier)
+                        }.buttonStyle(SheetTapStyle()).accessibilityLabel("Add " + title).accessibilityIdentifier("home-add-" + identifier)
                     }
                 }.padding(8).frame(maxWidth: .infinity).frame(height: 104)
             }
@@ -334,7 +334,7 @@ struct HomeWidgetGallery: View {
                 }
                 if query.isEmpty {
                     Button { editor = .new(home: true, explore: false) } label: { SpotlightChip(title: "New feed", symbol: "plus") }
-                        .buttonStyle(.plain).disabled(feeds.isFull).accessibilityIdentifier("home-new-feed")
+                        .buttonStyle(SheetTapStyle()).disabled(feeds.isFull).accessibilityIdentifier("home-new-feed")
                 }
             }.padding(20)
         }.background(Theme.background).searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a widget")

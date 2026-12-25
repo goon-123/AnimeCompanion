@@ -71,6 +71,27 @@ final class LibraryCustomizationUITests: XCTestCase {
         XCTAssertFalse(app.appTab("Manga").exists, "A source handoff must keep the Manga tab hidden")
         capture("Reading-Source-Without-Manga-Tab", app)
     }
+    /// Scrolling the controls with a finger that lands on a button only scrolls.
+    @MainActor func testScrollingTheControlsNeverPressesAButton() {
+        let app = launch()
+        app.appTab("My Library").tap()
+        app.openLibrarySection("Anime")
+        app.openLibraryControls()
+        let orders = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'library-order-' AND identifier != 'library-order-direction'"))
+        XCTAssertTrue(orders.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        let before = orders.allElementsBoundByIndex.first { $0.isSelected }?.identifier
+        XCTAssertNotNil(before)
+        guard let other = orders.allElementsBoundByIndex.last(where: { !$0.isSelected && $0.isHittable }) else { return XCTFail("No other order to start on") }
+        let name = other.identifier
+        let from = other.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -170)), withVelocity: 500, thenHoldForDuration: 0.4)
+        XCTAssertFalse(app.buttons[name].isSelected, "Scrolling pressed \(name)")
+        XCTAssertTrue(app.buttons["library-controls-done"].exists)
+        app.revealLibraryControl(name).tap()
+        let chosen = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: app.buttons[name])
+        XCTAssertEqual(XCTWaiter.wait(for: [chosen], timeout: 5), .completed, "A tap still chooses it")
+        app.closeLibraryControls()
+    }
     @MainActor func testReadingGridListAndTabChangesPersistWithoutDismissingSettingsEarly() {
         let app = launch()
         app.appTab("My Library").tap()
