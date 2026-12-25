@@ -159,11 +159,11 @@ final class PolishedDesignUITests: XCTestCase {
         app.buttons["library-entry-1"].tap()
         XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 45))
         XCTAssertEqual(app.staticTexts["detail-release-status"].label, "Airing now")
-        app.openAnimeInfo()
-        let countdown = app.descendants(matching: .any).matching(identifier: "detail-countdown").firstMatch
+        let countdown = app.descendants(matching: .any).matching(identifier: "detail-next-episode-countdown").firstMatch
         reveal(countdown, in: app)
-        XCTAssertTrue(countdown.label.hasPrefix("In "))
+        XCTAssertTrue(countdown.label.contains("Next episode airs in"), countdown.label)
         XCTAssertLessThanOrEqual(countdown.frame.maxX, app.frame.width)
+        app.openAnimeInfo()
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "detail-episodes-aired").firstMatch.label, "Aired: 8/26")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "detail-episodes-watched").firstMatch.label, "Watched: 8")
         capture("Details-Airing-Countdown-And-Progress")

@@ -55,7 +55,8 @@ final class HomeRedesignUITests: XCTestCase {
         capture("Home-Editing")
         tap(app.buttons["home-remove-news"], in: app)
         XCTAssertTrue(app.buttons["home-remove-news"].waitForNonExistence(timeout: 5))
-        tap(app.buttons["home-settings-watching"], in: app)
+        // Further up the list, which only keeps the rows near the screen.
+        app.revealInContent(app.buttons["home-settings-watching"], upward: false); app.buttons["home-settings-watching"].tap()
         XCTAssertTrue(app.navigationBars["Continue watching"].waitForExistence(timeout: 10), app.debugDescription)
         let list = app.buttons["home-style-list"]
         reveal(style: list, in: app); list.tap()

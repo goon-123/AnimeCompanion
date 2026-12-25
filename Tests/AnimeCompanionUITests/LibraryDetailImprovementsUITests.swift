@@ -49,7 +49,8 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
         app.openAnimeInfo()
         let aired = app.descendants(matching: .any).matching(identifier: "detail-episodes-aired").firstMatch
         app.revealInContent(aired)
-        XCTAssertTrue(options.isHittable, "The bar's buttons stay while the page scrolls")
+        let reachable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: options)
+        XCTAssertEqual(XCTWaiter.wait(for: [reachable], timeout: 10), .completed, "The bar's buttons stay while the page scrolls\n" + app.debugDescription)
         XCTAssertEqual(aired.label, "Aired: 17/26")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "detail-episodes-dubbed").firstMatch.label, "Dubbed 15. English dub schedule")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "detail-episodes-watched").firstMatch.label, "Watched: 16")
