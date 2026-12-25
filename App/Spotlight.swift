@@ -312,12 +312,12 @@ private struct SpotlightPicture: View {
     /// The cover, large enough to fill the picture's height or width.
     @ViewBuilder private var cover: some View {
         if wide { beside }
-        else { HomeCover(artwork: artwork, width: max(size.width, size.height / 1.45), cornerRadius: 0).frame(width: size.width, height: size.height, alignment: .top).clipped() }
+        else { HomeCover(artwork: artwork, width: max(size.width, size.height / 1.45), cornerRadius: 0, full: true).frame(width: size.width, height: size.height, alignment: .top).clipped() }
     }
     /// A tall cover in a wide space stands at the side, on its own color.
     private var beside: some View {
         let height = size.height * 0.62
-        return HomeCover(artwork: artwork, width: height / 1.45, cornerRadius: 20).shadow(color: .black.opacity(0.4), radius: 24, y: 10)
+        return HomeCover(artwork: artwork, width: height / 1.45, cornerRadius: 20, full: true).shadow(color: .black.opacity(0.4), radius: 24, y: 10)
             .padding(.trailing, size.width * 0.07).frame(width: size.width, height: size.height, alignment: .trailing)
     }
     private func load() async {
@@ -360,6 +360,7 @@ struct SpotlightHero<Open: View, Info: View>: View {
     @ViewBuilder let open: (SpotlightTitle) -> Open
     @ViewBuilder let info: (SpotlightTitle) -> Info
     @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(SeriesArtworkPreferences.bannerKey) private var bannerFallback = false
@@ -459,7 +460,9 @@ struct SpotlightHero<Open: View, Info: View>: View {
     private func pictures(_ current: SpotlightTitle?) -> some View {
         ZStack(alignment: .top) {
             fill
-            if let current {
+            if let current, dots, case .series = current.artwork {
+                glow(current.artwork).id(current.id).transition(.opacity)
+            } else if let current {
                 SpotlightPicture(artwork: current.artwork, size: CGSize(width: max(1, viewport.width), height: height))
                     .id(current.id).transition(.opacity)
             }
@@ -473,6 +476,13 @@ struct SpotlightHero<Open: View, Info: View>: View {
         }
         .padding(.top, -viewport.top)
         .allowsHitTesting(false).accessibilityHidden(true)
+    }
+    /// Behind a cover that stands on the page by itself: light in its color.
+    @ViewBuilder private func glow(_ artwork: HomeArtwork) -> some View {
+        if let accent = SpotlightColor.remembered(artwork) {
+            RadialGradient(colors: [accent.backdrop.color.opacity(scheme == .dark ? 0.9 : 0.42), accent.backdrop.color.opacity(0)],
+                           center: UnitPoint(x: 0.5, y: 0.4), startRadius: 0, endRadius: max(viewport.width, height) * 0.62)
+        } else { Color.clear }
     }
     /// Into the page's color, dark enough behind the text for any picture.
     private var fade: some View {

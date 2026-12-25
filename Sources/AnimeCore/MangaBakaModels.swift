@@ -79,7 +79,7 @@ public struct MangaBakaQuery: Hashable, Sendable {
 }
 
 enum MBKey: String, CodingKey {
-    case id, title, titles, language, traits, cover, raw, url, x1, x150, x250, x350, authors, artists, description, year
+    case id, title, titles, language, traits, cover, raw, url, x1, x2, x3, x150, x250, x350, authors, artists, description, year
     case type, status, rating, genres, tags, name, source, links, data, results, pagination, next, page, count, limit
     case series, legacySeries = "Series", state, note, picture, nickname, published
     case startDate = "start_date"
@@ -127,10 +127,12 @@ public struct MangaBakaTitle: Decodable, Hashable, Sendable {
 
 struct MBCoverValue: Decodable, Hashable, Sendable {
     let value: String?
+    /// The same size for sharper screens, with two or three times the pixels.
+    let large: String?
     init(from decoder: Decoder) throws {
-        if let text = try? decoder.singleValueContainer().decode(String.self) { value = text; return }
+        if let text = try? decoder.singleValueContainer().decode(String.self) { value = text; large = nil; return }
         let c = try decoder.container(keyedBy: MBKey.self)
-        value = c.mbString(.x1) ?? c.mbString(.url)
+        value = c.mbString(.x1) ?? c.mbString(.url); large = c.mbString(.x2) ?? c.mbString(.x3)
     }
 }
 struct MBCover: Decodable, Hashable, Sendable {
@@ -294,6 +296,8 @@ public struct MangaBakaSeries: Decodable, Hashable, Identifiable, Sendable {
     }
     public var websiteURL: URL { URL(string: "https://mangabaka.org/\(id)")! }
     public var coverURL: URL? { [cover?.x350?.value, cover?.x250?.value, cover?.x150?.value, cover?.raw?.value, coverImage].compactMap { $0 }.compactMap(Self.publicURL).first }
+    /// Sharp at up to 350 points wide, without the size of the original.
+    public var sharpCoverURL: URL? { [cover?.x350?.large, cover?.raw?.value].compactMap { $0 }.compactMap(Self.publicURL).first ?? coverURL }
     public var fullCoverURL: URL? { [cover?.raw?.value, cover?.x350?.value, cover?.x250?.value, coverImage].compactMap { $0 }.compactMap(Self.publicURL).first }
     public var searchTitles: [String] {
         var seen = Set<String>()

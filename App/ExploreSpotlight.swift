@@ -245,12 +245,15 @@ enum GenreColor {
         "thriller": 0xFF9B8A, "mecha": 0xB8C4D6, "music": 0xF7A6E0, "mahou shoujo": 0xFFB3D9, "ecchi": 0xFFA8A0, "isekai": 0x8FB8FF, "dungeons": 0xFFD84D,
         "villainess": 0xFF9AB0, "cooking": 0xA8E58A, "historical": 0xE6C68F, "school life": 0xA8E58A, "martial arts": 0xFFB27A, "tragedy": 0xA9B7E8]
     private static let others: [UInt32] = [0xFF9F55, 0xFFD84D, 0xFF9AB0, 0xC5A5FF, 0x8FB8FF, 0x6FE8D2, 0xA8E58A, 0xFFBE6B]
-    static func color(_ name: String, at index: Int = 0) -> Color {
+    private static func ink(_ name: String, at index: Int, _ share: Double) -> UIColor {
         let value = known[name.lowercased()] ?? others[index % others.count]
-        func ink(_ share: Double) -> UIColor {
-            func part(_ shift: UInt32) -> CGFloat { CGFloat(Double(value >> shift & 255) / 255 * share) }
-            return UIColor(red: part(16), green: part(8), blue: part(0), alpha: 1)
-        }
+        func part(_ shift: UInt32) -> CGFloat { CGFloat(Double(value >> shift & 255) / 255 * share) }
+        return UIColor(red: part(16), green: part(8), blue: part(0), alpha: 1)
+    }
+    /// The same color as a filled area under white words.
+    static func tile(_ name: String, at index: Int = 0) -> Color { Color(uiColor: ink(name, at: index, 0.44)) }
+    static func color(_ name: String, at index: Int = 0) -> Color {
+        func ink(_ share: Double) -> UIColor { Self.ink(name, at: index, share) }
         // On a light page the same color, dark enough to read.
         return Theme.adaptive(light: ink(0.52), dark: ink(1))
     }

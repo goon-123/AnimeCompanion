@@ -68,7 +68,8 @@ struct PhoneExploreTabs: View {
 // MARK: The picture
 
 /// One title fills the top of the page, its name and two buttons in the
-/// middle. Swipe for the next one.
+/// middle. Swipe for the next one. A show has a picture of its own; something
+/// to read stands there as its whole cover, never stretched.
 struct PhoneExplorePicture: View {
     let titles: [HomeArtwork]
     let waits: Bool
@@ -103,7 +104,12 @@ struct PhoneExplorePicture: View {
             if !titles.isEmpty {
                 SpotlightHero(titles: titles.map { SpotlightTitle(id: $0.key, artwork: $0, title: Self.name($0)) }, viewport: viewport, height: height,
                               fill: fill, identifier: identifier, selection: $selection, passed: $page.passed, dots: true) { title in
-                    if let artwork = known[title.id] { open(artwork) { Color.clear.contentShape(Rectangle()) }.accessibilityHidden(true) }
+                    if let artwork = known[title.id] {
+                        open(artwork) {
+                            if case .series(let series) = artwork { PhoneSharpCover(series: series).contentShape(Rectangle()) }
+                            else { Color.clear.contentShape(Rectangle()) }
+                        }.accessibilityHidden(true)
+                    }
                 } info: { title in
                     if let artwork = known[title.id] { info(artwork, near: isNear(title.id)) }
                 }
@@ -201,6 +207,34 @@ struct PhoneExplorePicture: View {
     }
 }
 
+/// The whole cover between the page's header and the title's name, at a size
+/// its picture is sharp at.
+private struct PhoneSharpCover: View {
+    let series: MangaBakaSeries
+    var body: some View {
+        Color.clear.frame(minHeight: 150).overlay {
+            GeometryReader { space in
+                let height = min(345, space.size.height)
+                ZStack {
+                    // The small cover is often there already, from a row of covers.
+                    layer(series.coverURL, points: 142) {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Spotlight.panel).aspectRatio(1 / 1.45, contentMode: .fit)
+                    }
+                    layer(series.sharpCoverURL, points: 345) { Color.clear }
+                }
+                .frame(width: min(space.size.width, height * 0.8), height: height)
+                .shadow(color: .black.opacity(0.42), radius: 22, y: 12)
+                .frame(width: space.size.width, height: space.size.height)
+            }
+        }.padding(.top, Spotlight.header + 10).padding(.bottom, 20)
+    }
+    private func layer<Empty: View>(_ url: URL?, points: CGFloat, @ViewBuilder empty: @escaping () -> Empty) -> some View {
+        ArtworkImage(url: url, pointSize: points) { image in
+            image.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        } placeholder: { empty() }
+    }
+}
+
 /// One of the two equal buttons on the picture.
 private struct PhonePictureButton: View {
     let title: String
@@ -267,6 +301,119 @@ struct PhoneExploreMore: View {
                         .frame(maxWidth: .infinity, minHeight: 48).background(Spotlight.panel, in: Capsule()).contentShape(Capsule())
                 }.buttonStyle(.plain).accessibilityIdentifier("explore-more-" + tab.rawValue)
             }
+        }
+    }
+}
+
+// MARK: Formats and genres
+
+/// The formats in one row to swipe, and the genres people look for most as
+/// tiles with a cover from this page. The page behind the link has all of them.
+struct PhoneFormatsAndGenres: View {
+    let formats: Bool
+    let genres: Bool
+    /// Looks for a genre in one format only.
+    var format: MangaBakaFormat? = nil
+    /// Where the tiles' covers come from.
+    let series: [MangaBakaSeries]
+    @EnvironmentObject private var account: MangaBakaStore
+    @Environment(\.dynamicTypeSize) private var textSize
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spotlight.gap) {
+            if formats {
+                VStack(alignment: .leading, spacing: 14) {
+                    HomeWidgetHeader(title: "Formats")
+                    HomeShelf {
+                        ForEach(MangaBakaFormat.allCases, id: \.self) { format in
+                            NavigationLink(value: MangaBakaBrowseRoute(query: .init(format: format))) { SpotlightChip(title: format.label) }.buttonStyle(.plain)
+                                .accessibilityHint(format.detail).accessibilityIdentifier("explore-format-" + format.rawValue)
+                        }
+                    }
+                }
+            }
+            if genres {
+                let shown = ReadingFormatsAndGenres.popular(account.catalogGenres, limit: 8), covers = picks(shown)
+                VStack(alignment: .leading, spacing: 14) {
+                    HomeWidgetHeader(title: "Genres") {
+                        PageLink { MangaBakaTaxonomyView() } label: { SpotlightLink(title: "All genres and tags") }.buttonStyle(.plain)
+                            .accessibilityLabel("Every genre, tag and content rating").accessibilityIdentifier("explore-all-tags")
+                    }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: textSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
+                        ForEach(shown) { genre in
+                            NavigationLink(value: MangaBakaBrowseRoute(query: .init(format: format, genres: [genre]))) { PhoneGenreTile(title: genre.label, cover: covers[genre.id]) }
+                                .buttonStyle(.plain).accessibilityLabel(genre.label).accessibilityIdentifier("explore-reading-genre-" + genre.value)
+                        }
+                    }
+                }
+            }
+        }.accessibilityElement(children: .contain).accessibilityIdentifier("explore-formats-genres")
+    }
+    /// A different series for each genre, as long as there is one.
+    private func picks(_ genres: [MangaBakaGenre]) -> [String: MangaBakaSeries] {
+        var used = Set<Int>(), result: [String: MangaBakaSeries] = [:]
+        for genre in genres {
+            let fitting = series.filter { item in item.coverURL != nil && item.genres.contains { $0.label.caseInsensitiveCompare(genre.label) == .orderedSame } }
+            guard let pick = fitting.first(where: { !used.contains($0.id) }) ?? fitting.first else { continue }
+            used.insert(pick.id); result[genre.id] = pick
+        }
+        return result
+    }
+}
+private struct PhoneGenreTile: View {
+    let title: String
+    let cover: MangaBakaSeries?
+    var body: some View {
+        Text(title).font(.headline.weight(.bold)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.leading)
+            .padding(.leading, 14).padding(.trailing, 60).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 86, alignment: .topLeading)
+            .background(alignment: .bottomTrailing) {
+                if let cover {
+                    MangaBakaCover(series: cover, width: 58, cornerRadius: 6).rotationEffect(.degrees(14))
+                        .shadow(color: .black.opacity(0.35), radius: 7, y: 4).offset(x: 6, y: 14)
+                }
+            }
+            .background(GenreColor.tile(title)).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// One row of the card that ends a page.
+struct PhoneFootRow: View {
+    let title: String
+    var value: String? = nil
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title).foregroundStyle(.primary)
+            Spacer(minLength: 8)
+            if let value { Text(value).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+        }.padding(.horizontal, 16).frame(minHeight: 52).contentShape(Rectangle())
+    }
+}
+/// The end of Manga and Novels: two settings, and who the catalog is from.
+struct PhoneReadingFoot: View {
+    let customize: () -> Void
+    @State private var credits = false
+    var body: some View {
+        VStack(spacing: 8) {
+            VStack(spacing: 0) {
+                Button(action: customize) { PhoneFootRow(title: "Customize this page") }.buttonStyle(.plain)
+                    .accessibilityLabel("Customize Explore").accessibilityIdentifier("explore-customize-page")
+                Rectangle().fill(Spotlight.line).frame(height: 1).padding(.leading, 16).accessibilityHidden(true)
+                MangaBakaContentButton(title: "Content ratings", row: true)
+            }.background(Spotlight.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            Button { credits = true } label: {
+                Text("Catalog from MangaBaka, CC BY-NC-SA 4.0 · Credits").font(.footnote).foregroundStyle(.secondary).minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityIdentifier("explore-credits")
+        }
+        .sheet(isPresented: $credits) {
+            AppNavigationStack {
+                Form { Section { MangaBakaAttribution(large: true).padding(.vertical, 6) }.listRowBackground(Theme.surface) }
+                    .scrollContentBackground(.hidden).background(Theme.background.ignoresSafeArea())
+                    .navigationTitle("Credits").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { credits = false }.accessibilityIdentifier("explore-credits-done") } }
+            }.presentationDetents([.medium, .large])
         }
     }
 }

@@ -49,11 +49,17 @@ struct MangaBakaContentButton: View {
     var title = "Content preferences"
     /// The wide button at the end of a page.
     var wide = false
+    /// A row in the card that ends an iPhone page.
+    var row = false
     @EnvironmentObject private var preferences: AppStore
     @State private var presented = false
     var body: some View {
         Group {
-            if wide { SpotlightFootButton(title: title, symbol: "checkmark.shield") { presented = true } }
+            if row {
+                Button { presented = true } label: {
+                    PhoneFootRow(title: title, value: "\(preferences.mangaBakaContent.ratings.count) of \(MangaBakaContentRating.allCases.count) shown")
+                }.buttonStyle(.plain)
+            } else if wide { SpotlightFootButton(title: title, symbol: "checkmark.shield") { presented = true } }
             else { Button { presented = true } label: { Label(title, systemImage: "eye") } }
         }
             .accessibilityLabel("Content preferences").accessibilityValue(preferences.mangaBakaContent.summary)

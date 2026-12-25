@@ -186,6 +186,18 @@ final class MangaBakaTests: XCTestCase {
         XCTAssertEqual(item.year, 2020); XCTAssertEqual(item.totalChapters, 31.5); XCTAssertEqual(item.finalVolume, 8)
         XCTAssertEqual(item.genres.map(\.name), ["fantasy", "adventure"]); XCTAssertEqual(item.providers, ["AniList"])
     }
+    func testSharpCoverTakesTheLargerSizeThenTheOriginalThenTheSmallOne() throws {
+        func cover(_ json: String) throws -> MangaBakaSeries { try series("{\"id\":81,\"title\":\"Owned title\",\"cover\":\(json)}") }
+        let sizes = #""x350":{"x1":"https://cdn.mangabaka.dev/1.jpg","x2":"https://cdn.mangabaka.dev/2.jpg","x3":"https://cdn.mangabaka.dev/3.jpg"}"#
+        let all = try cover("{\(sizes),\"raw\":{\"url\":\"https://cdn.mangabaka.dev/raw.jpg\"}}")
+        XCTAssertEqual(all.coverURL?.lastPathComponent, "1.jpg"); XCTAssertEqual(all.sharpCoverURL?.lastPathComponent, "2.jpg")
+        XCTAssertEqual(all.fullCoverURL?.lastPathComponent, "raw.jpg")
+        let plain = try cover(#"{"x350":"https://cdn.mangabaka.dev/1.jpg","raw":"https://cdn.mangabaka.dev/raw.jpg"}"#)
+        XCTAssertEqual(plain.sharpCoverURL?.lastPathComponent, "raw.jpg")
+        let small = try cover(#"{"x350":"https://cdn.mangabaka.dev/1.jpg"}"#)
+        XCTAssertEqual(small.sharpCoverURL?.lastPathComponent, "1.jpg")
+        XCTAssertNil(try cover("{}").sharpCoverURL)
+    }
     func testRecommendationAliasesAndWrappedSeries() throws {
         let item = try series(#"{"series_id":81,"title":"Owned recommendation","media_type":"novel","cover_image":"https://cdn.mangabaka.dev/recommendation.jpg","published_year":2023,"content_rating":"safe"}"#)
         XCTAssertEqual(item.type, "novel"); XCTAssertEqual(item.year, 2023); XCTAssertNotNil(item.coverURL)

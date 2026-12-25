@@ -1,3 +1,33 @@
+## Sharp manga and novel covers on Explore (0.62.89, build 244)
+
+Everything in builds 227 to 243, plus the changes below. Not on main until it's
+approved.
+
+IPA: building
+UI tests: not run yet
+
+- **Manga and novels on top of Explore (iPhone)**: the cover stands there whole and
+  sharp, on a glow in its color. It was a small picture stretched over the screen.
+  Anime keeps its large picture. Tap the cover to open the series.
+- **Formats and genres (iPhone)**: formats are one row to swipe, and eight genres are
+  colored tiles with a cover from the page. "All genres and tags" opens the rest.
+- **End of the Manga and Novels pages (iPhone)**: "Customize this page" and "Content
+  ratings" are two rows, and the credits are one line that opens the full text.
+- **Home**: a manga or novel from MangaBaka uses its original cover in the large
+  picture, on iPhone and iPad.
+
+### Checklist
+
+1. iPhone, Explore, Manga and Novels: the cover on top is sharp. Swipe through all of
+   them, and tap one.
+2. All: swipe from an anime to a manga; the title and buttons stay in place.
+3. Manga, bottom of the page: swipe the formats, open a genre and "All genres and
+   tags".
+4. Open "Customize this page", "Content ratings" and "Credits".
+5. iPad: Explore looks the same as before.
+
+---
+
 ## New Explore, My Library and Sources on iPhone (0.62.88, build 243)
 
 Everything in builds 227 to 242, plus the changes below. Not on main until it's

@@ -36,12 +36,14 @@ struct HomeCover: View {
     let artwork: HomeArtwork
     let width: CGFloat
     var cornerRadius: CGFloat = 12
+    /// Large enough on the screen to need the original of a MangaBaka cover.
+    var full = false
     var body: some View {
         Group {
             switch artwork {
             case .anime(let anime): AnimeCover(anime: anime, width: width, cornerRadius: 0, identifierPrefix: "home", badgeStyle: .none)
             case .source(let title): MangaCover(title: title, width: width)
-            case .series(let series): MangaBakaCover(series: series, width: width, cornerRadius: 0)
+            case .series(let series): MangaBakaCover(series: series, width: width, cornerRadius: 0, full: full)
             }
         }.frame(width: width, height: width * 1.45).clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }

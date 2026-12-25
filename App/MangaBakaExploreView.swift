@@ -33,11 +33,17 @@ struct MangaBakaCover: View {
     var cornerRadius: CGFloat = 14
     /// Fill the height offered instead of the 1 : 1.45 cover shape, as in library rows.
     var fillsHeight = false
+    /// Shown far larger than a cover usually is: the original goes over the small one.
+    var full = false
     var body: some View {
         ArtworkImage(url: series.coverURL, pointSize: width) { image in image.resizable().scaledToFill() } placeholder: {
             ZStack {
                 LinearGradient(colors: [Color.teal.opacity(0.3), Theme.surface], startPoint: .topLeading, endPoint: .bottomTrailing)
                 Image(systemName: series.type == "novel" ? "text.book.closed" : "book.closed").font(.largeTitle).foregroundStyle(.white.opacity(0.3))
+            }
+        }.overlay {
+            if full, let url = series.fullCoverURL, url != series.coverURL {
+                ArtworkImage(url: url, pointSize: width * 1.45) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
             }
         }.frame(width: width, height: fillsHeight ? nil : width * 1.45).frame(maxHeight: fillsHeight ? .infinity : nil)
             .clipped().clipShape(RoundedRectangle(cornerRadius: cornerRadius))
@@ -184,11 +190,13 @@ struct MangaBakaAttribution: View {
     var providers: [String] = []
     /// At the end of a page that centers its last lines.
     var centered = false
+    /// On a page of its own, where it is there to be read.
+    var large = false
     var body: some View {
-        VStack(alignment: centered ? .center : .leading, spacing: 5) {
+        VStack(alignment: centered ? .center : .leading, spacing: large ? 14 : 5) {
             Link("Catalog & tracking by MangaBaka ↗", destination: URL(string: "https://mangabaka.org/data/api")!)
             Text(providers.isEmpty ? "With metadata from AniList, Anime-Planet, Kitsu, MangaUpdates, MyAnimeList and Shikimori. Artwork belongs to its respective owners." : "Underlying metadata: " + providers.joined(separator: ", ") + ". Artwork belongs to its respective owners.")
             Text("MangaBaka-original data · CC BY-NC-SA 4.0")
-        }.font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(centered ? .center : .leading)
+        }.font(large ? .body : .caption2).foregroundStyle(.secondary).multilineTextAlignment(centered ? .center : .leading)
     }
 }

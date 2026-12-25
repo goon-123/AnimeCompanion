@@ -1,3 +1,18 @@
+## Sharp manga and novel covers on Explore (0.62.89, build 244)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- `MangaBakaSeries.coverURL` is only 350 pixels wide. `sharpCoverURL` (the x2 or x3 of
+  the 350 size, then the original) is for a cover up to about 350 points wide;
+  `MangaBakaCover(full:)` puts the original over the small one for a full picture.
+- `SpotlightHero(dots:)` draws a glow, not a picture, behind a MangaBaka series;
+  `PhoneSharpCover` (`PhoneExplore.swift`) is the cover, in the hero's `open` part.
+- `PhoneFormatsAndGenres` and `PhoneReadingFoot` are the iPhone's. iPad keeps
+  `ReadingFormatsAndGenres` and the two buttons (`tab == nil`).
+- UI test: `PhoneReadingExploreUITests`.
+
+---
+
 ## New Explore, My Library and Sources on iPhone (0.62.88, build 243)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

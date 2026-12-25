@@ -71,6 +71,11 @@ private struct MangaBakaExploreContent: View {
         ((tab == .novels ? novels.items : model.items)[shelf] ?? []).filter { $0.isVisible(contentFilter: preferences.mangaBakaContent) }
     }
 
+    /// Every series this page has, for the covers on the genres.
+    private var loaded: [MangaBakaSeries] {
+        [MangaBakaShelf.trending, .rising, .popular, .topRated].flatMap(values).map(details.complete)
+    }
+
     var body: some View {
         let layout = ExplorePreferences(surface: .reading, saved: savedLayout)
         let featured = layout.showsPicture ? values(.trending).prefix(5).map(details.complete) : []
@@ -140,7 +145,7 @@ private struct MangaBakaExploreContent: View {
                                  loading: novels.items[shelf] == nil && novels.errors[shelf] == nil, error: novels.errors[shelf], retry: reloadNovels)
             }
             MangaBakaStacksShelf().padding(.horizontal, Spotlight.margin)
-            ReadingFormatsAndGenres(formats: false, genres: true, format: .novel).padding(.horizontal, Spotlight.margin)
+            PhoneFormatsAndGenres(formats: false, genres: true, format: .novel, series: loaded).padding(.horizontal, Spotlight.margin)
         }
     }
 
@@ -205,7 +210,8 @@ private struct MangaBakaExploreContent: View {
             if !shelves.isEmpty {
                 ReadingShelfTabs(shelves: shelves, columns: viewport.isWide ? 6 : 3, model: model, values: values, retry: reload)
             } else if rows.contains(.formats) || rows.contains(.genres) {
-                ReadingFormatsAndGenres(formats: rows.contains(.formats), genres: rows.contains(.genres))
+                if tab == nil { ReadingFormatsAndGenres(formats: rows.contains(.formats), genres: rows.contains(.genres)) }
+                else { PhoneFormatsAndGenres(formats: rows.contains(.formats), genres: rows.contains(.genres), series: loaded) }
             } else {
                 switch rows.first {
                 case .yourReading?: MangaReadingTiles()
@@ -219,7 +225,8 @@ private struct MangaBakaExploreContent: View {
 
     // MARK: The end of the page
 
-    private var foot: some View {
+    @ViewBuilder private var foot: some View { if tab == nil { buttons } else { PhoneReadingFoot(customize: customize) } }
+    private var buttons: some View {
         VStack(spacing: 18) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { customizeButton("Customize"); ratingsButton }
@@ -470,7 +477,7 @@ private struct PersonalPick: View {
 
 // MARK: Formats and genres
 
-private struct ReadingFormatsAndGenres: View {
+struct ReadingFormatsAndGenres: View {
     let formats: Bool
     let genres: Bool
     /// Looks for a genre in one format only.
@@ -479,9 +486,9 @@ private struct ReadingFormatsAndGenres: View {
     /// What people look for most comes first; the page behind "All tags" has everything.
     private static let first = ["action", "fantasy", "romance", "isekai", "comedy", "drama", "adventure", "mystery", "horror", "sci-fi", "sci fi", "slice of life",
                                 "supernatural", "historical", "psychological", "sports", "martial arts", "school life", "thriller", "mecha"]
-    private var shown: [MangaBakaGenre] {
-        let known = Dictionary(account.catalogGenres.map { ($0.label.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
-        return Array(Self.first.compactMap { known[$0] }.prefix(12))
+    static func popular(_ genres: [MangaBakaGenre], limit: Int) -> [MangaBakaGenre] {
+        let known = Dictionary(genres.map { ($0.label.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        return Array(first.compactMap { known[$0] }.prefix(limit))
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -496,7 +503,7 @@ private struct ReadingFormatsAndGenres: View {
             }
             if genres {
                 MangaBakaFlowLayout(spacing: 8, lineSpacing: 2) {
-                    ForEach(shown) { genre in
+                    ForEach(Self.popular(account.catalogGenres, limit: 12)) { genre in
                         NavigationLink(value: MangaBakaBrowseRoute(query: .init(format: format, genres: [genre]))) { SpotlightWord(title: genre.label, color: GenreColor.color(genre.label)) }
                             .buttonStyle(.plain).accessibilityIdentifier("explore-reading-genre-" + genre.value)
                     }
