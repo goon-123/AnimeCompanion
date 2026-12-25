@@ -104,7 +104,7 @@ enum DesignTourPreview {
             let title = MangaTrackingPreview.title(index), book = MangaReaderPreview.book(title.manga)
             if store.record(title.id)?.saved != true { await store.save(title, saved: true, chapters: book.chapters, confirmed: true) }
             guard index % 3 != 2 else { continue }
-            let chapters = book.chapters.sorted { $0.chapterNumber < $1.chapterNumber }
+            let chapters = book.chapters.sorted { ($0.chapterNumber ?? 0) < ($1.chapterNumber ?? 0) }
             let at = Date().addingTimeInterval(-Double(index + 1) * 5_400)
             _ = await store.progress(title, positions: chapters.prefix(index % 4 + 1).enumerated().map { offset, chapter in
                 let last = offset == index % 4

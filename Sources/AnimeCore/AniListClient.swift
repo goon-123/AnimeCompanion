@@ -106,7 +106,7 @@ public enum AniListQueries {
       }
       upcoming: Page(page: 1, perPage: 12) {
         media(type: ANIME, season: $nextSeason, seasonYear: $nextYear, status: NOT_YET_RELEASED,
-              isAdult: $isAdult, sort: POPULARITY_DESC) { ...AnimeCard description(asHtml: false) }
+              isAdult: $isAdult, sort: POPULARITY_DESC) { ...AnimeCard description(asHtml: false) startDate { year month day } }
       }
       previousSeason: Page(page: 1, perPage: 16) {
         media(type: ANIME, season: $previousSeason, seasonYear: $previousYear, isAdult: $isAdult, sort: POPULARITY_DESC) { ...AnimeCard }

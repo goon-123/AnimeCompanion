@@ -5,9 +5,10 @@ final class ExploreLayoutTests: XCTestCase {
     func testPlainAndRankedTrendingKeepIndependentVisibilityOnExploreAndHome() {
         for surface in [ExploreSurface.anime, .discovery, .grid] {
             var value = ExplorePreferences(surface: surface)
-            XCTAssertTrue(value.visible.contains(.catalog(.trending)))
-            XCTAssertEqual(value.visible.contains(.catalog(.topTen)), surface != .anime)
-            value.setVisible(.catalog(.topTen), true)
+            // Anime shows the Top 10 and leaves the plain list out until it is asked for.
+            XCTAssertEqual(value.visible.contains(.catalog(.trending)), surface != .anime)
+            XCTAssertTrue(value.visible.contains(.catalog(.topTen)))
+            value.setVisible(.catalog(.trending), true)
             value.setVisible(.catalog(.topTen), false)
             let restored = ExplorePreferences(surface: surface, saved: value.saved)
             XCTAssertTrue(restored.visible.contains(.catalog(.trending)))

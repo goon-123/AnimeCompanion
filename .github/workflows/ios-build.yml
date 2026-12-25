@@ -585,6 +585,7 @@ jobs:
           xcodebuild build-for-testing -project AnimeCompanion.xcodeproj -scheme AnimeCompanion \
             -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/Simulator -parallelizeTargets -showBuildTimingSummary \
+            -IDEBuildingContinueBuildingAfterErrors=YES \
             ARCHS="$(uname -m)" COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
       - name: Pack the compiled tests
         run: tar -czf simulator-tests.tar.gz build/Simulator/Build/Products

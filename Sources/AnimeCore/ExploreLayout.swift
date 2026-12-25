@@ -14,12 +14,33 @@ public enum ExploreSurface: String, CaseIterable, Sendable {
         case .reading: return [.spotlight, .yourReading, .stacks, .personal, .formats, .genres, .readingTrending, .rising, .gems, .popular, .topReading, .newReleases, .recentlyAdded]
         }
     }
-    public var defaultRows: [ExploreRow] {
-        if self == .anime {
-            return [.catalog(.spotlight), .catalog(.trending), .catalog(.seasonal), .catalog(.previousSeason),
-                    .catalog(.topAnime), .widget(.seasonCountdown), .catalog(.upcoming)]
+    /// The arrangement of a page nobody changed, with the rows it leaves out.
+    public var defaultOrder: [ExploreRow] {
+        switch self {
+        case .anime:
+            return [.catalog(.spotlight), .widget(.seasonCountdown), .catalog(.topTen), .catalog(.trending), .catalog(.seasonal), .catalog(.upcoming),
+                    .catalog(.previousSeason), .catalog(.topAnime), .catalog(.studios), .catalog(.animeGenres)]
+        case .reading:
+            return [.spotlight, .personal, .yourReading, .rising, .popular, .topReading, .newReleases, .recentlyAdded, .gems, .readingTrending,
+                    .stacks, .formats, .genres].map(ExploreRow.catalog)
+        case .discovery, .grid: return catalog.map(ExploreRow.catalog)
         }
-        return catalog.map(ExploreRow.catalog)
+    }
+    /// Trending stays off until it is asked for: the picture and the Top 10 show it already.
+    public var defaultHidden: Set<ExploreRow> { self == .anime ? [.catalog(.trending)] : [] }
+    public var defaultRows: [ExploreRow] { defaultOrder.filter { !defaultHidden.contains($0) } }
+    /// What earlier versions saved for a page nobody arranged.
+    fileprivate func isEarlierDefault(order: [String], hidden: Set<String>) -> Bool {
+        switch self {
+        case .anime:
+            // Build 128 and before saved every row, all shown.
+            if order == catalog.map({ ExploreRow.catalog($0).id }) { return hidden.isEmpty }
+            return order == ["catalog.spotlight", "catalog.trending", "catalog.topTen", "catalog.seasonal", "catalog.previousSeason", "catalog.topAnime",
+                             "widget.seasonCountdown", "catalog.upcoming", "catalog.studios", "catalog.animeGenres"]
+                && hidden == ["catalog.topTen", "catalog.studios", "catalog.animeGenres"]
+        case .reading: return hidden.isEmpty && order == catalog.map { ExploreRow.catalog($0).id }
+        case .discovery, .grid: return false
+        }
     }
 }
 
@@ -30,14 +51,14 @@ public enum ExploreCatalogRow: String, CaseIterable, Sendable {
     case studios, animeGenres, topTen, yourReading, stacks
     public var title: String {
         switch self {
-        case .spotlight: return "Spotlight"
+        case .spotlight: return "Picture on top"
         case .yourReading: return "Your sources"
-        case .stacks: return "MangaBaka Stacks"
+        case .stacks: return "Stacks"
         case .directory: return "Browse by format"
         case .trending: return "Trending anime"
-        case .topTen: return "Top 10 trending anime"
+        case .topTen: return "Top 10 this week"
         case .seasonal: return "This season"
-        case .previousSeason: return "Previous season"
+        case .previousSeason: return "Last season"
         case .topAnime: return "Top anime of all time"
         case .upcoming: return "Coming soon"
         case .novels: return "Novels"
@@ -53,8 +74,8 @@ public enum ExploreCatalogRow: String, CaseIterable, Sendable {
         case .topReading: return "Top rated reads"
         case .newReleases: return "New releases"
         case .recentlyAdded: return "Recently added"
-        case .studios: return "Animation Studios"
-        case .animeGenres: return "Anime Genres"
+        case .studios: return "Animation studios"
+        case .animeGenres: return "Genres"
         }
     }
     public var discoveryCategory: DiscoveryCategory? {
@@ -112,6 +133,25 @@ public enum ExploreRow: Hashable, Identifiable, Sendable {
     }
 }
 
+/// Rows that share one place on a page: reading lists standing next to each
+/// other become tabs, and formats and genres stand under one heading.
+public struct ExploreBlock: Hashable, Identifiable, Sendable {
+    public let rows: [ExploreRow]
+    public var id: String { rows.first?.id ?? "" }
+    public var shelves: [MangaBakaShelf] {
+        rows.compactMap { row in
+            guard case .catalog(let catalog) = row else { return nil }
+            return catalog.readingShelf
+        }
+    }
+    public init(_ rows: [ExploreRow]) { self.rows = rows }
+    fileprivate func takes(_ row: ExploreRow) -> Bool {
+        guard case .catalog(let next) = row, case .catalog(let last)? = rows.last else { return false }
+        if next.readingShelf != nil { return last.readingShelf != nil }
+        return Set([next, last]) == [.formats, .genres] && rows.count == 1
+    }
+}
+
 /// Explore keeps its own arrangement and widget options. Home is never written.
 /// Unadded widgets stay out of the reorder list until the user chooses them.
 public struct ExplorePreferences: Equatable, Sendable {
@@ -131,12 +171,16 @@ public struct ExplorePreferences: Equatable, Sendable {
         self.surface = surface
         let data = Data(saved.utf8.prefix(65_537))
         let value = data.count <= 65_536 ? (try? JSONDecoder().decode(Saved.self, from: data)) : nil
-        // Upgrade the untouched stock layout, while retaining user arrangements.
-        let oldStock = surface == .anime && value?.version == nil && value?.hidden.isEmpty == true &&
-            value?.order == surface.catalog.map { ExploreRow.catalog($0).id }
-        let usesDefaults = value == nil || oldStock
+        // A page nobody arranged takes the current default. An arranged one keeps
+        // its rows, order and choices; feeds pinned to either stay pinned.
+        let keptFeeds = (value?.order ?? []).compactMap(ExploreRow.init(id:)).filter { $0.feedID != nil && surface.acceptsFeeds }
+        let untouched = value.map { value in
+            (value.version ?? 1) < 3 && (value.cardSizes ?? [:]).isEmpty &&
+                surface.isEarlierDefault(order: value.order.filter { !$0.hasPrefix("feed.") }, hidden: Set(value.hidden))
+        } ?? true
+        let usesDefaults = untouched
         var seen = Set<ExploreRow>()
-        order = (usesDefaults ? surface.defaultRows : (value?.order ?? []).compactMap(ExploreRow.init(id:))).filter { row in
+        order = (usesDefaults ? surface.defaultOrder : (value?.order ?? []).compactMap(ExploreRow.init(id:))).filter { row in
             if case .catalog(let catalog) = row, !surface.catalog.contains(catalog) { return false }
             if case .feed = row, !surface.acceptsFeeds { return false }
             return seen.insert(row).inserted
@@ -163,18 +207,18 @@ public struct ExplorePreferences: Equatable, Sendable {
             seen.insert(.catalog(.stacks))
         }
         order += surface.catalog.map(ExploreRow.catalog).filter { seen.insert($0).inserted }
-        hidden = Set((value?.hidden ?? []).compactMap(ExploreRow.init(id:))).intersection(order)
-        if usesDefaults { hidden.formUnion(order.filter { !surface.defaultRows.contains($0) }) }
+        hidden = usesDefaults ? surface.defaultHidden : Set((value?.hidden ?? []).compactMap(ExploreRow.init(id:))).intersection(order)
         // A previously hidden ranked Trending row stays hidden on upgrade.
-        if addsRanking, value?.hidden.contains("catalog.trending") == true { hidden.insert(.catalog(.topTen)) }
+        if addsRanking, !usesDefaults, value?.hidden.contains("catalog.trending") == true { hidden.insert(.catalog(.topTen)) }
         cardSizes = (value?.cardSizes ?? [:]).reduce(into: [:]) { result, entry in
             if let row = ExploreCatalogRow(rawValue: entry.key), row.supportsCardSize, surface.catalog.contains(row),
                let size = ExploreCollectionSize(rawValue: entry.value) { result[row] = size }
         }
         widgetOptions = HomePreferences(saved: value?.widgets, mergesCompanion: false)
         if usesDefaults && surface == .anime {
-            widgetOptions.setLayout(.banner, for: .seasonCountdown)
+            widgetOptions.setLayout(.compact, for: .seasonCountdown)
         }
+        if usesDefaults { for feed in keptFeeds { if let id = feed.feedID { pinFeed(id) } } }
     }
     public func cardSize(for row: ExploreCatalogRow) -> ExploreCollectionSize { cardSizes[row] ?? .small }
     public mutating func setCardSize(_ size: ExploreCollectionSize, for row: ExploreCatalogRow) {
@@ -215,6 +259,26 @@ public struct ExplorePreferences: Equatable, Sendable {
         order.insert(row, at: position)
     }
     public mutating func unpinFeed(_ id: UUID) { order.removeAll { $0 == .feed(id) }; hidden.remove(.feed(id)) }
+    /// Whether one large title opens the page.
+    public var showsPicture: Bool { visible.contains(.catalog(.spotlight)) }
+    /// What stands below the picture, in order, given which feeds still exist.
+    public func blocks(feeds existing: Set<UUID>) -> [ExploreBlock] {
+        visible(feeds: existing).filter { $0 != .catalog(.spotlight) }.reduce(into: []) { blocks, row in
+            if let last = blocks.last, last.takes(row) { blocks[blocks.count - 1] = ExploreBlock(last.rows + [row]) }
+            else { blocks.append(ExploreBlock([row])) }
+        }
+    }
+    /// Moves everything in a block past the block before or after it.
+    public mutating func move(_ block: ExploreBlock, by offset: Int, feeds existing: Set<UUID>) {
+        let blocks = self.blocks(feeds: existing)
+        guard offset != 0, let index = blocks.firstIndex(of: block), blocks.indices.contains(index + offset) else { return }
+        let neighbor = blocks[index + offset]
+        var remaining = order.filter { !block.rows.contains($0) }
+        let place = offset < 0 ? neighbor.rows.first.flatMap(remaining.firstIndex(of:)) : neighbor.rows.last.flatMap(remaining.firstIndex(of:)).map { $0 + 1 }
+        guard let place else { return }
+        remaining.insert(contentsOf: block.rows, at: place)
+        order = remaining
+    }
     /// Rows to show, given which feeds still exist.
     public func visible(feeds existing: Set<UUID>) -> [ExploreRow] {
         visible.filter { $0.feedID.map(existing.contains) ?? true }
@@ -234,7 +298,7 @@ public struct ExplorePreferences: Equatable, Sendable {
     public var saved: String {
         let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
         let sizes = Dictionary(uniqueKeysWithValues: cardSizes.map { ($0.key.rawValue, $0.value.rawValue) })
-        let value = Saved(version: 2, order: order.map(\.id), hidden: hidden.map(\.id).sorted(), widgets: widgetOptions.saved, cardSizes: sizes)
+        let value = Saved(version: 3, order: order.map(\.id), hidden: hidden.map(\.id).sorted(), widgets: widgetOptions.saved, cardSizes: sizes)
         return (try? encoder.encode(value)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
     }
 }
