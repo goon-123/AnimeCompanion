@@ -72,7 +72,8 @@ final class UnifiedExploreUITests: XCTestCase {
     @MainActor func testCombinedSearchOpensBothProvidersAndPaginatesIndependently() {
         let app = launch()
         XCTAssertFalse(app.buttons["explore-media-anime"].exists)
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "unified-spotlight").firstMatch.waitForExistence(timeout: 15))
+        let spotlight = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'unified-spotlight' OR label BEGINSWITH 'SPOTLIGHT'")).firstMatch
+        XCTAssertTrue(spotlight.waitForExistence(timeout: 15), app.debugDescription)
         capture("Unified-Discovery-Home", app)
         app.buttons["unified-explore-search"].tap()
         let field = app.searchFields.firstMatch

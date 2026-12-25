@@ -94,7 +94,7 @@ final class IPadLayoutTests: XCTestCase {
         openDisplay("explore", in: app)
         let shelfSize = app.sliders["explore-shelf-size"]
         reveal(shelfSize, in: app)
-        setSlider(shelfSize, position: 1, bounds: 120...360, accepting: 320...360)
+        setSlider(shelfSize, position: 1, bounds: 100...360, accepting: 320...360)
         let savedShelf = shelfSize.value as? String
         let selectedShelfWidth = CGFloat(sliderPoints(shelfSize))
         capture("Explore-Shelf-Size-Control")
@@ -266,8 +266,10 @@ final class IPadLayoutTests: XCTestCase {
             start.press(forDuration: 0.1, thenDragTo: end)
             if range.contains(sliderPoints(slider)) { break }
         }
+        // A drag that starts beside the thumb scrolls the form instead.
+        if !range.contains(sliderPoints(slider)) { slider.adjust(toNormalizedSliderPosition: position) }
         XCTAssertTrue(range.contains(sliderPoints(slider)),
-                      "\(slider.identifier) selected \(sliderPoints(slider)) points; expected \(range)")
+                      "\(slider.identifier) selected \(sliderPoints(slider)) points; expected \(range)\n" + XCUIApplication().debugDescription)
     }
     @MainActor
     private func sliderPoints(_ slider: XCUIElement) -> Double {

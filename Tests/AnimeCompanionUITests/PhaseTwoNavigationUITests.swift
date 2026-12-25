@@ -169,7 +169,7 @@ final class PhaseTwoNavigationUITests: XCTestCase {
         let balanced = app.switches["explore-featured-balanced"]
         reveal(balanced, in: app)
         XCTAssertEqual(balanced.value as? String, "0")
-        balanced.tap(); app.buttons["Done"].tap()
+        app.flip(balanced, to: "1"); app.buttons["Done"].tap()
         let smaller = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in carousel.frame.height < tall * 0.9 }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [smaller], timeout: 10), .completed)
         app.terminate()

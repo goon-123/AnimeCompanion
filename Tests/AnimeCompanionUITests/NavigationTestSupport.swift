@@ -475,14 +475,30 @@ extension XCUIApplication {
         XCTAssertTrue(row.waitForExistence(timeout: 5), "Missing \(id)\n" + debugDescription)
         return row
     }
+    /// Flips a labelled switch. The whole row is the switch, but only its thumb
+    /// answers a tap, and on iPad the middle of the row does nothing.
+    @MainActor func flip(_ toggle: XCUIElement, to value: String) {
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), debugDescription)
+        for attempt in 0..<3 where toggle.exists && toggle.value as? String != value {
+            let thumb = toggle.switches.firstMatch
+            if thumb.exists && thumb.isHittable { thumb.tap() }
+            else if attempt == 0 { toggle.tap() }
+            else { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap() }
+            let done = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in toggle.exists && toggle.value as? String == value }, object: nil)
+            if XCTWaiter.wait(for: [done], timeout: 5) == .completed { return }
+        }
+        XCTAssertTrue(toggle.exists && toggle.value as? String == value, "\(toggle) did not change to \(value)\n" + debugDescription)
+    }
     @MainActor func revealInContent(_ element: XCUIElement, upward: Bool = true) {
         for _ in 0..<24 {
             let surface = contentSurface
             let bounds = surface.frame
-            if element.isHittable, element.frame.midY > bounds.minY + 12,
-               element.frame.midY < bounds.maxY - 35 { return }
+            let frame = element.exists ? element.frame : .zero
+            // Asking whether something past the edge can be tapped is an error.
+            if frame.midX > bounds.minX, frame.midX < bounds.maxX, frame.midY > bounds.minY + 12,
+               frame.midY < bounds.maxY - 35, element.isHittable { return }
             // The end of a row that scrolls sideways, such as Home's shortcuts.
-            if element.exists, element.frame.height > 0, element.frame.minX >= bounds.maxX - 20,
+            if element.exists, element.frame.height > 0, element.frame.midX >= bounds.maxX - 20,
                element.frame.midY > bounds.minY + 60, element.frame.midY < bounds.maxY - 60 {
                 let y = element.frame.midY - bounds.minY, row = surface.coordinate(withNormalizedOffset: .zero)
                 row.withOffset(CGVector(dx: bounds.width * 0.8, dy: y))

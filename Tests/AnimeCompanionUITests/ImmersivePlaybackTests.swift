@@ -15,8 +15,8 @@ final class ImmersivePlaybackTests: XCTestCase {
         for _ in 0..<12 where !balanced.isHittable { app.contentSurface.swipeUp() }
         XCTAssertTrue(balanced.isHittable)
         let fill = app.switches["explore-featured-fill-screen"]
-        if fill.value as? String == "0" { fill.tap() }
-        if balanced.value as? String == "1" { balanced.tap() }
+        app.flip(fill, to: "1")
+        app.flip(balanced, to: "0")
         app.buttons["Done"].tap()
         let carousel = app.descendants(matching: .any).matching(identifier: "explore-picture").firstMatch
         XCTAssertTrue(carousel.waitForExistence(timeout: 60))

@@ -156,7 +156,8 @@ final class PolishedDesignUITests: XCTestCase {
         app.buttons["library-entry-1"].tap()
         XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 45))
         XCTAssertEqual(app.staticTexts["detail-release-status"].label, "Airing now")
-        let countdown = app.descendants(matching: .any)["detail-countdown"]
+        app.openAnimeInfo()
+        let countdown = app.descendants(matching: .any).matching(identifier: "detail-countdown").firstMatch
         reveal(countdown, in: app)
         XCTAssertTrue(countdown.label.hasPrefix("In "))
         XCTAssertLessThanOrEqual(countdown.frame.maxX, app.frame.width)
@@ -171,7 +172,7 @@ final class PolishedDesignUITests: XCTestCase {
         XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 45))
         let tags = app.descendants(matching: .any).matching(identifier: "detail-genres-1").firstMatch
         reveal(tags, in: app); tags.buttons["genre-1-Action"].tap()
-        assertGenre("Action", in: app)
+        assertGenre("Action", from: "Home", in: app)
         app.returnToBrowsing()
         XCTAssertTrue(app.buttons["detail-options"].waitForExistence(timeout: 10), "Back returns to the series the genre was opened from")
         app.returnToBrowsing()
