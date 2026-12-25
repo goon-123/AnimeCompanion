@@ -3,7 +3,8 @@
 Everything in builds 227 to 241, plus the change below. Not on main until it's
 approved.
 
-IPA: building
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51813121089/artifacts/17859563538
+(expires Jan 24 2027)
 UI tests: running
 
 - **Torrent search**: a search with a Seanime extension could stop halfway and only
