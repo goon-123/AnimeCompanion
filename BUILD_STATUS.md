@@ -3,8 +3,9 @@
 Everything in builds 227 to 243, plus the changes below. Not on main until it's
 approved.
 
-IPA: building
-UI tests: not run yet
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51848611279/artifacts/17874680979
+(expires Jan 24 2027)
+UI tests: running, together with the ones left from build 243
 
 - **Manga and novels on top of Explore (iPhone)**: the cover stands there whole and
   sharp, on a glow in its color. It was a small picture stretched over the screen.
@@ -35,7 +36,7 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51830043952/artifacts/17865518943
 (expires Jan 24 2027)
-UI tests: iPhone run 51833889536 had 88 pass and 19 fail; most failures were tests written for the old pages, now updated. Rerunning those and the waiting iPad tests in 51845759242
+UI tests: iPhone run 51833889536 had 88 pass and 19 fail; most failures were tests written for the old pages, now updated. Those and the waiting iPad tests run on build 244's code
 
 - **iPhone and iPad differ now**: these three pages are new on iPhone only. iPad keeps
   the pages it had in build 242.
