@@ -83,6 +83,10 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
             XCUIDevice.shared.orientation = .portrait
             app.returnToBrowsing()
         } else {
+            // A swipe that starts while the sheet is still closing goes to the sheet.
+            XCTAssertTrue(app.textFields["playback-episode-number"].waitForNonExistence(timeout: 10))
+            XCTAssertTrue(options.waitForExistence(timeout: 10))
+            _ = XCTWaiter.wait(for: [XCTestExpectation(description: "Settle")], timeout: 1)
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.5))
             start.press(forDuration: 0.05, thenDragTo: end)
