@@ -529,10 +529,12 @@ extension XCUIApplication {
                 continue
             }
             let backwards = element.exists && element.frame.height > 0 ? element.frame.midY < bounds.midY : !upward
-            let start = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: backwards ? 0.35 : 0.75))
-            let end = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: backwards ? 0.70 : 0.40))
+            // A keyboard covers the lower half, where a drag would never reach the page.
+            let typing = keyboards.firstMatch.exists
+            let start = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: backwards ? (typing ? 0.2 : 0.35) : (typing ? 0.42 : 0.75)))
+            let end = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: backwards ? (typing ? 0.42 : 0.70) : (typing ? 0.18 : 0.40)))
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.05)
         }
-        XCTAssertTrue(element.isHittable, "Could not reveal \(element.identifier)")
+        XCTAssertTrue(element.isHittable, "Could not reveal \(element.identifier)\n" + debugDescription)
     }
 }

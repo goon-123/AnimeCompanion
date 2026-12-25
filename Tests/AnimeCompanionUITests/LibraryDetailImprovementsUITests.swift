@@ -45,7 +45,11 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
         let searchEpisodes = app.buttons["chapter-search-button"]
         XCTAssertTrue(searchEpisodes.waitForExistence(timeout: 10))
         searchEpisodes.tap()
-        XCTAssertTrue(app.textFields["anime-episode-search"].waitForExistence(timeout: 10))
+        let field = app.textFields["anime-episode-search"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        if app.keyboards.firstMatch.waitForExistence(timeout: 5) {
+            XCTAssertLessThanOrEqual(field.frame.maxY, app.keyboards.firstMatch.frame.minY, "The keyboard leaves the search in view\n" + app.debugDescription)
+        }
         app.openAnimeInfo()
         let aired = app.descendants(matching: .any).matching(identifier: "detail-episodes-aired").firstMatch
         app.revealInContent(aired)
