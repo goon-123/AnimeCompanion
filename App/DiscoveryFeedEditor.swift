@@ -15,7 +15,9 @@ struct DiscoveryFeedEditor: View {
     @State private var home: Bool
     @State private var explore: Bool
     @State private var preview: [MangaBakaSeries] = []
-    @State private var previewLoading = false
+    /// How many series the filters find.
+    @State private var total: Int?
+    @State private var previewLoading = true
     @State private var previewError: String?
     @State private var confirmDelete = false
     @State private var confirmDiscard = false
@@ -54,18 +56,7 @@ struct DiscoveryFeedEditor: View {
 
     var body: some View {
         AppNavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
-                    if full { fullNotice }
-                    previewSection
-                    nameSection
-                    lookSection
-                    styleSection
-                    placementSection
-                    filterSection
-                    if !isNew { manageSection }
-                }.padding(20).frame(maxWidth: 760).frame(maxWidth: .infinity)
-            }.background(Theme.background)
+            form
                 .navigationTitle(isNew ? "New feed" : "Edit feed").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -78,7 +69,7 @@ struct DiscoveryFeedEditor: View {
                             }
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(isNew ? "Save" : "Done") { save() }.fontWeight(.semibold).disabled(full)
+                        Button(isNew ? (PhoneDesign.isOn ? "Create" : "Save") : "Done") { save() }.fontWeight(.semibold).disabled(full)
                             .accessibilityIdentifier("discovery-feed-save")
                     }
                 }
@@ -93,6 +84,31 @@ struct DiscoveryFeedEditor: View {
             .interactiveDismissDisabled(hasChanges)
     }
 
+    @ViewBuilder private var form: some View {
+        if PhoneDesign.isOn {
+            PhoneFeedForm(isNew: isNew, full: full, draft: $draft, home: $home, explore: $explore, preview: preview, total: total, loading: previewLoading,
+                          error: previewError, duplicate: duplicate) { confirmDelete = true }
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 26) {
+                    if full { fullNotice }
+                    previewSection
+                    nameSection
+                    lookSection
+                    styleSection
+                    placementSection
+                    filterSection
+                    if !isNew { manageSection }
+                }.padding(20).frame(maxWidth: 760).frame(maxWidth: .infinity)
+            }.background(Theme.background)
+        }
+    }
+    private func duplicate() {
+        guard let copy = DiscoveryFeedActions.duplicate(draft.id) else { return }
+        // The copy is saved already: editing it starts clean.
+        draft = copy; home = false; explore = false
+        original = copy; originalHome = false; originalExplore = false
+    }
     private var fullNotice: some View {
         Label("You have \(DiscoveryFeeds.limit) feeds, the most AniNext keeps. Delete one to save this one.",
               systemImage: "exclamationmark.circle")
@@ -259,13 +275,7 @@ struct DiscoveryFeedEditor: View {
 
     private var manageSection: some View {
         VStack(spacing: 10) {
-            Button {
-                if let copy = DiscoveryFeedActions.duplicate(draft.id) {
-                    // The copy is saved already: editing it starts clean.
-                    draft = copy; home = false; explore = false
-                    original = copy; originalHome = false; originalExplore = false
-                }
-            } label: { Label("Duplicate feed", systemImage: "plus.square.on.square").frame(maxWidth: .infinity) }
+            Button(action: duplicate) { Label("Duplicate feed", systemImage: "plus.square.on.square").frame(maxWidth: .infinity) }
                 .buttonStyle(.bordered).disabled(DiscoveryFeeds(saved: savedFeeds).isFull)
             Button(role: .destructive) { confirmDelete = true } label: { Label("Delete feed", systemImage: "trash").frame(maxWidth: .infinity) }
                 .buttonStyle(.bordered)
@@ -286,7 +296,7 @@ struct DiscoveryFeedEditor: View {
         do {
             let page = try await account.api.browse(draft.query.query, page: 1, limit: 12, contentFilter: preferences.mangaBakaContent)
             guard !Task.isCancelled else { return }
-            preview = page.items
+            preview = page.items; total = page.total
         } catch is CancellationError {} catch { previewError = error.localizedDescription }
     }
 

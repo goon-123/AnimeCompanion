@@ -184,7 +184,7 @@ struct AppSessionView: View {
         // remembered catalog on its first frame, and Manga Explore its saved rows.
         let saved = await store.exploreCache.load(selection, includeAdult: adult)
         await store.readingExplore.restoreCached(api: mangaBaka.api, contentFilter: store.mangaBakaContent)
-        guard preferences.visible.contains(.catalog(.spotlight)) else { return }
+        guard !PhoneDesign.isOn, preferences.visible.contains(.catalog(.spotlight)) else { return }
         let response: ExploreResponse
         if let saved { response = saved.response }
         else {
@@ -276,6 +276,7 @@ struct DiscoveryRoute: Hashable {
     var selection = SeasonSelection.current()
     var titleOverride: String? = nil
     var genre: String? = nil
+    var formats: [String] = []
     var shortcutID: UUID? = nil
     var initialQuery = ""
 }
@@ -488,6 +489,7 @@ struct AppTabs: View {
                 UserDefaults.standard.set(LibrarySection.anime.rawValue, forKey: LibrarySection.storageKey)
             }
             #endif
+            ExploreSurface.startPhonePages()
             navigation.applyLayoutPreference(); navigation.applyTabPreferences()
         }
     }
@@ -764,7 +766,7 @@ struct AnimeNavigation: ViewModifier {
                 AnimeVisualsView(anime: route.anime).id(route.anime?.id ?? 0)
             }
             .navigationDestination(for: DiscoveryRoute.self) { route in
-                DiscoveryBrowseView(category: route.category, selection: route.selection, titleOverride: route.titleOverride, initialGenre: route.genre, initialQuery: route.initialQuery)
+                DiscoveryBrowseView(category: route.category, selection: route.selection, titleOverride: route.titleOverride, initialGenre: route.genre, initialFormats: route.formats, initialQuery: route.initialQuery)
                     // Replacing a path with the same destination type otherwise reuses its
                     // @State filters. Each genre tap must initialize a fresh result page;
                     // normal detail/back navigation keeps the same route and loaded pages.

@@ -217,18 +217,19 @@ extension MangaExtensionStore {
     }
 }
 
-private struct PhoneSourceIcon: View {
+struct PhoneSourceIcon: View {
     @EnvironmentObject private var extensions: MangaExtensionStore
     let source: MangaSourceReference
     let size: CGFloat
+    var cornerRadius: CGFloat = 10
     var body: some View {
-        if let entry = extensions.installed(source.extensionID)?.descriptor { MangaExtensionIcon(entry: entry, size: size) }
+        if let entry = extensions.installed(source.extensionID)?.descriptor { MangaExtensionIcon(entry: entry, size: size, cornerRadius: cornerRadius) }
         else { Image(systemName: "book.closed").frame(width: size, height: size) }
     }
 }
 
 /// What holding a source offers.
-private struct PhoneSourceMenu: View {
+struct PhoneSourceMenu: View {
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var reading: MangaReadingStore
     let source: MangaSourceReference

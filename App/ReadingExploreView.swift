@@ -8,13 +8,12 @@ import AnimeCore
 struct MangaBakaExploreView: View {
     let viewport: SpotlightViewport
     @Binding var page: ExplorePageState
-    /// Manga or Novels on iPhone. Nil on iPad.
-    var tab: PhoneExploreTab? = nil
     let customize: () -> Void
     @EnvironmentObject private var preferences: AppStore
     var body: some View {
         // The session owns the catalog snapshot; coming back to the page reuses it.
-        MangaBakaExploreContent(viewport: viewport, page: $page, tab: tab, customize: customize, model: preferences.readingExplore)
+        if PhoneDesign.isOn { PhoneReadingExplore(viewport: viewport, model: preferences.readingExplore, customize: customize) }
+        else { MangaBakaExploreContent(viewport: viewport, page: $page, customize: customize, model: preferences.readingExplore) }
     }
 }
 
@@ -31,7 +30,7 @@ struct MangaBakaExplorePage: View {
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Customize", systemImage: "slider.horizontal.3") { customizing = true } } }
         .sheet(isPresented: $customizing) {
             AppNavigationStack {
-                ExploreCustomizationView(surface: .reading).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { customizing = false } } }
+                ExploreCustomizationView(surface: .readingPage).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { customizing = false } } }
             }
         }
     }
@@ -40,9 +39,7 @@ struct MangaBakaExplorePage: View {
 private struct MangaBakaExploreContent: View {
     let viewport: SpotlightViewport
     @Binding var page: ExplorePageState
-    let tab: PhoneExploreTab?
     let customize: () -> Void
-    @StateObject private var novels = PhoneNovelsModel()
     @ObservedObject var model: MangaBakaHomeModel
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var preferences: AppStore
@@ -59,8 +56,8 @@ private struct MangaBakaExploreContent: View {
     @State private var widgetRefreshID = 0
     private var posters = PosterPreferences(.explore)
 
-    init(viewport: SpotlightViewport, page: Binding<ExplorePageState>, tab: PhoneExploreTab?, customize: @escaping () -> Void, model: MangaBakaHomeModel) {
-        self.viewport = viewport; self.customize = customize; self.model = model; self.tab = tab; _page = page
+    init(viewport: SpotlightViewport, page: Binding<ExplorePageState>, customize: @escaping () -> Void, model: MangaBakaHomeModel) {
+        self.viewport = viewport; self.customize = customize; self.model = model; _page = page
     }
     /// Feeds pinned to this page, for pull to refresh.
     private var pinnedFeeds: [DiscoveryFeed] {
@@ -68,12 +65,7 @@ private struct MangaBakaExploreContent: View {
         return ExplorePreferences(surface: .reading, saved: savedLayout).feeds.compactMap { feeds[$0] }
     }
     private func values(_ shelf: MangaBakaShelf) -> [MangaBakaSeries] {
-        ((tab == .novels ? novels.items : model.items)[shelf] ?? []).filter { $0.isVisible(contentFilter: preferences.mangaBakaContent) }
-    }
-
-    /// Every series this page has, for the covers on the genres.
-    private var loaded: [MangaBakaSeries] {
-        [MangaBakaShelf.trending, .rising, .popular, .topRated].flatMap(values).map(details.complete)
+        (model.items[shelf] ?? []).filter { $0.isVisible(contentFilter: preferences.mangaBakaContent) }
     }
 
     var body: some View {
@@ -84,25 +76,14 @@ private struct MangaBakaExploreContent: View {
             // A bounded set of sections: they stay laid out while scrolling, and
             // the rows inside them load their covers as they come in.
             VStack(alignment: .leading, spacing: 0) {
-                if tab == nil { top(Array(featured), waits: layout.showsPicture && !model.loading.isEmpty && model.items[.trending] == nil, fill: fill) }
-                else {
-                    PhoneExplorePicture(titles: featured.map(HomeArtwork.series), waits: layout.showsPicture && waitsForPicture, viewport: viewport, fill: fill,
-                                        identifier: "reading-spotlight", page: $page, remembered: $remembered)
-                        .task(id: featured.map(\.id)) { account.needDetails(Array(featured)) }
-                }
-                Group {
-                    if tab == .novels { novelRows }
-                    else {
-                        ExploreRows(surface: .reading, refreshID: widgetRefreshID, widgetInset: Spotlight.margin,
-                                    unavailable: account.connected ? [] : [.personal], controls: { DiscoveryFeedShortcuts(inset: Spotlight.margin) }) { rows in block(rows) }
-                    }
-                }.padding(.top, 26).frame(maxWidth: HomeView.maximumWidth).frame(maxWidth: .infinity)
+                top(Array(featured), waits: layout.showsPicture && !model.loading.isEmpty && model.items[.trending] == nil, fill: fill)
+                ExploreRows(surface: .reading, refreshID: widgetRefreshID, widgetInset: Spotlight.margin,
+                            unavailable: account.connected ? [] : [.personal], controls: { DiscoveryFeedShortcuts(inset: Spotlight.margin) }) { rows in block(rows) }
+                    .padding(.top, 26).frame(maxWidth: HomeView.maximumWidth).frame(maxWidth: .infinity)
                 foot.padding(.horizontal, Spotlight.margin).padding(.top, Spotlight.gap).padding(.bottom, 32)
                     .frame(maxWidth: HomeView.maximumWidth).frame(maxWidth: .infinity)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
-        // Another part starts at its own top.
-        .id(tab)
         .background { fill.ignoresSafeArea() }
         .accessibilityIdentifier("manga-explore-scroll")
         .environment(\.panelFill, Spotlight.panel).environment(\.homeShelfInset, Spotlight.margin)
@@ -116,12 +97,8 @@ private struct MangaBakaExploreContent: View {
             if phase == .active { Task { await account.loadRecommendations(contentFilter: preferences.mangaBakaContent) } }
         }
         .task { await account.loadTaxonomy() }
-        .task(id: "\(tab == .novels)-\(preferences.mangaBakaContent)") {
-            if tab == .novels { await novels.load(api: account.api, contentFilter: preferences.mangaBakaContent) }
-        }
         .refreshable {
             widgetRefreshID += 1
-            if tab == .novels { reloadNovels() }
             async let catalog: Void = model.load(api: account.api, contentFilter: preferences.mangaBakaContent, refresh: true)
             async let personal: Void = account.loadRecommendations(contentFilter: preferences.mangaBakaContent, refresh: true)
             async let feeds: Void = DiscoveryFeedLoader.shared.refresh(pinnedFeeds, api: account.api, contentFilter: preferences.mangaBakaContent)
@@ -129,25 +106,6 @@ private struct MangaBakaExploreContent: View {
         }
     }
     private func reload() { Task { await model.load(api: account.api, contentFilter: preferences.mangaBakaContent, refresh: true) } }
-
-    // MARK: Novels, on iPhone
-
-    private func reloadNovels() { Task { await novels.load(api: account.api, contentFilter: preferences.mangaBakaContent, refresh: true) } }
-    private var waitsForPicture: Bool {
-        tab == .novels ? novels.items[.trending] == nil && novels.errors[.trending] == nil : !model.loading.isEmpty && model.items[.trending] == nil
-    }
-    private var novelRows: some View {
-        LazyVStack(alignment: .leading, spacing: Spotlight.gap) {
-            if account.connected { MangaBakaPersonalShelf(width: min(220, (viewport.width - 2 * Spotlight.margin - 14) / 2), novels: true).padding(.horizontal, Spotlight.margin) }
-            ForEach([MangaBakaShelf.rising, .popular], id: \.self) { shelf in
-                PhoneSeriesShelf(title: shelf.word + " novels", query: PhoneNovelsModel.query(shelf), identifier: "explore-novels-" + shelf.rawValue, items: values(shelf),
-                                 width: min(CGFloat(min(360, max(100, posters.shelfWidth))), viewport.width * 0.8),
-                                 loading: novels.items[shelf] == nil && novels.errors[shelf] == nil, error: novels.errors[shelf], retry: reloadNovels)
-            }
-            MangaBakaStacksShelf().padding(.horizontal, Spotlight.margin)
-            PhoneFormatsAndGenres(formats: false, genres: true, format: .novel, series: loaded).padding(.horizontal, Spotlight.margin)
-        }
-    }
 
     // MARK: The picture
 
@@ -210,8 +168,7 @@ private struct MangaBakaExploreContent: View {
             if !shelves.isEmpty {
                 ReadingShelfTabs(shelves: shelves, columns: viewport.isWide ? 6 : 3, model: model, values: values, retry: reload)
             } else if rows.contains(.formats) || rows.contains(.genres) {
-                if tab == nil { ReadingFormatsAndGenres(formats: rows.contains(.formats), genres: rows.contains(.genres)) }
-                else { PhoneFormatsAndGenres(formats: rows.contains(.formats), genres: rows.contains(.genres), series: loaded) }
+                ReadingFormatsAndGenres(formats: rows.contains(.formats), genres: rows.contains(.genres))
             } else {
                 switch rows.first {
                 case .yourReading?: MangaReadingTiles()
@@ -225,8 +182,7 @@ private struct MangaBakaExploreContent: View {
 
     // MARK: The end of the page
 
-    @ViewBuilder private var foot: some View { if tab == nil { buttons } else { PhoneReadingFoot(customize: customize) } }
-    private var buttons: some View {
+    private var foot: some View {
         VStack(spacing: 18) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { customizeButton("Customize"); ratingsButton }
@@ -320,13 +276,18 @@ struct SeriesFacts: View {
 /// A series in a grid of covers. Fills the width it gets.
 struct SeriesTile: View {
     let series: MangaBakaSeries
+    /// A larger cover than most rows have, at this width.
+    var large: CGFloat? = nil
     @EnvironmentObject private var account: MangaBakaStore
     @ObservedObject private var details = MangaBakaCatalogDetails.shared
     var body: some View {
         let series = details.complete(self.series)
         NavigationLink(value: MangaBakaSeriesRoute(series: series)) {
             VStack(alignment: .leading, spacing: 9) {
-                HomeGridCover(artwork: .series(series), cornerRadius: 14)
+                Group {
+                    if let large { MangaBakaCover(series: series, width: large, cornerRadius: 14, sharp: true) }
+                    else { HomeGridCover(artwork: .series(series), cornerRadius: 14) }
+                }
                     .overlay(alignment: .topTrailing) { if account.entries[series.id] != nil { SpotlightLibraryMark().padding(7) } }
                 SpotlightTileText(title: series.displayTitle) { SeriesFacts(series: series) }
             }.foregroundStyle(.primary).contentShape(Rectangle())
@@ -414,17 +375,12 @@ private struct ReadingShelfTabs: View {
 /// MangaBaka's picks for the connected account, new every week.
 struct MangaBakaPersonalShelf: View {
     var width: CGFloat = 188
-    /// Only the novels among the picks, and nothing when there are none.
-    var novels = false
     @EnvironmentObject private var account: MangaBakaStore
     @ObservedObject private var details = MangaBakaCatalogDetails.shared
     @EnvironmentObject private var preferences: AppStore
     var body: some View {
         let state = account.recommendationState
-        let items = state.items.map(details.complete).filter { $0.isVisible(contentFilter: preferences.mangaBakaContent) && (!novels || $0.type == "novel") }
-        if !novels || !items.isEmpty { shelf(state, items: items) }
-    }
-    private func shelf(_ state: MangaBakaRecommendationsState, items: [MangaBakaSeries]) -> some View {
+        let items = state.items.map(details.complete).filter { $0.isVisible(contentFilter: preferences.mangaBakaContent) }
         VStack(alignment: .leading, spacing: 14) {
             HomeWidgetHeader(title: "For your next read", detail: "Picked for you by MangaBaka. New every week.") {
                 HStack(spacing: 0) {
@@ -480,8 +436,6 @@ private struct PersonalPick: View {
 struct ReadingFormatsAndGenres: View {
     let formats: Bool
     let genres: Bool
-    /// Looks for a genre in one format only.
-    var format: MangaBakaFormat? = nil
     @EnvironmentObject private var account: MangaBakaStore
     /// What people look for most comes first; the page behind "All tags" has everything.
     private static let first = ["action", "fantasy", "romance", "isekai", "comedy", "drama", "adventure", "mystery", "horror", "sci-fi", "sci fi", "slice of life",
@@ -504,7 +458,7 @@ struct ReadingFormatsAndGenres: View {
             if genres {
                 MangaBakaFlowLayout(spacing: 8, lineSpacing: 2) {
                     ForEach(Self.popular(account.catalogGenres, limit: 12)) { genre in
-                        NavigationLink(value: MangaBakaBrowseRoute(query: .init(format: format, genres: [genre]))) { SpotlightWord(title: genre.label, color: GenreColor.color(genre.label)) }
+                        NavigationLink(value: MangaBakaBrowseRoute(query: .init(genres: [genre]))) { SpotlightWord(title: genre.label, color: GenreColor.color(genre.label)) }
                             .buttonStyle(.plain).accessibilityIdentifier("explore-reading-genre-" + genre.value)
                     }
                     PageLink { MangaBakaTaxonomyView() } label: { SpotlightWord(title: "All tags") }.buttonStyle(.plain)

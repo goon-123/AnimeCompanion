@@ -45,7 +45,10 @@ struct ExploreCustomizationView: View {
                     }.foregroundStyle(Theme.accent).frame(minHeight: 44).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityIdentifier("explore-add-widgets")
                     .accessibilityHint("Open the Home widget picker")
-            } footer: { Text("Add any Home widget here. Explore keeps its own order, visibility, layouts and preview sizes.") }
+            } footer: {
+                Text("Add any Home widget here. Explore keeps its own order, visibility, layouts and preview sizes."
+                     + (surface == .phoneReading ? " Your feeds are inside For you: hold one to edit, copy or hide it." : ""))
+            }
             if surface.acceptsFeeds {
                 Section {
                     Button { pickingFeeds = true } label: {
@@ -70,7 +73,7 @@ struct ExploreCustomizationView: View {
                             DiscoveryFeedStylePicker(feed: feed)
                         } else {
                             Toggle(isOn: Binding(get: { !preferences.hidden.contains(row) }, set: { shown in update { $0.setVisible(row, shown) } })) {
-                                Text(row.title).font(.subheadline.weight(.semibold))
+                                Text(surface.title(row)).font(.subheadline.weight(.semibold))
                             }.accessibilityIdentifier("explore-visible-" + row.id)
                         }
                         if case .catalog(let catalog) = row, catalog.supportsCardSize {
@@ -217,7 +220,7 @@ struct ExploreRows<Controls: View, Content: View>: View {
         let feeds = DiscoveryFeeds(saved: savedFeeds), preferences = self.preferences
         let blocks = self.blocks(preferences, feeds)
         let leads = blocks.first?.rows == [.widget(.seasonCountdown)] && preferences.widgetOptions.layout(for: .seasonCountdown) == .compact
-        LazyVStack(alignment: .leading, spacing: surface.hasPicture ? Spotlight.gap : 26) {
+        LazyVStack(alignment: .leading, spacing: surface.hasPicture || surface.isPhone ? Spotlight.gap : 26) {
             if surface.hasPicture {
                 VStack(alignment: .leading, spacing: 22) {
                     if leads, let block = blocks.first { row(block, feeds: feeds, preferences: preferences, blocks: blocks) }

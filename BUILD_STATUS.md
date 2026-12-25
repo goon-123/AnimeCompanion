@@ -1,3 +1,42 @@
+## Explore without the picture, and feeds inside For you (0.62.90, build 245)
+
+Everything in builds 227 to 244, plus the changes below. Not on main until it's
+approved. On iPhone it replaces build 244's Explore; iPad is unchanged.
+
+IPA: building
+UI tests: after the IPA
+
+- **Two pages (iPhone)**: Anime, and Manga & Novels together. The All page and the
+  large picture are gone.
+- **Manga & Novels**: "What will you read?" with a tile for each format, then Stacks
+  as a fan of three covers, your sources as a row of icons (the ones you read from
+  most come first), For you, New releases, Recently added, Highest rated, Most popular
+  and Trending this week, and genres.
+- **Anime**: "What will you watch?" with TV shows, Movies, Online and Specials, then
+  the Top 10, this season, the countdown, coming soon, top of all time, genres and
+  studios. A chosen season or dub filter shows at the top while it is on.
+- **Feeds**: inside For you, as one button each. Hold one to edit, copy, hide or
+  delete it. The round + makes a new one.
+- **Making a feed**: one page. What it finds stays on top and changes with every
+  choice.
+- **Customize**: rows you had hidden and widgets you had added come along. Rising,
+  Hidden gems, Trending anime and Last season start hidden and can be turned on.
+
+### Checklist
+
+1. iPhone, Explore: switch between Anime and Manga & Novels. Open a few tiles on both.
+2. Stacks: swipe, open one, "See all", and hold one to save it.
+3. Your sources: every source is there and the ones you use most come first. Open one,
+   hold one, and open "Manage".
+4. For you: tap your feeds and "For you". Hold a feed: edit, copy, hide, delete.
+5. +: pick genres and a format, watch the covers and the count change, then Create.
+   The new feed is selected in For you. Turn on Home and choose a look.
+6. "…" on Anime: pick another season and a dub filter; both show on top and clear.
+7. "Customize this page" on both: hide, move and add rows, and turn on Hidden gems.
+8. iPad: Explore and the feed editor look the same as before.
+
+---
+
 ## Sharp manga and novel covers on Explore (0.62.89, build 244)
 
 Everything in builds 227 to 243, plus the changes below. Not on main until it's

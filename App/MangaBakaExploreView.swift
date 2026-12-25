@@ -35,6 +35,8 @@ struct MangaBakaCover: View {
     var fillsHeight = false
     /// Shown far larger than a cover usually is: the original goes over the small one.
     var full = false
+    /// Large enough on the page for the small cover to look soft.
+    var sharp = false
     var body: some View {
         ArtworkImage(url: series.coverURL, pointSize: width) { image in image.resizable().scaledToFill() } placeholder: {
             ZStack {
@@ -42,7 +44,7 @@ struct MangaBakaCover: View {
                 Image(systemName: series.type == "novel" ? "text.book.closed" : "book.closed").font(.largeTitle).foregroundStyle(.white.opacity(0.3))
             }
         }.overlay {
-            if full, let url = series.fullCoverURL, url != series.coverURL {
+            if full || sharp, let url = full ? series.fullCoverURL : series.sharpCoverURL, url != series.coverURL {
                 ArtworkImage(url: url, pointSize: width * 1.45) { image in image.resizable().scaledToFill() } placeholder: { Color.clear }
             }
         }.frame(width: width, height: fillsHeight ? nil : width * 1.45).frame(maxHeight: fillsHeight ? .infinity : nil)

@@ -9,14 +9,8 @@ struct ExploreView: View {
     @Binding var showSeasons: Bool
     @Binding var showDisplay: Bool
     @Binding var showDubFilters: Bool
-    /// The part of the iPhone's Explore this is. Nil on iPad.
-    let tab: PhoneExploreTab?
-    /// The reading catalog, for the iPhone's page with everything.
-    @ObservedObject private var reads: MangaBakaHomeModel
-    let choose: (PhoneExploreTab) -> Void
     let customize: () -> Void
     @EnvironmentObject private var store: AppStore
-    @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var dubs: ExploreDubStore
     @EnvironmentObject private var dubFilters: DiscoveryFilterStore
     @EnvironmentObject private var extensions: MangaExtensionStore
@@ -31,12 +25,14 @@ struct ExploreView: View {
     @State private var season = SeasonSelection.current()
     @State private var selection: String?
     @State private var widgetRefreshID = 0
+    @StateObject private var covers = PhoneKindCovers()
     private var posters = PosterPreferences(.explore)
+    /// The iPhone's page opens with the kinds of shows, without a picture.
+    private var phone: Bool { PhoneDesign.isOn }
 
     init(viewport: SpotlightViewport, page: Binding<ExplorePageState>, showSeasons: Binding<Bool>, showDisplay: Binding<Bool>,
-         showDubFilters: Binding<Bool>, reads: MangaBakaHomeModel, tab: PhoneExploreTab? = nil, choose: @escaping (PhoneExploreTab) -> Void = { _ in },
-         customize: @escaping () -> Void) {
-        self.viewport = viewport; self.customize = customize; self.reads = reads; self.tab = tab; self.choose = choose
+         showDubFilters: Binding<Bool>, customize: @escaping () -> Void) {
+        self.viewport = viewport; self.customize = customize
         _page = page; _showSeasons = showSeasons; _showDisplay = showDisplay; _showDubFilters = showDubFilters
     }
 
@@ -59,83 +55,35 @@ struct ExploreView: View {
 
     var body: some View {
         let layout = ExplorePreferences(surface: .anime, saved: savedLayout)
-        let featured = layout.showsPicture ? self.featured : []
-        let fill = ExplorePageColor.fill(page.accent, remembered: remembered, takesColor: takesColor, dark: scheme == .dark)
+        let featured = !phone && layout.showsPicture ? self.featured : []
+        let fill = phone ? Theme.background : ExplorePageColor.fill(page.accent, remembered: remembered, takesColor: takesColor, dark: scheme == .dark)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                let waits = layout.showsPicture && loading && shown == nil
-                if tab == nil { top(featured, waits: waits, fill: fill) }
-                else {
-                    PhoneExplorePicture(titles: tab == .all && layout.showsPicture ? mixed(featured) : featured.map(HomeArtwork.anime), waits: waits, viewport: viewport,
-                                        fill: fill, identifier: "explore-picture", page: $page, remembered: $remembered)
-                }
-                Group {
-                    if tab == .all { everything(layout) }
-                    else {
-                        ExploreRows(surface: .anime, refreshID: widgetRefreshID, widgetInset: Spotlight.margin, controls: { controls }) { rows in
-                            ForEach(rows, id: \.self) { row($0) }
-                        }
-                    }
-                }.padding(.top, 26).frame(maxWidth: HomeView.maximumWidth).frame(maxWidth: .infinity)
+                if phone { phoneTop } else { top(featured, waits: layout.showsPicture && loading && shown == nil, fill: fill) }
+                ExploreRows(surface: .animePage, refreshID: widgetRefreshID, widgetInset: Spotlight.margin, controls: { controls }) { rows in
+                    ForEach(rows, id: \.self) { row($0) }
+                }.padding(.top, phone ? 22 : 26).frame(maxWidth: HomeView.maximumWidth).frame(maxWidth: .infinity)
                 foot.padding(.horizontal, Spotlight.margin).padding(.top, Spotlight.gap).padding(.bottom, 32)
                     .frame(maxWidth: HomeView.maximumWidth).frame(maxWidth: .infinity)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
-        // Another part starts at its own top.
-        .id(tab)
         .background { fill.ignoresSafeArea() }
         .accessibilityIdentifier("explore-scroll")
         .environment(\.panelFill, Spotlight.panel).environment(\.homeShelfInset, Spotlight.margin)
-        .showActionSheets().modifier(PhoneReadingActions(on: tab != nil))
-        .modifier(ExploreWidgetSupport(surface: .anime, refreshID: widgetRefreshID))
+        .showActionSheets()
+        .modifier(ExploreWidgetSupport(surface: .animePage, refreshID: widgetRefreshID))
         .navigationTitle("Explore").navigationBarTitleDisplayMode(.inline).toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showDisplay) { DisplayOptionsView(scope: .explore) }
         .sheet(isPresented: $showDubFilters) { DubFiltersView() }
         .sheet(isPresented: $showSeasons) { seasonPicker }
         .task(id: "\(season.label)-\(store.includeAdult)") { await load() }
         .task { await dubs.load(using: store.dubs) }
-        .task(id: "\(tab == .all)-\(account.connected)-\(account.connectionID)-\(store.mangaBakaContent)") {
-            guard tab == .all else { return }
-            async let catalog: Void = reads.load(api: account.api, contentFilter: store.mangaBakaContent)
-            async let personal: Void = account.loadRecommendations(contentFilter: store.mangaBakaContent)
-            _ = await (catalog, personal)
-        }
+        .task(id: "\(shown == nil && error == nil)-\(store.includeAdult)") { if phone { await fillCovers() } }
         .refreshable {
             widgetRefreshID += 1
-            if tab == .all { reloadReads() }
             async let metadata: Void = load(refresh: true)
             async let dubInfo: Void = dubs.load(using: store.dubs, refresh: true)
             _ = await (metadata, dubInfo)
-        }
-    }
-
-    // MARK: Everything, on iPhone
-
-    private func reloadReads() {
-        Task { await reads.load(api: account.api, contentFilter: store.mangaBakaContent, refresh: true) }
-        Task { await account.loadRecommendations(contentFilter: store.mangaBakaContent, refresh: true) }
-    }
-    private var trendingReads: [MangaBakaSeries] { (reads.items[.trending] ?? []).filter { $0.isVisible(contentFilter: store.mangaBakaContent) } }
-    /// A show, then something to read, then a show again.
-    private func mixed(_ shows: [Anime]) -> [HomeArtwork] {
-        let shows = shows.map(HomeArtwork.anime), series = trendingReads.prefix(5).map(HomeArtwork.series)
-        var result: [HomeArtwork] = []
-        for index in 0..<max(shows.count, series.count) {
-            if shows.indices.contains(index) { result.append(shows[index]) }
-            if series.indices.contains(index) { result.append(series[index]) }
-        }
-        return Array(result.prefix(5))
-    }
-    @ViewBuilder private func everything(_ layout: ExplorePreferences) -> some View {
-        let shown = Set(layout.visible)
-        LazyVStack(alignment: .leading, spacing: Spotlight.gap) {
-            if dubFilters.selection.isActive || error != nil { notices }
-            if shown.contains(.catalog(.topTen)) { row(.topTen) }
-            PhoneTrendingReads(model: reads, items: trendingReads, width: coverWidth, retry: reloadReads)
-            if shown.contains(.catalog(.seasonal)) { row(.seasonal) }
-            if account.connected { MangaBakaPersonalShelf().padding(.horizontal, Spotlight.margin) }
-            if shown.contains(.catalog(.upcoming)) { row(.upcoming) }
-            PhoneExploreMore(choose: choose).padding(.horizontal, Spotlight.margin)
         }
     }
 
@@ -202,6 +150,59 @@ struct ExploreView: View {
         }.multilineTextAlignment(.leading)
     }
 
+    // MARK: The top on iPhone
+
+    private static let kinds: [(kind: PhoneKind, formats: [String])] = [
+        (PhoneKind(id: "tv", title: "TV shows", detail: "Full seasons", tint: PhoneKind.tints[1]), ["TV"]),
+        (PhoneKind(id: "movie", title: "Movies", detail: "One evening", tint: PhoneKind.tints[2]), ["MOVIE"]),
+        (PhoneKind(id: "online", title: "Online", detail: "Made for streaming", tint: PhoneKind.tints[0]), ["ONA"]),
+        (PhoneKind(id: "special", title: "Specials", detail: "OVAs and extras", tint: PhoneKind.tints[5]), ["OVA", "SPECIAL"])]
+    /// What is chosen in the "…" menu shows above the page while it is on.
+    @ViewBuilder private var phoneTop: some View {
+        let season = self.season == .current() ? nil : self.season, dub = dubFilters.selection.isActive
+        VStack(alignment: .leading, spacing: 14) {
+            if season != nil || dub {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        if let season {
+                            Button { showSeasons = true } label: { SpotlightChip(title: season.label, selected: true, opensMenu: true) }
+                                .accessibilityLabel("Season").accessibilityValue(season.label).accessibilityIdentifier("explore-season")
+                            Button { self.season = .current() } label: { SpotlightChip(title: "This season", symbol: "xmark") }
+                                .accessibilityLabel("Back to this season").accessibilityIdentifier("explore-current-season")
+                        }
+                        if dub { dubChips }
+                    }.buttonStyle(.plain)
+                }.contentMargins(.horizontal, Spotlight.margin, for: .scrollContent)
+            }
+            notices
+        }.padding(.top, Spotlight.header)
+    }
+    @ViewBuilder private var dubChips: some View {
+        Button { showDubFilters = true } label: { SpotlightChip(title: dubFilters.selection.summary, symbol: "mic.fill", selected: true) }
+            .accessibilityLabel("Dub filters: \(dubFilters.selection.summary)").accessibilityHint("Adjust dub filters")
+            .accessibilityIdentifier("explore-active-dub-filters")
+        Button { dubFilters.selection = DiscoveryPreferences() } label: { SpotlightChip(title: "Clear", symbol: "xmark") }
+            .accessibilityLabel("Clear dub filters").accessibilityIdentifier("explore-clear-dub-filters")
+    }
+    private var greeting: some View {
+        PhoneGreeting(question: "What will you watch?", kinds: Self.kinds.map(\.kind), covers: covers.covers, identifier: "explore-kind-") { kind in
+            DiscoveryRoute(category: .trending, titleOverride: kind.title, formats: Self.kinds.first { $0.kind.id == kind.id }?.formats ?? [])
+        }.accessibilityElement(children: .contain).accessibilityIdentifier("explore-kinds")
+    }
+    /// The tiles show titles this page already has. Only a kind it has none of is looked up.
+    private func fillCovers() async {
+        guard shown != nil || error != nil else { return }
+        let listed = [DiscoveryCategory.trending, .topRated, .seasonal, .upcoming, .previousSeason].flatMap { shown?.media(for: $0) ?? [] }.filter { store.isVisible($0) }
+        var known: [String: HomeArtwork] = [:]
+        for value in Self.kinds { known[value.kind.id] = listed.first { $0.format.map(value.formats.contains) == true }.map(HomeArtwork.anime) }
+        let store = self.store
+        await covers.fill(Self.kinds.map(\.kind.id), key: "\(store.includeAdult)", known: known) { id in
+            guard let formats = Self.kinds.first(where: { $0.kind.id == id })?.formats,
+                  let page = try? await store.aniList.browse(DiscoveryFilters(formats: formats)) else { return nil }
+            return (page.media ?? []).first { store.isVisible($0) }.map(HomeArtwork.anime)
+        }
+    }
+
     // MARK: Under the picture
 
     @ViewBuilder private var controls: some View {
@@ -210,13 +211,7 @@ struct ExploreView: View {
                 HStack(spacing: 8) {
                     Button { showSeasons = true } label: { SpotlightChip(title: season.label, selected: season != .current(), opensMenu: true) }
                         .accessibilityLabel("Season").accessibilityValue(season.label).accessibilityIdentifier("explore-season")
-                    if dubFilters.selection.isActive {
-                        Button { showDubFilters = true } label: { SpotlightChip(title: dubFilters.selection.summary, symbol: "mic.fill", selected: true) }
-                            .accessibilityLabel("Dub filters: \(dubFilters.selection.summary)").accessibilityHint("Adjust dub filters")
-                            .accessibilityIdentifier("explore-active-dub-filters")
-                        Button { dubFilters.selection = DiscoveryPreferences() } label: { SpotlightChip(title: "Clear", symbol: "xmark") }
-                            .accessibilityLabel("Clear dub filters").accessibilityIdentifier("explore-clear-dub-filters")
-                    } else {
+                    if dubFilters.selection.isActive { dubChips } else {
                         Button { showDubFilters = true } label: { SpotlightChip(title: "Dubs", symbol: "mic") }
                             .accessibilityLabel("Dub filters").accessibilityValue(dubFilters.selection.summary).accessibilityIdentifier("explore-dub-filter-toolbar")
                     }
@@ -248,6 +243,7 @@ struct ExploreView: View {
     }
     @ViewBuilder private func row(_ row: ExploreCatalogRow) -> some View {
         switch row {
+        case .animeFormats: greeting
         case .topTen:
             section("Top 10 this week", link: .trending, identifier: "explore-category-topTen", values: values(.trending)) { TopTenShelf(anime: $0) }
                 .accessibilityElement(children: .contain).accessibilityIdentifier("explore-top-ten-widget")
@@ -261,8 +257,12 @@ struct ExploreView: View {
         case .previousSeason:
             section(season == .current() ? "Last season" : "The season before", detail: season.advanced(by: -1).label, link: .previousSeason, values: values(.previousSeason)) { shelf($0) }
         case .topAnime: section("Top anime of all time", link: .topRated, values: values(.topRated)) { shelf($0) }
-        case .trending: section("Trending", detail: "Popular right now", link: .trending, values: values(.trending)) { shelf($0) }
+        case .trending: section(phone ? "Trending this week" : "Trending", detail: phone ? nil : "Popular right now", link: .trending, values: values(.trending)) { shelf($0) }
         case .studios: AnimeStudioCollectionsWidget(refreshID: widgetRefreshID).padding(.horizontal, Spotlight.margin)
+        case .animeGenres where phone:
+            PhoneGenres(detail: "Every anime genre", genres: DiscoveryGenres.all.map { PhoneGenre(id: $0, title: $0) }, identifier: "explore-genre-") { PhoneAnimeGenresPage() } route: { genre in
+                DiscoveryRoute(category: .trending, titleOverride: genre, genre: genre)
+            }
         case .animeGenres: AnimeGenreWords().padding(.horizontal, Spotlight.margin)
         default: EmptyView()
         }
@@ -287,7 +287,11 @@ struct ExploreView: View {
 
     private var foot: some View {
         VStack(spacing: 18) {
-            SpotlightFootButton(title: "Customize Explore", symbol: "pencil", action: customize).accessibilityIdentifier("explore-customize-page")
+            if phone {
+                Button(action: customize) { PhoneFootRow(title: "Customize this page") }.buttonStyle(.plain)
+                    .background(Spotlight.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .accessibilityLabel("Customize Explore").accessibilityIdentifier("explore-customize-page")
+            } else { SpotlightFootButton(title: "Customize Explore", symbol: "pencil", action: customize).accessibilityIdentifier("explore-customize-page") }
             VStack(spacing: 4) {
                 if let saved = catalog.state.savedAt {
                     HStack(spacing: 6) {
@@ -331,10 +335,4 @@ private struct ExploreWatchButton: View {
             .accessibilityLabel("Watch \(anime.displayTitle)").accessibilityHint("Choose a stream and open it in your video player")
             .accessibilityIdentifier("featured-watch-\(anime.id)")
     }
-}
-
-/// The iPhone's mixed page also has series on it, which are added to MangaBaka.
-private struct PhoneReadingActions: ViewModifier {
-    let on: Bool
-    func body(content: Content) -> some View { if on { content.readingActionSheets() } else { content } }
 }

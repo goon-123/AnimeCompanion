@@ -6,8 +6,8 @@ struct ExploreOptionsSettingsView: View {
         Form {
             Section("Layout") {
                 NavigationLink("Explore design") { ExploreDesignSettingsView() }
-                NavigationLink("Anime rows & widgets") { ExploreCustomizationView(surface: .anime) }
-                NavigationLink("Manga & Novel rows") { ExploreCustomizationView(surface: .reading) }
+                NavigationLink("Anime rows & widgets") { ExploreCustomizationView(surface: .animePage) }
+                NavigationLink("Manga & Novel rows") { ExploreCustomizationView(surface: .readingPage) }
                 NavigationLink("Discovery shelves") { ExploreCustomizationView(surface: .discovery) }
                 NavigationLink("Mixed poster grid") { ExploreCustomizationView(surface: .grid) }
             }

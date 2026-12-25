@@ -202,7 +202,10 @@ private struct StackActions: View {
 struct MangaBakaStacksShelf: View {
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var preferences: AppStore
+    /// The iPhone's page shows each stack on a tile of its own.
+    private let tiles: Bool
     private var saved = SavedMangaBakaStacks()
+    init(tiles: Bool = false) { self.tiles = tiles }
     @State private var stacks: [MangaBakaStack] = []
     /// Starts true: before the first load the row shows stack-sized
     /// placeholders, never "No stacks match your content ratings."
@@ -212,21 +215,24 @@ struct MangaBakaStacksShelf: View {
     var body: some View {
         let savedIDs = saved.ids
         VStack(alignment: .leading, spacing: 14) {
-            HomeWidgetHeader(title: "Stacks", detail: "Reading lists made by MangaBaka members") {
+            HomeWidgetHeader(title: "Stacks", detail: tiles ? nil : "Reading lists made by MangaBaka members") {
                 NavigationLink(value: MangaBakaStacksRoute()) { SpotlightLink(title: "See all") }.buttonStyle(.plain)
                     .accessibilityLabel("See all MangaBaka Stacks").accessibilityIdentifier("explore-stacks-see-all")
             }
             if !stacks.isEmpty {
-                HomeShelf(spacing: 16) {
-                    ForEach(stacks) { stack in
-                        NavigationLink(value: MangaBakaStackRoute(stack: stack)) { StackFan(stack: stack, saved: savedIDs.contains(stack.id)) }.buttonStyle(.plain)
+                HomeShelf(spacing: tiles ? 12 : 16) {
+                    ForEach(Array(stacks.enumerated()), id: \.element.id) { index, stack in
+                        NavigationLink(value: MangaBakaStackRoute(stack: stack)) {
+                            if tiles { StackTile(stack: stack, saved: savedIDs.contains(stack.id), tint: PhoneKind.tints[index % PhoneKind.tints.count]) }
+                            else { StackFan(stack: stack, saved: savedIDs.contains(stack.id)) }
+                        }.buttonStyle(.plain)
                             .contextMenu { StackActions(stack: stack, saved: savedIDs.contains(stack.id)) { saved.toggle(stack) } }
                             .accessibilityIdentifier("stack-card-\(stack.id)")
                     }
                 }
             } else if loading {
                 HomeShelf(spacing: 16) {
-                    ForEach(0..<4, id: \.self) { _ in RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Spotlight.panel).frame(width: StackFan.width, height: 232) }
+                    ForEach(0..<4, id: \.self) { _ in RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Spotlight.panel).frame(width: tiles ? StackTile.size.width : StackFan.width, height: tiles ? StackTile.size.height + 52 : 232) }
                 }.allowsHitTesting(false).accessibilityElement(children: .ignore).accessibilityLabel("Loading stacks")
             } else if let error {
                 NoticeView(message: error) { retry += 1 }
@@ -305,6 +311,40 @@ private struct StackFan: View {
                 .font(.subheadline).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
             if stack.isSpoiler { Label("Spoilers", systemImage: "eye.slash").font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
         }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+    }
+}
+/// The iPhone's stack: its first cover in front of the next two, on a tile,
+/// with its name underneath.
+private struct StackTile: View {
+    static let size = CGSize(width: 214, height: 172)
+    let stack: MangaBakaStack
+    let saved: Bool
+    let tint: Color
+    var body: some View {
+        let covers = Array(stack.covers.prefix(3))
+        VStack(alignment: .leading, spacing: 10) {
+            ZStack {
+                LinearGradient(colors: [tint, PhoneKind.ground], startPoint: .top, endPoint: .bottom)
+                if covers.isEmpty { Image(systemName: "square.stack.3d.up").font(.largeTitle).foregroundStyle(.white.opacity(0.7)) }
+                if covers.count > 1 { StackFanCover(cover: covers[1], width: 86).rotationEffect(.degrees(-13)).offset(x: -41, y: 11) }
+                if covers.count > 2 { StackFanCover(cover: covers[2], width: 86).rotationEffect(.degrees(13)).offset(x: 41, y: 11) }
+                if let front = covers.first { StackFanCover(cover: front, width: 95).offset(y: 5) }
+            }.frame(width: Self.size.width, height: Self.size.height).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(alignment: .topTrailing) {
+                    if saved {
+                        Image(systemName: "bookmark.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent).frame(width: 26, height: 26)
+                            .background(Theme.accent, in: Circle()).padding(10).accessibilityLabel("Saved")
+                    }
+                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(stack.displayTitle).font(.callout.weight(.semibold)).lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(stack.entryCount == 1 ? "1 series" : "\(stack.entryCount.formatted()) series").monospacedDigit()
+                    if stack.isSpoiler { Label("Spoilers", systemImage: "eye.slash") }
+                }.font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }.frame(width: Self.size.width, alignment: .topLeading).foregroundStyle(.primary).contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
     }
 }
 private struct StackFanCover: View {

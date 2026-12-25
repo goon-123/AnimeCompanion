@@ -5,6 +5,7 @@ import AnimeCore
 struct MangaExtensionIcon: View {
     let entry: MangaExtensionDescriptor
     var size: CGFloat = 44
+    var cornerRadius: CGFloat = 10
     private var pipeline: ArtworkPipeline {
         #if DEBUG
         if MangaReaderPreview.owns(entry.id) { return MangaReaderPreview.iconPipeline }
@@ -23,8 +24,8 @@ struct MangaExtensionIcon: View {
                     Image(systemName: "book.closed.fill").font(.system(size: size * 0.45)).foregroundStyle(MangaStyle.accent)
                         .accessibilityLabel("\(entry.name) source")
                 }
-            }.frame(width: size, height: size).background(MangaStyle.surface, in: RoundedRectangle(cornerRadius: 10))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+            }.frame(width: size, height: size).background(MangaStyle.surface, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         }
     }
 }

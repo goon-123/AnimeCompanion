@@ -4,12 +4,13 @@ import FoundationNetworking
 #endif
 
 public enum QueryValue: Codable, Sendable {
-    case string(String), int(Int), bool(Bool), ints([Int])
+    case string(String), int(Int), bool(Bool), ints([Int]), strings([String])
     public init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
         if let x = try? c.decode(Int.self) { self = .int(x) }
         else if let x = try? c.decode(Bool.self) { self = .bool(x) }
         else if let x = try? c.decode([Int].self) { self = .ints(x) }
+        else if let x = try? c.decode([String].self) { self = .strings(x) }
         else { self = .string(try c.decode(String.self)) }
     }
     public func encode(to encoder: Encoder) throws {
@@ -19,6 +20,7 @@ public enum QueryValue: Codable, Sendable {
         case .int(let x): try c.encode(x)
         case .bool(let x): try c.encode(x)
         case .ints(let x): try c.encode(x)
+        case .strings(let x): try c.encode(x)
         }
     }
 }
@@ -184,12 +186,12 @@ public enum AniListQueries {
     public static let viewer = "query ViewerProfile { Viewer { id name avatar { large } } }"
     public static let browse = """
     query Browse($page: Int!, $search: String, $genre: String,
-                 $year: Int, $season: MediaSeason, $format: MediaFormat, $status: MediaStatus,
+                 $year: Int, $season: MediaSeason, $format: MediaFormat, $formats: [MediaFormat], $status: MediaStatus,
                  $sort: [MediaSort], $minimumScore: Int, $isAdult: Boolean) {
       Page(page: $page, perPage: 24) {
         pageInfo { hasNextPage }
         media(type: ANIME, search: $search, genre: $genre, seasonYear: $year, season: $season,
-              format: $format, status: $status, sort: $sort, averageScore_greater: $minimumScore, isAdult: $isAdult) {
+              format: $format, format_in: $formats, status: $status, sort: $sort, averageScore_greater: $minimumScore, isAdult: $isAdult) {
           ...AnimeCard description(asHtml: false)
         }
       }

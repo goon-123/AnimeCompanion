@@ -35,11 +35,15 @@ struct DiscoveryBrowseView: View {
     @State private var paginationScheduled = false
     @FocusState private var searching: Bool
 
-    init(category: DiscoveryCategory, selection: SeasonSelection = .current(), titleOverride: String? = nil, initialGenre: String? = nil, initialQuery: String = "") {
+    init(category: DiscoveryCategory, selection: SeasonSelection = .current(), titleOverride: String? = nil, initialGenre: String? = nil, initialFormats: [String] = [], initialQuery: String = "") {
         self.category = category; self.selection = selection; self.titleOverride = titleOverride
-        var initial = initialGenre.map { DiscoveryFilters(genre: $0) } ?? DiscoveryFilters(category: category, selection: selection)
+        self.initialFormats = initialFormats
+        var initial = initialGenre.map { DiscoveryFilters(genre: $0) } ?? Self.start(category, selection, initialFormats)
         initial.search = initialQuery
         _filters = State(initialValue: initial)
+    }
+    private static func start(_ category: DiscoveryCategory, _ selection: SeasonSelection, _ formats: [String]) -> DiscoveryFilters {
+        formats.isEmpty ? DiscoveryFilters(category: category, selection: selection) : DiscoveryFilters(formats: formats)
     }
     private var genres: [String] { DiscoveryGenres.all }
     private var formats: [(String, String)] {
@@ -79,7 +83,7 @@ struct DiscoveryBrowseView: View {
                     } label: { Label(filters.sort.label, systemImage: "arrow.up.arrow.down").font(.subheadline).padding(10).background(Theme.surface, in: RoundedRectangle(cornerRadius: 9)) }
                         .accessibilityIdentifier("discovery-sort")
                     Spacer()
-                    Button { filters = DiscoveryFilters(category: category, selection: selection) } label: { Image(systemName: "line.3.horizontal.decrease.circle").frame(width: 44, height: 44) }
+                    Button { filters = Self.start(category, selection, initialFormats) } label: { Image(systemName: "line.3.horizontal.decrease.circle").frame(width: 44, height: 44) }
                         .accessibilityLabel("Reset category filters")
                 }.zIndex(1)
                 if let error { NoticeView(message: error) { Task { await load(refresh: true) } } }
@@ -191,7 +195,7 @@ struct DiscoveryBrowseView: View {
                 Menu {
                     Button("All formats") { filters.format = nil }
                     ForEach(formats, id: \.0) { format in Button(format.1) { filters.format = format.0 } }
-                } label: { chip(formats.first { $0.0 == filters.format }?.1 ?? "Format", selected: filters.format != nil) }.accessibilityIdentifier("discovery-format")
+                } label: { chip(formats.first { $0.0 == filters.format }?.1 ?? (filters.formats.isEmpty ? "Format" : "OVA & special"), selected: filters.format != nil || !filters.formats.isEmpty) }.accessibilityIdentifier("discovery-format")
                 Menu {
                     Button("Any status") { filters.status = nil }
                     ForEach(statuses, id: \.0) { status in Button(status.1) { filters.status = status.0 } }

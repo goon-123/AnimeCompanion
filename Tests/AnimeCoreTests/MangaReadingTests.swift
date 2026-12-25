@@ -183,4 +183,25 @@ final class MangaReadingTests: XCTestCase {
         let retained = try await storage.load()
         XCTAssertTrue(retained.record(t.id)!.saved)
     }
+    func testSourcesAreOrderedByHowOftenTheyAreReadFrom() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let sources = ["a", "b", "c", "d", "e"].map { MangaSourceReference(extensionID: "x", sourceID: $0, name: $0, language: "en", homeURL: "https://example.com") }
+        func title(_ source: Int, _ url: String) -> MangaTitleReference {
+            MangaTitleReference(source: sources[source], manga: SourceManga(url: url, title: url))
+        }
+        func read(_ state: inout MangaReadingState, _ title: MangaTitleReference, days: [Double], pages: Int = 10) {
+            for (index, day) in days.enumerated() {
+                state.record(title, position: MangaReadingPosition(chapterURL: "\(index)", chapterName: "\(index)", pageIndex: 0, pageCount: pages, fraction: 0, completed: false,
+                                                                   updatedAt: now.addingTimeInterval(-day * 86400)))
+            }
+        }
+        var state = MangaReadingState()
+        read(&state, title(1, "one"), days: [200, 201, 202, 203])
+        read(&state, title(2, "two"), days: [3, 2, 1])
+        // Marked read without being opened: no pages, so it says nothing about the source.
+        read(&state, title(0, "marked"), days: [5, 4, 3, 2, 1], pages: 0)
+        state.visitSource(sources[4].id)
+        XCTAssertEqual(state.byUse(sources, now: now).map(\.name), ["c", "b", "e", "a", "d"])
+        XCTAssertEqual(MangaReadingState().byUse(sources, now: now), sources)
+    }
 }

@@ -191,6 +191,28 @@ public struct MangaReadingState: Codable, Sendable {
         recentSources.removeAll { $0 == id }; recentSources.insert(id, at: 0)
         recentSources = Array(recentSources.prefix(20))
     }
+    /// The sources read from most come first: a series read from one on a day
+    /// counts once, over the last three months and then ever. Then the ones
+    /// opened lately, then the rest as they were.
+    public func byUse(_ sources: [MangaSourceReference], now: Date = Date()) -> [MangaSourceReference] {
+        var lately: [String: Int] = [:], ever: [String: Int] = [:]
+        let start = now.addingTimeInterval(-90 * 86400)
+        for record in records {
+            var days = Set<Int>(), recentDays = Set<Int>()
+            // Chapters marked read by hand, or by a linked source, have no pages.
+            for position in record.positions where position.pageCount > 0 {
+                let day = Int((position.updatedAt.timeIntervalSince1970 / 86400).rounded(.down))
+                days.insert(day)
+                if position.updatedAt >= start { recentDays.insert(day) }
+            }
+            ever[record.title.source.id, default: 0] += days.count
+            lately[record.title.source.id, default: 0] += recentDays.count
+        }
+        let opened = Dictionary(recentSources.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
+        func rank(_ id: String) -> [Int] { [-(lately[id] ?? 0), -(ever[id] ?? 0), opened[id] ?? Int.max] }
+        return sources.enumerated().map { (rank: rank($0.element.id) + [$0.offset], source: $0.element) }
+            .sorted { $0.rank.lexicographicallyPrecedes($1.rank) }.map(\.source)
+    }
     /// One storage mutation for a confirmed batch; keep history and resume selection.
     public mutating func mark(_ title: MangaTitleReference, chapters: [SourceMangaChapter], read: Bool, now: Date = Date()) {
         let existing = record(title.id)?.positions ?? []

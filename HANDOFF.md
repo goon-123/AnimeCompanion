@@ -1,3 +1,29 @@
+## Explore without the picture, and feeds inside For you (0.62.90, build 245)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- `ExploreSurface.phoneAnime` and `.phoneReading` are the iPhone's own layouts; use
+  `.animePage` / `.readingPage` for the one of this device. `startPhonePages()` copies
+  added widgets and hidden rows from the shared layout once
+  (`ExplorePreferences.phone`). Feed pins stay in `.reading`, for both devices.
+- `PhoneReadingExplore.swift` is the iPhone's manga page; `MangaBakaExploreContent` is
+  iPad only again. `ExploreView` draws both devices (`phone`).
+- `PhoneExplore.swift` has the shared parts: `PhoneGreeting` (tiles), `PhoneKindCovers`
+  (a title already on the page, a request only for a kind it has none of),
+  `PhoneGenres`, `PhoneSeriesShelf`.
+- `PhoneForYou`: `chosen` is a feed or nil for the picks. A new feed is selected when
+  it appears. Without a MangaBaka account the first feed shows.
+- `PhoneFeedForm` is the iPhone's body of `DiscoveryFeedEditor`, which keeps the draft,
+  the preview request and saving.
+- `MangaReadingState.byUse` orders sources by days a series was read (positions with
+  pages), last 90 days first.
+- `DiscoveryFilters(formats:)` asks AniList for several formats (`format_in`); choosing
+  one format replaces them.
+- `MangaBakaCover(sharp:)` puts `sharpCoverURL` over the small cover, for covers around
+  150 points wide.
+
+---
+
 ## Sharp manga and novel covers on Explore (0.62.89, build 244)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

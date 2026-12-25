@@ -2,9 +2,16 @@ import Foundation
 
 public enum ExploreSurface: String, CaseIterable, Sendable {
     case anime, discovery, grid, reading
+    /// The iPhone's two pages. iPad keeps `anime` and `reading`, and the pins of feeds.
+    case phoneAnime, phoneReading
     public var storageKey: String { "explore.layout.\(rawValue).v1" }
     /// Manga Explore and the layouts that show manga next to anime.
-    public var acceptsFeeds: Bool { self != .anime }
+    public var acceptsFeeds: Bool { self != .anime && !isPhone }
+    public var isPhone: Bool { self == .phoneAnime || self == .phoneReading }
+    /// The page this one was arranged as before the iPhone had its own.
+    public var shared: ExploreSurface {
+        switch self { case .phoneAnime: return .anime; case .phoneReading: return .reading; default: return self }
+    }
     public static let feedSurfaces: [ExploreSurface] = allCases.filter(\.acceptsFeeds)
     public var catalog: [ExploreCatalogRow] {
         switch self {
@@ -12,6 +19,8 @@ public enum ExploreSurface: String, CaseIterable, Sendable {
         case .discovery: return [.directory, .spotlight, .yourReading, .trending, .topTen, .studios, .animeGenres, .seasonal, .previousSeason, .topAnime, .novels, .manga, .personal, .gems, .upcoming]
         case .grid: return [.directory, .posterWall, .yourReading, .trending, .topTen, .studios, .animeGenres, .seasonal, .previousSeason, .topAnime]
         case .reading: return [.spotlight, .yourReading, .stacks, .personal, .formats, .genres, .readingTrending, .rising, .gems, .popular, .topReading, .newReleases, .recentlyAdded]
+        case .phoneAnime: return [.animeFormats, .topTen, .seasonal, .upcoming, .topAnime, .trending, .previousSeason, .animeGenres, .studios]
+        case .phoneReading: return [.formats, .stacks, .yourReading, .personal, .newReleases, .recentlyAdded, .topReading, .popular, .readingTrending, .rising, .gems, .genres]
         }
     }
     /// The anime and the manga page open with one large picture, above their rows.
@@ -25,12 +34,30 @@ public enum ExploreSurface: String, CaseIterable, Sendable {
         case .reading:
             return [.spotlight, .personal, .yourReading, .rising, .popular, .topReading, .newReleases, .recentlyAdded, .gems, .readingTrending,
                     .stacks, .formats, .genres].map(ExploreRow.catalog)
-        case .discovery, .grid: return catalog.map(ExploreRow.catalog)
+        case .phoneAnime:
+            var rows = catalog.map(ExploreRow.catalog)
+            rows.insert(.widget(.seasonCountdown), at: 3)
+            return rows
+        case .discovery, .grid, .phoneReading: return catalog.map(ExploreRow.catalog)
         }
     }
-    /// Trending stays off until it is asked for: the picture and the Top 10 show it already.
-    public var defaultHidden: Set<ExploreRow> { self == .anime ? [.catalog(.trending)] : [] }
+    /// Trending stays off until it is asked for: the picture and the Top 10 show
+    /// it already. The iPhone's pages start with fewer rows.
+    public var defaultHidden: Set<ExploreRow> {
+        switch self {
+        case .anime: return [.catalog(.trending)]
+        case .phoneAnime: return [.catalog(.trending), .catalog(.previousSeason)]
+        case .phoneReading: return [.catalog(.rising), .catalog(.gems)]
+        case .discovery, .grid, .reading: return []
+        }
+    }
     public var defaultRows: [ExploreRow] { defaultOrder.filter { !defaultHidden.contains($0) } }
+    /// What a row is called on this page. The iPhone names its lists like their headings.
+    public func title(_ row: ExploreRow) -> String {
+        guard isPhone, case .catalog(let catalog) = row else { return row.title }
+        if let shelf = catalog.readingShelf { return shelf.label }
+        return catalog == .personal ? "For you and feeds" : (catalog == .trending ? "Trending this week" : row.title)
+    }
     /// What earlier versions saved for a page nobody arranged.
     fileprivate func isEarlierDefault(order: [String], hidden: Set<String>) -> Bool {
         switch self {
@@ -41,7 +68,7 @@ public enum ExploreSurface: String, CaseIterable, Sendable {
                              "widget.seasonCountdown", "catalog.upcoming", "catalog.studios", "catalog.animeGenres"]
                 && hidden == ["catalog.topTen", "catalog.studios", "catalog.animeGenres"]
         case .reading: return hidden.isEmpty && order == catalog.map { ExploreRow.catalog($0).id }
-        case .discovery, .grid: return false
+        case .discovery, .grid, .phoneAnime, .phoneReading: return false
         }
     }
 }
@@ -50,7 +77,7 @@ public enum ExploreCatalogRow: String, CaseIterable, Sendable {
     case spotlight, directory, trending, seasonal, previousSeason, topAnime, upcoming
     case novels, manga, personal, gems, posterWall, formats, genres
     case readingTrending, rising, popular, topReading, newReleases, recentlyAdded
-    case studios, animeGenres, topTen, yourReading, stacks
+    case studios, animeGenres, topTen, yourReading, stacks, animeFormats
     public var title: String {
         switch self {
         case .spotlight: return "Picture on top"
@@ -78,6 +105,7 @@ public enum ExploreCatalogRow: String, CaseIterable, Sendable {
         case .recentlyAdded: return "Recently added"
         case .studios: return "Animation studios"
         case .animeGenres: return "Genres"
+        case .animeFormats: return "Kinds of shows"
         }
     }
     public var discoveryCategory: DiscoveryCategory? {
@@ -217,10 +245,30 @@ public struct ExplorePreferences: Equatable, Sendable {
                let size = ExploreCollectionSize(rawValue: entry.value) { result[row] = size }
         }
         widgetOptions = HomePreferences(saved: value?.widgets, mergesCompanion: false)
-        if usesDefaults && surface == .anime {
+        if usesDefaults && surface.shared == .anime {
             widgetOptions.setLayout(.compact, for: .seasonCountdown)
         }
         if usesDefaults { for feed in keptFeeds { if let id = feed.feedID { pinFeed(id) } } }
+    }
+    /// The iPhone's page for someone who had arranged the shared one: the widgets
+    /// they added and the rows they hid come along. Nil when nothing would change.
+    public static func phone(_ surface: ExploreSurface, from shared: ExplorePreferences) -> ExplorePreferences? {
+        var value = ExplorePreferences(surface: surface)
+        let start = value
+        for row in shared.order {
+            switch row {
+            case .widget(let section):
+                if value.order.contains(row) { value.setVisible(row, !shared.hidden.contains(row)); continue }
+                guard !shared.hidden.contains(row) else { continue }
+                value.addWidget(section, copying: shared.widgetOptions)
+            case .catalog(let catalog):
+                if shared.hidden.contains(row), !shared.surface.defaultHidden.contains(row) { value.setVisible(row, false) }
+                if catalog.supportsCardSize { value.setCardSize(shared.cardSize(for: catalog), for: catalog) }
+            case .feed: continue
+            }
+        }
+        value.cardSizes = value.cardSizes.filter { $0.value != .small }
+        return value == start ? nil : value
     }
     public func cardSize(for row: ExploreCatalogRow) -> ExploreCollectionSize { cardSizes[row] ?? .small }
     public mutating func setCardSize(_ size: ExploreCollectionSize, for row: ExploreCatalogRow) {

@@ -354,13 +354,10 @@ struct SpotlightHero<Open: View, Info: View>: View {
     @Binding var passed: Bool
     /// Where the rest of these titles are, after the last small cover.
     var more: SpotlightMore? = nil
-    /// Dots under a centered text instead of the small covers.
-    var dots = false
     /// The empty part of the picture, which opens the title.
     @ViewBuilder let open: (SpotlightTitle) -> Open
     @ViewBuilder let info: (SpotlightTitle) -> Info
     @EnvironmentObject private var store: AppStore
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(SeriesArtworkPreferences.bannerKey) private var bannerFallback = false
@@ -370,14 +367,14 @@ struct SpotlightHero<Open: View, Info: View>: View {
     private var current: SpotlightTitle? { titles.first { $0.id == selection } ?? titles.first }
     private var hasStrip: Bool { titles.count > 1 }
     /// From the last button to the picture's lower edge.
-    private var below: CGFloat { dots ? 10 : (hasStrip ? 54 : 20) }
+    private var below: CGFloat { hasStrip ? 54 : 20 }
     private var change: Animation { Spotlight.change(reduceMotion) }
 
     var body: some View {
         let current = self.current
         VStack(spacing: 0) {
             pager(current)
-            if hasStrip { if dots { pageDots(current) } else { strip(current) } }
+            if hasStrip { strip(current) }
         }
         .background(alignment: .top) { pictures(current) }
         .onGeometryChange(for: Bool.self) { [limit = Spotlight.header + 2 * viewport.top - height + below + textHeight] proxy in
@@ -399,7 +396,7 @@ struct SpotlightHero<Open: View, Info: View>: View {
                     let space = max(200, height - viewport.top - below)
                     VStack(alignment: .leading, spacing: 0) {
                         open(title).frame(maxWidth: .infinity, maxHeight: .infinity)
-                        info(title).frame(maxWidth: viewport.isWide && !dots ? 520 : .infinity, alignment: dots ? .center : .leading)
+                        info(title).frame(maxWidth: viewport.isWide ? 520 : .infinity, alignment: .leading)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { value in
                                 if title.id == self.current?.id, abs(value - textHeight) > 1 { withAnimation(change) { textHeight = value } }
                             }
@@ -414,21 +411,6 @@ struct SpotlightHero<Open: View, Info: View>: View {
         .scrollTargetBehavior(.paging).scrollPosition(id: $selection, anchor: .center)
         .scrollDisabled(titles.count < 2).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .modifier(SpotlightWrap(titles: titles.map(\.id)) { id in withAnimation(AppMotion.page(reduceMotion)) { selection = id } })
-    }
-    private func pageDots(_ current: SpotlightTitle?) -> some View {
-        let place = titles.firstIndex { $0.id == current?.id } ?? 0
-        return HStack(spacing: 6) {
-            ForEach(Array(titles.enumerated()), id: \.element.id) { index, _ in
-                Capsule().fill(Color.primary.opacity(index == place ? 1 : 0.4)).frame(width: index == place ? 20 : 7, height: 7)
-            }
-        }
-        .animation(change, value: place).frame(maxWidth: .infinity, minHeight: 20).padding(.top, 14)
-        .accessibilityElement(children: .ignore).accessibilityLabel("Featured titles").accessibilityValue("\(place + 1) of \(titles.count)")
-        .accessibilityAdjustableAction { direction in
-            let next = direction == .increment ? place + 1 : place - 1
-            if titles.indices.contains(next) { selection = titles[next].id }
-        }
-        .accessibilityIdentifier(identifier + "-dots")
     }
     private func strip(_ current: SpotlightTitle?) -> some View {
         ScrollViewReader { proxy in
@@ -460,9 +442,7 @@ struct SpotlightHero<Open: View, Info: View>: View {
     private func pictures(_ current: SpotlightTitle?) -> some View {
         ZStack(alignment: .top) {
             fill
-            if let current, dots, case .series = current.artwork {
-                glow(current.artwork).id(current.id).transition(.opacity)
-            } else if let current {
+            if let current {
                 SpotlightPicture(artwork: current.artwork, size: CGSize(width: max(1, viewport.width), height: height))
                     .id(current.id).transition(.opacity)
             }
@@ -476,13 +456,6 @@ struct SpotlightHero<Open: View, Info: View>: View {
         }
         .padding(.top, -viewport.top)
         .allowsHitTesting(false).accessibilityHidden(true)
-    }
-    /// Behind a cover that stands on the page by itself: light in its color.
-    @ViewBuilder private func glow(_ artwork: HomeArtwork) -> some View {
-        if let accent = SpotlightColor.remembered(artwork) {
-            RadialGradient(colors: [accent.backdrop.color.opacity(scheme == .dark ? 0.9 : 0.42), accent.backdrop.color.opacity(0)],
-                           center: UnitPoint(x: 0.5, y: 0.4), startRadius: 0, endRadius: max(viewport.width, height) * 0.62)
-        } else { Color.clear }
     }
     /// Into the page's color, dark enough behind the text for any picture.
     private var fade: some View {
@@ -562,13 +535,12 @@ struct SpotlightLogo {
 /// A show's name on the picture: its official logo when there is one that reads
 /// well on the page's color, otherwise the name in text.
 struct SpotlightShowText: View {
-    let kicker: String?
+    let kicker: String
     let show: Anime
     /// The space across.
     let width: CGFloat
     /// The title being shown, or one beside it. The others wait their turn.
     let near: Bool
-    var centered = false
     @EnvironmentObject private var store: AppStore
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var displayScale
@@ -583,14 +555,14 @@ struct SpotlightShowText: View {
         Group {
             if let logo {
                 let size = logo.size(width: min(340, width), height: textSize.isAccessibilitySize ? 130 : 104)
-                VStack(alignment: centered ? .center : .leading, spacing: 10) {
-                    if let kicker { SpotlightKicker(text: kicker) }
+                VStack(alignment: .leading, spacing: 10) {
+                    SpotlightKicker(text: kicker)
                     Image(decorative: logo.image, scale: displayScale).resizable().frame(width: size.width, height: size.height)
                         .shadow(color: .black.opacity(scheme == .dark ? 0.35 : 0), radius: 6, y: 2)
                         .accessibilityElement().accessibilityLabel(show.displayTitle).accessibilityValue(testValue)
-                }.padding(.bottom, 4).frame(maxWidth: .infinity, alignment: centered ? .center : .leading).transition(.opacity)
+                }.padding(.bottom, 4).frame(maxWidth: .infinity, alignment: .leading).transition(.opacity)
             } else {
-                SpotlightText(kicker: kicker, title: show.displayTitle, centered: centered).opacity(checked || SpotlightPictures.skipsNetwork ? 1 : 0).transition(.opacity)
+                SpotlightText(kicker: kicker, title: show.displayTitle).opacity(checked || SpotlightPictures.skipsNetwork ? 1 : 0).transition(.opacity)
             }
         }.task(id: near) { await load() }
     }
@@ -625,15 +597,14 @@ struct SpotlightShowText: View {
 struct SpotlightText: View {
     let kicker: String?
     let title: String
-    var centered = false
     /// Long titles take a smaller size, so three lines are enough.
     private var size: CGFloat { title.count <= 16 ? 38 : (title.count <= 34 ? 32 : 26) }
     var body: some View {
-        VStack(alignment: centered ? .center : .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 5) {
             if let kicker { SpotlightKicker(text: kicker) }
             Text(title).wideText(size, weight: .black, relativeTo: .largeTitle).lineLimit(3).minimumScaleFactor(0.7)
-                .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(centered ? .center : .leading)
-        }.dynamicTypeSize(...DynamicTypeSize.accessibility2).frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+                .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+        }.dynamicTypeSize(...DynamicTypeSize.accessibility2).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -641,15 +612,14 @@ struct SpotlightText: View {
 struct SpotlightPlaceholder: View {
     let viewport: SpotlightViewport
     let height: CGFloat
-    var centered = false
     var body: some View {
-        VStack(alignment: centered ? .center : .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 12) {
             Capsule().fill(Spotlight.panel).frame(width: 130, height: 12)
             RoundedRectangle(cornerRadius: 10).fill(Spotlight.panel).frame(width: 250, height: 36)
             Capsule().fill(Spotlight.panel).frame(width: 180, height: 12)
             Capsule().fill(Spotlight.panel).frame(maxWidth: 420).frame(height: 50)
         }.padding(.horizontal, viewport.inset).padding(.bottom, 20)
-            .frame(maxWidth: .infinity, minHeight: max(200, height - viewport.top), alignment: centered ? .bottom : .bottomLeading)
+            .frame(maxWidth: .infinity, minHeight: max(200, height - viewport.top), alignment: .bottomLeading)
             .accessibilityElement(children: .ignore).accessibilityLabel("Loading")
     }
 }

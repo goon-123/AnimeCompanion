@@ -85,4 +85,17 @@ final class DiscoveryPresentationTests: XCTestCase {
         XCTAssertEqual(unknown.discoveryStatus.tone, .neutral)
         XCTAssertEqual(notReported.discoveryStatus.tone, .neutral)
     }
+    func testSeveralFormatsAreAskedForTogetherUntilOneIsChosen() throws {
+        var filters = DiscoveryFilters(formats: ["OVA", "SPECIAL"])
+        XCTAssertEqual(filters.sort, .popularity)
+        guard case .strings(let formats)? = filters.variables(page: 1)["formats"] else { return XCTFail("No formats") }
+        XCTAssertEqual(formats, ["OVA", "SPECIAL"])
+        XCTAssertNil(filters.variables(page: 1)["format"])
+        filters.format = "TV"
+        XCTAssertTrue(filters.formats.isEmpty)
+        XCTAssertNil(filters.variables(page: 1)["formats"])
+        XCTAssertEqual(DiscoveryFilters(formats: ["MOVIE"]).format, "MOVIE")
+        let coded = try JSONEncoder().encode(QueryValue.strings(formats))
+        XCTAssertEqual(String(data: coded, encoding: .utf8), #"["OVA","SPECIAL"]"#)
+    }
 }

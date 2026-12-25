@@ -34,7 +34,9 @@ public struct DiscoveryFilters: Hashable, Sendable {
     public var genre: String?
     public var year: Int?
     public var season: AnimeSeason?
-    public var format: String?
+    public var format: String? { didSet { formats = [] } }
+    /// Several formats at once, such as OVAs and specials. Choosing one replaces them.
+    public private(set) var formats: [String] = []
     public var status: String?
     public var minimumScore = 0
     public var sort = DiscoverySort.popularity
@@ -58,6 +60,12 @@ public struct DiscoveryFilters: Hashable, Sendable {
         self.genre = genre
         sort = .popularity
     }
+    /// The most popular shows of one kind, or of a few that belong together.
+    public init(formats: [String]) {
+        self.init(category: .trending)
+        sort = .popularity
+        if formats.count == 1 { format = formats[0] } else { self.formats = formats }
+    }
     public func variables(page: Int) -> [String: QueryValue] {
         var result: [String: QueryValue] = ["page": .int(max(1, page)), "sort": .string(sort.rawValue)]
         let text = search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -66,6 +74,7 @@ public struct DiscoveryFilters: Hashable, Sendable {
         if let year { result["year"] = .int(year) }
         if let season { result["season"] = .string(season.rawValue) }
         if let format { result["format"] = .string(format) }
+        if !formats.isEmpty { result["formats"] = .strings(formats) }
         if let status { result["status"] = .string(status) }
         if minimumScore > 0 { result["minimumScore"] = .int(min(100, minimumScore) - 1) }
         return result

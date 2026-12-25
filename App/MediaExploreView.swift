@@ -15,11 +15,6 @@ struct MediaExploreView: View {
     @AppStorage(ExplorePageColor.anime) private var animeColor = ""
     @AppStorage(ExplorePageColor.reading) private var readingColor = ""
     @AppStorage(HomePageColor.storageKey) private var takesColor = true
-    /// The iPhone's part of Explore, and the one each catalog showed last.
-    @AppStorage(PhoneExploreTab.storageKey) private var savedTab = ""
-    @State private var keptTabs: [Bool: PhoneExploreTab] = [:]
-    /// Which layout the iPhone's mixed page customizes.
-    @State private var customizesReading = false
     @State private var visitedCatalogs = Set<String>()
     @State private var animePage = ExplorePageState()
     @State private var readingPage = ExplorePageState()
@@ -32,7 +27,6 @@ struct MediaExploreView: View {
     @State private var display = false
     private var design: ExploreDesign { ExploreDesign(preference: designValue) }
     private var written: Bool { mode == "written" }
-    private var tab: PhoneExploreTab { PhoneExploreTab.shown(saved: savedTab, written: written) }
 
     var body: some View {
         Group {
@@ -52,15 +46,7 @@ struct MediaExploreView: View {
         .appSettingsSheet(isPresented: $settings)
         .sheet(isPresented: $customizing) {
             AppNavigationStack {
-                let reading = PhoneDesign.isOn && tab == .all ? customizesReading : written
-                ExploreCustomizationView(surface: reading ? .reading : .anime).id(reading).toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { customizing = false } }
-                    if PhoneDesign.isOn && tab == .all {
-                        ToolbarItem(placement: .principal) {
-                            Picker("Page", selection: $customizesReading) { Text("Anime").tag(false); Text("Manga").tag(true) }.pickerStyle(.segmented).frame(width: 190)
-                        }
-                    }
-                }
+                ExploreCustomizationView(surface: written ? .readingPage : .animePage).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { customizing = false } } }
             }
         }
         .sheet(isPresented: $ratings) {
@@ -74,18 +60,17 @@ struct MediaExploreView: View {
     /// Once visited, both pages stay as they are, with their place kept.
     private var catalogs: some View {
         let page = written ? readingPage : animePage
-        let fill = ExplorePageColor.fill(page.accent, remembered: written ? readingColor : animeColor, takesColor: takesColor, dark: scheme == .dark)
+        let fill = PhoneDesign.isOn ? Theme.background : ExplorePageColor.fill(page.accent, remembered: written ? readingColor : animeColor, takesColor: takesColor, dark: scheme == .dark)
         return GeometryReader { geometry in
             let viewport = SpotlightViewport(geometry)
             ZStack {
                 if !written || visitedCatalogs.contains("anime") {
-                    ExploreView(viewport: viewport, page: $animePage, showSeasons: $seasons, showDisplay: $display, showDubFilters: $filters, reads: preferences.readingExplore,
-                                tab: PhoneDesign.isOn ? (written ? keptTabs[false] ?? .anime : tab) : nil, choose: choose) { customizing = true }
+                    ExploreView(viewport: viewport, page: $animePage, showSeasons: $seasons, showDisplay: $display, showDubFilters: $filters) { customizing = true }
                         .opacity(written ? 0 : 1).allowsHitTesting(!written).accessibilityHidden(written)
                         .environment(\.scenePhase, written ? .inactive : scenePhase)
                 }
                 if written || visitedCatalogs.contains("written") {
-                    MangaBakaExploreView(viewport: viewport, page: $readingPage, tab: PhoneDesign.isOn ? (written ? tab : keptTabs[true] ?? .manga) : nil) { customizing = true }
+                    MangaBakaExploreView(viewport: viewport, page: $readingPage) { customizing = true }
                         .opacity(written ? 1 : 0).allowsHitTesting(written).accessibilityHidden(!written)
                         .environment(\.scenePhase, written ? scenePhase : .inactive)
                 }
@@ -95,9 +80,9 @@ struct MediaExploreView: View {
         .onChange(of: mode) { _, value in visitedCatalogs.insert(value) }
         .overlay(alignment: .top) {
             SpotlightHeader(onPicture: page.hasPicture && !page.passed, fill: fill) {
-                if PhoneDesign.isOn { PhoneExploreTabs(tab: tab, choose: choose) } else { ExploreCatalogSwitch(mode: mode, change: switchMedia) }
+                if PhoneDesign.isOn { PhoneExploreTabs(written: written, change: switchMedia) } else { ExploreCatalogSwitch(mode: mode, change: switchMedia) }
             } actions: {
-                NavigationLink(value: ExploreSearchRoute(scope: PhoneDesign.isOn ? tab.searchScope : (written ? .manga : .catalogs))) { SpotlightHeaderIcon(symbol: "magnifyingglass") }
+                NavigationLink(value: ExploreSearchRoute(scope: written ? .manga : .catalogs)) { SpotlightHeaderIcon(symbol: "magnifyingglass") }
                     .buttonStyle(.plain).accessibilityLabel("Search").accessibilityIdentifier(written ? "explore-search" : "unified-explore-search")
                 options
             }
@@ -117,7 +102,6 @@ struct MediaExploreView: View {
                 Button("Dub filters", systemImage: "mic") { filters = true }
                 Button("Browse seasons", systemImage: "calendar") { seasons = true }
                 Button("Display options", systemImage: "rectangle.grid.2x2") { display = true }
-                if PhoneDesign.isOn && tab == .all { Button("Content ratings", systemImage: "checkmark.shield") { ratings = true } }
             }
             Divider()
             Button("Customize Explore", systemImage: "slider.horizontal.3") { customizing = true }
@@ -130,12 +114,6 @@ struct MediaExploreView: View {
             Image(systemName: "magnifyingglass").font(.system(size: 21, weight: .semibold)).frame(width: 48, height: 48)
                 .contentShape(Circle()).floatingHeaderGlass(in: Circle())
         }.buttonStyle(.plain).accessibilityLabel("Search").accessibilityIdentifier("unified-explore-search")
-    }
-    private func choose(_ next: PhoneExploreTab) {
-        keptTabs[tab.written] = tab
-        let changesCatalog = next.written != tab.written
-        savedTab = next.rawValue
-        if changesCatalog { switchMedia() }
     }
     private func switchMedia() {
         var transaction = Transaction(animation: nil); transaction.disablesAnimations = true

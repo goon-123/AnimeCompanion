@@ -74,7 +74,7 @@ final class ExploreLayoutTests: XCTestCase {
         XCTAssertEqual(restored, explore)
         XCTAssertEqual(home.saved, homeSaved)
         XCTAssertFalse(ExplorePreferences(surface: .discovery).hasWidgets)
-        XCTAssertEqual(Set(ExploreSurface.allCases.map(\.storageKey)).count, 4)
+        XCTAssertEqual(Set(ExploreSurface.allCases.map(\.storageKey)).count, 6)
         XCTAssertFalse(ExploreSurface.allCases.map(\.storageKey).contains(HomePreferences.storageKey))
     }
     func testHideAllRetainsAddedWidgetsAndUnhidingDoesNotMoveThemOrOverwriteOptions() {
@@ -127,5 +127,44 @@ final class ExploreLayoutTests: XCTestCase {
         explore.addWidget(.featureLinks, copying: home)
         XCTAssertEqual(explore.widgetOptions.shortcuts[0], .library)
         XCTAssertEqual(home.shortcuts[0], .community)
+    }
+    func testPhonePagesStartInTheirOwnOrderAndKeepNoFeeds() {
+        let reading = ExplorePreferences(surface: .phoneReading)
+        XCTAssertEqual(reading.visible, [.formats, .stacks, .yourReading, .personal, .newReleases, .recentlyAdded, .topReading, .popular, .readingTrending, .genres].map(ExploreRow.catalog))
+        XCTAssertEqual(reading.hidden, [.catalog(.rising), .catalog(.gems)])
+        let anime = ExplorePreferences(surface: .phoneAnime)
+        XCTAssertEqual(anime.visible, [.catalog(.animeFormats), .catalog(.topTen), .catalog(.seasonal), .widget(.seasonCountdown), .catalog(.upcoming), .catalog(.topAnime),
+                                       .catalog(.animeGenres), .catalog(.studios)])
+        for surface in [ExploreSurface.phoneAnime, .phoneReading] {
+            var value = ExplorePreferences(surface: surface)
+            value.pinFeed(UUID())
+            XCTAssertTrue(value.feeds.isEmpty)
+            value.move(.catalog(surface.catalog[0]), by: 1)
+            value.setVisible(.catalog(surface.catalog[1]), false)
+            XCTAssertEqual(ExplorePreferences(surface: surface, saved: value.saved), value)
+        }
+        XCTAssertEqual(ExploreSurface.phoneReading.title(.catalog(.topReading)), "Highest rated")
+        XCTAssertEqual(ExploreSurface.reading.title(.catalog(.topReading)), "Top rated reads")
+    }
+    func testPhonePagesTakeAddedWidgetsAndHiddenRowsFromTheSharedOnes() {
+        XCTAssertNil(ExplorePreferences.phone(.phoneReading, from: ExplorePreferences(surface: .reading)))
+        XCTAssertNil(ExplorePreferences.phone(.phoneAnime, from: ExplorePreferences(surface: .anime)))
+        var home = HomePreferences(); home.setLayout(.compact, for: .news)
+        var reading = ExplorePreferences(surface: .reading)
+        reading.addWidget(.news, copying: home)
+        reading.setVisible(.catalog(.stacks), false)
+        reading.pinFeed(UUID())
+        let phone = ExplorePreferences.phone(.phoneReading, from: reading)
+        XCTAssertEqual(phone?.order.last, .widget(.news))
+        XCTAssertEqual(phone?.widgetOptions.layout(for: .news), .compact)
+        XCTAssertEqual(phone?.hidden, [.catalog(.stacks), .catalog(.rising), .catalog(.gems)])
+        XCTAssertEqual(phone?.feeds, [])
+        var anime = ExplorePreferences(surface: .anime)
+        anime.setVisible(.widget(.seasonCountdown), false)
+        anime.setCardSize(.large, for: .studios)
+        let shows = ExplorePreferences.phone(.phoneAnime, from: anime)
+        XCTAssertEqual(shows?.visible.contains(.widget(.seasonCountdown)), false)
+        XCTAssertEqual(shows?.cardSize(for: .studios), .large)
+        XCTAssertEqual(anime, ExplorePreferences(surface: .anime, saved: anime.saved))
     }
 }
