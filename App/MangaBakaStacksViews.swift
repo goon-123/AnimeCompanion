@@ -292,14 +292,19 @@ private struct StackFan: View {
                             .background(Theme.accent, in: Circle()).accessibilityLabel("Saved")
                     }
                 }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(stack.displayTitle).font(.callout.weight(.bold)).lineLimit(2, reservesSpace: true)
-                Text([stack.entryCount == 1 ? "1 title" : "\(stack.entryCount.formatted()) titles", stackByline(stack)].joined(separator: ", "))
-                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
-                if stack.isSpoiler { Label("Spoilers", systemImage: "eye.slash").font(.footnote).foregroundStyle(.secondary) }
-            }.multilineTextAlignment(.leading)
+            // Always as tall as two lines and a count, so the row never changes height.
+            VStack(alignment: .leading, spacing: 2) { Text("A\nA").font(.callout.weight(.bold)); Text("A").font(.subheadline) }.hidden()
+                .frame(width: Self.width, alignment: .leading).overlay(alignment: .topLeading) { words }
         }.frame(width: Self.width, alignment: .topLeading).foregroundStyle(.primary).contentShape(Rectangle())
             .accessibilityElement(children: .combine)
+    }
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(stack.displayTitle).font(.callout.weight(.bold)).lineLimit(2)
+            Text([stack.entryCount == 1 ? "1 title" : "\(stack.entryCount.formatted()) titles", stackByline(stack)].joined(separator: ", "))
+                .font(.subheadline).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
+            if stack.isSpoiler { Label("Spoilers", systemImage: "eye.slash").font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
+        }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
     }
 }
 private struct StackFanCover: View {

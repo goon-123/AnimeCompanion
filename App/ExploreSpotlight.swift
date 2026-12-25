@@ -137,7 +137,7 @@ struct SpotlightRating: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: "star.fill").font(.caption2).foregroundStyle(Spotlight.star).accessibilityHidden(true)
-            Text(score, format: .number.precision(.fractionLength(1))).monospacedDigit()
+            Text(score, format: .number.precision(.fractionLength(1))).monospacedDigit().fixedSize()
         }.accessibilityElement(children: .ignore).accessibilityLabel("Rated \(score.formatted(.number.precision(.fractionLength(1)))) out of 10")
     }
 }

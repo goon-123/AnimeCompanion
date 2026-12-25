@@ -154,7 +154,11 @@ private struct DownloadsPage: View {
     }
     private func artwork(_ item: OfflineDownload) -> HomeArtwork { .anime(shows.anime(item, store: store)) }
     private func findColor(_ item: OfflineDownload?) async {
-        guard let item else { if accent != nil { accent = nil }; return }
+        guard let item else {
+            // A search or a filter only hides the picture; the page keeps its color.
+            if accent != nil, !downloads.items.contains(where: { $0.state == .downloading || $0.state == .preparing }) { accent = nil }
+            return
+        }
         let found = await SpotlightColor.find(artwork(item), extensions: extensions)
         guard !Task.isCancelled, accent != found else { return }
         accent = found

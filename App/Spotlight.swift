@@ -126,9 +126,19 @@ struct SpotlightRound: View {
     var body: some View {
         Image(systemName: symbol).font(.system(size: size * 0.36, weight: .semibold)).foregroundStyle(onArtwork ? Color.white : Color.primary)
             .frame(width: size, height: size)
-            .background(onArtwork ? Color.black.opacity(0.45) : Color.primary.opacity(0.16), in: Circle())
-            .overlay { if onArtwork { Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1) } }
+            .background { if onArtwork { SpotlightGlass(shape: Circle()) } else { Circle().fill(Color.primary.opacity(0.16)) } }
             .contentShape(Circle())
+    }
+}
+
+/// Dark glass under a button on a picture: it blurs what is behind it, so a
+/// title scrolling past never mixes with the button's own words.
+struct SpotlightGlass<Glass: InsettableShape>: View {
+    let shape: Glass
+    var body: some View {
+        shape.fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
+            .overlay { shape.fill(.black.opacity(0.35)) }
+            .overlay { shape.strokeBorder(.white.opacity(0.18), lineWidth: 1) }
     }
 }
 

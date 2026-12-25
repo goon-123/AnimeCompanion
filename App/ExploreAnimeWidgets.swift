@@ -103,20 +103,20 @@ private struct TopTenTile: View {
     let rank: Int
     let width: CGFloat
     @EnvironmentObject private var store: AppStore
-    private var height: CGFloat { width * 1.45 }
     private var numeral: CGFloat { width * (rank > 9 ? 0.82 : 0.45) }
     var body: some View {
         AnimeLink(id: anime.id, preview: anime) {
             VStack(alignment: .trailing, spacing: 9) {
-                ZStack(alignment: .bottomLeading) {
-                    Text("\(rank)").font(.system(size: width * 1.55, weight: .black).width(.condensed)).tracking(rank > 9 ? -width * 0.09 : 0)
-                        .foregroundStyle(Color(red: 1, green: 0.62, blue: 0.33)).fixedSize()
-                        // Its foot stands on the cover's lower edge.
-                        .alignmentGuide(.bottom) { $0[.lastTextBaseline] }
-                        .accessibilityHidden(true)
-                    HomeCover(artwork: .anime(anime), width: width).overlay(alignment: .bottomLeading) { status }
-                        .shadow(color: .black.opacity(0.4), radius: 9, x: -4).padding(.leading, numeral)
-                }.frame(width: width + numeral, height: height, alignment: .bottomLeading)
+                HomeCover(artwork: .anime(anime), width: width).overlay(alignment: .bottomLeading) { status }
+                    .shadow(color: .black.opacity(0.4), radius: 9, x: -4).padding(.leading, numeral)
+                    // Behind the cover, so the number's own line height moves nothing.
+                    .background(alignment: .bottomLeading) {
+                        Text("\(rank)").font(.system(size: width * 1.55, weight: .black).width(.condensed)).tracking(rank > 9 ? -width * 0.09 : 0)
+                            .foregroundStyle(Color(red: 1, green: 0.62, blue: 0.33)).fixedSize()
+                            // Its foot stands on the cover's lower edge.
+                            .alignmentGuide(.bottom) { $0[.lastTextBaseline] }
+                            .accessibilityHidden(true)
+                    }.frame(width: width + numeral)
                 SpotlightTileText(title: anime.displayTitle) { ShowFacts(anime: anime) }.frame(width: width)
             }.foregroundStyle(.primary).contentShape(Rectangle())
         }.buttonStyle(.plain).contextMenu { ShowMenu(anime: anime) }

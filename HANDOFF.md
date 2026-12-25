@@ -1,3 +1,23 @@
+## The new design: Home, Explore, My Library and Downloads (0.62.83, build 238)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- `App/Spotlight.swift` is the shared kit: `SpotlightHero` (the picture),
+  `SpotlightHeader`, chips, pills, panels and page color. Home (`HomeSpotlight`),
+  Explore (`ExploreView`, `ReadingExploreView`) and `DownloadsView` use it.
+- My Library: `LibraryPage` (frame and floating buttons), `LibraryBar` (part,
+  statuses, search), `LibraryControls` (the sheet), `LibraryTiles` and
+  `CoverWallView` (tiles). Caption words are in Core's `CoverCaption`.
+- `DesignUpdate` runs once (`design.update.238`): Explore goes to Spotlight and My
+  Library to covers. Arranged Home and Explore pages are left alone.
+- Set an accessibility identifier before `.safeAreaInset`: after it, the inset's own
+  buttons lose their names.
+- `DesignTourUITests` takes real screenshots of every page. Run it with
+  `show_screens=true` and read them with `scripts/read-screens.py`.
+- Gone: `FeaturedAnimeCarousel`, `SpotlightLoop`, `SpotlightTitlePresentation`.
+
+---
+
 ## Local without the search card (0.62.82, build 237)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

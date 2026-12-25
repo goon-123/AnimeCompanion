@@ -34,10 +34,11 @@ struct LibraryControls: View {
                 }.id(section).padding(.horizontal, Spotlight.margin).padding(.top, 22).padding(.bottom, 34)
                     .frame(maxWidth: 700).frame(maxWidth: .infinity)
             }
+            // Before the heading joins it, so the heading's buttons keep their own names.
+            .accessibilityIdentifier("library-controls-page")
             .safeAreaInset(edge: .top, spacing: 0) { heading }
             .background(Theme.surface.ignoresSafeArea())
             .navigationTitle("Library controls").navigationBarTitleDisplayMode(.inline).toolbar(.hidden, for: .navigationBar)
-            .accessibilityIdentifier("library-controls-page")
         }
         .presentationDetents([Self.half, .large], selection: $detent).presentationDragIndicator(.visible).presentationCornerRadius(30)
         .presentationBackgroundInteraction(.enabled(upThrough: Self.half)).presentationContentInteraction(.scrolls)

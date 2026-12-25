@@ -151,13 +151,13 @@ private struct LibraryCoverHeader: View {
         .accessibilityElement(children: .contain).accessibilityLabel("My Library")
     }
     private func glass(_ shape: some InsettableShape) -> some View {
-        shape.fill(.black.opacity(0.45)).overlay { shape.strokeBorder(.white.opacity(0.18), lineWidth: 1) }
+        SpotlightGlass(shape: shape)
     }
     private var shade: some View {
         let color = scheme == .dark ? Color.black : Theme.background
         return Color.clear.overlay(alignment: .top) {
-            LinearGradient(stops: [.init(color: color.opacity(scheme == .dark ? 0.55 : 0.88), location: 0),
-                                   .init(color: color.opacity(scheme == .dark ? 0.30 : 0.55), location: 0.45), .init(color: color.opacity(0), location: 1)],
+            LinearGradient(stops: [.init(color: color.opacity(scheme == .dark ? 0.78 : 0.9), location: 0),
+                                   .init(color: color.opacity(scheme == .dark ? 0.52 : 0.6), location: 0.42), .init(color: color.opacity(0), location: 1)],
                            startPoint: .top, endPoint: .bottom).frame(height: 132)
         }.allowsHitTesting(false).accessibilityHidden(true)
     }

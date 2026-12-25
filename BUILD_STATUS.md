@@ -1,3 +1,44 @@
+## The new design: Home, Explore, My Library and Downloads (0.62.83, build 238)
+
+Everything in builds 227 to 237, plus the changes below. Not on main until it's
+approved.
+
+IPA: building
+UI tests: being moved to the new pages. The page tour (real screenshots of every
+page) passed on iPhone for Home, Edit Home, Explore and Downloads. iPad is next.
+
+- **Home and Explore** open with one large picture that colors the page, with the
+  other titles as small covers under it. Swipe the picture or tap a cover.
+- **Home**: Continue watching and Continue reading share the picture. The buttons
+  under it start the episode or chapter. Every widget is still there; the
+  slider button opens Edit Home, a list to show, hide and arrange them.
+- **Explore**: Anime and Manga & Novels are two words at the top. Filters, seasons,
+  sources, feeds, Stacks and Customize Explore are in the "..." menu or on the page.
+  "Explore design" there still offers the two other designs.
+- **My Library** is a wall of covers in all four parts, titles and progress on the
+  covers. The button at the bottom left changes the part, the words beside it the
+  status. The button at the top right has everything else: covers per row, list,
+  order, filters, what a cover shows, tools and settings.
+- **Downloads** follows Home: the episode coming in is the picture, with its
+  percentage, and finished episodes are grouped by show.
+- **New**: a bell on upcoming episodes reminds you when one airs.
+- Home and Explore pages that were already arranged keep their rows and order.
+
+### Checklist
+
+1. Home: swipe the picture, play an episode, open a chapter, tap the check mark.
+2. Home, slider button: hide, move and add a widget, then Restore the default Home.
+3. Explore, Anime: swipe past the last title, add one to your list, use the chips.
+4. Explore, Manga & Novels: Search all sources, Create a feed, open a Stack.
+5. My Library: all four parts, change status, search, open a series and go back.
+6. My Library, top right button: covers per row, Show as a list, order, filters.
+7. My Library, Local: continue reading, categories, Select, Import, Migrate.
+8. Downloads: start, pause, resume and play one; open an MKV in another player.
+9. The bell on an upcoming episode asks for notifications once and stays on.
+10. Light appearance and another accent color still look right.
+
+---
+
 ## Local without the search card (0.62.82, build 237)
 
 Everything in builds 227 to 236, plus the change below. Not on main until it's
