@@ -204,50 +204,34 @@ struct MangaBakaStacksShelf: View {
     @EnvironmentObject private var preferences: AppStore
     private var saved = SavedMangaBakaStacks()
     @State private var stacks: [MangaBakaStack] = []
-    /// Starts true: before the first load the row shows card-sized
-    /// placeholders, never "No stacks match your content settings."
+    /// Starts true: before the first load the row shows stack-sized
+    /// placeholders, never "No stacks match your content ratings."
     @State private var loading = true
     @State private var error: String?
     @State private var retry = 0
     var body: some View {
         let savedIDs = saved.ids
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                NavigationLink(value: MangaBakaStacksRoute()) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("MangaBaka Stacks").font(.title2.bold())
-                        Text("Lists curated by readers and staff").font(.caption).foregroundStyle(.secondary)
-                    }
-                }.buttonStyle(.plain).accessibilityLabel("Open MangaBaka Stacks")
-                Spacer()
-                NavigationLink(value: MangaBakaStacksRoute()) {
-                    Label("See all", systemImage: "chevron.right").font(.subheadline).labelStyle(.titleAndIcon)
-                }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityIdentifier("explore-stacks-see-all")
-            }.padding(.horizontal, 20)
+            HomeWidgetHeader(title: "Stacks", detail: "Reading lists made by MangaBaka members") {
+                NavigationLink(value: MangaBakaStacksRoute()) { SpotlightLink(title: "See all") }.buttonStyle(.plain)
+                    .accessibilityLabel("See all MangaBaka Stacks").accessibilityIdentifier("explore-stacks-see-all")
+            }
             if !stacks.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 14) {
-                        ForEach(stacks) { stack in
-                            NavigationLink(value: MangaBakaStackRoute(stack: stack)) {
-                                MangaBakaStackCard(stack: stack, saved: savedIDs.contains(stack.id), width: 212)
-                            }.buttonStyle(.plain)
-                                .contextMenu { StackActions(stack: stack, saved: savedIDs.contains(stack.id)) { saved.toggle(stack) } }
-                                .accessibilityIdentifier("stack-card-\(stack.id)")
-                        }
-                    }.padding(.horizontal, 20)
+                HomeShelf(spacing: 16) {
+                    ForEach(stacks) { stack in
+                        NavigationLink(value: MangaBakaStackRoute(stack: stack)) { StackFan(stack: stack, saved: savedIDs.contains(stack.id)) }.buttonStyle(.plain)
+                            .contextMenu { StackActions(stack: stack, saved: savedIDs.contains(stack.id)) { saved.toggle(stack) } }
+                            .accessibilityIdentifier("stack-card-\(stack.id)")
+                    }
                 }
             } else if loading {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 14) {
-                        ForEach(0..<4, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: SeriesCardStyle.cornerRadius(.full), style: .continuous).fill(Theme.surface).frame(width: 212, height: 250)
-                        }
-                    }.padding(.horizontal, 20)
-                }.disabled(true).accessibilityLabel("Loading stacks")
+                HomeShelf(spacing: 16) {
+                    ForEach(0..<4, id: \.self) { _ in RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Spotlight.panel).frame(width: StackFan.width, height: 232) }
+                }.allowsHitTesting(false).accessibilityElement(children: .ignore).accessibilityLabel("Loading stacks")
             } else if let error {
-                NoticeView(message: error) { retry += 1 }.padding(.horizontal, 20)
+                NoticeView(message: error) { retry += 1 }
             } else {
-                Text("No stacks match your content settings.").font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 20)
+                Text("No stacks match your content ratings.").font(.subheadline).foregroundStyle(.secondary)
             }
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier("explore-stacks")
@@ -277,6 +261,55 @@ struct MangaBakaStacksShelf: View {
             // Stacks already shown stay; only an empty row shows the failure.
             if stacks.isEmpty { self.error = error.localizedDescription }
         }
+    }
+}
+
+/// A stack as three of its covers leaning on each other.
+private struct StackFan: View {
+    static let width: CGFloat = 196
+    let stack: MangaBakaStack
+    let saved: Bool
+    private struct Place { let width: CGFloat; let angle: Double; let x: CGFloat }
+    private static let places = [Place(width: 106, angle: -3, x: 6), Place(width: 98, angle: 5, x: 54), Place(width: 92, angle: 8, x: 91)]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ZStack(alignment: .bottomLeading) {
+                if stack.covers.isEmpty {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Spotlight.panel).frame(width: 106, height: 154)
+                        .overlay { Image(systemName: "square.stack.3d.up").font(.title2).foregroundStyle(.secondary) }.padding(.leading, 6)
+                }
+                // Back to front: the first cover stands in front.
+                ForEach(Array(zip(stack.covers.prefix(3), Self.places).enumerated()).reversed(), id: \.offset) { _, pair in
+                    StackFanCover(cover: pair.0, width: pair.1.width).rotationEffect(.degrees(pair.1.angle), anchor: .bottom).offset(x: pair.1.x)
+                }
+            }.frame(width: Self.width, height: 168, alignment: .bottomLeading)
+                // One flattened layer, instead of three tilted covers with
+                // shadows drawn again while the row scrolls.
+                .drawingGroup()
+                .overlay(alignment: .topTrailing) {
+                    if saved {
+                        Image(systemName: "bookmark.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent).frame(width: 26, height: 26)
+                            .background(Theme.accent, in: Circle()).accessibilityLabel("Saved")
+                    }
+                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(stack.displayTitle).font(.callout.weight(.bold)).lineLimit(2, reservesSpace: true)
+                Text([stack.entryCount == 1 ? "1 title" : "\(stack.entryCount.formatted()) titles", stackByline(stack)].joined(separator: ", "))
+                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
+                if stack.isSpoiler { Label("Spoilers", systemImage: "eye.slash").font(.footnote).foregroundStyle(.secondary) }
+            }.multilineTextAlignment(.leading)
+        }.frame(width: Self.width, alignment: .topLeading).foregroundStyle(.primary).contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+    }
+}
+private struct StackFanCover: View {
+    let cover: MangaBakaStackCover
+    let width: CGFloat
+    var body: some View {
+        ArtworkImage(url: cover.thumbnailURL, pointSize: width) { $0.resizable().scaledToFill() } placeholder: {
+            ZStack { Theme.surface; Image(systemName: "book.closed").foregroundStyle(.secondary) }
+        }.frame(width: width, height: width * 1.45).clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .shadow(color: .black.opacity(0.4), radius: 8, y: 5).accessibilityHidden(true)
     }
 }
 

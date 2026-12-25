@@ -172,72 +172,114 @@ private struct ExploreWidgetPicker: View {
     }
 }
 
-/// Catalog rows and Home widgets share a single saved order on each surface.
-struct ExploreRows<Content: View>: View {
+/// Catalog rows, Home widgets and pinned feeds in the one saved order of a page.
+/// On the anime and the manga page the picture stands above them, and lists next
+/// to each other share one place; the other two designs show every row by itself.
+struct ExploreRows<Controls: View, Content: View>: View {
     let surface: ExploreSurface
     @AppStorage private var saved: String
     @Environment(\.exploreWidgetActivation) private var activationID
     let refreshID: Int
     let widgetInset: CGFloat
-    let content: (ExploreCatalogRow) -> Content
+    /// Rows with nothing to show right now: they take no space.
+    let unavailable: Set<ExploreCatalogRow>
+    let controls: () -> Controls
+    let content: ([ExploreCatalogRow]) -> Content
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
     @State private var editor: DiscoveryFeedEditorRequest?
     @State private var width: CGFloat = 0
-    init(surface: ExploreSurface, refreshID: Int, widgetInset: CGFloat = 0, @ViewBuilder content: @escaping (ExploreCatalogRow) -> Content) {
-        self.surface = surface; self.refreshID = refreshID; self.widgetInset = widgetInset; self.content = content
+    /// `controls` stand right under the picture, after a season countdown that is one line there.
+    init(surface: ExploreSurface, refreshID: Int, widgetInset: CGFloat = 0, unavailable: Set<ExploreCatalogRow> = [],
+         @ViewBuilder controls: @escaping () -> Controls, @ViewBuilder content: @escaping ([ExploreCatalogRow]) -> Content) {
+        self.surface = surface; self.refreshID = refreshID; self.widgetInset = widgetInset; self.unavailable = unavailable
+        self.controls = controls; self.content = content
         _saved = AppStorage(wrappedValue: "", surface.storageKey)
     }
     private var preferences: ExplorePreferences { ExplorePreferences(surface: surface, saved: saved) }
     private var widgetOptions: Binding<String> {
         Binding(get: { preferences.widgetOptions.saved }, set: { json in update { $0.widgetOptions = HomePreferences(saved: json) } })
     }
+    private func blocks(_ preferences: ExplorePreferences, _ feeds: DiscoveryFeeds) -> [ExploreBlock] {
+        let known = Set(feeds.items.map(\.id))
+        let blocks = surface.hasPicture ? preferences.blocks(feeds: known) : preferences.visible(feeds: known).map { ExploreBlock([$0]) }
+        return unavailable.isEmpty ? blocks : blocks.filter { !$0.rows.allSatisfy { row in if case .catalog(let value) = row { return unavailable.contains(value) }; return false } }
+    }
     var body: some View {
-        let feeds = DiscoveryFeeds(saved: savedFeeds)
-        let rows = preferences.visible(feeds: Set(feeds.items.map(\.id)))
-        LazyVStack(alignment: .leading, spacing: 26) {
-            ForEach(rows) { row in
-                rowContent(row, feeds: feeds).contextMenu {
-                    if let id = row.feedID, let feed = feeds[id] {
-                        DiscoveryFeedMenu(feed: feed) { editor = .edit(feed) }
-                        Divider()
-                    }
-                    if case .catalog(let catalog) = row, catalog.supportsCardSize {
-                        Picker("Card size", selection: Binding(get: { preferences.cardSize(for: catalog) }, set: { size in update { $0.setCardSize(size, for: catalog) } })) {
-                            ForEach(ExploreCollectionSize.allCases) { size in Text(size.title).tag(size) }
-                        }
-                    }
-                    Button("Move up", systemImage: "arrow.up") { update { $0.move(row, by: -1) } }.disabled(rows.first == row)
-                    Button("Move down", systemImage: "arrow.down") { update { $0.move(row, by: 1) } }.disabled(rows.last == row)
-                    if let id = row.feedID {
-                        // A feed is unpinned from every Explore layout at once.
-                        Button("Unpin feed", systemImage: "pin.slash") { DiscoveryFeedPins.setExplore(id, false) }
-                    } else {
-                        Button("Hide row", systemImage: "eye.slash") { update { $0.setVisible(row, false) } }
-                    }
-                }.accessibilityIdentifier(ifPresent: row.feedID == nil ? "explore-row-" + row.id : nil)
+        let feeds = DiscoveryFeeds(saved: savedFeeds), preferences = self.preferences
+        let blocks = self.blocks(preferences, feeds)
+        let leads = blocks.first?.rows == [.widget(.seasonCountdown)] && preferences.widgetOptions.layout(for: .seasonCountdown) == .compact
+        LazyVStack(alignment: .leading, spacing: surface.hasPicture ? Spotlight.gap : 26) {
+            if surface.hasPicture {
+                VStack(alignment: .leading, spacing: 22) {
+                    if leads, let block = blocks.first { row(block, feeds: feeds, preferences: preferences, blocks: blocks) }
+                    controls()
+                }
             }
-            if rows.isEmpty {
+            ForEach(leads ? Array(blocks.dropFirst()) : blocks) { block in row(block, feeds: feeds, preferences: preferences, blocks: blocks) }
+            if preferences.visible.isEmpty {
                 ContentUnavailableView("Make Explore yours", systemImage: "rectangle.stack.badge.plus",
-                    description: Text("Use Customize Explore above to show catalog rows or add Home widgets."))
+                    description: Text("Use Customize Explore to show catalog rows or add Home widgets."))
                     .accessibilityIdentifier("explore-empty-layout")
             }
         }.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .discoveryFeedEditor($editor)
     }
-    @ViewBuilder private func rowContent(_ row: ExploreRow, feeds: DiscoveryFeeds) -> some View {
-        switch row {
-        case .catalog(let row): content(row).environment(\.exploreCollectionSize, preferences.cardSize(for: row))
-        case .widget(let section):
+    private func row(_ block: ExploreBlock, feeds: DiscoveryFeeds, preferences: ExplorePreferences, blocks: [ExploreBlock]) -> some View {
+        let feedID = block.rows.first?.feedID
+        return blockContent(block, feeds: feeds, preferences: preferences).contextMenu {
+            if let feedID, let feed = feeds[feedID] {
+                DiscoveryFeedMenu(feed: feed) { editor = .edit(feed) }
+                Divider()
+            }
+            ForEach(block.rows) { row in
+                if case .catalog(let catalog) = row, catalog.supportsCardSize {
+                    Picker(surface.hasPicture ? "Size" : "Card size", selection: Binding(get: { preferences.cardSize(for: catalog) }, set: { size in update { $0.setCardSize(size, for: catalog) } })) {
+                        ForEach(ExploreCollectionSize.allCases) { size in Text(size.title).tag(size) }
+                    }
+                }
+            }
+            Button("Move up", systemImage: "arrow.up") { move(block, by: -1) }.disabled(blocks.first == block)
+            Button("Move down", systemImage: "arrow.down") { move(block, by: 1) }.disabled(blocks.last == block)
+            if let feedID {
+                // A feed is unpinned from every Explore layout at once.
+                Button("Unpin feed", systemImage: "pin.slash") { DiscoveryFeedPins.setExplore(feedID, false) }
+            } else if block.rows.count > 1 {
+                Menu("Hide", systemImage: "eye.slash") {
+                    ForEach(block.rows) { row in Button(row.title) { update { $0.setVisible(row, false) } } }
+                }
+            } else {
+                Button("Hide row", systemImage: "eye.slash") { update { value in block.rows.forEach { value.setVisible($0, false) } } }
+            }
+        }.accessibilityIdentifier(ifPresent: feedID == nil ? "explore-row-" + block.id : nil)
+    }
+    @ViewBuilder private func blockContent(_ block: ExploreBlock, feeds: DiscoveryFeeds, preferences: ExplorePreferences) -> some View {
+        switch block.rows.first {
+        case .catalog(let first)?:
+            content(block.rows.compactMap { if case .catalog(let row) = $0 { return row }; return nil })
+                .environment(\.exploreCollectionSize, preferences.cardSize(for: first))
+        case .widget(let section)?:
             HomeWidgetContent(section: section, saved: widgetOptions, refreshID: refreshID, activationID: activationID)
                 // Widgets fit the width they get; artwork keeps Explore's own size.
                 .environment(\.homeVisuals, HomeVisualMetrics(availableWidth: max(0, width - widgetInset * 2)))
                 .environment(\.homeShelfInset, widgetInset)
                 .padding(.horizontal, widgetInset)
-        case .feed(let id):
+        case .feed(let id)?:
             if let feed = feeds[id] { DiscoveryFeedSection(feed: feed, inset: widgetInset, hostMenu: true) }
+        case nil: EmptyView()
+        }
+    }
+    private func move(_ block: ExploreBlock, by offset: Int) {
+        let known = Set(DiscoveryFeeds(saved: savedFeeds).items.map(\.id)), paged = surface.hasPicture
+        update { value in
+            if paged { value.move(block, by: offset, feeds: known) } else if let row = block.rows.first { value.move(row, by: offset) }
         }
     }
     private func update(_ change: (inout ExplorePreferences) -> Void) { var value = preferences; change(&value); saved = value.saved }
+}
+extension ExploreRows where Controls == EmptyView {
+    init(surface: ExploreSurface, refreshID: Int, widgetInset: CGFloat = 0, @ViewBuilder content: @escaping ([ExploreCatalogRow]) -> Content) {
+        self.init(surface: surface, refreshID: refreshID, widgetInset: widgetInset, controls: { EmptyView() }, content: content)
+    }
 }
 
 private struct ExploreWidgetActivationKey: EnvironmentKey { static let defaultValue = 0 }

@@ -89,11 +89,13 @@ struct SpotlightLink: View {
 struct SpotlightChip: View {
     let title: String
     var symbol: String? = nil
+    /// The symbol's own color.
+    var tint: Color? = nil
     var selected = false
     var opensMenu = false
     var body: some View {
         HStack(spacing: 7) {
-            if let symbol { Image(systemName: symbol).imageScale(.small) }
+            if let symbol { Image(systemName: symbol).imageScale(.small).foregroundStyle(selected ? AnyShapeStyle(.foreground) : AnyShapeStyle(tint ?? .primary)) }
             Text(title).lineLimit(1)
             if opensMenu { Image(systemName: "chevron.down").font(.caption2.weight(.bold)).accessibilityHidden(true) }
         }.font(.subheadline.weight(.semibold)).padding(.horizontal, 15).frame(minHeight: 44)

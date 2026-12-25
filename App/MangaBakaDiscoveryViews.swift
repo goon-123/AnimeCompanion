@@ -239,13 +239,15 @@ struct MangaBakaBrowseRow: View {
 
 struct MangaBakaFlowLayout: Layout {
     var spacing: CGFloat = 8
+    /// Between two lines, when it isn't the same as between two items.
+    var lineSpacing: CGFloat? = nil
     private func arrange(_ subviews: Subviews, width: CGFloat) -> (CGSize, [CGPoint], [CGSize]) {
         var positions: [CGPoint] = [], sizes: [CGSize] = []
         var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
         for item in subviews {
             let ideal = item.sizeThatFits(.unspecified)
             let size = item.sizeThatFits(.init(width: min(width, ideal.width), height: nil))
-            if x > 0 && x + size.width > width { x = 0; y += rowHeight + spacing; rowHeight = 0 }
+            if x > 0 && x + size.width > width { x = 0; y += rowHeight + (lineSpacing ?? spacing); rowHeight = 0 }
             positions.append(.init(x: x, y: y)); sizes.append(size)
             x += size.width + spacing; rowHeight = max(rowHeight, size.height)
         }

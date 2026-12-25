@@ -92,7 +92,7 @@ struct UnifiedExploreView: View {
             LazyVStack(alignment: .leading, spacing: 24) {
                 header
                 notices
-                ExploreRows(surface: surface, refreshID: widgetRefreshID) { row in catalogRow(row) }
+                ExploreRows(surface: surface, refreshID: widgetRefreshID, unavailable: reading.connected ? [] : [.personal], controls: { EmptyView() }) { rows in ForEach(rows, id: \.self) { catalogRow($0) } }
                 if wall.isEmpty && !isLoading {
                     ContentUnavailableView("No discoveries to show", systemImage: "sparkles",
                         description: Text("Adjust your content or dub filters, or retry a catalog above."))
@@ -147,7 +147,7 @@ struct UnifiedExploreView: View {
             TopTrendingAnimeWidget(anime: visible(response?.trending.media ?? []), selection: selection)
         case .studios: AnimeStudioCollectionsWidget(refreshID: widgetRefreshID)
         case .animeGenres:
-            AnimeGenreCollectionsWidget(anime: visible((response?.trending.media ?? []) + (response?.seasonal.media ?? []) + (response?.upcoming.media ?? [])))
+            AnimeGenreWords()
         case .seasonal:
             animeShelf(.seasonal, title: selection == .current() ? "This season" : "Season picks", subtitle: selection.label, values: response?.seasonal.media ?? [])
         case .previousSeason:
@@ -158,7 +158,7 @@ struct UnifiedExploreView: View {
             animeShelf(.upcoming, title: "Coming soon", subtitle: selection.advanced(by: 1).label, values: response?.upcoming.media ?? [])
         case .novels: readingShelf(.novels, title: "Novels", subtitle: "Light novels & web novels")
         case .manga: readingShelf(.trending, title: "Manga & manhwa", subtitle: "Trending manga, manhwa & more")
-        case .personal: if reading.connected { MangaBakaPersonalShelf().padding(.horizontal, -20) }
+        case .personal: MangaBakaPersonalShelf()
         case .gems: readingShelf(.gems, title: "Hidden gems", subtitle: "MangaBaka's hidden gems")
         case .posterWall:
             VStack(alignment: .leading, spacing: 14) {
@@ -249,7 +249,7 @@ struct UnifiedExploreView: View {
                     Button("Browse anime seasons", systemImage: "calendar") { seasons = true }
                     Button("Anime dub filters", systemImage: "waveform") { dubFilters = true }
                     PageLink("Manga genres & tags") { MangaBakaTaxonomyView().toolbar(.visible, for: .navigationBar) }
-                    PageLink("All manga discovery shelves") { MangaBakaExploreView(showsNavigationBar: true).navigationTitle("Manga & novels").navigationBarTitleDisplayMode(.inline) }
+                    PageLink("All manga discovery shelves") { MangaBakaExplorePage().navigationTitle("Manga & novels").navigationBarTitleDisplayMode(.inline) }
                 } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }
                     .accessibilityLabel("Discovery tools").accessibilityIdentifier("unified-discovery-tools")
             }

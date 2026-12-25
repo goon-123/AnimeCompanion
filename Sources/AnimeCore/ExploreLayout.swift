@@ -14,6 +14,8 @@ public enum ExploreSurface: String, CaseIterable, Sendable {
         case .reading: return [.spotlight, .yourReading, .stacks, .personal, .formats, .genres, .readingTrending, .rising, .gems, .popular, .topReading, .newReleases, .recentlyAdded]
         }
     }
+    /// The anime and the manga page open with one large picture, above their rows.
+    public var hasPicture: Bool { self == .anime || self == .reading }
     /// The arrangement of a page nobody changed, with the rows it leaves out.
     public var defaultOrder: [ExploreRow] {
         switch self {

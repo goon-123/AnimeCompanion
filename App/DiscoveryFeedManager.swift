@@ -156,7 +156,8 @@ struct DiscoveryFeedManagerView: View {
     }
 }
 
-/// A row of feed shortcuts for the top of Manga Explore.
+/// The first row under Manga Explore's picture: MangaBaka's search with its
+/// filters, then your saved feeds, one tap away, and where new ones start.
 struct DiscoveryFeedShortcuts: View {
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
     var inset: CGFloat = 20
@@ -164,24 +165,17 @@ struct DiscoveryFeedShortcuts: View {
         let feeds = DiscoveryFeeds(saved: savedFeeds).arranged
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                NavigationLink(value: MangaBakaBrowseRoute(query: .init())) { SpotlightChip(title: "Filters", symbol: "slider.horizontal.3") }
+                    .accessibilityLabel("Search MangaBaka with filters").accessibilityIdentifier("mangabaka-search")
                 ForEach(feeds) { feed in
-                    NavigationLink(value: DiscoveryFeedRoute(id: feed.id)) {
-                        HStack(spacing: 6) {
-                            Image(systemName: feed.symbol).font(.caption.weight(.bold)).foregroundStyle(feed.accent.color)
-                            Text(feed.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        }.padding(.horizontal, 13).frame(minHeight: 40)
-                            .background(feed.accent.color.opacity(0.13), in: Capsule())
-                            .overlay(Capsule().stroke(feed.accent.color.opacity(0.25)))
-                    }.buttonStyle(.plain)
+                    NavigationLink(value: DiscoveryFeedRoute(id: feed.id)) { SpotlightChip(title: feed.name, symbol: feed.symbol, tint: feed.accent.color) }
                 }
                 NavigationLink(value: DiscoveryFeedManagerRoute()) {
-                    Label(feeds.isEmpty ? "Create a discovery feed" : "Manage feeds", systemImage: feeds.isEmpty ? "plus" : "rectangle.stack")
-                        .font(.subheadline.weight(.semibold)).padding(.horizontal, 13).frame(minHeight: 40)
-                        .foregroundStyle(.secondary).background(Theme.surface, in: Capsule())
-                        .overlay(Capsule().stroke(Theme.border))
-                }.buttonStyle(.plain).accessibilityIdentifier("discovery-feeds-manage")
-            }.padding(.horizontal, inset)
-        }.accessibilityElement(children: .contain).accessibilityIdentifier("discovery-feed-shortcuts")
+                    SpotlightChip(title: feeds.isEmpty ? "Create a feed" : "Manage feeds", symbol: feeds.isEmpty ? "plus" : "rectangle.stack")
+                }.accessibilityIdentifier("discovery-feeds-manage")
+            }.buttonStyle(.plain)
+        }.contentMargins(.horizontal, inset, for: .scrollContent)
+            .accessibilityElement(children: .contain).accessibilityIdentifier("discovery-feed-shortcuts")
     }
 }
 

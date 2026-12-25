@@ -134,6 +134,7 @@ struct HomeLine: View {
 struct HomePictureCard<Picture: View, Content: View>: View {
     let height: CGFloat
     var fromSide = false
+    var radius: CGFloat = 24
     @ViewBuilder let picture: (CGSize) -> Picture
     @ViewBuilder let content: () -> Content
     var body: some View {
@@ -150,8 +151,8 @@ struct HomePictureCard<Picture: View, Content: View>: View {
                 }
             }
             .overlay { content().foregroundStyle(.white).multilineTextAlignment(.leading) }
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
 
