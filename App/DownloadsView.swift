@@ -486,8 +486,8 @@ private struct DownloadsPage: View {
         if let id = item.animeID, let episode = item.episode {
             let saved = playback.saved(animeID: id, episode: episode)
             if saved?.finished == true || (store.entry(for: id)?.progressValue ?? 0) >= episode { parts.append("watched") }
-            else if let saved, saved.position > 30, saved.duration > saved.position {
-                let left = max(1, Int(((saved.duration - saved.position) / 60).rounded()))
+            else if let saved, saved.position > 30, let duration = saved.duration, duration > saved.position {
+                let left = max(1, Int(((duration - saved.position) / 60).rounded()))
                 parts.append(left == 1 ? "1 minute left" : "\(left) minutes left")
             }
         }

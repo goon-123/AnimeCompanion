@@ -199,7 +199,7 @@ final class PolishedDesignUITests: XCTestCase {
         app.buttons["dub-filter-reset"].tap(); app.buttons["Done"].tap()
         app.appTab("My Library").tap()
         XCTAssertTrue(app.buttons["library-entry-1"].waitForExistence(timeout: 45))
-        app.segmentedControls["library-layout"].buttons["List"].tap()
+        app.chooseLibraryLayout("List")
         return app
     }
     @MainActor private func assertGenre(_ name: String, in app: XCUIApplication) {

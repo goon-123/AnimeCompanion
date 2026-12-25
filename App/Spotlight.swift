@@ -392,6 +392,7 @@ struct SpotlightHero<Open: View, Info: View>: View {
         }
         .scrollTargetBehavior(.paging).scrollPosition(id: $selection, anchor: .center)
         .scrollDisabled(titles.count < 2).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .modifier(SpotlightWrap(titles: titles.map(\.id)) { id in withAnimation(AppMotion.page(reduceMotion)) { selection = id } })
     }
     private func strip(_ current: SpotlightTitle?) -> some View {
         ScrollViewReader { proxy in
@@ -452,6 +453,121 @@ struct SpotlightHero<Open: View, Info: View>: View {
     }
 }
 
+/// Pulling past the last title comes round to the first, and the other way too.
+private struct SpotlightWrap: ViewModifier {
+    let titles: [String]
+    let show: (String) -> Void
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollPhaseChange { old, new, context in
+                guard old == .interacting, new != .interacting, titles.count > 1, let first = titles.first, let last = titles.last else { return }
+                let place = context.geometry, x = place.contentOffset.x
+                if x < -46 { show(last) } else if x + place.containerSize.width > place.contentSize.width + 46 { show(first) }
+            }
+        } else { content }
+    }
+}
+
+/// The line over a title on the picture.
+private struct SpotlightKicker: View {
+    let text: String
+    var body: some View { Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).lineLimit(1) }
+}
+
+/// A show's official logo without its empty edges.
+struct SpotlightLogo {
+    let image: CGImage
+    /// How light its paint is, from 0 to 1.
+    let lightness: Double
+    /// Read once, then kept for the session.
+    @MainActor static var known: [Int: SpotlightLogo] = [:]
+    init(_ image: CGImage) { self.image = image; lightness = Self.lightness(of: image) }
+    /// White paint disappears on a light page and black paint on a dark one.
+    func reads(onDark dark: Bool) -> Bool { dark ? lightness > 0.2 : lightness < 0.62 }
+    /// As large as fits, in the logo's own proportions.
+    func size(width: CGFloat, height: CGFloat) -> CGSize {
+        let scale = min(width / CGFloat(max(1, image.width)), height / CGFloat(max(1, image.height)))
+        return CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
+    }
+    private static func lightness(of image: CGImage) -> Double {
+        let width = 64, height = max(1, min(64, 64 * image.height / max(1, image.width)))
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue) else { return 1 }
+        context.interpolationQuality = .medium
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let data = context.data?.assumingMemoryBound(to: UInt8.self) else { return 1 }
+        var light = 0.0, paint = 0.0
+        for pixel in 0..<(width * height) {
+            let at = pixel * 4
+            // Each color is already multiplied by how solid the pixel is.
+            light += 0.2126 * Double(data[at]) + 0.7152 * Double(data[at + 1]) + 0.0722 * Double(data[at + 2])
+            paint += Double(data[at + 3])
+        }
+        return paint > 0 ? min(1, light / paint) : 1
+    }
+}
+
+/// A show's name on the picture: its official logo when there is one that reads
+/// well on the page's color, otherwise the name in text.
+struct SpotlightShowText: View {
+    let kicker: String
+    let show: Anime
+    /// The space across.
+    let width: CGFloat
+    /// The title being shown, or one beside it. The others wait their turn.
+    let near: Bool
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var found: SpotlightLogo?
+    /// The saved artwork was looked at, so the text doesn't flash before a saved logo.
+    @State private var checked = false
+    private var logo: SpotlightLogo? { (found ?? SpotlightLogo.known[show.id]).flatMap { $0.reads(onDark: scheme == .dark) ? $0 : nil } }
+    private var pixels: Int { ArtworkSizing.pixelLimit(points: Double(max(width, 340)), scale: Double(displayScale)) }
+    var body: some View {
+        Group {
+            if let logo {
+                let size = logo.size(width: min(340, width), height: textSize.isAccessibilitySize ? 130 : 104)
+                VStack(alignment: .leading, spacing: 10) {
+                    SpotlightKicker(text: kicker)
+                    Image(decorative: logo.image, scale: displayScale).resizable().frame(width: size.width, height: size.height)
+                        .shadow(color: .black.opacity(scheme == .dark ? 0.35 : 0), radius: 6, y: 2)
+                        .accessibilityElement().accessibilityLabel(show.displayTitle).accessibilityValue(testValue)
+                }.padding(.bottom, 4).frame(maxWidth: .infinity, alignment: .leading).transition(.opacity)
+            } else {
+                SpotlightText(kicker: kicker, title: show.displayTitle).opacity(checked || SpotlightPictures.skipsNetwork ? 1 : 0).transition(.opacity)
+            }
+        }.task(id: near) { await load() }
+    }
+    /// Tests ask whether the logo stands in for the text.
+    private var testValue: String {
+        #if DEBUG
+        return SpotlightPolishPreview.active ? "Logo" : ""
+        #else
+        return ""
+        #endif
+    }
+    private func load() async {
+        guard near, found == nil, SpotlightLogo.known[show.id] == nil, !SpotlightPictures.skipsNetwork else { checked = checked || near; return }
+        let api = store.seriesArtwork, pixels = self.pixels
+        if let url = await api.cachedArtwork(for: show)?.logo, let bitmap = await ArtworkPipeline.shared.cachedImage(at: url, pixels: pixels) {
+            await use(bitmap, animated: false); return
+        }
+        withAnimation(.easeOut(duration: 0.15)) { checked = true }
+        guard !Task.isCancelled, let url = await api.spotlightArtwork(for: show).logo,
+              let bitmap = try? await ArtworkPipeline.shared.image(at: url, pixels: pixels), !Task.isCancelled else { return }
+        await use(bitmap, animated: true)
+    }
+    private func use(_ bitmap: ArtworkBitmap, animated: Bool) async {
+        let logo = SpotlightLogo(await SpotlightLogoBitmap.shared.trim(bitmap).image)
+        if SpotlightLogo.known.count > 24 { SpotlightLogo.known.removeAll() }
+        SpotlightLogo.known[show.id] = logo
+        withAnimation(animated ? .easeOut(duration: reduceMotion ? 0.12 : 0.3) : nil) { found = logo; checked = true }
+    }
+}
+
 /// What stands on the picture before the text and buttons of its title.
 struct SpotlightText: View {
     let kicker: String?
@@ -460,7 +576,7 @@ struct SpotlightText: View {
     private var size: CGFloat { title.count <= 16 ? 38 : (title.count <= 34 ? 32 : 26) }
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            if let kicker { Text(kicker).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).lineLimit(1) }
+            if let kicker { SpotlightKicker(text: kicker) }
             Text(title).wideText(size, weight: .black, relativeTo: .largeTitle).lineLimit(3).minimumScaleFactor(0.7)
                 .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
         }.dynamicTypeSize(...DynamicTypeSize.accessibility2).frame(maxWidth: .infinity, alignment: .leading)

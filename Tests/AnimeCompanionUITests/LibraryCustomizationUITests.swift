@@ -45,12 +45,10 @@ final class LibraryCustomizationUITests: XCTestCase {
         let app = launch()
         XCTAssertFalse(app.appTab("Manga").exists)
         app.appTab("My Library").tap()
-        let picker = app.segmentedControls["library-media-picker"]
-        XCTAssertTrue(picker.waitForExistence(timeout: 15))
-        XCTAssertTrue(picker.buttons["All"].isSelected)
-        let search = app.textFields["combined-library-search"]
-        XCTAssertTrue(search.waitForExistence(timeout: 15))
+        app.assertLibrarySection("All")
+        XCTAssertTrue(app.buttons["combined-library-status-active"].waitForExistence(timeout: 15))
         capture("Combined-Library-Grid", app)
+        let search = app.openLibrarySearch("combined-library-search")
         search.tap(); search.typeText("Archivist\n")
         let entry = app.buttons["combined-entry-mangabaka:73"]
         tapWhenVisible(entry, in: app)
@@ -76,16 +74,12 @@ final class LibraryCustomizationUITests: XCTestCase {
     @MainActor func testReadingGridListAndTabChangesPersistWithoutDismissingSettingsEarly() {
         let app = launch()
         app.appTab("My Library").tap()
-        let media = app.segmentedControls["library-media-picker"]
         // Often the first launch on a new simulator, where a tap alone took a minute on iPad.
-        XCTAssertTrue(media.waitForExistence(timeout: 60), app.debugDescription); media.buttons.element(boundBy: 2).tap()
-        let layout = app.segmentedControls["reading-library-layout"]
-        XCTAssertTrue(layout.waitForExistence(timeout: 15)); layout.buttons.element(boundBy: 0).tap()
-        capture("Reading-Library-Grid", app)
-        layout.buttons.element(boundBy: 1).tap(); capture("Reading-Library-List", app)
-        app.buttons["Library options"].tap()
-        let settings = app.buttons["Account & settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 5)); settings.tap()
+        XCTAssertTrue(app.buttons["library-section"].waitForExistence(timeout: 60), app.debugDescription)
+        app.openLibrarySection("Manga & Novels")
+        app.chooseLibraryLayout("Grid"); capture("Reading-Library-Grid", app)
+        app.chooseLibraryLayout("List"); capture("Reading-Library-List", app)
+        app.openLibrarySettings()
         tapWhenVisible(app.buttons["settings-personalization"], in: app)
         XCTAssertTrue(app.buttons["card-title-classic"].waitForExistence(timeout: 5), "Title placement must be in Appearance & layout")
         capture("Appearance-Card-Titles", app)

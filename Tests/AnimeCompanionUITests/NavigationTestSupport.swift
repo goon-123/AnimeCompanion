@@ -92,6 +92,15 @@ extension XCUIApplication {
         XCTAssertEqual(change.label, name == "Grid" ? "Show as a list" : "Show covers", file: file, line: line)
         closeLibraryControls()
     }
+    /// What My Library says about an anime's progress: a list row counts it and
+    /// names the next episode, a cover says "8 of 26".
+    @MainActor func assertLibraryProgress(_ mediaID: Int, watched: Int, of total: Int, layout: String, file: StaticString = #filePath, line: UInt = #line) {
+        let label = buttons["library-entry-\(mediaID)"].label
+        if layout == "List" {
+            XCTAssertTrue(label.contains("Watched \(watched)/\(total)"), label, file: file, line: line)
+            XCTAssertTrue(label.contains("Next: Ep \(watched + 1)"), label, file: file, line: line)
+        } else { XCTAssertTrue(label.contains("\(watched) of \(total)"), label, file: file, line: line) }
+    }
     /// How many covers stand in a row; 0 is Auto.
     @MainActor func chooseLibraryColumns(_ count: Int, scope: String = "library") {
         let option = revealLibraryControl("\(scope)-column-option-\(count)")
@@ -110,6 +119,10 @@ extension XCUIApplication {
         let button = revealLibraryControl("library-order-direction")
         if button.value as? String != direction { button.tap() }
         XCTAssertEqual(button.value as? String, direction)
+        closeLibraryControls()
+    }
+    @MainActor func assertLibraryColumns(_ count: Int, scope: String = "library", file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(revealLibraryControl("\(scope)-column-option-\(count)").isSelected, debugDescription, file: file, line: line)
         closeLibraryControls()
     }
     @MainActor func assertLibraryOrder(_ name: String, direction: String? = nil, file: StaticString = #filePath, line: UInt = #line) {

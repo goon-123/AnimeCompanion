@@ -63,26 +63,6 @@ final class SpotlightPolishTests: XCTestCase {
         let calls = await transport.calls
         XCTAssertTrue(calls.contains(SeriesArtworkClient.mappingURL), "The old mapping cache lacks TMDB IDs and must refresh")
     }
-    func testLoopBoundaryCopiesKeepLogicalSelectionAcrossRepeatedWraps() {
-        let loop = SpotlightLoop(count: 5)
-        XCTAssertEqual(loop.slots, [-1, 0, 1, 2, 3, 4, 5])
-        for _ in 0..<100 {
-            XCTAssertEqual(loop.index(for: -1), 4); XCTAssertEqual(loop.rebase(-1), 4)
-            XCTAssertEqual(loop.index(for: 5), 0); XCTAssertEqual(loop.rebase(5), 0)
-            for i in 0..<5 { XCTAssertNil(loop.rebase(i)); XCTAssertEqual(loop.index(for: i), i) }
-        }
-        XCTAssertEqual(loop.neighbors(of: 0), [0, 1, 4])
-        XCTAssertEqual(loop.neighbors(of: 4), [4, 0, 3])
-        XCTAssertEqual(SpotlightLoop(count: 1).slots, [0]); XCTAssertNil(SpotlightLoop(count: 1).rebase(0))
-        XCTAssertTrue(SpotlightLoop(count: 0).slots.isEmpty); XCTAssertNil(SpotlightLoop(count: 0).index(for: 0))
-    }
-    func testReadyLogoCanCommitWithItsDecodedBackgroundAfterSwipeSettles() {
-        var state = SpotlightTitlePresentation()
-        state.checkedCache(for: 1, hasLogo: false)
-        state.preparedLogo(for: 1, protected: [1])
-        XCTAssertEqual(state.title(for: 1), .text)
-        state.presentPrepared(); XCTAssertEqual(state.title(for: 1), .logo)
-    }
 }
 
 private actor CapturedSpotlightTransport: HTTPTransport {

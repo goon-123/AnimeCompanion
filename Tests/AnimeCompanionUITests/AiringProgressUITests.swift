@@ -37,6 +37,7 @@ final class AiringProgressUITests: XCTestCase {
         XCTAssertEqual(app.buttons["schedule-week"].value as? String, initial)
         capture("Schedule-Weekly-Releases")
         app.appTab("My Library").tap()
+        app.chooseLibraryLayout("List")
         XCTAssertFalse(app.buttons["schedule-behind-filter"].exists)
         let libraryBehind = app.buttons["library-entry-990101"]
         reveal(libraryBehind, app: app)
@@ -53,12 +54,9 @@ final class AiringProgressUITests: XCTestCase {
         reveal(finished, app: app); XCTAssertTrue(finished.exists)
         XCTAssertFalse(app.images["library-airing-990103"].exists)
         XCTAssertFalse(app.staticTexts["library-airing-status-990103"].exists)
-        let layout = app.segmentedControls["library-layout"]
-        reveal(layout, app: app, upward: false); layout.buttons["Grid"].tap()
+        app.chooseLibraryLayout("Grid")
         reveal(libraryBehind, app: app)
-        XCTAssertTrue(libraryBehind.label.contains("Watched 4/12"))
-        XCTAssertTrue(libraryBehind.label.contains("Next: Ep 5"))
-        XCTAssertTrue(app.images["library-airing-990101"].exists)
+        XCTAssertTrue(libraryBehind.label.contains("2 behind"), libraryBehind.label)
         XCTAssertFalse(app.buttons["library-watch-990101"].exists)
         XCTAssertFalse(behind.exists); XCTAssertFalse(caught.exists)
         XCTAssertFalse(app.staticTexts["library-airing-next-990101"].exists)

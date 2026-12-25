@@ -9,12 +9,25 @@ final class ContentAndLibraryControlsUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.appTab("My Library").waitForExistence(timeout: 20))
         app.appTab("My Library").tap()
-        XCTAssertTrue(app.segmentedControls["library-media-picker"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["library-section"].waitForExistence(timeout: 15))
         return app
     }
     @MainActor private func showReading(_ app: XCUIApplication) {
-        app.segmentedControls["library-media-picker"].buttons.element(boundBy: 2).tap()
+        app.openLibrarySection("Manga & Novels")
         XCTAssertTrue(app.buttons["mangabaka-library-status-reading"].waitForExistence(timeout: 10))
+    }
+    /// A title in the library, whose cover or row is one button.
+    @MainActor private func title(_ name: String, _ app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+    }
+    /// The ratings page behind the library's controls.
+    @MainActor private func openRatings(_ app: XCUIApplication) {
+        app.revealLibraryControl("library-content-ratings").tap()
+        XCTAssertTrue(app.switches["mangabaka-rating-safe"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+    @MainActor private func closeRatings(_ app: XCUIApplication) {
+        app.navigationBars["Content preferences"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["library-controls-done"].waitForExistence(timeout: 10)); app.closeLibraryControls()
     }
     @MainActor private func tapSwitch(_ value: XCUIElement) {
         XCTAssertTrue(value.waitForExistence(timeout: 10))
@@ -35,17 +48,17 @@ final class ContentAndLibraryControlsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["mangabaka-library-status-reading"].isSelected)
         let finalPage = app.descendants(matching: .any).matching(identifier: "reading-library-title-807").firstMatch
         XCTAssertTrue(finalPage.waitForExistence(timeout: 15), "The second page must load automatically")
-        XCTAssertTrue(app.buttons["reading-library-sort"].label.contains("Last updated"))
+        app.assertLibraryOrder("Last updated")
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "reading-library-title-806").firstMatch.exists)
         capture("Reading-Active-Complete-Sort", app)
-        app.segmentedControls["library-media-picker"].buttons["Anime"].tap()
+        app.openLibrarySection("Anime")
         XCTAssertTrue(app.buttons["library-status-CURRENT"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["library-status-CURRENT"].isSelected)
         app.buttons["library-status-all"].tap(); XCTAssertTrue(app.buttons["library-status-all"].isSelected)
     }
     @MainActor func testIndependentRatingsFilterImmediatelyAndSurviveRelaunch() {
         let app = launch(); showReading(app)
-        app.buttons["mangabaka-content-settings"].tap()
+        openRatings(app)
         XCTAssertEqual(app.switches["mangabaka-rating-safe"].value as? String, "1")
         XCTAssertEqual(app.switches["mangabaka-rating-suggestive"].value as? String, "1")
         XCTAssertEqual(app.switches["mangabaka-rating-erotica"].value as? String, "0")
@@ -54,42 +67,39 @@ final class ContentAndLibraryControlsUITests: XCTestCase {
         tapSwitch(app.switches["mangabaka-rating-suggestive"])
         XCTAssertEqual(app.switches["mangabaka-rating-pornographic"].value as? String, "0")
         capture("Independent-MangaBaka-Ratings", app)
-        app.navigationBars["Content preferences"].buttons["Done"].tap()
-        XCTAssertTrue(app.staticTexts["Cedar Letters"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.staticTexts["Beacon Letters"].exists); XCTAssertFalse(app.staticTexts["Dawn Letters"].exists)
+        closeRatings(app)
+        XCTAssertTrue(title("Cedar Letters", app).waitForExistence(timeout: 10))
+        XCTAssertFalse(title("Beacon Letters", app).exists); XCTAssertFalse(title("Dawn Letters", app).exists)
         reopen(app); showReading(app)
-        app.buttons["mangabaka-content-settings"].tap()
+        openRatings(app)
         XCTAssertEqual(app.switches["mangabaka-rating-erotica"].value as? String, "1")
         XCTAssertEqual(app.switches["mangabaka-rating-suggestive"].value as? String, "0")
         XCTAssertEqual(app.switches["mangabaka-rating-pornographic"].value as? String, "0")
     }
     @MainActor func testIndependentSortsAndDirectionSurviveRelaunch() {
         let app = launch(); showReading(app)
-        app.buttons["reading-library-sort"].tap(); app.buttons["Title"].tap()
-        app.buttons["reading-library-sort"].tap(); app.buttons["Z–A"].tap()
-        XCTAssertTrue((app.buttons["reading-library-sort"].value as? String ?? "").contains("Z–A"))
-        app.segmentedControls["library-media-picker"].buttons["All"].tap()
-        app.buttons["combined-library-sort"].tap(); app.buttons["Completion"].tap()
-        XCTAssertTrue(app.buttons["combined-library-sort"].label.contains("Completion"))
-        capture("Combined-Sort-Options", app)
+        app.chooseLibraryOrder("Title"); app.chooseLibraryDirection("Z–A")
+        app.openLibrarySection("All")
+        app.chooseLibraryOrder("Completion")
+        app.openLibraryControls(); capture("Combined-Sort-Options", app); app.closeLibraryControls()
         reopen(app)
-        app.segmentedControls["library-media-picker"].buttons["All"].tap()
-        XCTAssertTrue(app.buttons["combined-library-sort"].label.contains("Completion"))
+        app.openLibrarySection("All")
+        app.assertLibraryOrder("Completion")
         showReading(app)
-        XCTAssertTrue(app.buttons["reading-library-sort"].label.contains("Title"))
-        XCTAssertTrue((app.buttons["reading-library-sort"].value as? String ?? "").contains("Z–A"))
+        app.assertLibraryOrder("Title", direction: "Z–A")
     }
     @MainActor func testCustomOpeningStatusPersistsAndDoesNotChangeOtherLibraries() {
         let app = launch(); showReading(app)
-        app.buttons["reading-library-sort"].tap()
-        app.buttons["library-default-reading"].tap()
-        app.buttons["library-default-choice-reading-completed"].tap()
+        app.revealLibraryControl("library-default-reading").tap()
+        let completed = app.buttons["library-default-choice-reading-completed"].firstMatch
+        XCTAssertTrue(completed.waitForExistence(timeout: 10), app.debugDescription); completed.tap()
+        app.closeLibraryControls()
         XCTAssertTrue(app.buttons["mangabaka-library-status-completed"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["mangabaka-library-status-completed"].isSelected)
-        XCTAssertTrue(app.staticTexts["Finished Letters"].waitForExistence(timeout: 10))
+        XCTAssertTrue(title("Finished Letters", app).waitForExistence(timeout: 10))
         reopen(app); showReading(app)
         XCTAssertTrue(app.buttons["mangabaka-library-status-completed"].isSelected)
-        app.segmentedControls["library-media-picker"].buttons["All"].tap()
+        app.openLibrarySection("All")
         XCTAssertTrue(app.buttons["combined-library-status-active"].isSelected)
         capture("Saved-Custom-Library-Default", app)
     }

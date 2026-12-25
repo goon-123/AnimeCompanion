@@ -128,13 +128,7 @@ final class SettingsAndLinkingUITests: XCTestCase {
     }
     @MainActor private func openSettings(_ app: XCUIApplication) {
         app.appTab("My Library").tap()
-        let options = app.buttons["Library options"].firstMatch, direct = app.buttons["Account and settings"].firstMatch
-        XCTAssertTrue(options.waitForExistence(timeout: 15) || direct.exists, app.debugDescription)
-        if direct.exists { direct.tap() } else {
-            options.tap()
-            XCTAssertTrue(app.buttons["Account & settings"].waitForExistence(timeout: 5)); app.buttons["Account & settings"].tap()
-        }
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), app.debugDescription)
+        app.openLibrarySettings()
     }
     @MainActor private func launch() -> XCUIApplication {
         continueAfterFailure = false

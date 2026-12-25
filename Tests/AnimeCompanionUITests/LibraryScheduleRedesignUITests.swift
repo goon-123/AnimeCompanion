@@ -9,10 +9,9 @@ final class LibraryScheduleRedesignUITests: XCTestCase {
         let entry = app.buttons["library-entry-1"]
         XCTAssertTrue(entry.waitForExistence(timeout: 30))
         for layout in ["List", "Grid"] {
-            let picker = app.segmentedControls["library-layout"]
-            app.revealInContent(picker, upward: false); picker.buttons[layout].tap()
+            app.chooseLibraryLayout(layout)
             app.revealInContent(entry)
-            XCTAssertTrue(entry.label.contains("Watched 8/26"))
+            app.assertLibraryProgress(1, watched: 8, of: 26, layout: layout)
             XCTAssertFalse(app.buttons["library-watch-1"].exists)
             XCTAssertFalse(app.buttons["library-next-1"].exists)
             capture("Clean-Library-\(layout)")
@@ -29,7 +28,8 @@ final class LibraryScheduleRedesignUITests: XCTestCase {
         XCTAssertEqual(app.textFields["playback-episode-number"].value as? String, "9")
         app.buttons["Done"].tap()
         XCTAssertTrue(entry.waitForExistence(timeout: 10))
-        XCTAssertTrue(entry.label.contains("Watched 8/26"), "Opening actions and playback must not mark an episode watched")
+        // Opening actions and playback must not mark an episode watched.
+        app.assertLibraryProgress(1, watched: 8, of: 26, layout: "Grid")
     }
 
     @MainActor func testAiringNowKeepsCatchUpAndNextReleaseWithoutActionStacks() {

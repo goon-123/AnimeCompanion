@@ -20,29 +20,6 @@ struct CatalogEntrance: ViewModifier {
     }
 }
 
-/// A shelf's cards while its catalog loads: the same cover, title and genre
-/// rows as `AnimeCard`, so the page keeps its shape when the cards arrive.
-struct AnimeShelfPlaceholder: View {
-    let posterWidth: CGFloat
-    @ScaledMetric(relativeTo: .subheadline) private var titleLine: CGFloat = 20
-    @ScaledMetric(relativeTo: .caption) private var genreRow: CGFloat = 44
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 14) {
-                ForEach(0..<6, id: \.self) { _ in
-                    VStack(alignment: .leading, spacing: 8) {
-                        RoundedRectangle(cornerRadius: 14).fill(Theme.surface).frame(width: posterWidth, height: posterWidth * 1.45)
-                        RoundedRectangle(cornerRadius: 5).fill(Theme.surface).frame(width: posterWidth * 0.85, height: titleLine * 0.7)
-                            .frame(height: titleLine * 2, alignment: .top)
-                        Capsule().fill(Theme.surface.opacity(0.7)).frame(width: posterWidth * 0.55, height: 22).frame(height: genreRow - 4, alignment: .leading)
-                    }.frame(width: posterWidth, alignment: .leading)
-                }
-            }.padding(.horizontal)
-        }.scrollDisabled(true).allowsHitTesting(false)
-            .accessibilityElement(children: .ignore).accessibilityLabel("Loading")
-    }
-}
-
 struct ExploreLoadingSkeleton: View {
     let featuredHeight: CGFloat
     let availableWidth: CGFloat

@@ -182,9 +182,7 @@ final class SeriesMigrationUITests: XCTestCase {
         save(app)
         app.terminate(); app.launch()
         app.openMangaCollection("saved")
-        let display = app.buttons["saved-series-display"]
-        XCTAssertTrue(display.waitForExistence(timeout: 20), app.debugDescription); display.tap()
-        tapMenuItem(app, id: "saved-series-migrate", label: "Migrate series")
+        app.revealLibraryControl("saved-series-migrate").tap()
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "migration-series-")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20), app.debugDescription)
         capture("Choose", app)
@@ -279,13 +277,6 @@ final class SeriesMigrationUITests: XCTestCase {
     }
     @MainActor private func openSourceMenu(_ app: XCUIApplication) { app.openSourcesSheet() }
     @MainActor private func tapSheetRow(_ app: XCUIApplication, _ id: String) { app.revealSourcesRow(id).tap() }
-    /// Menu items keep their identifier on most systems; the label is the fallback.
-    @MainActor private func tapMenuItem(_ app: XCUIApplication, id: String, label: String) {
-        let byID = app.buttons[id]
-        if byID.waitForExistence(timeout: 5) { byID.tap(); return }
-        let byLabel = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
-        XCTAssertTrue(byLabel.waitForExistence(timeout: 5), "Missing \(id)\n" + app.debugDescription); byLabel.tap()
-    }
     @MainActor private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
         app.descendants(matching: .any)[id].firstMatch
     }

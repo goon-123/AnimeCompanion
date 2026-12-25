@@ -96,7 +96,7 @@ struct ExploreView: View {
                         AnimeLink(id: show.id, preview: show) { Color.clear.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHidden(true)
                     }
                 } info: { title in
-                    if let show = known[title.id] { info(show) }
+                    if let show = known[title.id] { info(show, near: isNear(show.id, in: featured)) }
                 }
             } else {
                 if waits { SpotlightPlaceholder(viewport: viewport, height: height) } else { Color.clear.frame(height: Spotlight.header) }
@@ -124,11 +124,16 @@ struct ExploreView: View {
         return Text(Image(systemName: "star.fill")).font(.footnote).foregroundStyle(Spotlight.star)
             + Text(" \((Double(score) / 10).formatted(.number.precision(.fractionLength(1))))" + (parts.isEmpty ? "" : " · ")) + rest
     }
-    private func info(_ show: Anime) -> some View {
+    /// The show on the picture and the ones a swipe away, whose logos are read first.
+    private func isNear(_ id: Int, in featured: [Anime]) -> Bool {
+        guard let index = featured.firstIndex(where: { $0.id == id }) else { return false }
+        return abs(index - (featured.firstIndex { "\($0.id)" == selection } ?? 0)) <= 1
+    }
+    private func info(_ show: Anime, near: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             AnimeLink(id: show.id, preview: show) {
                 VStack(alignment: .leading, spacing: 8) {
-                    SpotlightText(kicker: kicker(show), title: show.displayTitle)
+                    SpotlightShowText(kicker: kicker(show), show: show, width: max(1, min(viewport.width - 2 * viewport.inset, 520)), near: near)
                     facts(show).font(.subheadline.monospacedDigit()).foregroundStyle(.primary.opacity(0.88)).lineLimit(2)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens the series").accessibilityIdentifier("featured-title-\(show.id)")

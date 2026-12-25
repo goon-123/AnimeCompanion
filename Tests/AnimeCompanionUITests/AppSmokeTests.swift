@@ -59,35 +59,26 @@ final class AppSmokeTests: XCTestCase {
         app.appTab("My Library").tap()
         XCTAssertTrue(app.buttons["library-entry-1"].waitForExistence(timeout: 35))
         XCTAssertFalse(app.staticTexts["Continue watching"].exists)
-        let layouts = app.segmentedControls["library-layout"]
-        XCTAssertTrue(layouts.exists)
-        layouts.buttons["Grid"].tap()
-        XCTAssertTrue(app.buttons["library-columns"].waitForExistence(timeout: 10))
-        app.buttons["library-columns"].tap()
-        XCTAssertTrue(app.buttons["3 per row"].waitForExistence(timeout: 10))
-        app.buttons["3 per row"].tap()
-        app.buttons["library-sort"].tap()
-        XCTAssertTrue(app.buttons["AniList rating"].waitForExistence(timeout: 10))
-        app.buttons["AniList rating"].tap()
-        let dub = app.staticTexts["library-dub-1"]
-        XCTAssertTrue(dub.waitForExistence(timeout: 15))
-        // The dub badge has read "English dub available" since build 218.
-        let known = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "English dub available"), object: dub)
-        XCTAssertEqual(XCTWaiter.wait(for: [known], timeout: 35), .completed)
-        // Genre chips need a full-width card; at three per row a phone card is
-        // too narrow, so they show in the list below instead.
+        app.chooseLibraryLayout("Grid")
+        app.chooseLibraryColumns(3)
+        app.chooseLibraryOrder("AniList rating")
+        // A cover says that English audio is out in one word.
+        let entry = app.buttons["library-entry-1"]
+        let dubbed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label CONTAINS %@", "Dub"), object: entry)
+        XCTAssertEqual(XCTWaiter.wait(for: [dubbed], timeout: 35), .completed, app.debugDescription)
         capture("Library-Grid-Three-Columns")
         app.terminate(); app.launch()
         app.appTab("My Library").tap()
-        XCTAssertTrue(app.buttons["library-entry-1"].waitForExistence(timeout: 35))
-        XCTAssertTrue(app.segmentedControls["library-layout"].buttons["Grid"].isSelected)
-        XCTAssertTrue(app.buttons["library-columns"].label.contains("3 per row"))
-        XCTAssertTrue(app.buttons["library-sort"].label.contains("AniList rating"))
-        app.segmentedControls["library-layout"].buttons["List"].tap()
-        let selectedList = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"),
-            object: app.segmentedControls["library-layout"].buttons["List"])
-        XCTAssertEqual(XCTWaiter.wait(for: [selectedList], timeout: 10), .completed)
-        XCTAssertFalse(app.buttons["library-columns"].exists)
+        XCTAssertTrue(entry.waitForExistence(timeout: 35))
+        app.assertLibraryLayout("Grid")
+        app.assertLibraryColumns(3)
+        app.assertLibraryOrder("AniList rating")
+        app.chooseLibraryLayout("List")
+        // The list spells it out, as it has since build 218.
+        let dub = app.staticTexts["library-dub-1"]
+        XCTAssertTrue(dub.waitForExistence(timeout: 15))
+        let known = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "English dub available"), object: dub)
+        XCTAssertEqual(XCTWaiter.wait(for: [known], timeout: 35), .completed)
         let genres = app.descendants(matching: .any).matching(identifier: "library-genres-1").firstMatch
         XCTAssertTrue(genres.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(genres.label.contains("Action")); XCTAssertTrue(genres.label.contains("Sci-Fi"))
@@ -103,11 +94,10 @@ final class AppSmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["library-entry-1"].waitForExistence(timeout: 35))
         app.appTab("Explore").tap()
         waitForLoadingToFinish("Finding your season…", in: app)
-        let shelfDub = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-dub-")).firstMatch
-        XCTAssertTrue(shelfDub.waitForExistence(timeout: 20))
-        revealExplore(shelfDub, in: app)
-        let shelfStatus = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-library-")).firstMatch
-        XCTAssertTrue(shelfStatus.exists)
+        // A cover in a row says when English audio is out.
+        let shelfDub = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "explore-shelf-entry-", "English dub available")).firstMatch
+        for _ in 0..<8 where !shelfDub.waitForExistence(timeout: 4) { app.scrollViews["explore-scroll"].swipeUp() }
+        XCTAssertTrue(shelfDub.exists, app.debugDescription)
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-next-")).firstMatch.exists)
         capture("Explore-Glance-Shelves")
 
@@ -182,12 +172,12 @@ final class AppSmokeTests: XCTestCase {
         XCTAssertTrue(app.appTab("My Library").waitForExistence(timeout: 20))
         app.appTab("My Library").tap()
         XCTAssertTrue(app.buttons["library-entry-1"].waitForExistence(timeout: 35))
-        XCTAssertTrue(app.textFields["library-search"].exists)
+        XCTAssertTrue(app.buttons["library-search-open"].exists)
         XCTAssertTrue(app.buttons["library-status-CURRENT"].exists)
         capture("My-Library-Reference")
 
-        app.textFields["library-search"].tap()
-        app.textFields["library-search"].typeText("Cowboy\n")
+        let search = app.openLibrarySearch()
+        search.tap(); search.typeText("Cowboy\n")
         XCTAssertTrue(app.buttons["library-entry-1"].exists)
         XCTAssertFalse(app.buttons["library-entry-205"].exists)
         app.buttons["library-entry-1"].tap()
@@ -220,6 +210,7 @@ final class AppSmokeTests: XCTestCase {
             tab.tap()
             let navigationTitle = title == "News" ? "Anime News" : title == "Schedule" ? "Weekly schedule" : title
             if title == "Explore" { XCTAssertTrue(app.waitForExplore(timeout: 10)) }
+            else if title == "My Library" { XCTAssertTrue(app.buttons["library-section"].waitForExistence(timeout: 10)) }
             else { XCTAssertTrue(app.navigationBars[navigationTitle].waitForExistence(timeout: 10)) }
             if title == "Explore" { waitForLoadingToFinish("Finding your season…", in: app) }
             if title == "Schedule" { waitForLoadingToFinish("Loading releases…", in: app) }
@@ -239,7 +230,7 @@ final class AppSmokeTests: XCTestCase {
         XCTAssertFalse(app.switches["settings-mature-stories"].exists)
         capture("Settings")
         app.closeSettings()
-        XCTAssertTrue(app.navigationBars["My Library"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["library-section"].waitForExistence(timeout: 10))
     }
 
     @MainActor

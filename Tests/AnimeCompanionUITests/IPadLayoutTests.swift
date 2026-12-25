@@ -17,7 +17,7 @@ final class IPadLayoutTests: XCTestCase {
         openDisplay("library", in: app)
         reveal(app.buttons["library-display-reset"], in: app)
         app.buttons["library-display-reset"].tap(); app.buttons["Done"].tap()
-        app.segmentedControls["library-layout"].buttons["List"].tap()
+        app.chooseLibraryLayout("List")
         let initialHeight = app.buttons["library-entry-1"].frame.height
 
         openDisplay("library", in: app)
@@ -40,16 +40,19 @@ final class IPadLayoutTests: XCTestCase {
         XCTAssertFalse(app.buttons["library-coming-up"].exists)
         XCTAssertFalse(app.staticTexts["Continue Watching"].exists)
 
-        app.segmentedControls["library-layout"].buttons["Grid"].tap()
-        chooseRows(3, button: "library-columns", in: app)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "library-genres-1").firstMatch.label.contains("Sci-Fi"))
+
+        app.chooseLibraryLayout("Grid")
+        app.chooseLibraryColumns(3)
         let entries = [1, 199, 205].map { app.buttons["library-entry-\($0)"] }
         XCTAssertTrue(entries.allSatisfy { $0.exists })
-        for entry in entries { XCTAssertEqual(entry.frame.minY, entries[0].frame.minY, accuracy: 3) }
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "library-genres-1").firstMatch.exists)
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "library-genres-1").firstMatch.label.contains("Sci-Fi"))
-        let ordered = entries.sorted { $0.frame.minX < $1.frame.minX }
-        XCTAssertGreaterThan(ordered[1].frame.minX, ordered[0].frame.minX)
-        XCTAssertGreaterThan(ordered[2].frame.minX, ordered[1].frame.minX)
+        // The first cover stands twice as large, with the next two one above the other beside it.
+        let ordered = entries.sorted { $0.frame.width > $1.frame.width }
+        XCTAssertGreaterThan(ordered[0].frame.width, ordered[1].frame.width * 1.8)
+        XCTAssertEqual(ordered[1].frame.width, ordered[2].frame.width, accuracy: 2)
+        XCTAssertEqual(ordered[1].frame.minX, ordered[2].frame.minX, accuracy: 2)
+        for small in ordered.dropFirst() { XCTAssertGreaterThanOrEqual(small.frame.minX, ordered[0].frame.maxX - 1) }
+        XCTAssertFalse(ordered[1].frame.insetBy(dx: 1, dy: 1).intersects(ordered[2].frame))
         capture("Library-Three-Columns-Portrait")
         rotate(.landscapeLeft, in: app)
         for entry in entries {
@@ -60,13 +63,13 @@ final class IPadLayoutTests: XCTestCase {
         app.terminate(); app.launch()
         selectTab("My Library", in: app)
         XCTAssertTrue(app.buttons["library-entry-1"].waitForExistence(timeout: 40))
-        XCTAssertTrue(app.segmentedControls["library-layout"].buttons["Grid"].isSelected)
-        XCTAssertTrue(app.buttons["library-columns"].label.contains("3 per row"))
+        app.assertLibraryLayout("Grid")
+        app.assertLibraryColumns(3)
         openDisplay("library", in: app)
         XCTAssertEqual(app.sliders["library-list-size"].value as? String, savedList)
         XCTAssertFalse(app.sliders["library-coming-size"].exists)
         app.buttons["Done"].tap()
-        app.segmentedControls["library-layout"].buttons["List"].tap()
+        app.chooseLibraryLayout("List")
         XCUIDevice.shared.orientation = .portrait
     }
 
@@ -181,6 +184,7 @@ final class IPadLayoutTests: XCTestCase {
         for title in ["Explore", "Schedule", "News", "My Library"] {
             selectTab(title, in: app)
             if title == "Explore" { XCTAssertTrue(app.waitForExplore(timeout: 15)) }
+            else if title == "My Library" { XCTAssertTrue(app.buttons["library-section"].waitForExistence(timeout: 15)) }
             else { XCTAssertTrue(app.navigationBars[title == "News" ? "Anime News" : title].waitForExistence(timeout: 15)) }
             if title == "Explore" { waitForLoading("Finding your season…", in: app) }
             if title == "Schedule" { waitForLoading("Loading releases…", in: app) }
@@ -188,7 +192,8 @@ final class IPadLayoutTests: XCTestCase {
             capture("\(title)-Landscape")
         }
         XCTAssertTrue(app.buttons["library-entry-1"].waitForExistence(timeout: 40))
-        app.textFields["library-search"].tap(); app.textFields["library-search"].typeText("Cowboy\n")
+        let search = app.openLibrarySearch()
+        search.tap(); search.typeText("Cowboy\n")
         app.buttons["library-entry-1"].tap()
         XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 35))
         capture("Detail-Landscape")
@@ -220,19 +225,15 @@ final class IPadLayoutTests: XCTestCase {
     private func openDisplay(_ scope: String, in app: XCUIApplication) {
         if scope == "explore" { app.openExploreControl("explore-display-options") }
         else {
-            // My Library keeps Display options in its "…" menu.
-            let menu = app.buttons["Library options"].firstMatch
-            if scope == "library", !app.buttons["library-display-options"].exists, menu.waitForExistence(timeout: 15) { menu.tap() }
-            let button = app.buttons["\(scope)-display-options"].firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: 15), app.debugDescription); button.tap()
+            // My Library keeps Display options with its other controls.
+            app.revealLibraryControl("library-display-options").tap()
         }
         XCTAssertTrue(app.navigationBars["Display options"].waitForExistence(timeout: 10))
     }
     @MainActor
     private func chooseRows(_ count: Int, button: String, in app: XCUIApplication) {
         app.buttons[button].tap()
-        let scope = button == "library-columns" ? "library" : "discovery"
-        let option = app.buttons["\(scope)-column-option-\(count)"]
+        let option = app.buttons["discovery-column-option-\(count)"]
         XCTAssertTrue(option.waitForExistence(timeout: 10)); option.tap()
         let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: option)
         XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 10), .completed)

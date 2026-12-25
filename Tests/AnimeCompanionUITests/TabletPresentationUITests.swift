@@ -102,8 +102,7 @@ final class TabletPresentationUITests: XCTestCase {
         return app
     }
     @MainActor private func setSplit(_ enabled: Bool, app: XCUIApplication) {
-        app.buttons["Account and settings"].firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+        app.openLibrarySettings()
         app.revealSettingsDestination("settings-ipad-layout")
         let row = app.buttons["settings-ipad-layout"]
         app.revealInContent(row); XCTAssertTrue(row.waitForExistence(timeout: 10)); row.tap()

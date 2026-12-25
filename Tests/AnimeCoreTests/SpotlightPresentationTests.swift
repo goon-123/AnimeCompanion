@@ -5,46 +5,6 @@ import FoundationNetworking
 #endif
 
 final class SpotlightPresentationTests: XCTestCase {
-    func testCachedLogoIsTheFirstPresentationWithoutATextFrame() {
-        var state = SpotlightTitlePresentation()
-        XCTAssertEqual(state.title(for: 1), .checkingCache)
-        state.checkedCache(for: 1, hasLogo: true)
-        XCTAssertEqual(state.title(for: 1), .logo)
-    }
-    func testVisibleFallbackCannotChangeUntilItLeavesTheViewport() {
-        var state = SpotlightTitlePresentation()
-        state.checkedCache(for: 1, hasLogo: false)
-        state.preparedLogo(for: 1, protected: [1])
-        XCTAssertEqual(state.title(for: 1), .text)
-        state.revealOffscreen(protected: [1, 2])
-        XCTAssertEqual(state.title(for: 1), .text)
-        state.revealOffscreen(protected: [2])
-        XCTAssertEqual(state.title(for: 1), .logo)
-    }
-    func testPartlyVisibleNeighborsStayFrozenDuringASwipe() {
-        var state = SpotlightTitlePresentation()
-        for id in 1...3 { state.checkedCache(for: id, hasLogo: false) }
-        for id in 1...3 { state.preparedLogo(for: id, protected: [1, 2]) }
-        XCTAssertEqual(state.title(for: 1), .text)
-        XCTAssertEqual(state.title(for: 2), .text)
-        XCTAssertEqual(state.title(for: 3), .logo)
-        state.revealOffscreen(protected: [2])
-        XCTAssertEqual(state.title(for: 1), .logo)
-        XCTAssertEqual(state.title(for: 2), .text)
-    }
-    func testLeavingExploreCommitsReadyLogosAndRechecksMissingTitles() {
-        var state = SpotlightTitlePresentation()
-        state.checkedCache(for: 1, hasLogo: false)
-        state.checkedCache(for: 2, hasLogo: false)
-        state.preparedLogo(for: 1, protected: [1])
-        state.leaveViewport()
-        XCTAssertEqual(state.title(for: 1), .logo)
-        XCTAssertEqual(state.title(for: 2), .checkingCache)
-        state.checkedCache(for: 2, hasLogo: true)
-        XCTAssertEqual(state.title(for: 2), .logo)
-        state.retain([2])
-        XCTAssertEqual(state.title(for: 1), .checkingCache)
-    }
     func testArtworkCacheProbeNeverStartsANetworkRequest() async throws {
         let transport = SpotlightImageTransport()
         let client = ArtworkDataClient(transport: transport)

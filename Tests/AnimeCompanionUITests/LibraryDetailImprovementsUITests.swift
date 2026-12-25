@@ -4,23 +4,29 @@ import UIKit
 final class LibraryDetailImprovementsUITests: XCTestCase {
     @MainActor func testBothLayoutsKeepCountdownAndBroadcastCatchUpWithDubPreference() {
         let app = launch(extra: ["--ui-library-detail-dub-preference"])
-        for layout in ["List", "Grid"] {
-            let picker = app.segmentedControls["library-layout"]
-            app.revealInContent(picker, upward: false); picker.buttons[layout].tap()
-            for (id, state) in [(1, "Behind original broadcast"), (990101, "Caught up with original broadcast")] {
-                let entry = app.buttons["library-entry-\(id)"]
-                app.revealInContent(entry)
-                let next = app.staticTexts["library-next-episode-\(id)"]
-                XCTAssertTrue(next.label.contains("Airs in"))
-                XCTAssertEqual(next.value as? String, state)
-                let dub = app.staticTexts["library-dub-\(id)"]
-                let rating = app.descendants(matching: .any).matching(identifier: "library-rating-\(id)").firstMatch
-                XCTAssertTrue(dub.exists); XCTAssertTrue(rating.exists)
-                XCTAssertFalse(dub.frame.intersects(rating.frame))
-                XCTAssertTrue(entry.frame.contains(dub.frame)); XCTAssertTrue(entry.frame.contains(rating.frame))
-                XCTAssertFalse(entry.label.contains("15/17 released"))
-                capture("\(layout)-\(id == 1 ? "Behind" : "Caught-Up")")
-            }
+        app.chooseLibraryLayout("List")
+        for (id, state) in [(1, "Behind original broadcast"), (990101, "Caught up with original broadcast")] {
+            let entry = app.buttons["library-entry-\(id)"]
+            app.revealInContent(entry)
+            let next = app.staticTexts["library-next-episode-\(id)"]
+            XCTAssertTrue(next.label.contains("Airs in"))
+            XCTAssertEqual(next.value as? String, state)
+            let dub = app.staticTexts["library-dub-\(id)"]
+            let rating = app.descendants(matching: .any).matching(identifier: "library-rating-\(id)").firstMatch
+            XCTAssertTrue(dub.exists); XCTAssertTrue(rating.exists)
+            XCTAssertFalse(dub.frame.intersects(rating.frame))
+            XCTAssertTrue(entry.frame.contains(dub.frame)); XCTAssertTrue(entry.frame.contains(rating.frame))
+            XCTAssertFalse(entry.label.contains("15/17 released"))
+            capture("List-\(id == 1 ? "Behind" : "Caught-Up")")
+        }
+        // A cover says the same in one line: how far behind, or when the next episode airs.
+        app.chooseLibraryLayout("Grid")
+        for (id, line) in [(1, "1 behind"), (990101, " in ")] {
+            let entry = app.buttons["library-entry-\(id)"]
+            app.revealInContent(entry)
+            XCTAssertTrue(entry.label.contains(line), entry.label)
+            XCTAssertTrue(entry.label.contains("Dub"), entry.label)
+            capture("Grid-\(id == 1 ? "Behind" : "Caught-Up")")
         }
     }
 
@@ -74,7 +80,7 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.5))
             start.press(forDuration: 0.05, thenDragTo: end)
         }
-        XCTAssertTrue(app.segmentedControls["library-layout"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["library-controls"].waitForExistence(timeout: 10))
         app.revealInContent(entry)
         XCTAssertTrue(entry.label.contains("Watched 16/26"))
     }

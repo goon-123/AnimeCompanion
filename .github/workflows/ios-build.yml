@@ -73,8 +73,8 @@ jobs:
           if git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
             App/AnimeCompanionApp.swift App/AnimeDetailView.swift App/CompanionDock.swift App/LiveChartPageTransport.swift App/VisualGalleryPreview.swift \
             Sources/AnimeCore/AnimeVisual.swift Sources/AnimeCore/AnimeVisualsClient.swift \
-            App/FeaturedAnimeCarousel.swift App/SpotlightLogoBitmap.swift Sources/AnimeCore/SpotlightArtwork.swift \
-            Sources/AnimeCore/SeriesArtworkClient.swift Sources/AnimeCore/SpotlightLoop.swift \
+            App/Spotlight.swift App/ExploreView.swift App/SpotlightLogoBitmap.swift Sources/AnimeCore/SpotlightArtwork.swift \
+            Sources/AnimeCore/SeriesArtworkClient.swift \
             Tests/AnimeCompanionUITests/DockAndGalleryFixUITests.swift Tests/AnimeCompanionUITests/SpotlightPolishUITests.swift; then
             echo 'changed=false' >> "$GITHUB_OUTPUT"
           else

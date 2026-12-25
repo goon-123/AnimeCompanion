@@ -7,22 +7,20 @@ final class LibraryPresentationUITests: XCTestCase {
         for appearance in ["dark", "light"] {
             let app = launch(extra: ["-appearance.scheme.v1", appearance])
             let entry = app.buttons["library-entry-1"]
-            let picker = app.segmentedControls["library-layout"]
             for layout in ["List", "Grid"] {
-                app.revealInContent(picker, upward: false); picker.buttons[layout].tap()
+                app.chooseLibraryLayout(layout)
                 app.revealInContent(entry)
                 XCTAssertTrue(entry.label.contains("The Archivist Who Woke Up in Another World"))
-                XCTAssertTrue(entry.label.contains("Watched 8/26"))
-                XCTAssertTrue(entry.label.contains("Next: Ep 9"))
+                app.assertLibraryProgress(1, watched: 8, of: 26, layout: layout)
                 XCTAssertFalse(app.buttons["library-watch-1"].exists)
                 XCTAssertFalse(app.buttons["library-next-1"].exists)
                 assertInsideLibrary(entry, app: app)
-                let genres = app.descendants(matching: .any).matching(identifier: "library-genres-1").firstMatch
-                app.revealInContent(genres)
-                XCTAssertTrue(genres.buttons["genre-1-Action"].isHittable)
-                XCTAssertTrue(genres.buttons["genre-1-Sci-Fi"].exists)
                 capture("\(appearance)-\(layout)")
                 if layout == "List" {
+                    let genres = app.descendants(matching: .any).matching(identifier: "library-genres-1").firstMatch
+                    app.revealInContent(genres)
+                    XCTAssertTrue(genres.buttons["genre-1-Action"].isHittable)
+                    XCTAssertTrue(genres.buttons["genre-1-Sci-Fi"].exists)
                     // The full-height artwork remains part of the detail
                     // target; genre buttons remain independently tappable.
                     entry.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.85)).tap()
@@ -36,12 +34,11 @@ final class LibraryPresentationUITests: XCTestCase {
             XCTAssertTrue(app.buttons["expand-anime-cover"].waitForExistence(timeout: 15))
             app.returnToBrowsing()
             XCTAssertTrue(entry.waitForExistence(timeout: 10))
-            XCTAssertTrue(entry.label.contains("Watched 8/26"))
+            app.assertLibraryProgress(1, watched: 8, of: 26, layout: "Grid")
             app.terminate()
             app.launchArguments.removeAll { $0 == "--ui-reset-content-preferences" }
             app.launch(); app.appTab("My Library").tap()
-            XCTAssertTrue(app.segmentedControls["library-layout"].waitForExistence(timeout: 15))
-            XCTAssertTrue(app.segmentedControls["library-layout"].buttons["Grid"].isSelected)
+            app.assertLibraryLayout("Grid")
             app.terminate()
         }
     }
@@ -49,12 +46,13 @@ final class LibraryPresentationUITests: XCTestCase {
     @MainActor func testProfileButtonStaysInsideHeaderAndOpensAccountSwitcher() {
         let app = launch()
         let profile = app.buttons["account-switcher"]
-        let title = app.navigationBars["My Library"].staticTexts["My Library"]
+        // The page's name stands over the list; covers go up to the screen's edge instead.
+        let title = app.staticTexts["My Library"].firstMatch
         XCTAssertTrue(profile.waitForExistence(timeout: 10)); XCTAssertTrue(title.exists)
         XCTAssertGreaterThanOrEqual(profile.frame.width, 44)
         XCTAssertGreaterThanOrEqual(profile.frame.height, 44)
         XCTAssertFalse(profile.frame.intersects(title.frame))
-        XCTAssertFalse(profile.frame.intersects(app.buttons["library-display-options"].frame))
+        XCTAssertFalse(profile.frame.intersects(app.buttons["library-controls"].frame))
         capture("Header-Profile")
         profile.tap()
         XCTAssertTrue(app.navigationBars["Accounts"].waitForExistence(timeout: 10))
@@ -73,17 +71,14 @@ final class LibraryPresentationUITests: XCTestCase {
     @MainActor func testAccessibilityTextAndUnknownEpisodeTotalsStayWithinLibrary() {
         let app = launch(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         let entry = app.buttons["library-entry-1"]
-        for layout in ["List", "Grid"] {
-            let picker = app.segmentedControls["library-layout"]
-            app.revealInContent(picker, upward: false); picker.buttons[layout].tap()
+        for layout in ["Grid", "List"] {
+            app.chooseLibraryLayout(layout)
             app.revealInContent(entry)
-            XCTAssertTrue(entry.label.contains("Watched 8/26"))
-            XCTAssertTrue(entry.label.contains("Next: Ep 9"))
+            app.assertLibraryProgress(1, watched: 8, of: 26, layout: layout)
             assertInsideLibrary(entry, app: app)
             capture("Accessibility-\(layout)")
         }
-        let search = app.textFields["library-search"]
-        app.revealInContent(search, upward: false)
+        let search = app.openLibrarySearch()
         search.tap(); search.typeText("Uncharted\n")
         let unknown = app.buttons["library-entry-990105"]
         XCTAssertTrue(unknown.waitForExistence(timeout: 10)); app.revealInContent(unknown)

@@ -20,8 +20,8 @@ final class PhaseTwoNavigationUITests: XCTestCase {
             let mode = app.buttons["schedule-week"]
             XCTAssertTrue(mode.waitForExistence(timeout: 10)); XCTAssertTrue(mode.isHittable)
             app.appTab("My Library").tap()
-            XCTAssertTrue(app.textFields["library-search"].waitForExistence(timeout: 10))
-            XCTAssertTrue(app.textFields["library-search"].isHittable)
+            XCTAssertTrue(app.buttons["library-search-open"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["library-search-open"].isHittable)
             XCTAssertFalse(app.buttons["continue-watch-1"].exists)
             XCTAssertFalse(app.buttons["library-coming-up"].exists)
             app.appTab("Explore").tap()
@@ -36,7 +36,7 @@ final class PhaseTwoNavigationUITests: XCTestCase {
     func testLibraryOmitsRemovedShelvesAndWatchStillUsesAniListEpisode() throws {
         let app = launch()
         app.appTab("My Library").tap()
-        XCTAssertTrue(app.textFields["library-search"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["library-search-open"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.staticTexts["Continue Watching"].exists)
         XCTAssertFalse(app.buttons["library-coming-up"].exists)
         let entry = app.buttons["library-entry-1"]
@@ -53,7 +53,7 @@ final class PhaseTwoNavigationUITests: XCTestCase {
         app.buttons["Done"].tap()
         app.returnToBrowsing()
         reveal(app.buttons["library-entry-1"], in: app)
-        XCTAssertTrue(app.buttons["library-entry-1"].label.contains("Watched 8/26"))
+        app.assertLibraryProgress(1, watched: 8, of: 26, layout: "Grid")
         capture("Watch-First-Library")
     }
 
