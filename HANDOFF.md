@@ -1,3 +1,21 @@
+## Backup and sync, redone (0.62.96, build 251)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md. How it works: `docs/device-sync.md`.
+
+- **Renaming or removing a synced key is safe now**: `DeviceSyncDocument.read`,
+  `DeviceSyncBackup.read` and `DeviceSyncJournal.read` drop what `DeviceSyncPayload.usable`
+  refuses. Builds up to 250 still refuse a whole file with a new key, so both devices need 251.
+- New kinds of entry: `category.`, `shelf.` (a title's categories) and `book.marks.`.
+- `DeviceSyncPreferences.deviceKeys` are only in backups, and only restored on the same kind
+  of device. Put a new "each device chooses" setting there.
+- `GitHubSync` (Core) talks to the gist through a closure, so tests need no network.
+  `GitHubSyncFolder` (App) compresses and encrypts; its key comes from the token.
+- Use `BackupFilePicker`, never `fileImporter`.
+- Changes are compared once things are still for 2 seconds (12 with GitHub), and sent when
+  the app is left. `DeviceSyncScheduler.localChange` is no longer used by the app.
+
+---
+
 ## Source page, season tiles and Home's manga covers, each with several designs (0.62.95, build 250)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

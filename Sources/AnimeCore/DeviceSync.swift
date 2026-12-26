@@ -27,6 +27,17 @@ public enum DeviceSyncPreferences {
         "library.poster.list", "library.poster.grid", "library.poster.shelf", "library.poster.featured",
         "mangabaka.stacks.saved.v1"
     ]).union(SeriesCollection.syncedKeys).union(CoverDetails.syncedKeys)
+        .union(["manga.animatedImages", "manga.sources.grouping", "manga.sources.language", "metadata.source",
+                "savedSeries.categoryPreference", "savedSeries.order", "savedSeries.reversed"])
+
+    /// Choices each device makes for itself. Sync leaves them alone, because an
+    /// iPhone and an iPad would undo each other. A backup keeps them, and gives
+    /// them back only to the same kind of device.
+    public static let deviceKeys: Set<String> = [
+        DeviceView.storageKey, LibraryLook.storageKey, ReadingPageLook.storageKey, SourcePageLook.storageKey,
+        SeasonTilesLook.storageKey, SeasonTilesLook.shownKey, HomePictureLook.storageKey,
+        "navigation.sidebarFolded.v1", "phone.animeBrowse.layout.v1"
+    ]
 }
 
 public enum DeviceSyncPreference: Codable, Equatable, Sendable {
@@ -105,8 +116,18 @@ public struct DeviceSyncDocument: Codable, Equatable, Sendable {
         }
         _ = try DeviceSyncPayload(values: values)
     }
+    /// A file from another device. Entries this version doesn't know, or can't
+    /// read, are left out instead of refusing the whole file: two devices are
+    /// often on different versions, and settings get new names.
     public static func read(_ data: Data) throws -> Self {
-        let value = try DeviceSyncCoding.decode(Self.self, data); try value.validate(); return value
+        var value = try DeviceSyncCoding.decode(Self.self, data)
+        value.dropUnusable(); try value.validate(); return value
+    }
+    public mutating func dropUnusable() {
+        entries = entries.filter { key, entry in
+            entry.clock >= 0 && entry.clock < Int64.max - 1_000_000 && (entry.author.isEmpty || UUID(uuidString: entry.author) != nil)
+                && DeviceSyncPayload.usable(key: key, value: entry.value)
+        }
     }
 }
 
@@ -119,6 +140,15 @@ public struct DeviceSyncJournal: Codable, Sendable {
     public private(set) var observed: [String: Data] = [:]
     public private(set) var bootstrapping = true
     public init(deviceID: String = UUID().uuidString) { self.deviceID = deviceID }
+    /// The journal an earlier version left behind. A setting that has since been
+    /// renamed is forgotten; it must neither stop sync nor read as a deletion.
+    public static func read(_ data: Data) throws -> Self {
+        var saved = try JSONDecoder().decode(Self.self, from: data)
+        saved.document.dropUnusable()
+        saved.observed = saved.observed.filter { DeviceSyncPayload.usable(key: $0.key, value: $0.value) }
+        try saved.document.validate()
+        return saved
+    }
     public mutating func observe(_ current: [String: Data], now: Date = Date()) {
         let changed = Set(current.keys).union(observed.keys).filter { current[$0] != observed[$0] }
         let clock = bootstrapping ? 0 : nextClock(now)
@@ -154,6 +184,13 @@ public struct DeviceSyncJournal: Codable, Sendable {
 public struct DeviceSyncMangaTitle: Codable, Sendable {
     public let title: MangaTitleReference
     public let addedAt: Date
+    /// Missing in files made before build 251.
+    public var savedAt: Date?
+}
+/// One of the person's own Local categories and its place among them.
+public struct DeviceSyncCategory: Codable, Sendable {
+    public let category: SavedCategory
+    public let order: Int
 }
 public struct DeviceSyncReadingHistory: Codable, Sendable {
     public let lastReadAt: Date?
@@ -174,6 +211,7 @@ public struct DeviceSyncPayload: Sendable {
     public var extensions: [String: DeviceSyncMangaExtension] = [:]
     public var repositoryAdded = false
     public var playback: [String: PlaybackProgress] = [:]
+    public var categories = SavedCategories()
     public init() {}
 
     public static func readingValues(_ state: MangaReadingState) throws -> [String: Data] {
@@ -182,7 +220,8 @@ public struct DeviceSyncPayload: Sendable {
         for source in state.pinnedSources { values["reader.pin." + DeviceSyncCoding.component(source)] = try DeviceSyncCoding.encode(true) }
         for record in state.records {
             let id = DeviceSyncCoding.component(record.id)
-            values["book.title." + id] = try DeviceSyncCoding.encode(DeviceSyncMangaTitle(title: record.title, addedAt: record.addedAt))
+            values["book.title." + id] = try DeviceSyncCoding.encode(DeviceSyncMangaTitle(title: record.title, addedAt: record.addedAt, savedAt: record.savedAt))
+            if let marks = record.bookmarks, !marks.isEmpty { values["book.marks." + id] = try DeviceSyncCoding.encode(marks.sorted()) }
             values["book.saved." + id] = try DeviceSyncCoding.encode(record.saved)
             values["book.history." + id] = try DeviceSyncCoding.encode(DeviceSyncReadingHistory(lastReadAt: record.lastReadAt, lastChapterURL: record.lastChapterURL))
             for position in record.positions {
@@ -197,8 +236,19 @@ public struct DeviceSyncPayload: Sendable {
     public static func linkValues(_ state: MangaSourceLinkState) throws -> [String: Data] {
         try Dictionary(uniqueKeysWithValues: state.links.map { ("link." + DeviceSyncCoding.component($0.key), try DeviceSyncCoding.encode($0.value)) })
     }
+    public static func categoryValues(_ state: SavedCategories) throws -> [String: Data] {
+        var values: [String: Data] = [:]
+        for (order, category) in state.categories.enumerated() {
+            values["category." + DeviceSyncCoding.component(category.id.uuidString)] = try DeviceSyncCoding.encode(DeviceSyncCategory(category: category, order: order))
+        }
+        for (series, ids) in state.assignments {
+            values["shelf." + DeviceSyncCoding.component(series)] = try DeviceSyncCoding.encode(ids.map(\.uuidString).sorted())
+        }
+        return values
+    }
     public func encodedValues() throws -> [String: Data] {
         var values = try Self.readingValues(reading)
+        values.merge(try Self.categoryValues(categories)) { _, new in new }
         values.merge(try Self.linkValues(links)) { _, new in new }
         for (key, value) in preferences { values["preference." + key] = try DeviceSyncCoding.encode(value) }
         values["extensions.repository"] = try DeviceSyncCoding.encode(repositoryAdded)
@@ -222,7 +272,8 @@ public struct DeviceSyncPayload: Sendable {
         var titles: [String: DeviceSyncMangaTitle] = [:]
         var saved: [String: Bool] = [:], history: [String: DeviceSyncReadingHistory] = [:]
         var positions: [String: [MangaReadingPosition]] = [:]
-        var groups: [MangaSeriesGroup] = []
+        var groups: [MangaSeriesGroup] = [], marks: [String: [String]] = [:]
+        var shelves: [DeviceSyncCategory] = [], shelved: [String: Set<UUID>] = [:]
         for (key, value) in values {
             try Self.validate(key: key, value: value)
             let parts = key.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
@@ -234,12 +285,17 @@ public struct DeviceSyncPayload: Sendable {
             else if key.hasPrefix("extension.") { extensions[try DeviceSyncCoding.string(parts[1])] = try DeviceSyncCoding.decode(DeviceSyncMangaExtension.self, value) }
             else if key.hasPrefix("link.") { links.links[try DeviceSyncCoding.string(parts[1])] = try DeviceSyncCoding.decode(MangaSourceLink.self, value) }
             else if key.hasPrefix("playback.") { playback[try DeviceSyncCoding.string(parts[1])] = try DeviceSyncCoding.decode(PlaybackProgress.self, value) }
+            else if key.hasPrefix("category.") { shelves.append(try DeviceSyncCoding.decode(DeviceSyncCategory.self, value)) }
+            else if key.hasPrefix("shelf.") {
+                shelved[try DeviceSyncCoding.string(parts[1])] = Set(try DeviceSyncCoding.decode([String].self, value).compactMap(UUID.init(uuidString:)))
+            }
             else if parts[0] == "book" {
                 let id = try DeviceSyncCoding.string(parts[2])
                 switch parts[1] {
                 case "title": titles[id] = try DeviceSyncCoding.decode(DeviceSyncMangaTitle.self, value)
                 case "saved": saved[id] = try DeviceSyncCoding.decode(Bool.self, value)
                 case "history": history[id] = try DeviceSyncCoding.decode(DeviceSyncReadingHistory.self, value)
+                case "marks": marks[id] = try DeviceSyncCoding.decode([String].self, value)
                 case "position": positions[id, default: []].append(try DeviceSyncCoding.decode(MangaReadingPosition.self, value))
                 case "group":
                     let group = try DeviceSyncCoding.decode(MangaSeriesGroup.self, value)
@@ -253,13 +309,15 @@ public struct DeviceSyncPayload: Sendable {
             guard item.title.id == id else { throw DeviceSyncError.invalid }
             var record = MangaReadingRecord(title: item.title, saved: saved[id] ?? false, addedAt: item.addedAt)
             record.lastReadAt = history[id]?.lastReadAt; record.lastChapterURL = history[id]?.lastChapterURL
+            record.savedAt = item.savedAt; record.bookmarks = marks[id].map(Set.init)
             record.positions = (positions[id] ?? []).sorted { $0.chapterURL < $1.chapterURL }
             reading.records.append(record)
         }
         reading.groups = groups.isEmpty ? nil : groups
         reading.normalizeGroups()
+        categories = Self.categories(shelves, shelved)
         guard reading.records.count <= 5000, groups.count <= 5000, links.links.count <= 5000, extensions.count <= 64,
-              reading.recentSources.count <= 20, reading.pinnedSources.count <= 5000,
+              reading.recentSources.count <= 20, reading.pinnedSources.count <= 5000, categories.categories.count <= 1000, categories.assignments.count <= 5000,
               reading.records.allSatisfy({ $0.positions.count <= 10000 }) else { throw DeviceSyncError.tooLarge }
         reading.preferences.normalize()
         // Respect the existing stores' size limits before applying any section.
@@ -267,18 +325,34 @@ public struct DeviceSyncPayload: Sendable {
               try DeviceSyncCoding.encode(links).count <= 16_000_000 else { throw DeviceSyncError.tooLarge }
     }
 
+    /// Two devices may each have made a category with the same name. They become
+    /// one, and every device picks the same one to keep.
+    private static func categories(_ shelves: [DeviceSyncCategory], _ shelved: [String: Set<UUID>]) -> SavedCategories {
+        var kept: [String: SavedCategory] = [:], renamed: [UUID: UUID] = [:], ordered: [SavedCategory] = []
+        for item in shelves.sorted(by: { $0.category.id.uuidString < $1.category.id.uuidString }) {
+            let name = item.category.name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            if let same = kept[name] { renamed[item.category.id] = same.id } else { kept[name] = item.category }
+        }
+        for item in shelves.sorted(by: { ($0.order, $0.category.name, $0.category.id.uuidString) < ($1.order, $1.category.name, $1.category.id.uuidString) })
+        where renamed[item.category.id] == nil { ordered.append(item.category) }
+        return SavedCategories(categories: ordered, assignments: shelved.mapValues { Set($0.map { renamed[$0] ?? $0 }) })
+    }
+
+    /// Whether this version can use the entry.
+    public static func usable(key: String, value: Data?) -> Bool { (try? validate(key: key, value: value)) != nil }
+
     public static func validate(key: String, value: Data?) throws {
         guard key.count <= 16000 else { throw DeviceSyncError.tooLarge }
         let parts = key.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         let known: Bool
         if key.hasPrefix("preference.") { known = DeviceSyncPreferences.keys.contains(String(key.dropFirst(11))) }
         else if ["reader.preferences", "reader.recent", "extensions.repository"].contains(key) { known = true }
-        else if parts.count == 2, ["extension", "link", "playback"].contains(parts[0]) { _ = try DeviceSyncCoding.string(parts[1]); known = true }
+        else if parts.count == 2, ["extension", "link", "playback", "category", "shelf"].contains(parts[0]) { _ = try DeviceSyncCoding.string(parts[1]); known = true }
         else if parts.count == 3, parts[0] == "reader", parts[1] == "pin" { _ = try DeviceSyncCoding.string(parts[2]); known = true }
         else if parts.count >= 3, parts[0] == "book" {
             _ = try DeviceSyncCoding.string(parts[2])
             if parts.count == 4, parts[1] == "position" { _ = try DeviceSyncCoding.string(parts[3]); known = true }
-            else { known = parts.count == 3 && ["title", "saved", "history", "group"].contains(parts[1]) }
+            else { known = parts.count == 3 && ["title", "saved", "history", "group", "marks"].contains(parts[1]) }
         } else { known = false }
         guard known else { throw DeviceSyncError.invalid }
         guard let value else { return }
@@ -287,6 +361,11 @@ public struct DeviceSyncPayload: Sendable {
         else if key == "reader.preferences" { _ = try DeviceSyncCoding.decode(WebtoonPreferences.self, value) }
         else if key == "reader.recent" { _ = try DeviceSyncCoding.decode([String].self, value) }
         else if key == "extensions.repository" || key.hasPrefix("reader.pin.") || key.hasPrefix("book.saved.") { _ = try DeviceSyncCoding.decode(Bool.self, value) }
+        else if key.hasPrefix("book.marks.") || key.hasPrefix("shelf.") { _ = try DeviceSyncCoding.decode([String].self, value) }
+        else if key.hasPrefix("category.") {
+            let item = try DeviceSyncCoding.decode(DeviceSyncCategory.self, value)
+            guard item.category.id.uuidString == (try DeviceSyncCoding.string(parts[1])), SavedCategories.clean(item.category.name) != nil else { throw DeviceSyncError.invalid }
+        }
         else if key.hasPrefix("extension.") {
             let item = try DeviceSyncCoding.decode(DeviceSyncMangaExtension.self, value)
             guard item.descriptor.id == (try DeviceSyncCoding.string(parts[1])), item.descriptor.supportsRuntime else { throw DeviceSyncError.invalid }
@@ -318,19 +397,59 @@ public struct DeviceSyncPayload: Sendable {
     }
 }
 
+/// What a person can choose to bring back from a backup.
+public enum DeviceSyncBackupPart: String, CaseIterable, Sendable {
+    case library, sources, settings
+    public init(key: String) {
+        if key.hasPrefix("extension") || key.hasPrefix("reader.pin.") || key == "reader.recent" { self = .sources }
+        else if key.hasPrefix("preference.") || key == "reader.preferences" { self = .settings }
+        else { self = .library }
+    }
+}
+
 public struct DeviceSyncBackup: Codable, Sendable {
     public let format: String
     public let version: Int
     public let createdAt: Date
-    public let values: [String: Data]
-    public init(values: [String: Data], createdAt: Date = Date()) {
+    public private(set) var values: [String: Data]
+    /// "iPhone" or "iPad", and the choices that belong to that kind of device.
+    public private(set) var device: String?
+    public private(set) var deviceValues: [String: DeviceSyncPreference]?
+    public private(set) var appVersion: String?
+    /// Entries this version could not use. The rest of the file is fine.
+    public private(set) var skipped = 0
+    private enum CodingKeys: String, CodingKey { case format, version, createdAt, values, device, deviceValues, appVersion }
+    public init(values: [String: Data], createdAt: Date = Date(), device: String? = nil,
+                deviceValues: [String: DeviceSyncPreference]? = nil, appVersion: String? = nil) {
         format = "AnimeCompanion.Backup"; version = 1; self.values = values; self.createdAt = createdAt
+        self.device = device; self.deviceValues = deviceValues; self.appVersion = appVersion
     }
     public static func read(_ data: Data) throws -> Self {
-        let result = try DeviceSyncCoding.decode(Self.self, data)
-        guard result.format == "AnimeCompanion.Backup" else { throw DeviceSyncError.invalid }
+        guard var result = try? DeviceSyncCoding.decode(Self.self, data), result.format == "AnimeCompanion.Backup" else {
+            throw data.count > DeviceSyncCoding.maximumBytes ? DeviceSyncError.tooLarge : DeviceSyncBackupError.notABackup(DeviceSyncBackupError.isArchive(data))
+        }
         guard result.version == 1 else { throw DeviceSyncError.newerVersion }
+        let usable = result.values.filter { DeviceSyncPayload.usable(key: $0.key, value: $0.value) }
+        guard !usable.isEmpty || result.values.isEmpty else { throw DeviceSyncError.newerVersion }
+        result.skipped = result.values.count - usable.count
+        result.values = usable
+        result.deviceValues = result.deviceValues?.filter { DeviceSyncPreferences.deviceKeys.contains($0.key) }
         _ = try DeviceSyncPayload(values: result.values)
         return result
+    }
+    public func values(for parts: Set<DeviceSyncBackupPart>) -> [String: Data] {
+        values.filter { parts.contains(DeviceSyncBackupPart(key: $0.key)) }
+    }
+}
+
+public enum DeviceSyncBackupError: LocalizedError, Equatable {
+    /// True for a compressed file, which is what another app's backup looks like.
+    case notABackup(Bool)
+    static func isArchive(_ data: Data) -> Bool { data.starts(with: [0x1F, 0x8B]) || data.starts(with: [0x50, 0x4B]) }
+    public var errorDescription: String? {
+        switch self {
+        case .notABackup(true): return "This isn't an AniNext backup. A backup from Tachimanga goes in Settings, Storage & performance, Import from Tachimanga."
+        case .notABackup(false): return "This isn't an AniNext backup. Choose a file whose name starts with AniNext and ends in .json."
+        }
     }
 }

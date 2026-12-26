@@ -226,8 +226,8 @@ final class MangaReadingStore: ObservableObject {
                 state.records[index].chapterURLs = old?.chapterURLs
                 state.records[index].chapterNumbers = old?.chapterNumbers
                 state.records[index].chapterDigest = old?.chapterDigest
-                state.records[index].savedAt = old?.savedAt
-                state.records[index].bookmarks = old?.bookmarks
+                // Files made before build 251 have no saving date.
+                state.records[index].savedAt = state.records[index].savedAt ?? old?.savedAt
             }
         }
         if value.revision >= state.revision { state = value }

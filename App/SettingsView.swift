@@ -47,7 +47,7 @@ struct SettingsView: View {
                         SettingsPageContent(page: route.page, close: { dismiss() }, selectAccount: selectAccount)
                     }.id(route)
                 }
-        }
+        }.asksAboutOpenedBackups(when: true)
     }
 }
 

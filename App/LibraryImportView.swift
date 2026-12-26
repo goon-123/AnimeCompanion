@@ -199,19 +199,29 @@ struct LibraryImportView: View {
 }
 
 /// Picks one file with `UIDocumentPickerViewController`, copying it into AniNext.
+/// Use this, not SwiftUI's `fileImporter`: that one didn't hand back the chosen
+/// file, here and in Sync & backup. The copy also needs no lasting permission
+/// outside the app, which some ways of signing it don't get.
 @MainActor
 final class BackupFilePicker: NSObject, UIDocumentPickerDelegate {
     static let shared = BackupFilePicker()
     private var completion: ((URL?) -> Void)?
 
-    func present(types: [UTType], completion: @escaping (URL?) -> Void) {
+    /// A folder can't be copied, so it is opened where it is.
+    func present(types: [UTType], copies: Bool = true, completion: @escaping (URL?) -> Void) {
         guard let top = Self.topController() else { completion(nil); return }
         finish(nil)
         self.completion = completion
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: copies)
         picker.delegate = self
         picker.allowsMultipleSelection = false
         picker.shouldShowFileExtensions = true
+        #if DEBUG
+        // A UI test starts in AniNext's own backups.
+        if ProcessInfo.processInfo.arguments.contains("--ui-backup-picker") {
+            picker.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(BackupFiles.folderName)
+        }
+        #endif
         top.present(picker, animated: true)
     }
 

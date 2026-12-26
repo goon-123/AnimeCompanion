@@ -529,7 +529,7 @@ extension XCUIApplication {
     @MainActor func revealSettingsDestination(_ id: String) {
         let parents = [
             "settings-sources": ["playback-settings", "seanime-settings", "settings-torbox", "settings-player", "settings-safari-vidhub", "settings-manga-extensions"],
-            "settings-personalization": ["settings-bottom-tabs", "settings-ipad-layout", "settings-grid-density", "settings-series-appearance"],
+            "settings-personalization": ["settings-bottom-tabs", "settings-ipad-layout", "settings-grid-density", "settings-series-appearance", "settings-page-designs"],
             "settings-library": ["settings-library-defaults", "settings-tracking", "settings-manga-tracking"],
             "settings-discovery": ["settings-home-sections", "settings-explore-design", "settings-browsing", "settings-community"],
             "settings-storage": ["settings-downloads", "settings-device-sync", "settings-library-import"],

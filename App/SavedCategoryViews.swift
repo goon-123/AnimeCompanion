@@ -31,6 +31,13 @@ final class SavedCategoryStore: ObservableObject {
     }
     /// Puts categories back as they were before an import.
     func restore(_ previous: SavedCategories) { change { $0 = previous } }
+    /// Categories from another device or a backup. Ones changed here meanwhile stay.
+    func applyDeviceSync(expected: [String: Data], desired: [String: Data]) throws {
+        func mine(_ values: [String: Data]) -> [String: Data] { values.filter { $0.key.hasPrefix("category.") || $0.key.hasPrefix("shelf.") } }
+        let current = try DeviceSyncPayload.categoryValues(value)
+        let next = try DeviceSyncPayload(values: DeviceSyncPayload.patch(current: current, expected: mine(expected), desired: mine(desired))).categories
+        change { $0 = next }
+    }
     /// Gives every source of a linked series the categories any of them had, so
     /// linking never takes a series out of a category.
     func merge(_ ids: [String]) {

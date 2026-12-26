@@ -31,6 +31,10 @@ actor DeviceSyncFiles {
         }
         return CloudFolder(url: documents, identity: previousIdentity ?? identity)
     }
+    /// Nil when the app wasn't signed with iCloud, or iCloud Drive is off.
+    func automaticAvailable() -> Bool {
+        FileManager.default.ubiquityIdentityToken != nil && FileManager.default.url(forUbiquityContainerIdentifier: nil) != nil
+    }
     nonisolated static func bookmarkSelection(_ url: URL) throws -> Data {
         // Capture the grant in the importer callback, before its presentation
         // disappears. Later work resolves this persisted security-scoped URL.
@@ -63,13 +67,12 @@ actor DeviceSyncFiles {
             } catch { throw SyncFileError.notWritable }
         }
     }
-    func loadJournal(deviceID: String) throws -> DeviceSyncJournal {
-        guard FileManager.default.fileExists(atPath: journalURL.path) else { return DeviceSyncJournal(deviceID: deviceID) }
-        let data = try Data(contentsOf: journalURL)
-        guard data.count <= DeviceSyncCoding.maximumBytes * 3 else { throw DeviceSyncError.tooLarge }
-        let saved = try JSONDecoder().decode(DeviceSyncJournal.self, from: data)
-        guard saved.deviceID == deviceID else { return DeviceSyncJournal(deviceID: deviceID) }
-        try saved.document.validate(); _ = try DeviceSyncPayload(values: saved.observed)
+    /// Never fails: a journal that can't be read used to stop sync for good. The
+    /// library itself is stored elsewhere, so sync just starts over; the other
+    /// devices' files are merged as on a first connection.
+    func loadJournal(deviceID: String) -> DeviceSyncJournal {
+        guard let data = try? Data(contentsOf: journalURL), data.count <= DeviceSyncCoding.maximumBytes * 3,
+              let saved = try? DeviceSyncJournal.read(data), saved.deviceID == deviceID else { return DeviceSyncJournal(deviceID: deviceID) }
         return saved
     }
     func saveJournal(_ journal: DeviceSyncJournal) throws {
@@ -138,11 +141,6 @@ actor DeviceSyncFiles {
             try lifetime.write(data, to: target)
         }
     }
-    func readBackup(_ url: URL) throws -> DeviceSyncBackup {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        return try DeviceSyncBackup.read(read(url))
-    }
     private func read(_ url: URL) throws -> Data {
         try coordinated(url, writing: false) { item in
             let resource = try item.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
@@ -178,7 +176,7 @@ enum SyncFileError: LocalizedError {
         switch self {
         case .access: return "The sync folder is unavailable. Check Files or choose the folder again. Your local data is kept."
         case .downloading: return "iCloud Drive is downloading your sync files. The app will try again while open."
-        case .automaticUnavailable: return "Automatic iCloud is unavailable in this copy of the app. Turn on iCloud Drive in iPhone Settings. If it is already on, the app needs signing with iCloud enabled. You can use a Files folder instead."
+        case .automaticUnavailable: return "Automatic iCloud is unavailable in this copy of the app. Turn on iCloud Drive in iPhone Settings. If it is already on, the app needs signing with iCloud enabled. Use GitHub or an iCloud Drive folder instead."
         case .accountChanged: return "The iCloud account changed. Sync is paused. Tap Enable Automatic iCloud again to connect this account; your local data is kept."
         case .notFolder: return "Choose a folder in Files, rather than a file. The app will create its sync folder inside it."
         case .notWritable: return "This folder does not allow writing. Choose a writable folder in iCloud Drive. Your previous sync connection is kept."

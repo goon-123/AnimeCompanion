@@ -224,7 +224,7 @@ struct StorageSettingsView: View {
             }
             Section {
                 NavigationLink(value: SettingsRoute(page: .sync)) {
-                    SettingsCategoryLabel(title: "Sync & backup", detail: "iCloud Drive, devices and backups", symbol: "icloud", tint: .blue)
+                    SettingsCategoryLabel(title: "Sync & backup", detail: "Daily backups, restore and other devices", symbol: "icloud", tint: .blue)
                 }.accessibilityIdentifier("settings-device-sync")
                 NavigationLink(value: SettingsRoute(page: .importLibrary)) {
                     SettingsCategoryLabel(title: "Import from Tachimanga", detail: "Library, progress and categories", symbol: "tray.and.arrow.down", tint: Theme.accent)

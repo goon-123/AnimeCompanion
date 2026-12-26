@@ -1,132 +1,58 @@
-# Device sync and portable backups
+# Sync and backup
 
-Open **Settings → Sync & backup → Enable Automatic iCloud** on both devices.
-When the installed signing profile enables iCloud Documents, the app obtains its
-own iCloud container and creates/reuses its sync directory automatically. No
-external folder selection is needed. Use the same iCloud account and app
-container on both devices. The app never substitutes local storage when iCloud
-access is unavailable.
+Settings, Storage & performance, Sync & backup.
 
-Unsigned distribution and many sideloading profiles do not grant an iCloud
-container. If automatic setup is unavailable, the app explains this and offers
-**Use a Files Folder**. Select the same private, writable iCloud Drive folder on
-both devices. The system may require navigating into or creating a subfolder
-rather than selecting a provider's top-level iCloud Drive location. The app
-creates its own `AnimeCompanion Sync` subfolder. It validates reading and writing
-before saving the connection; failed selections keep the previous connection.
-An `On My iPhone` folder is local storage and cannot sync between devices.
-Existing folder connections are retained after upgrading. Avoid editing sync files.
+## Backups
 
-The app checks automatically on launch and each foreground return, after local changes (a two-second debounce)
-and every 30 seconds while active. **Sync Now** requests an immediate check.
-iCloud Drive controls upload/download delivery; a successful local folder write
-does not prove that another device has downloaded it. There is no continuous
-background execution guarantee. Sync runs without a blocking overlay and the
-local library stays usable. A return during an in-flight pass queues a fresh
-check immediately after that pass, rather than waiting for the next timer.
-Local preparation is shared across scene changes and does not wait for an
-extension catalog download. Local reading works without a network.
+A backup is one JSON file (`DeviceSyncBackup`). `BackupFolder` keeps them in the app's
+Documents folder, `Backups`, which Files shows under On My iPhone, AniNext. It needs no
+entitlement. One is made a day when the app is opened (7 kept), one before each restore (3
+kept), and one with "Back up now" (never deleted by the app). A file put there by hand is
+listed too. Deleting or resetting the app deletes them.
 
-Included data:
+A backup opens from the list, from the picker (`BackupFilePicker`, which copies the file) or
+with "Open in AniNext". `RestoreBackupView` shows what it holds and restores the parts left
+on: library, sources, settings. Its values replace the same values here; other titles stay.
 
-- Appearance, navigation, Home widgets, Explore layouts, library defaults,
-  display preferences, content/discovery filters, schedule and news preferences.
-- Local manga titles, saved membership, per-chapter reading positions/read flags,
-  recent/pinned sources and reader preferences.
-- MangaBaka account-scoped links to reading sources (sign in to the matching
-  MangaBaka account to use those links).
-- Installed manga extension descriptors, enabled status and repository setup.
-  Each receiving device downloads packages again using the original repository
-  allowlist, GitHub release digest validation and runtime package inspection.
-  At most three packages are downloaded per pass. Unavailable versions remain
-  pending and show a notice; update/reinstall those manually if removed upstream.
-- Video player selection, tracking preferences and local video resume positions.
+## Sync
 
-Account tokens, API keys, private source settings, configured Stremio/Seanime
-add-ons, website cookies, active player callbacks and offline downloads are not
-exported. Those stay in their existing device-local secure stores. Sign in and
-configure private connections separately on each device. AniList/MangaBaka online
-library sync continues through those providers.
+Three ways, the same on both devices:
 
-**Export Backup** creates a portable JSON snapshot for Files or AirDrop.
-**Merge a Backup** validates it, previews its date/counts and asks before applying
-it. Included values replace matching local values; unrelated local books remain.
-When folder sync is connected, restored values also sync. Backups and sync files
-contain reading titles and preferences, so select a private folder.
+- **GitHub** (`GitHubSync`, `GitHubSyncFolder`): a secret gist called "AniNext sync" in the
+  person's account, reached with a token that has only the `gist` permission. Each file is
+  compressed and encrypted (ChaChaPoly) with a key made from the token by HKDF, so devices
+  need the same token. The token is in the Keychain, never in a backup. It is sent only to
+  api.github.com. A file is at most 9.5 MB. An unchanged gist costs one conditional request.
+- **A folder in iCloud Drive**: needs the permission iOS gives when the folder is picked,
+  kept as a bookmark. The app makes `AnimeCompanion Sync` inside it.
+- **iCloud on its own**: only when the app is signed with iCloud Documents and the
+  `iCloud.com.animecompanion.ios` container. The unsigned IPA doesn't have it and signing
+  tools usually drop it, so the page only offers it when `automaticAvailable()` says so.
 
-Disconnecting keeps local data and remote files. Reset App disconnects this
-device and erases its local journal without publishing a deletion of the shared
-library. Reconnect the same folder after setup to restore synced data.
+A pass runs on launch, on return, every 30 seconds while open, a moment after a change and
+when the app is left. There is no sync while the app is closed.
 
-## Implementation and limits
+## How changes merge
 
-Automatic setup uses `url(forUbiquityContainerIdentifier: nil)` off the main actor
-to obtain the default container granted by the installed signature. It checks
-the archived iCloud account identity on restore and before file writes. Account
-changes invalidate an in-flight pass and require explicitly enabling the new
-account before syncing its data. Temporary iCloud unavailability preserves the
-connection for retry.
+Every device writes only its own file: a `DeviceSyncDocument` with a clock for each entry
+(setting, title, chapter position, category, link, extension). Everyone merges all files; the
+later clock wins, and a deletion is an entry without a value. `DeviceSyncJournal` keeps what
+was really applied on this device, so a failed extension download isn't mistaken for a
+removal. On a first connection the values already in the sync place win, and titles that are
+only on this device are added.
 
-Files fallback uses the system SwiftUI folder importer, open-in-place support,
-minimal security-scoped bookmarks captured before importer dismissal, and
-`NSFileCoordinator` off the main actor. It needs a one-time user folder grant
-and does not require the app's own iCloud entitlement. Missing or inaccessible
-storage is reported rather than mistaken for an empty cloud library.
+- Entries this version doesn't know are left out, never a reason to refuse a file.
+- Categories with the same name become one; every device keeps the same one.
+- A pass without news neither writes nor applies anything.
+- A journal that can't be read starts over, as on a first connection.
+- A file from a newer *format* version is refused with a message.
+- Limits: 48 MB a file, 64 devices, 5,000 titles, 64 extensions.
 
-### Signing automatic iCloud builds
+Not included: sign-ins, keys, a source's own settings, video add-ons, website sessions and
+downloads.
 
-The app target declares iCloud Documents in `App/AnimeCompanion.entitlements`
-and publishes the `iCloud.com.animecompanion.ios` Documents container in
-`project.yml`. A developer must register that container in Apple Developer,
-associate it with the app ID, and sign with a provisioning profile granting
-the declared iCloud services and containers. The unsigned CI IPA does not
-contain a provisioning profile and cannot turn those capabilities on. A
-resigning tool may remove or omit them. Do not claim automatic mode works until
-the installed signed copy can obtain its iCloud container on a real device.
+## Checks
 
-If using a different registered container, update both the entitlements and
-`NSUbiquitousContainers` metadata. A source build intended only for the Files
-fallback can override `CODE_SIGN_ENTITLEMENTS` to an empty value when signing.
-No CloudKit database, push-notification permission or custom backend is used.
-
-Each installation writes a separate UUID-named `.nextsync` file. Reads merge all
-device snapshots and unresolved file versions. Individual settings, title
-metadata, saved flags, history, chapter positions, pins, links and extensions
-have independent registers. Logical clocks advance beyond observed remote
-clocks; simultaneous conflicts have a deterministic author tie break. Changing
-the same field offline on two devices resolves to one value, while independent
-fields merge. Deletions retain tombstones. Accurate device clocks are helpful.
-
-First connection uses existing folder values for overlapping fields and merges
-unique local titles. New local edits thereafter carry normal change stamps.
-Local journals retain pending remote values separately from actually applied
-values, so a failed package download cannot become an accidental uninstall.
-Storage-actor patches recheck captured values to preserve concurrent reader
-saves. Reset epochs invalidate local and external writes from an old session.
-
-Files are validated before any section applies; unknown versions/keys,
-malformed identities, oversized collections and inaccessible files stop the
-pass. Existing local data remains available. Limits include 48 MB per sync or
-backup file, 64 device files, 5,000 manga records/source links and 64 extensions,
-plus the existing 16 MB reading/link store limits. Sync does not prune device
-snapshots or deletion records automatically.
-
-## Focused device check
-
-1. On an iCloud-enabled signed iPhone/iPad build, tap Enable Automatic iCloud.
-   Verify that no folder picker appears and the app creates/reuses its container.
-   On a copy without that capability, verify the clear unavailable message and
-   use the Files fallback to select the same private iCloud Drive folder.
-2. Change a Home widget order, theme and player on one; save a local manga and
-   link a MangaBaka title to a source. Check the other device after delivery.
-   Close and reopen the receiving app and verify updates arrive without pressing
-   Sync Now, while you can still scroll and open locally saved titles.
-3. Read different chapters offline on each. Reconnect and verify both positions.
-4. Unsave a title, unpin a source and remove a source link/extension. Reconnect a
-   previously offline device and verify the removals are preserved.
-5. Export a backup, change a setting, merge the backup and verify its preview,
-   restored setting and preservation of unrelated local titles.
-6. Disconnect or reset one device. Verify the other device and cloud files are
-   kept. Reconnect the reset device to restore its setup.
-7. Change the iCloud account with automatic mode enabled. Verify sync pauses
-   until the new account is explicitly enabled, with local data kept.
+Core: `DeviceSyncTests`, `BackupAndGitHubSyncTests`. In the app: `BackupFolderTests`,
+`DeviceSyncFileAccessTests`. Screens: `BackupUITests`. Two real devices are still needed for
+the GitHub and iCloud Drive routes.

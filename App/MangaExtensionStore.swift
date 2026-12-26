@@ -241,7 +241,7 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
     /// Packages are fetched from the original allowlisted repository and go
     /// through the same release digest and runtime inspection as a manual
     /// installation. Synced metadata never supplies executable bytes.
-    func applyDeviceSync(expected: [String: Data], desired: [String: Data], payload: DeviceSyncPayload) async -> String? {
+    func applyDeviceSync(expected: [String: Data], desired: [String: Data], payload: DeviceSyncPayload, limit: Int = 3) async -> String? {
         guard !busy else { return "Extension changes will retry when the extension manager is free." }
         var failures: [String] = []
         var attempted = 0
@@ -257,7 +257,7 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
                     continue
                 }
                 // Bound a pass; remaining packages stay in the durable journal.
-                guard attempted < 3 else { failures.append(item.descriptor.name); continue }
+                guard attempted < limit else { failures.append(item.descriptor.name); continue }
                 attempted += 1
                 do {
                     try await installPackage(item.descriptor)

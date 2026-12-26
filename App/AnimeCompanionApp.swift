@@ -53,6 +53,8 @@ struct AppSessionView: View {
                     }
                 }
                 .environmentObject(playback).onOpenURL { url in
+                    // A backup opened with AniNext from Files or a share sheet.
+                    if url.isFileURL { Task { await deviceSync.openBackup(url) }; return }
                     if let completed = playback.handle(url) {
                         Task { await syncCompletedEpisode(completed) }
                     }
@@ -67,7 +69,7 @@ struct AppSessionView: View {
                 .environmentObject(mangaExtensions).environmentObject(mangaReading).environmentObject(mangaReading.catalog).environmentObject(mangaReading.categories)
                 .environmentObject(mangaSourceLinks)
                 .environmentObject(mangaBaka)
-                .environmentObject(deviceSync)
+                .modifier(OutsideBackups(settings: navigation.settings)).environmentObject(deviceSync)
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                     Task { await ArtworkPipeline.shared.clearMemory() }
                     Task {

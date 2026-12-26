@@ -148,7 +148,7 @@ public enum SettingsIndex {
         // Storage & performance
         .init("Downloads", "Offline videos and the Downloads tab", "offline storage save wifi cellular dock episodes", .downloads),
         .init("Clear image cache", "Frees space used by covers and pages you've viewed", "storage memory space covers pages cache performance slow", .storage, .imageCache),
-        .init("Sync & backup", "iCloud Drive, devices and backups", "icloud export restore device transfer save copy", .sync),
+        .init("Sync & backup", "Backups on this device and sync between devices", "icloud github gist export import restore device transfer save copy file daily automatic", .sync),
         .init("Import from Tachimanga", "Library, progress and categories from a backup", "tachibk tmb mihon tachiyomi backup restore migrate", .importLibrary),
         // Accounts & about
         .init("Switch account", "Your connected libraries", "profile login user anilist mangabaka", .switchAccount),

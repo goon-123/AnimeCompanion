@@ -1,3 +1,42 @@
+## Backup and sync, redone (0.62.96, build 251)
+
+Everything in builds 227 to 250, plus the changes below. Not on main until it's
+approved.
+
+IPA: being built
+UI tests: after the IPA
+
+- **Restoring a file**: the file can be tapped again. Backup still used the picker that
+  had already failed for the Tachimanga import.
+- **Files are no longer refused**: one entry a version doesn't know used to refuse the
+  whole backup or sync file. Build 248 renamed iPad's layout setting, so files that had it
+  stopped working, and sync could stop without a word. Unknown entries are now left out.
+- **More is saved**: Local's categories and the titles in them, chapter bookmarks, and the
+  designs chosen on this device. None of these were in a backup before.
+- **Daily backups**: one a day when AniNext is opened, the last 7 kept, listed under Sync &
+  backup and in the Files app. Tap one to restore it, or share it.
+- **Restore**: shows what the backup has, with a switch for library, sources and settings.
+  This device is backed up first.
+- **Sync with GitHub**: works however the app is signed. One token, pasted on both devices.
+  The library is encrypted before it is sent to a secret gist in the person's own account.
+- **Sync through an iCloud Drive folder**: chosen with the same new picker. It no longer
+  writes the whole library every 30 seconds. iCloud on its own is only offered when the
+  app was signed with it.
+
+### Checklist
+
+1. Settings, Storage & performance, Sync & backup: Back up now. It shows in the list.
+2. Tap it: check the numbers, switch a part off and on, Restore.
+3. Restore from a file: pick a backup in Files. It can be tapped now.
+4. Try an older backup too, from before build 248.
+5. Files app, On My iPhone, AniNext, Backups: the same files are there.
+6. Sync with GitHub: make the token, paste it, Connect. On the iPad paste the same token.
+7. Read a chapter on one device, leave AniNext, open it on the other: the chapter is read.
+8. The same with a new category in Local.
+9. If you'd rather use iCloud Drive: turn off sync, then choose the folder on both.
+
+---
+
 ## Source page, season tiles and Home's manga covers, each with several designs (0.62.95, build 250)
 
 Everything in builds 227 to 249, plus the changes below. Not on main until it's
