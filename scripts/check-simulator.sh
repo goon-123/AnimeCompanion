@@ -336,16 +336,25 @@ report_stalled_tests() {
 }
 # A tap that hangs is either a busy app or a slow simulator, and an app that
 # doesn't get idle for 24 seconds is probably frozen. Print what the app was
-# doing at that moment, so the job log can tell which.
+# doing at that moment, so the job log can tell which. A frozen app can also
+# leave the test waiting for an answer about the screen: that counts when the
+# app itself is busy.
 report_stalled_taps() {
-  local log="$1" last="" line host_pid reports=0 same=0
-  while [[ "$reports" -lt 3 ]]; do
+  local log="$1" last="" line host_pid reports=0 same=0 stalled busy
+  while [[ "$reports" -lt 5 ]]; do
     sleep 6
     line="$(tail -n 1 "$log" 2>/dev/null || true)"
     if [[ "$line" == "$last" ]]; then same=$((same + 1)); else same=0; fi
+    host_pid="$(pgrep -f '/AnimeCompanion\.app/AnimeCompanion( |$)' | head -1 || true)"
+    stalled=no
     if [[ "$line" == *"Synthesize event"* && "$same" -ge 1 ]] || [[ "$line" == *" to idle"* && "$same" -ge 4 ]]; then
+      stalled=yes
+    elif [[ "$line" == *"Checking existence of"* || "$line" == *" Find the "* ]] && [[ "$same" -ge 1 && -n "$host_pid" ]]; then
+      busy="$(ps -o %cpu= -p "$host_pid" 2>/dev/null | tr -d ' ' | cut -d. -f1 || true)"
+      [[ "${busy:-0}" -ge 60 ]] && stalled=yes
+    fi
+    if [[ "$stalled" == yes ]]; then
       reports=$((reports + 1))
-      host_pid="$(pgrep -f '/AnimeCompanion\.app/AnimeCompanion( |$)' | head -1 || true)"
       echo "::group::Stalled tap $reports: app ${host_pid:-not running}, load $(sysctl -n vm.loadavg 2>/dev/null || true)"
       if [[ -n "$host_pid" ]]; then
         ps -o pid,stat,etime,%cpu -p "$host_pid" 2>/dev/null || true
