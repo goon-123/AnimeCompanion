@@ -3,7 +3,8 @@
 Everything in builds 227 to 246, plus the changes below. Not on main until it's
 approved. iPad's pages look the same.
 
-IPA: building
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51878328217/artifacts/17885461122
+(expires 2027-01-25)
 UI tests: not run yet
 
 - **Anime search (iPhone)**: a search field, one Filters button and plain covers, three
