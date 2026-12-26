@@ -3,8 +3,9 @@
 Everything in builds 227 to 248, plus the changes below. Not on main until it's
 approved.
 
-IPA: building
-UI tests: to run
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51891970002/artifacts/17891165873
+(expires 2027-01-25)
+UI tests: running
 
 - **Manga & Novels (iPhone)**: Trending, New releases, Popular, Top rated, Rising,
   Recently added and Hidden gems are tabs over one set of covers, three across, with a
