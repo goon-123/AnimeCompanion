@@ -3,8 +3,9 @@
 Everything in builds 227 to 250, plus the changes below. Not on main until it's
 approved.
 
-IPA: being built
-UI tests: after the IPA
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51898633137/artifacts/17893925739
+(expires 2027-01-25)
+UI tests: running
 
 - **Restoring a file**: the file can be tapped again. Backup still used the picker that
   had already failed for the Tachimanga import.
