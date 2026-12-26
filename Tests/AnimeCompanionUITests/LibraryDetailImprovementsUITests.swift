@@ -89,11 +89,13 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
             XCTAssertTrue(app.textFields["playback-episode-number"].waitForNonExistence(timeout: 10))
             XCTAssertTrue(options.waitForExistence(timeout: 10))
             _ = XCTWaiter.wait(for: [XCTestExpectation(description: "Settle")], timeout: 1)
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.5))
+            // From the very edge and slowly, like a thumb: a fast drag that starts further in isn't an edge swipe.
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            let start = origin.withOffset(CGVector(dx: 1, dy: app.frame.height * 0.5))
+            let end = origin.withOffset(CGVector(dx: app.frame.width * 0.8, dy: app.frame.height * 0.5))
             // A slow Mac can miss the first edge touch, so one more is allowed; the log says which one worked.
             for attempt in 1...2 {
-                start.press(forDuration: 0.05, thenDragTo: end)
+                start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
                 if app.buttons["library-controls"].waitForExistence(timeout: 10) { print("Swipe back worked on attempt \(attempt)"); break }
                 capture("Detail-After-Swipe-\(attempt)")
             }
