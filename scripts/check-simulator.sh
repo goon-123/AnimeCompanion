@@ -387,6 +387,8 @@ run_tests() {
 if [[ "${PREBUILT_TESTS:-}" == 1 ]]; then
   local plans=(build/Simulator/Build/Products/*.xctestrun)
   if [[ "${#plans[@]}" != 1 || ! -f "${plans[0]}" ]]; then echo "Expected one .xctestrun file"; return 1; fi
+  # The tests run without it too, so a change in the file's layout never stops them.
+  python3 scripts/no-test-recording.py "${plans[0]}" || true
   local attempt status tap_watcher log="build/test-attempt.log"
   for attempt in 1 2; do
     status=0

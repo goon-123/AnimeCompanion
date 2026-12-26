@@ -35,6 +35,9 @@ gh workflow run ios-build.yml --ref <branch> -R goon-123/AnimeCompanion \
 - `simulator`: another iPhone simulator, such as `iOS-26 iPhone 17 Pro Max`.
   The first iPhone with iOS 18 is the default, and also the fallback.
 
+Xcode's own video of every UI test is turned off (`scripts/no-test-recording.py`):
+encoding it used up to two of the Mac's processors. Tests keep their own pictures.
+
 Throwaway branches for picking tests are no longer needed, and are slower:
 a branch can only use caches from itself and from `main`.
 
