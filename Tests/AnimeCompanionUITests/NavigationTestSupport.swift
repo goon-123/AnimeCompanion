@@ -255,7 +255,7 @@ extension XCUIApplication {
 
     /// The shared layout control: Grid or List, a segmented picker.
     @MainActor func chooseLayout(_ name: String, in identifier: String = "discovery-layout") {
-        if Self.isPhone, identifier == "discovery-layout" {
+        if identifier == "discovery-layout" {
             let button = discoveryLayout
             XCTAssertTrue(button.waitForExistence(timeout: 10), "\(identifier) is missing")
             if button.value as? String != name { button.tap() }
@@ -269,9 +269,9 @@ extension XCUIApplication {
         if !option.isSelected { option.tap() }
         XCTAssertTrue(option.isSelected)
     }
-    /// An anime list's own switch: one button on iPhone, two segments on iPad.
-    @MainActor var discoveryLayout: XCUIElement { Self.isPhone ? buttons["discovery-layout"] : segmentedControls["discovery-layout"] }
-    /// Picks filters of an anime list on iPhone's Filters page, by the end of
+    /// An anime list's own switch is one button.
+    @MainActor var discoveryLayout: XCUIElement { buttons["discovery-layout"] }
+    /// Picks filters of an anime list on its Filters page, by the end of
     /// their identifiers, such as "genre-Action" or "status-RELEASING".
     @MainActor func pickAnimeFilters(_ names: [String]) {
         let open = buttons["anime-filters"]
@@ -296,13 +296,6 @@ extension XCUIApplication {
     }
     /// The anime list on screen shows this genre and nothing else is picked.
     @MainActor func assertAnimeGenre(_ name: String) {
-        guard Self.isPhone else {
-            // While the page slides in, the one under it is still there.
-            let button = buttons.matching(NSPredicate(format: "identifier == 'discovery-genre' AND label == %@", name)).firstMatch
-            let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true"), object: button)
-            XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 10), .completed, "The opened page must apply the tapped genre, not retain old filters")
-            return
-        }
         let open = buttons["anime-filters"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         XCTAssertEqual(open.value as? String, "None"); open.tap()
@@ -311,13 +304,13 @@ extension XCUIApplication {
         show.tap(); XCTAssertTrue(show.waitForNonExistence(timeout: 10))
     }
     @MainActor func showsLayout(_ name: String, in identifier: String = "discovery-layout") -> Bool {
-        if Self.isPhone, identifier == "discovery-layout" { return discoveryLayout.value as? String == name }
+        if identifier == "discovery-layout" { return discoveryLayout.value as? String == name }
         return segmentedControls[identifier].buttons[name].isSelected
     }
     /// The titles-per-row button beside it, shown only for the grid.
     @MainActor func chooseColumns(_ count: Int, in identifier: String = "discovery-columns") {
-        if Self.isPhone, identifier == "discovery-columns" {
-            // iPhone keeps it in "…".
+        if identifier == "discovery-columns" {
+            // Anime lists keep it in "…".
             let options = buttons["discovery-options"]
             XCTAssertTrue(options.waitForExistence(timeout: 10)); options.tap()
             tapMenuItem("Covers across"); tapMenuItem("\(count) across")
@@ -405,10 +398,10 @@ extension XCUIApplication {
         let search = buttons["explore-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 10)); search.tap()
     }
-    /// The search through every catalog, from Explore. On iPhone the anime
-    /// page's own button searches anime only, and "…" has this one.
+    /// The search through every catalog, from Explore. The anime page's own
+    /// button searches anime only, and "…" has this one.
     @MainActor func openStorySearch() {
-        guard Self.isPhone, buttons["explore-media-anime"].exists, buttons["explore-media-anime"].isSelected else {
+        guard buttons["explore-media-anime"].exists, buttons["explore-media-anime"].isSelected else {
             openExploreSearch()
             // Each part of Explore opens its own search; this one is for all of them.
             let every = buttons["search-scope-catalogs"]
@@ -418,13 +411,13 @@ extension XCUIApplication {
         }
         buttons["explore-customize"].tap(); tapMenuItem("Search everything")
     }
-    /// Anime's full catalog search: iPhone's own button, or the story search's "Browse anime" link
+    /// Anime's full catalog search: the anime page's own button, or the story search's "Browse anime" link
     /// (Dec 10 on). Its results are "discovery-entry-<id>" under the shared
     /// "discovery-layout" control.
     @MainActor func openAnimeCatalogSearch() {
         openExploreSearch()
         let field = textFields["discovery-search"]
-        if field.waitForExistence(timeout: Self.isPhone ? 12 : 3) { return }
+        if field.waitForExistence(timeout: 12) { return }
         let browse = buttons["Browse anime"].firstMatch
         if !browse.waitForExistence(timeout: 10) {
             // Recorded by name so a run shows whether the first tap was lost.

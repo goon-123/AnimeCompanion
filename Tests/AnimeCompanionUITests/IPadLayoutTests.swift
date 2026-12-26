@@ -129,9 +129,9 @@ final class IPadLayoutTests: XCTestCase {
         capture("Explore-Large-List-Portrait")
 
         app.chooseLayout("Grid")
-        chooseRows(2, button: "discovery-columns", in: app)
+        app.chooseColumns(2)
         let twoColumnWidth = entry.frame.width
-        chooseRows(3, button: "discovery-columns", in: app)
+        app.chooseColumns(3)
         XCTAssertGreaterThan(twoColumnWidth, entry.frame.width + 15)
         // Cards 140 pt or wider show the genres; three per row on a phone is narrower.
         let genres = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-genres-")).firstMatch
@@ -144,11 +144,10 @@ final class IPadLayoutTests: XCTestCase {
         capture("Explore-Three-Columns-Portrait")
         rotate(.landscapeLeft, in: app)
         capture("Explore-Three-Columns-Landscape")
-        chooseRows(8, button: "discovery-columns", in: app)
+        app.chooseColumns(8)
         capture("Explore-Eight-Columns-Landscape")
         let pane = app.scrollViews["discovery-scroll"].frame
-        let fitting = min(8, max(1, Int(floor((pane.width - 32 + 14) / 78))))
-        XCTAssertTrue(app.buttons["discovery-columns"].label.contains("8 per row"), "Resizing must retain the saved density")
+        let fitting = min(8, max(1, Int(floor((pane.width - 40 + 14) / 78))))
         let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "discovery-entry-")).allElementsBoundByIndex
         let firstRow = tiles.filter { abs($0.frame.minY - tiles[0].frame.minY) < 3 }
         XCTAssertEqual(firstRow.count, fitting)
@@ -158,7 +157,7 @@ final class IPadLayoutTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(tile.frame.minX, pane.minX)
             XCTAssertLessThanOrEqual(tile.frame.maxX, pane.maxX)
         }
-        chooseRows(3, button: "discovery-columns", in: app)
+        app.chooseColumns(3)
         app.terminate(); app.launch()
         openDisplay("explore", in: app)
         reveal(app.sliders["explore-shelf-size"], in: app)
@@ -171,7 +170,10 @@ final class IPadLayoutTests: XCTestCase {
         app.revealInContent(app.buttons["explore-category-topTen"]); app.buttons["explore-category-topTen"].tap()
         XCTAssertTrue(app.textFields["discovery-search"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.showsLayout("Grid"))
-        XCTAssertTrue(app.buttons["discovery-columns"].label.contains("3 per row"))
+        let again = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "discovery-entry-"))
+        XCTAssertTrue(again.firstMatch.waitForExistence(timeout: 30))
+        let row = again.allElementsBoundByIndex.map(\.frame).filter { $0.minY > 0 }
+        XCTAssertEqual(row.filter { abs($0.minY - row[0].minY) < 3 }.count, 3, "The saved count comes back")
         XCUIDevice.shared.orientation = .portrait
     }
 
@@ -231,15 +233,6 @@ final class IPadLayoutTests: XCTestCase {
             app.revealLibraryControl("library-display-options").tap()
         }
         XCTAssertTrue(app.navigationBars["Display options"].waitForExistence(timeout: 10))
-    }
-    @MainActor
-    private func chooseRows(_ count: Int, button: String, in app: XCUIApplication) {
-        app.buttons[button].tap()
-        let option = app.buttons["discovery-column-option-\(count)"]
-        XCTAssertTrue(option.waitForExistence(timeout: 10)); option.tap()
-        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: option)
-        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 10), .completed)
-        XCTAssertTrue(app.buttons[button].label.contains("\(count) per row"))
     }
     @MainActor
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {

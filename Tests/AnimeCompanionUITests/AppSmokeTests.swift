@@ -42,19 +42,9 @@ final class AppSmokeTests: XCTestCase {
         waitForLoadingToFinish("Loading anime…", in: app)
         let entry = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "discovery-entry-")).firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 35))
-        if XCUIApplication.isPhone {
-            capture("Expanded-Trending")
-            app.pickAnimeFilters(["format-MOVIE"])
-            XCTAssertEqual(app.buttons["anime-filters"].value as? String, "1 picked")
-        } else {
-            XCTAssertTrue(app.buttons["discovery-genre"].exists)
-            XCTAssertTrue(app.buttons["discovery-year"].exists)
-            XCTAssertTrue(app.buttons["discovery-season"].exists)
-            capture("Expanded-Trending")
-            app.buttons["discovery-format"].tap()
-            XCTAssertTrue(app.buttons["Movie"].waitForExistence(timeout: 10))
-            app.buttons["Movie"].tap()
-        }
+        capture("Expanded-Trending")
+        app.pickAnimeFilters(["format-MOVIE"])
+        XCTAssertEqual(app.buttons["anime-filters"].value as? String, "1 picked")
         waitForLoadingToFinish("Loading anime…", in: app)
         XCTAssertTrue(entry.waitForExistence(timeout: 35))
         capture("Filtered-Category")

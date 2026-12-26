@@ -53,7 +53,7 @@ final class DiscoveryNavigationTests: XCTestCase {
         }
         XCTAssertFalse(app.buttons["discovery-more"].exists)
 
-        if XCUIApplication.isPhone {
+        do {
             reveal(app.buttons["anime-filters"], scrolling: scroll, upward: false)
             app.pickAnimeFilters(["sort-rating", "genre-Action"])
             waitForTitles(in: app)
@@ -61,17 +61,6 @@ final class DiscoveryNavigationTests: XCTestCase {
             reveal(app.buttons["anime-filter-active-genre"], scrolling: scroll, upward: false)
             XCTAssertEqual(app.buttons["anime-filter-active-genre"].label, "Remove Action")
             XCTAssertTrue(app.staticTexts["discovery-count"].label.contains("AniList rating"))
-        } else {
-            reveal(app.buttons["discovery-genre"], scrolling: scroll, upward: false)
-            app.buttons["discovery-genre"].tap(); app.buttons["discovery-genre-option-Action"].tap()
-            waitForTitles(in: app)
-            app.buttons["discovery-sort"].tap(); app.buttons["AniList rating"].tap()
-            waitForTitles(in: app)
-            try openVisibleTitleAndReturn(in: app)
-            reveal(app.buttons["discovery-genre"], scrolling: scroll, upward: false)
-            XCTAssertEqual(app.buttons["discovery-genre"].label, "Action")
-            XCTAssertTrue(app.buttons["discovery-sort"].label.contains("AniList rating"))
-            XCTAssertTrue(app.buttons["discovery-columns"].label.contains("4 per row"))
         }
         XCTAssertTrue(app.showsLayout("Grid"))
         // Cards narrower than 140 pt (four per row in a phone or tablet pane) leave

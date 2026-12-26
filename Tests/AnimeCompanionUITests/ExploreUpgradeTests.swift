@@ -106,11 +106,10 @@ final class ExploreUpgradeTests: XCTestCase {
         app.textFields["discovery-search"].tap(); app.textFields["discovery-search"].typeText("Cowboy\n")
         XCTAssertTrue(app.buttons["discovery-entry-5"].waitForExistence(timeout: 40))
     }
-    /// iPhone: the magnifier on Anime opens anime search, its title moves the
+    /// The magnifier on Anime opens anime search, its title moves the
     /// same words to the other searches, and filters come and go as chips.
     @MainActor
-    func testAnimeSearchFiltersPageAndSwitchToOtherSearchesOnPhone() throws {
-        try XCTSkipUnless(XCUIApplication.isPhone, "iPad keeps its row of menus")
+    func testAnimeSearchFiltersPageAndSwitchToOtherSearches() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication(); app.launchArguments = ["--ui-reset-content-preferences", "--ui-phase2-preview", "--ui-unified-preview", "--ui-classic-explore", "--ui-tour-preview"]; app.launch()
@@ -120,21 +119,22 @@ final class ExploreUpgradeTests: XCTestCase {
         app.openAnimeCatalogSearch()
         let entry = app.buttons["discovery-entry-104"]
         XCTAssertTrue(entry.waitForExistence(timeout: 20))
-        XCTAssertTrue(app.showsLayout("Grid"))
+        // iPad keeps the layout it had, a list until covers are chosen.
+        if XCUIApplication.isPhone { XCTAssertTrue(app.showsLayout("Grid")) } else { app.chooseLayout("Grid"); app.chooseColumns(4) }
         XCTAssertEqual(app.buttons["discovery-entry-106"].frame.minY, entry.frame.minY, accuracy: 3, "Three covers go across")
         XCTAssertEqual(app.buttons["anime-filters"].value as? String, "None")
-        capture("Phone-Anime-Search")
+        capture("Anime-Search")
 
         app.pickAnimeFilters(["sort-newest", "season-Winter", "format-TV"])
         XCTAssertEqual(app.buttons["anime-filters"].value as? String, "2 picked")
         XCTAssertTrue(app.staticTexts["discovery-count"].label.hasPrefix("Newest"))
-        capture("Phone-Anime-Search-Filters-Picked")
+        capture("Anime-Search-Filters-Picked")
         app.buttons["anime-filter-active-season"].tap()
         XCTAssertTrue(app.buttons["anime-filter-active-season"].waitForNonExistence(timeout: 10))
         XCTAssertEqual(app.buttons["anime-filters"].value as? String, "1 picked")
         app.buttons["anime-filters"].tap()
         XCTAssertTrue(app.buttons["anime-filter-format-TV"].waitForExistence(timeout: 10))
-        capture("Phone-Anime-Filters-Page")
+        capture("Anime-Filters-Page")
         app.buttons["anime-filters-clear"].tap(); app.buttons["anime-filters-show"].tap()
         XCTAssertTrue(app.buttons["anime-filter-active-format"].waitForNonExistence(timeout: 10))
 
@@ -145,7 +145,7 @@ final class ExploreUpgradeTests: XCTestCase {
         let reading = app.buttons["search-scope-reading"]
         XCTAssertTrue(reading.waitForExistence(timeout: 10)); XCTAssertTrue(reading.isSelected)
         XCTAssertEqual(app.searchFields.firstMatch.value as? String, "Phase", "The words come along")
-        capture("Phone-Search-Moved-To-Reading")
+        capture("Search-Moved-To-Reading")
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(field.waitForExistence(timeout: 10)); XCTAssertEqual(field.value as? String, "Phase")
     }

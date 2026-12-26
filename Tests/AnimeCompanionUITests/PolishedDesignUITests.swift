@@ -94,23 +94,16 @@ final class PolishedDesignUITests: XCTestCase {
     @MainActor
     func testExploreFeaturedAndEveryShelfGenreOpenTheSelectedCatalog() throws {
         let app = launchPreview(); app.appTab("Explore").tap()
-        if XCUIApplication.isPhone {
-            // Every genre is a button in one row near the end of the page.
-            for name in ["Action", "Comedy"] {
-                let genre = app.buttons["explore-genre-" + name]
-                app.revealInContent(genre); genre.tap(); assertGenre(name, in: app)
-                app.returnToBrowsing()
-            }
-            return
-        }
-        // The picture names its genres; the Genres menu under it opens them.
-        let menu = app.buttons["explore-genre-menu"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 45))
+        // Every genre is a word in its own color near the end of the page.
         for name in ["Action", "Comedy"] {
-            app.revealInContent(menu); menu.tap(); app.tapMenuItem(name); assertGenre(name, in: app)
+            let genre = app.buttons["explore-genre-" + name]
+            app.revealInContent(genre); genre.tap(); assertGenre(name, in: app)
             app.returnToBrowsing()
         }
         capture("Explore-All-Section-Genre-Shortcuts")
+        guard !XCUIApplication.isPhone else { return }
+        // iPad's "…" menu has them too.
+        app.buttons["explore-customize"].tap(); app.tapMenuItem("Genres"); app.tapMenuItem("Drama"); assertGenre("Drama", in: app)
     }
 
     @MainActor
@@ -217,10 +210,6 @@ final class PolishedDesignUITests: XCTestCase {
         // Over a series there is no tab bar, as on the series itself.
         if let tab, UIDevice.current.userInterfaceIdiom != .pad { XCTAssertTrue(app.appTab(tab).isSelected, "The genre opens in the tab it was tapped in") }
         app.assertAnimeGenre(name)
-        if !XCUIApplication.isPhone {
-            XCTAssertEqual(app.buttons["discovery-year"].label, "Year")
-            XCTAssertEqual(app.buttons["discovery-season"].label, "Season")
-        }
         let search = app.textFields["discovery-search"]
         XCTAssertEqual(search.value as? String, search.placeholderValue)
     }

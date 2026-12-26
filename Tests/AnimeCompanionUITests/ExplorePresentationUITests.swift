@@ -77,14 +77,8 @@ final class ExplorePresentationUITests: XCTestCase {
         app.returnToBrowsing()
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         app.buttons["Clear category search"].tap()
-        if XCUIApplication.isPhone {
-            app.pickAnimeFilters(["status-RELEASING"])
-            XCTAssertTrue(app.buttons["anime-filter-active-status"].waitForExistence(timeout: 10))
-        } else {
-            let status = app.buttons["discovery-status"]
-            revealChip(status, in: app); status.tap()
-            app.buttons["Releasing"].tap()
-        }
+        app.pickAnimeFilters(["status-RELEASING"])
+        XCTAssertTrue(app.buttons["anime-filter-active-status"].waitForExistence(timeout: 10))
         let dot = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-airing-")).firstMatch
         XCTAssertTrue(dot.waitForExistence(timeout: 40))
         reveal(dot, in: app)
@@ -111,26 +105,19 @@ final class ExplorePresentationUITests: XCTestCase {
         selectList(in: app)
     }
 
-    /// Explore's Dubs chip opens the dub filters, then says which filter is on,
+    /// Explore's "…" menu opens the dub filters; the page then says which filter is on,
     /// and one tap clears it. Titles in the rows say their rating.
     @MainActor
     func testExploreHeaderDubFilterShowsWhatIsActiveAndClears() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         let app = launchPreview()
-        let header = app.buttons["explore-dub-filter-toolbar"]
-        // iPhone keeps the filter in its "…" menu; the line under the header is the same.
-        if !XCUIApplication.isPhone {
-            XCTAssertTrue(header.waitForExistence(timeout: 10))
-            XCTAssertEqual(header.value as? String, "All anime")
-        }
         XCTAssertFalse(app.buttons["explore-active-dub-filters"].exists)
         let rated = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "explore-shelf-entry-", "Rated ")).firstMatch
         reveal(rated, in: app)
         capture("Explore-Shelf-Ratings")
 
-        if XCUIApplication.isPhone { app.openExploreControl("explore-dub-filter-toolbar") }
-        else { reveal(header, in: app, upward: false); header.tap() }
+        app.openExploreControl("explore-dub-filter-toolbar")
         XCTAssertTrue(app.buttons["dub-filter-available"].waitForExistence(timeout: 10))
         app.buttons["dub-filter-available"].tap()
         app.buttons["Done"].tap()
@@ -142,10 +129,6 @@ final class ExplorePresentationUITests: XCTestCase {
         app.buttons["explore-clear-dub-filters"].tap()
         let cleared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: active)
         XCTAssertEqual(XCTWaiter.wait(for: [cleared], timeout: 10), .completed)
-        if !XCUIApplication.isPhone {
-            XCTAssertTrue(header.waitForExistence(timeout: 5))
-            XCTAssertEqual(header.value as? String, "All anime")
-        }
     }
 
     @MainActor private func launchPreview() -> XCUIApplication {
@@ -186,19 +169,6 @@ final class ExplorePresentationUITests: XCTestCase {
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.05)
         }
         XCTAssertTrue(element.isHittable, "Could not reveal \(element.identifier)")
-    }
-    /// Scrolls the horizontal filter chips until `chip` can be tapped.
-    @MainActor private func revealChip(_ chip: XCUIElement, in app: XCUIApplication) {
-        XCTAssertTrue(chip.waitForExistence(timeout: 10))
-        // Off screen, asking isHittable fails the test, so compare frames instead.
-        func onScreen() -> Bool { chip.frame.minX >= app.frame.minX && chip.frame.maxX <= app.frame.maxX }
-        for _ in 0..<4 where !onScreen() {
-            let origin = app.coordinate(withNormalizedOffset: .zero)
-            let y = chip.frame.midY, width = app.frame.width
-            origin.withOffset(CGVector(dx: width * 0.8, dy: y))
-                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: width * 0.25, dy: y)))
-        }
-        XCTAssertTrue(onScreen(), "Could not reveal \(chip.identifier)")
     }
     @MainActor private func capture(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
