@@ -5,7 +5,7 @@ import UIKit
 final class ExploreWidgetFixUITests: XCTestCase {
     @MainActor func testSeriesOpensEpisodesFirstAndCommentsHaveTwoDestinations() {
         let app = launch()
-        app.revealInContent(app.pictureTitle(1)); app.pictureTitle(1).tap()
+        app.pictureTitle(1).tap()
         let comments = app.buttons["detail-floating-comments"]
         XCTAssertTrue(comments.waitForExistence(timeout: 15))
         capture("Series-Cinematic-Header")
@@ -58,8 +58,7 @@ final class ExploreWidgetFixUITests: XCTestCase {
         capture("Explore-Added-Widget-Persisted")
     }
 
-    @MainActor func testSpotlightHasNoTopGapAndHiddenSpotlightKeepsRowsBelowTheHeader() throws {
-        guard !XCUIApplication.isPhone else { throw XCTSkip("Explore has no picture on iPhone") }
+    @MainActor func testSpotlightHasNoTopGapAndHiddenSpotlightKeepsRowsBelowTheHeader() {
         let app = launch()
         assertNoSpotlightGap(app)
         capture("Explore-Spotlight-No-Top-Gap")
@@ -67,8 +66,8 @@ final class ExploreWidgetFixUITests: XCTestCase {
         let spotlight = app.switches["explore-visible-catalog.spotlight"]
         setSpotlight(spotlight, to: "0")
         app.navigationBars["Customize Explore"].buttons["Done"].tap()
-        // The season, dub and genre chips come first, then the rows.
-        let first = app.buttons["explore-season"]
+        // The season, dub and genre chips come first, then the rows. iPhone starts with its tiles.
+        let first = app.buttons[XCUIApplication.isPhone ? "explore-kind-tv" : "explore-season"]
         XCTAssertTrue(first.waitForExistence(timeout: 10))
         let header = element("explore-media-switch", app)
         // The editor may still be sliding away.
@@ -101,7 +100,7 @@ final class ExploreWidgetFixUITests: XCTestCase {
         app.launchArguments = ["--ui-phase2-preview", "--ui-catalog-loading-preview", "--ui-reset-content-preferences"]
         app.launch()
         XCTAssertTrue(app.buttons["explore-customize"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.pictureTitle(1).waitForExistence(timeout: 25))
+        XCTAssertTrue(app.pictureTitle(1).waitForExistence(timeout: 20))
         return app
     }
     @MainActor private func openCustomizer(_ app: XCUIApplication) {

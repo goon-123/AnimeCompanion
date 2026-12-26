@@ -9,7 +9,7 @@ final class NavigationContinuityUITests: XCTestCase {
     @MainActor func testFindingASourceReturnsToTheSameSeriesPage() {
         let app = launch(["--ui-customization-preview", "--ui-unified-preview", "--ui-webtoon-preview"])
         XCTAssertTrue(app.buttons["unified-explore-search"].waitForExistence(timeout: 20))
-        app.buttons["unified-explore-search"].tap()
+        app.openStorySearch()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText("harbor\n")
         let story = app.buttons["explore-story-anilist:1"]

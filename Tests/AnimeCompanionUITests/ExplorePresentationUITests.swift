@@ -12,8 +12,8 @@ final class ExplorePresentationUITests: XCTestCase {
         XCTAssertTrue(open.waitForExistence(timeout: 40))
         reveal(open, in: app)
         let id = app.pictureID(open)
-        if !XCUIApplication.isPhone { XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "featured-title-\(id)").firstMatch.exists) }
-        XCTAssertTrue(app.buttons[(XCUIApplication.isPhone ? "top-ten-library-" : "featured-add-library-") + "\(id)"].exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "featured-title-\(id)").firstMatch.exists)
+        XCTAssertTrue(app.buttons["featured-add-library-\(id)"].exists)
         assertNoEpisodeSchedules(in: app)
         capture("Explore-Simple-Featured")
 

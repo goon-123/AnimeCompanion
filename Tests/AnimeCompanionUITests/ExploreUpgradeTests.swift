@@ -5,7 +5,6 @@ import UIKit
 final class ExploreUpgradeTests: XCTestCase {
     @MainActor
     func testFeaturedPosterPagingOpensSeriesDetailsAndKeepsTabletRotation() throws {
-        guard !XCUIApplication.isPhone else { throw XCTSkip("Explore has no picture on iPhone") }
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         // On a new simulator the first-launch setup would cover the tabs.
@@ -13,8 +12,13 @@ final class ExploreUpgradeTests: XCTestCase {
         resetFilters(in: app)
         let cover = app.buttons["explore-picture-cover-1"]
         let picture = app.descendants(matching: .any).matching(identifier: "explore-picture").firstMatch
-        XCTAssertTrue(cover.waitForExistence(timeout: 45))
-        reveal(cover, in: app); cover.tap()
+        if XCUIApplication.isPhone {
+            // Dots under the picture instead of small covers: swipe to the next title.
+            XCTAssertTrue(picture.waitForExistence(timeout: 45)); picture.swipeLeft()
+        } else {
+            XCTAssertTrue(cover.waitForExistence(timeout: 45))
+            reveal(cover, in: app); cover.tap()
+        }
         assertSecond(cover, in: app)
         let id = app.pictureID(app.anyPictureTitle)
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "featured-title-\(id)").firstMatch.isHittable)
@@ -96,7 +100,10 @@ final class ExploreUpgradeTests: XCTestCase {
     }
     @MainActor
     private func assertSecond(_ cover: XCUIElement, in app: XCUIApplication) {
-        let chosen = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in cover.exists && cover.isSelected }, object: nil)
+        let dots = app.descendants(matching: .any).matching(identifier: "explore-picture-dots").firstMatch
+        let chosen = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            XCUIApplication.isPhone ? dots.exists && (dots.value as? String ?? "").hasPrefix("2 of ") : cover.exists && cover.isSelected
+        }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [chosen], timeout: 20), .completed, app.debugDescription)
     }
     @MainActor

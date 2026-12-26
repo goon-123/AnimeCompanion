@@ -40,27 +40,16 @@ extension XCUIApplication {
 
     // MARK: Explore's picture
 
-    /// What opens a title on Explore's picture. iPhone has no picture, so its
-    /// first row stands in: the Top 10.
+    /// What opens a title on Explore's picture: its name on iPhone, whose two
+    /// buttons watch and add, or iPad's own button.
     @MainActor func pictureTitle(_ id: Int) -> XCUIElement {
-        buttons[(Self.isPhone ? "top-ten-" : "featured-details-") + "\(id)"]
+        guard Self.isPhone else { return buttons["featured-details-\(id)"] }
+        return descendants(matching: .any).matching(identifier: "featured-title-\(id)").firstMatch
     }
-    /// The title on the picture, whichever it is. The first of the Top 10 on iPhone.
+    /// The title on the picture, whichever it is.
     @MainActor var anyPictureTitle: XCUIElement {
         guard Self.isPhone else { return buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'featured-details-'")).firstMatch }
-        return buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'top-ten-' AND NOT identifier BEGINSWITH 'top-ten-library-'")).firstMatch
-    }
-    /// Opens the streams of a show on Explore: the picture's play button, or
-    /// what holding its cover offers on iPhone.
-    @MainActor func watchFromExplore(_ id: Int) {
-        guard Self.isPhone else {
-            let watch = buttons["featured-watch-\(id)"]
-            revealInContent(watch); watch.tap(); return
-        }
-        let title = pictureTitle(id)
-        XCTAssertTrue(title.waitForExistence(timeout: 20), debugDescription)
-        revealInContent(title); title.press(forDuration: 1.2)
-        tapMenuItem("Watch")
+        return descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'featured-title-'")).firstMatch
     }
     @MainActor func pictureID(_ title: XCUIElement) -> Int { Int(title.identifier.split(separator: "-").last ?? "") ?? 0 }
 
@@ -357,13 +346,19 @@ extension XCUIApplication {
         let search = buttons["explore-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 10)); search.tap()
     }
-    /// Anime's full catalog search: the story search's "Browse anime" link
+    /// The search through every catalog, from Explore. On iPhone the anime
+    /// page's own button searches anime only, and "…" has this one.
+    @MainActor func openStorySearch() {
+        guard Self.isPhone, buttons["explore-media-anime"].exists, buttons["explore-media-anime"].isSelected else { openExploreSearch(); return }
+        buttons["explore-customize"].tap(); tapMenuItem("Search everything")
+    }
+    /// Anime's full catalog search: iPhone's own button, or the story search's "Browse anime" link
     /// (Dec 10 on). Its results are "discovery-entry-<id>" under the shared
     /// "discovery-layout" control.
     @MainActor func openAnimeCatalogSearch() {
         openExploreSearch()
         let field = textFields["discovery-search"]
-        if field.waitForExistence(timeout: 3) { return }
+        if field.waitForExistence(timeout: Self.isPhone ? 12 : 3) { return }
         let browse = buttons["Browse anime"].firstMatch
         if !browse.waitForExistence(timeout: 10) {
             // Recorded by name so a run shows whether the first tap was lost.

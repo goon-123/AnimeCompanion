@@ -31,7 +31,8 @@ final class ExploreAndAddonUITests: XCTestCase {
         install("alpha", name: "Alpha sources", in: app)
         install("beta", name: "Beta sources", in: app)
         app.closeSettings()
-        app.watchFromExplore(1)
+        let watch = app.buttons["featured-watch-1"]
+        app.revealInContent(watch); watch.tap()
         let beta = app.buttons["playback-source-2"]
         XCTAssertTrue(beta.waitForExistence(timeout: 15))
         XCTAssertTrue(beta.label.contains("From Beta sources"))

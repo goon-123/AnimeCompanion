@@ -9,7 +9,7 @@ final class CatalogUpdatesUITests: XCTestCase {
         XCTAssertTrue(loading.waitForExistence(timeout: 10), app.debugDescription)
         let skeleton = app.otherElements[loading.identifier]
         capture("Loading-Placeholder", app)
-        let title = app.pictureTitle(1)
+        let title = app.descendants(matching: .any).matching(identifier: "featured-title-1").firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 60))
         let settled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: skeleton)
         XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 45), .completed)

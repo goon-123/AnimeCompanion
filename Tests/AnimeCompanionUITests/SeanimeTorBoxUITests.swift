@@ -93,7 +93,8 @@ final class SeanimeTorBoxUITests: XCTestCase {
         openSettings(app); saveFixtureKey(app); installFixture(app)
         installFixture(app, suffix: "second")
         app.closeSettings()
-        app.watchFromExplore(1)
+        let watch = app.buttons["featured-watch-1"]
+        app.revealInContent(watch, upward: false); watch.tap()
         XCTAssertTrue(app.navigationBars["Find streams"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.segmentedControls["playback-source-kind"].exists)
         XCTAssertTrue(app.buttons["playback-source-0"].waitForExistence(timeout: 15))

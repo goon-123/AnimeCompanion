@@ -4,7 +4,6 @@ import UIKit
 final class ImmersivePlaybackTests: XCTestCase {
     @MainActor
     func testExploreFeaturedArtworkIsFullBleedAndPages() throws {
-        guard !XCUIApplication.isPhone else { throw XCTSkip("Explore has no picture on iPhone") }
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()

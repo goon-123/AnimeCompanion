@@ -74,6 +74,20 @@ final class PhoneReadingExploreUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [picked], timeout: 10), .completed)
         let preview = app.descendants(matching: .any).matching(identifier: "discovery-feed-preview").firstMatch
         XCTAssertTrue(preview.label.contains(name), "The feed is named after what is picked: \(preview.label)")
+        // A second one follows too, and taking it out leaves the first.
+        let second = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'discovery-feed-genre-'")).element(boundBy: 1)
+        let other = second.label
+        second.tap()
+        let both = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", name + " & " + other), object: preview)
+        XCTAssertEqual(XCTWaiter.wait(for: [both], timeout: 15), .completed, preview.label)
+        second.tap()
+        // The pages behind it open with a tap and come back to the same choices.
+        app.buttons["discovery-feed-all-genres"].tap()
+        let all = app.navigationBars["Choose genres & tags"]
+        XCTAssertTrue(all.waitForExistence(timeout: 15), app.debugDescription)
+        all.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(create.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(genre.isSelected); XCTAssertFalse(second.isSelected)
         capture("Form", app)
         create.tap()
         XCTAssertTrue(create.waitForNonExistence(timeout: 15), app.debugDescription)

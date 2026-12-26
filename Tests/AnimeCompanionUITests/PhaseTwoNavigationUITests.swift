@@ -152,7 +152,6 @@ final class PhaseTwoNavigationUITests: XCTestCase {
 
     @MainActor
     func testImmersiveHeroLibraryActionAndSavedDisplayOptions() throws {
-        guard !XCUIApplication.isPhone else { throw XCTSkip("Explore has no picture on iPhone") }
         let app = launch()
         let carousel = app.descendants(matching: .any)["explore-picture"].firstMatch
         XCTAssertTrue(carousel.waitForExistence(timeout: 15))
@@ -168,13 +167,18 @@ final class PhaseTwoNavigationUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Edit AniList tracking"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.textFields["tracking-episode-input"].value as? String, "8")
         app.buttons["Cancel"].tap()
+        let dots = app.descendants(matching: .any).matching(identifier: "explore-picture-dots").firstMatch
+        let edge = dots.exists ? dots.frame.maxY : 0
         app.openExploreControl("explore-display-options")
         let balanced = app.switches["explore-featured-balanced"]
         reveal(balanced, in: app)
         XCTAssertEqual(balanced.value as? String, "0")
         app.flip(balanced, to: "1"); app.buttons["Done"].tap()
-        let smaller = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in carousel.frame.height < tall * 0.9 }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [smaller], timeout: 20), .completed, "The picture stays \(carousel.frame.height) of \(tall)")
+        // iPhone's artwork reports its full size past the picture's edge, so the dots under it say how tall that is.
+        let smaller = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            XCUIApplication.isPhone ? dots.exists && dots.frame.maxY < edge - 40 : carousel.frame.height < tall * 0.9
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [smaller], timeout: 20), .completed, "The picture stays \(carousel.frame.height) of \(tall), dots at \(dots.exists ? dots.frame.maxY : 0) of \(edge)")
         app.terminate()
         app.launchArguments += ["--ui-phase2-keep-display"]
         app.launch()
