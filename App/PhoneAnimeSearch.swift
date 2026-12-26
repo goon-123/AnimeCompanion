@@ -151,11 +151,8 @@ struct PhoneSearchPlaceMenu: View {
 }
 
 /// How the covers look: how many go across, and where their titles are.
-///
-/// The list under it draws itself again while covers and dub counts arrive. That
-/// must not rebuild this menu, or iPad closes it as soon as a submenu is opened.
-struct PhoneAnimeSearchOptions: View, Equatable {
-    nonisolated static func == (one: Self, other: Self) -> Bool { one.grid == other.grid }
+struct PhoneAnimeSearchOptions: View {
+    @ObservedObject private var widths = SeriesGridWidths.shared
     private var density = SeriesGridDensity(.animeBrowse)
     private var titles = SeriesTitleStyle()
     private let grid: Bool
@@ -166,7 +163,7 @@ struct PhoneAnimeSearchOptions: View, Equatable {
             if grid {
                 Menu("Covers across", systemImage: "square.grid.3x2") {
                     MenuChoice(title: "Automatic", selected: density.preferred == 0) { density.set(0) }.accessibilityIdentifier("discovery-column-option-0")
-                    ForEach(Array(density.choices(width: nil)), id: \.self) { count in
+                    ForEach(Array(density.choices(width: widths.widths[density.collection])), id: \.self) { count in
                         MenuChoice(title: "\(count) across", selected: density.preferred == count) { density.set(count) }.accessibilityIdentifier("discovery-column-option-\(count)")
                     }
                 }

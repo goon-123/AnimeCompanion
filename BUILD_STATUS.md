@@ -7,7 +7,9 @@ IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51939505800/artifac
 (expires 2027-01-25)
 UI tests: Dub filters on iPad opened and closed without freezing (one run; it froze in 253).
 The iPhone player test closed the player without freezing (one run); why it froze in an
-earlier run was never found, so that one stays open. More are running.
+earlier run was never found, so that one stays open. Swiping back from the left edge failed
+twice on iPhone for a show opened from My Library (the same swipe works from Explore); being
+looked into. iPad's anime lists no longer offer 2 across; fixed for the next build.
 
 - **Freezes**: opening Dub filters from Explore on iPad could freeze AniNext, because the
   big picture on top measured its text and drew itself again without end while the sheet
@@ -32,8 +34,9 @@ approved.
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51922746408/artifacts/17903834444
 (expires 2027-01-25)
 UI tests: ran together with 252's. Linked manga on Home, Home's cover designs, source pages
-and feeds pass. iPad: Dub filters froze (fixed in 254) and "Covers across" in a list's "…"
-closed by itself (fixed for the next build). The other failures were outdated tests or slow Macs.
+and feeds pass. iPad: Dub filters froze (fixed in 254), and an anime list's "Covers across"
+no longer offers 2 (since 252; fixed for the next build). The other failures were outdated
+tests or slow Macs.
 
 - **One Explore**: the "Explore design" choice is gone on iPhone and iPad, with its
   Discovery shelves and Mixed poster grid. Spotlight is the design. The iPhone and iPad

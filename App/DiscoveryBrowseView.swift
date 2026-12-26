@@ -131,7 +131,7 @@ struct DiscoveryBrowseView: View {
             .toolbar(.visible, for: .navigationBar)
             .toolbar {
                 if isSearch { ToolbarItem(placement: .principal) { PhoneSearchPlaceMenu(title: titleOverride ?? "") { navigator?.open(ExploreSearchRoute(scope: $0, text: filters.search)) } } }
-                ToolbarItem(placement: .topBarTrailing) { PhoneAnimeSearchOptions(grid: layoutChoice.isGrid) { showDisplay = true }.equatable() }
+                ToolbarItem(placement: .topBarTrailing) { PhoneAnimeSearchOptions(grid: layoutChoice.isGrid) { showDisplay = true } }
             }
             .sheet(isPresented: $showDisplay) { DisplayOptionsView(scope: .explore) }
             .sheet(isPresented: $showFilters) {

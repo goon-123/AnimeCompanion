@@ -454,9 +454,9 @@ extension XCUIApplication {
     /// there. Browse pages retain their normal toolbar actions.
     @MainActor func openExploreControl(_ id: String) {
         if buttons[id].exists && buttons[id].isHittable { buttons[id].tap(); return }
-        // An opened anime list has its own "…".
+        // An opened anime list has its own "…". (`isHittable` can say no although it answers.)
         let list = buttons["discovery-options"]
-        if id == "explore-display-options", list.exists, list.isHittable { list.tap(); tapMenuItem("Display options"); return }
+        if id == "explore-display-options", list.exists { list.tap(); tapMenuItem("Display options"); return }
         // A launch without preview flags opens on the last tab used.
         openExploreTab()
         let options = buttons["explore-customize"]

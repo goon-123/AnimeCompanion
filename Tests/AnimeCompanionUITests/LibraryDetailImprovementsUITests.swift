@@ -30,6 +30,45 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
         }
     }
 
+    // Each says on its own whether the swipe still works after one thing.
+    @MainActor func testSwipeBackFromAPageJustOpened() throws { try swipesBack { _ in } }
+    @MainActor func testSwipeBackAfterScrolling() throws { try swipesBack { $0.openAnimeInfo(); $0.swipeUp() } }
+    @MainActor func testSwipeBackAfterTheEntryEditor() throws {
+        try swipesBack { app in
+            app.openAnimeActions(); app.buttons["detail-edit-entry"].tap()
+            let field = app.textFields["tracking-episode-input"]
+            XCTAssertTrue(field.waitForExistence(timeout: 10)); app.buttons["Cancel"].tap()
+            XCTAssertTrue(field.waitForNonExistence(timeout: 10))
+        }
+    }
+    @MainActor func testSwipeBackAfterThePlayer() throws {
+        try swipesBack { app in
+            app.openAnimeActions(); app.buttons["watch-in-vidhub"].tap()
+            let field = app.textFields["playback-episode-number"]
+            XCTAssertTrue(field.waitForExistence(timeout: 10)); app.buttons["Done"].tap()
+            XCTAssertTrue(field.waitForNonExistence(timeout: 10))
+        }
+    }
+    @MainActor private func swipesBack(after steps: (XCUIApplication) -> Void) throws {
+        guard XCUIApplication.isPhone else { throw XCTSkip("iPad's page has its own way back") }
+        let app = launch(), entry = app.buttons["library-entry-1"]
+        app.revealInContent(entry); entry.tap()
+        XCTAssertTrue(app.buttons["detail-options"].waitForExistence(timeout: 15))
+        steps(app)
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "Settle")], timeout: 2)
+        swipeFromTheEdge(app)
+        let back = app.buttons["library-controls"].waitForExistence(timeout: 10)
+        capture(back ? "Swipe-Back" : "Swipe-Back-Missed")
+        XCTAssertTrue(back, "The left edge swipe goes back\n" + app.debugDescription)
+    }
+    /// From the very edge and slowly, like a thumb: a fast drag that starts further in isn't an edge swipe.
+    @MainActor private func swipeFromTheEdge(_ app: XCUIApplication) {
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: 1, dy: app.frame.height * 0.5))
+            .press(forDuration: 0.1, thenDragTo: origin.withOffset(CGVector(dx: app.frame.width * 0.8, dy: app.frame.height * 0.5)),
+                   withVelocity: .slow, thenHoldForDuration: 0.1)
+    }
+
     @MainActor func testInlineTrackingTabsToolbarEditingPlaybackAndSwipeBack() {
         let app = launch()
         let entry = app.buttons["library-entry-1"]
@@ -89,13 +128,9 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
             XCTAssertTrue(app.textFields["playback-episode-number"].waitForNonExistence(timeout: 10))
             XCTAssertTrue(options.waitForExistence(timeout: 10))
             _ = XCTWaiter.wait(for: [XCTestExpectation(description: "Settle")], timeout: 1)
-            // From the very edge and slowly, like a thumb: a fast drag that starts further in isn't an edge swipe.
-            let origin = app.coordinate(withNormalizedOffset: .zero)
-            let start = origin.withOffset(CGVector(dx: 1, dy: app.frame.height * 0.5))
-            let end = origin.withOffset(CGVector(dx: app.frame.width * 0.8, dy: app.frame.height * 0.5))
             // A slow Mac can miss the first edge touch, so one more is allowed; the log says which one worked.
             for attempt in 1...2 {
-                start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+                swipeFromTheEdge(app)
                 if app.buttons["library-controls"].waitForExistence(timeout: 10) { print("Swipe back worked on attempt \(attempt)"); break }
                 capture("Detail-After-Swipe-\(attempt)")
             }
