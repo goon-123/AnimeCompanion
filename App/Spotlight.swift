@@ -210,6 +210,37 @@ extension HomeArtwork {
 
 // MARK: The picture
 
+/// How tall the text of each title on the picture is, so the one swiped to is
+/// right from the start.
+///
+/// A height measured during layout must never start another layout of the text it
+/// came from. While a sheet opened, that went round forever and froze AniNext, so
+/// the texts don't follow these, and a change waits until the layout is done.
+@MainActor private final class SpotlightTexts: ObservableObject {
+    @Published private(set) var heights: [String: CGFloat] = [:]
+    private var waiting: [String: CGFloat] = [:]
+    /// The text is under the header now. The page's own copy can be left wrong
+    /// by a placeholder that was going away while the picture appeared.
+    var under = false
+    func note(_ id: String, _ height: CGFloat) {
+        let height = height.rounded(.up)
+        guard height > 0, abs(height - (waiting[id] ?? heights[id] ?? 0)) > 1 else { return }
+        // The first one counts at once, so nothing moves after the page appears.
+        if heights[id] == nil { heights[id] = height; return }
+        let starts = waiting.isEmpty
+        waiting[id] = height
+        if starts { Task { heights.merge(waiting) { _, new in new }; waiting = [:] } }
+    }
+}
+
+/// What is placed by the height of a title's text, drawn again without the rest.
+private struct SpotlightTextHeight<Content: View>: View {
+    @ObservedObject var texts: SpotlightTexts
+    let id: String?
+    @ViewBuilder let content: (CGFloat) -> Content
+    var body: some View { content(id.flatMap { texts.heights[$0] } ?? 230) }
+}
+
 /// The part of the screen a page has, and how tall its picture is.
 struct SpotlightViewport: Equatable {
     var width: CGFloat = 0
@@ -377,15 +408,11 @@ struct SpotlightHero<Open: View, Info: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(SeriesArtworkPreferences.bannerKey) private var bannerFallback = false
     @AppStorage(SeriesArtworkPreferences.posterKey) private var posterFallback = false
-    /// Of every title's text, so the one swiped to is right from the start.
-    @State private var textHeights: [String: CGFloat] = [:]
-    /// The text is under the header now. The page's own copy can be left wrong
-    /// by a placeholder that was going away while this appeared.
-    @State private var under = false
+    /// Held, not observed: only the parts that are placed by a height follow it.
+    @State private var texts = SpotlightTexts()
 
     private var current: SpotlightTitle? { titles.first { $0.id == selection } ?? titles.first }
     private var hasStrip: Bool { titles.count > 1 }
-    private var textHeight: CGFloat { current.flatMap { textHeights[$0.id] } ?? 230 }
     /// From the last button to the picture's lower edge.
     private var below: CGFloat { dots ? 10 : (hasStrip ? 54 : 20) }
     private var change: Animation { Spotlight.change(reduceMotion) }
@@ -394,17 +421,17 @@ struct SpotlightHero<Open: View, Info: View>: View {
 
     private func stands(_ title: SpotlightTitle) -> Bool { !dots && (covers || viewport.isWide) && !title.artwork.isAnime }
     /// Beside the text where there is room, otherwise above it.
-    private var coverWidth: CGFloat {
+    private func coverWidth(over text: CGFloat = 230) -> CGFloat {
         let top = viewport.top + Spotlight.header
-        guard viewport.isWide else { return min(viewport.width * 0.6, max(130, (height - top - below - textHeight - 38) / 1.45)) }
+        guard viewport.isWide else { return min(viewport.width * 0.6, max(130, (height - top - below - text - 38) / 1.45)) }
         return min(viewport.standingCover, max(130, (height - top - below - 16) / 1.45))
     }
-    private var textWidth: CGFloat { min(520, viewport.width - 2 * viewport.inset - coverWidth - 30) }
-    private func standingCover(_ title: SpotlightTitle) -> some View {
+    private var textWidth: CGFloat { min(520, viewport.width - 2 * viewport.inset - coverWidth() - 30) }
+    private func standingCover(_ title: SpotlightTitle, over text: CGFloat) -> some View {
         let wide = viewport.isWide
-        return HomeCover(artwork: title.artwork, width: coverWidth, cornerRadius: 18, sharp: true)
+        return HomeCover(artwork: title.artwork, width: coverWidth(over: text), cornerRadius: 18, sharp: true)
             .shadow(color: .black.opacity(0.4), radius: 22, y: 10)
-            .padding(.trailing, wide ? viewport.inset : 0).padding(.bottom, wide ? below : below + textHeight + 22)
+            .padding(.trailing, wide ? viewport.inset : 0).padding(.bottom, wide ? below : below + text + 22)
             .frame(width: max(1, viewport.width), height: height, alignment: wide ? .bottomTrailing : .bottom)
     }
 
@@ -415,13 +442,17 @@ struct SpotlightHero<Open: View, Info: View>: View {
             if hasStrip { if dots { pageDots(current) } else { strip(current) } }
         }
         .background(alignment: .top) { pictures(current) }
-        .onGeometryChange(for: Bool.self) { [limit = Spotlight.header + 2 * viewport.top - height + below + textHeight] proxy in
-            proxy.frame(in: .global).minY < limit
-        } action: { value in
-            under = value
-            if passed != value { withAnimation(.easeOut(duration: 0.2)) { passed = value } }
+        .background {
+            SpotlightTextHeight(texts: texts, id: current?.id) { text in
+                Color.clear.onGeometryChange(for: Bool.self) { [limit = Spotlight.header + 2 * viewport.top - height + below + text] proxy in
+                    proxy.frame(in: .global).minY < limit
+                } action: { value in
+                    texts.under = value
+                    if passed != value { withAnimation(.easeOut(duration: 0.2)) { passed = value } }
+                }
+            }.accessibilityHidden(true)
         }
-        .onChange(of: passed) { _, value in if value != under { passed = under } }
+        .onChange(of: passed) { _, value in if value != texts.under { passed = texts.under } }
         .accessibilityElement(children: .contain).accessibilityIdentifier(identifier)
         // Whatever was watched or read last comes first, and is what shows until
         // another title is chosen.
@@ -437,15 +468,13 @@ struct SpotlightHero<Open: View, Info: View>: View {
                     VStack(alignment: .leading, spacing: 0) {
                         open(title).frame(maxWidth: .infinity, maxHeight: .infinity)
                         info(title).frame(maxWidth: viewport.isWide && !dots ? (stands(title) ? textWidth : 520) : .infinity, alignment: dots ? .center : .leading)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { value in
-                                if abs(value - (textHeights[title.id] ?? 0)) > 1 { textHeights[title.id] = value }
-                            }
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [texts] value in texts.note(title.id, value) }
                             .padding(.horizontal, viewport.inset)
                     }
                     .frame(width: max(1, viewport.width), alignment: .leading)
                     .frame(minHeight: space, idealHeight: space, alignment: .bottomLeading)
                     .overlay(alignment: .bottomTrailing) {
-                        if stands(title), viewport.isWide { open(title).frame(width: coverWidth, height: coverWidth * 1.45).padding(.trailing, viewport.inset) }
+                        if stands(title), viewport.isWide { open(title).frame(width: coverWidth(), height: coverWidth() * 1.45).padding(.trailing, viewport.inset) }
                     }
                     .accessibilityHidden(title.id != current?.id)
                 }
@@ -507,9 +536,11 @@ struct SpotlightHero<Open: View, Info: View>: View {
         }
         .frame(width: max(1, viewport.width), height: height, alignment: .top)
         .animation(change, value: current?.id)
-        .overlay { fade.animation(change, value: textHeight) }
+        .overlay { SpotlightTextHeight(texts: texts, id: current?.id) { text in fade(over: text).animation(change, value: text) } }
         .overlay {
-            ZStack { if let current, stands(current) { standingCover(current).id(current.id).transition(.opacity) } }.animation(change, value: current?.id)
+            SpotlightTextHeight(texts: texts, id: current?.id) { text in
+                ZStack { if let current, stands(current) { standingCover(current, over: text).id(current.id).transition(.opacity) } }.animation(change, value: current?.id)
+            }
         }
         // Pulling the page down stretches the picture instead of uncovering what is behind it.
         .visualEffect { content, proxy in
@@ -519,7 +550,7 @@ struct SpotlightHero<Open: View, Info: View>: View {
         .allowsHitTesting(false).accessibilityHidden(true)
     }
     /// Into the page's color, dark enough behind the text for any picture.
-    private var fade: some View {
+    private func fade(over textHeight: CGFloat) -> some View {
         let text = max(0, height - below - textHeight)
         func at(_ y: CGFloat, _ amount: Double) -> Gradient.Stop { .init(color: .black.opacity(amount), location: min(1, max(0, y / max(1, height)))) }
         return fill.mask {

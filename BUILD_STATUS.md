@@ -1,3 +1,26 @@
+## Sheets no longer freeze AniNext (0.62.99, build 254)
+
+Everything in builds 227 to 253, plus the changes below. Not on main until it's
+approved.
+
+IPA: building
+UI tests: running
+
+- **Freezes**: opening Dub filters from Explore on iPad could freeze AniNext, because the
+  big picture on top measured its text and drew itself again without end while the sheet
+  moved. A measured height now only moves the shade and the cover, once the page is still.
+  The same picture is on Home, Downloads and Explore on iPhone and iPad.
+
+### Checklist
+
+1. iPad, Explore, Anime, "…", Dub filters, Done: opens and closes at once, a few times.
+   The same with Browse seasons, Display options and Customize Explore.
+2. iPhone, a show, an episode's Go, then Done: the page answers at once.
+3. The big picture on Home and Explore: swipe through the titles. The text stays readable
+   over every picture and the header is clear until the page is scrolled.
+
+---
+
 ## One Explore, and linked manga on Home from MangaBaka (0.62.98, build 253)
 
 Everything in builds 227 to 252, plus the changes below. Not on main until it's

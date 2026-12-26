@@ -1,3 +1,15 @@
+## Sheets no longer freeze AniNext (0.62.99, build 254)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- Never let a value from `onGeometryChange` redraw the view it was measured in: while UIKit
+  lays out a sheet inside its animation, SwiftUI repeats the pass until nothing changes, and
+  `SpotlightHero` never got there. `SpotlightTexts` holds the heights without the hero
+  observing it, `SpotlightTextHeight` redraws only the shade, the cover and the line the
+  header turns solid at, and a changed height waits until the pass is done.
+
+---
+
 ## One Explore, and linked manga on Home from MangaBaka (0.62.98, build 253)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.
