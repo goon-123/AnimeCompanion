@@ -50,6 +50,32 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
             XCTAssertTrue(field.waitForNonExistence(timeout: 10))
         }
     }
+    @MainActor func testSwipeBackAfterTheMenu() throws {
+        try swipesBack(rounds: 2) { app in
+            app.openAnimeActions(); app.dismissAnimeActions()
+            XCTAssertTrue(app.buttons["watch-in-vidhub"].waitForNonExistence(timeout: 10))
+        }
+    }
+    @MainActor func testSwipeBackAfterTheEpisodeSearch() throws {
+        try swipesBack(rounds: 2) { app in
+            let open = app.buttons["chapter-search-button"]
+            app.revealInContent(open); open.tap()
+            XCTAssertTrue(app.textFields["anime-episode-search"].waitForExistence(timeout: 10))
+            _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+            app.openAnimeInfo()
+        }
+    }
+    @MainActor func testSwipeBackAfterChoosingAnotherEpisode() throws {
+        try swipesBack(rounds: 2) { app in
+            app.openAnimeActions(); app.buttons["watch-in-vidhub"].tap()
+            let field = app.textFields["playback-episode-number"]
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            app.enterPlaybackEpisode(2); app.buttons["playback-episode-go"].tap()
+            let second = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '2'"), object: field)
+            XCTAssertEqual(XCTWaiter.wait(for: [second], timeout: 15), .completed)
+            app.buttons["Done"].tap(); XCTAssertTrue(field.waitForNonExistence(timeout: 10))
+        }
+    }
     /// Every round is tried, and the log says what iOS did with each swipe.
     @MainActor private func swipesBack(rounds: Int = 1, after steps: (XCUIApplication) -> Void) throws {
         guard XCUIApplication.isPhone else { throw XCTSkip("iPad's page has its own way back") }
@@ -78,7 +104,7 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
     }
 
     @MainActor func testInlineTrackingTabsToolbarEditingPlaybackAndSwipeBack() {
-        let app = launch()
+        let app = launch(extra: ["--ui-swipe-recorder"])
         let entry = app.buttons["library-entry-1"]
         app.revealInContent(entry); entry.tap()
         let options = app.buttons["detail-options"]
@@ -140,6 +166,8 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
             for attempt in 1...2 {
                 swipeFromTheEdge(app)
                 if app.buttons["library-controls"].waitForExistence(timeout: 10) { print("Swipe back worked on attempt \(attempt)"); break }
+                let recorder = app.descendants(matching: .any).matching(identifier: "swipe-recorder").firstMatch
+                print("Swipe \(attempt) MISSED: \(recorder.exists ? recorder.label : "nothing recorded")")
                 capture("Detail-After-Swipe-\(attempt)")
             }
         }
