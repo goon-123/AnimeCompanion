@@ -339,6 +339,16 @@ report_stalled_tests() {
 # doing at that moment, so the job log can tell which. A frozen app can also
 # leave the test waiting for an answer about the screen: that counts when the
 # app itself is busy.
+# `sample` can hang on an overloaded Mac, which would keep the next stall from
+# being recorded, so it's stopped after 40 seconds.
+sample_briefly() {
+  local target="$1" output="$2" sampler left=40
+  sample "$target" 2 -mayDie > "$output" 2>/dev/null &
+  sampler=$!
+  while kill -0 "$sampler" 2>/dev/null && [[ "$left" -gt 0 ]]; do sleep 1; left=$((left - 1)); done
+  if kill -0 "$sampler" 2>/dev/null; then echo "The recording took too long."; kill -9 "$sampler" 2>/dev/null || true; fi
+  wait "$sampler" 2>/dev/null || true
+}
 report_stalled_taps() {
   local log="$1" last="" line host_pid reports=0 same=0 stalled busy
   while [[ "$reports" -lt 5 ]]; do
@@ -358,7 +368,7 @@ report_stalled_taps() {
       echo "::group::Stalled tap $reports: app ${host_pid:-not running}, load $(sysctl -n vm.loadavg 2>/dev/null || true)"
       if [[ -n "$host_pid" ]]; then
         ps -o pid,stat,etime,%cpu -p "$host_pid" 2>/dev/null || true
-        sample "$host_pid" 3 -mayDie > build/stall.txt 2>/dev/null || true
+        sample_briefly "$host_pid" build/stall.txt
         sed -n '1,200p' build/stall.txt
         # SwiftUI's own frames go deep; the app's are what names the cause.
         echo "AniNext's own frames:"

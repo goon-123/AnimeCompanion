@@ -103,6 +103,33 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
         assertStillAtSixteen(entry)
     }
 
+    // The series page has to keep answering after the episode player closes. The
+    // three ways differ in one step each, so a freeze names the step behind it.
+    @MainActor func testPageAnswersAfterChoosingAnEpisodeAndClosingThePlayer() { closePlayer(info: true, episode: 2) }
+    @MainActor func testPageAnswersAfterClosingThePlayerUntouched() { closePlayer(info: true, episode: nil) }
+    @MainActor func testEpisodeListAnswersAfterChoosingAnEpisodeAndClosingThePlayer() { closePlayer(info: false, episode: 2) }
+    @MainActor private func closePlayer(info: Bool, episode: Int?) {
+        let app = launch()
+        let entry = app.buttons["library-entry-1"]
+        app.revealInContent(entry); entry.tap()
+        let options = app.buttons["detail-options"]
+        XCTAssertTrue(options.waitForExistence(timeout: 15))
+        if info {
+            app.openAnimeInfo()
+            app.revealInContent(app.descendants(matching: .any).matching(identifier: "detail-episodes-aired").firstMatch)
+        }
+        for round in 1...2 {
+            options.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            let watch = app.buttons["watch-in-vidhub"]
+            XCTAssertTrue(watch.waitForExistence(timeout: 15), "The page answers in round \(round)"); watch.tap()
+            XCTAssertTrue(app.textFields["playback-episode-number"].waitForExistence(timeout: 15))
+            if let episode { app.enterPlaybackEpisode(episode); app.buttons["playback-episode-go"].tap() }
+            app.buttons["Done"].tap()
+            XCTAssertTrue(app.textFields["playback-episode-number"].waitForNonExistence(timeout: 15), "The player closes in round \(round)")
+        }
+        XCTAssertTrue(options.waitForExistence(timeout: 10))
+    }
+
     @MainActor func testFindMangaActionOpensExistingSourceSearchAndRetainsAnimeProgress() {
         let app = launch(extra: ["--ui-webtoon-preview", "--ui-webtoon-session", UUID().uuidString])
         let entry = app.buttons["library-entry-1"]
