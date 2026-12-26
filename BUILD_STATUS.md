@@ -42,8 +42,9 @@ UI tests: after the IPA
 Everything in builds 227 to 249, plus the changes below. Not on main until it's
 approved.
 
-IPA: being built
-UI tests: after the IPA
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51895763123/artifacts/17892463403
+(expires 2027-01-25)
+UI tests: running with build 251, which has all of this
 
 - **Source page**: four designs. "Source header" (the default on iPhone) has the source's
   icon, name, language and last read on its own color, with Filters, Website, Settings and
