@@ -15,6 +15,7 @@ struct MediaExploreView: View {
     @AppStorage(ExplorePageColor.anime) private var animeColor = ""
     @AppStorage(ExplorePageColor.reading) private var readingColor = ""
     @AppStorage(HomePageColor.storageKey) private var takesColor = true
+    @AppStorage(ReadingPageLook.storageKey) private var readingLook = ""
     @State private var visitedCatalogs = Set<String>()
     @State private var animePage = ExplorePageState()
     @State private var readingPage = ExplorePageState()
@@ -27,6 +28,7 @@ struct MediaExploreView: View {
     @State private var display = false
     private var design: ExploreDesign { ExploreDesign(preference: designValue) }
     private var written: Bool { mode == "written" }
+    private var phoneReading: Bool { PhoneDesign.phoneReading(readingLook) }
 
     var body: some View {
         Group {
@@ -60,7 +62,7 @@ struct MediaExploreView: View {
     /// Once visited, both pages stay as they are, with their place kept.
     private var catalogs: some View {
         let page = written ? readingPage : animePage
-        let fill = PhoneDesign.isOn && !page.hasPicture ? Theme.background : ExplorePageColor.fill(page.accent, remembered: written ? readingColor : animeColor, takesColor: takesColor, dark: scheme == .dark)
+        let fill = (written ? phoneReading : PhoneDesign.isOn) && !page.hasPicture ? Theme.background : ExplorePageColor.fill(page.accent, remembered: written ? readingColor : animeColor, takesColor: takesColor, dark: scheme == .dark)
         return GeometryReader { geometry in
             let viewport = SpotlightViewport(geometry)
             ZStack {
@@ -101,6 +103,11 @@ struct MediaExploreView: View {
                 NavigationLink(value: DiscoveryFeedManagerRoute()) { Label("Discovery feeds", systemImage: "rectangle.stack") }
                 NavigationLink(value: MangaBakaStacksRoute()) { Label("MangaBaka Stacks", systemImage: "square.stack.3d.up") }
                 Button("Content ratings", systemImage: "checkmark.shield") { ratings = true }
+                Menu {
+                    Picker("Page style", selection: Binding(get: { phoneReading }, set: { readingLook = ($0 ? ReadingPageLook.phone : .tablet).rawValue })) {
+                        Text("iPhone").tag(true); Text("iPad").tag(false)
+                    }.pickerStyle(.inline).labelsHidden()
+                } label: { Label("Page style", systemImage: "ipad.and.iphone") }.accessibilityIdentifier("explore-page-style")
             } else {
                 Button("Dub filters", systemImage: "mic") { filters = true }
                 Button("Browse seasons", systemImage: "calendar") { seasons = true }

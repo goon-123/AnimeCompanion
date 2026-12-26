@@ -1,3 +1,36 @@
+## Tabs for the lists on Manga & Novels, a page style choice, and hold to add in a source (0.62.94, build 249)
+
+Everything in builds 227 to 248, plus the changes below. Not on main until it's
+approved.
+
+IPA: building
+UI tests: to run
+
+- **Manga & Novels (iPhone)**: Trending, New releases, Popular, Top rated, Rising,
+  Recently added and Hidden gems are tabs over one set of covers, three across, with a
+  link to the whole list. Rising and Hidden gems used to be left out. In Customize a list
+  can be moved away from the others to have a place of its own, or hidden.
+- **Page style**: Manga & Novels shows the iPhone's or the iPad's page on either device.
+  It is in the page's … menu, and in Settings, Appearance & layout, "iPhone & iPad view".
+- **Hold a title in a source**: a menu with Local's categories saves it with one tap.
+  It can also make a new category, change the categories of a saved title, open it, or
+  remove it from Local. A title that looks like one already saved still asks first.
+
+### Checklist
+
+1. iPhone, Explore, Manga & Novels: scroll to Trending. Tap each tab, swipe the tabs
+   sideways, and open "See all".
+2. iPad, Manga & Novels: … menu, Page style, iPhone. Look around, turn the iPad, then
+   choose iPad again. Only this page changes. Try the same on iPhone.
+3. Open a source and hold a title: tap one of your categories. A message says it was
+   added and the cover gets its bookmark. Check it in My Library, Local.
+4. Hold a title and choose New category…, type a name, Add.
+5. Hold a title that is saved: the category it is in has a check. Tap it to take the
+   title out, then try Remove from Local.
+6. Switch the source to the list and hold a title there too.
+
+---
+
 ## iPhone or iPad view on either device, and iPad's navigation back at the top (0.62.93, build 248)
 
 Everything in builds 227 to 247, plus the changes below. Not on main until it's
@@ -5,7 +38,7 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51885186537/artifacts/17888631061
 (expires 2027-01-25)
-UI tests: running
+UI tests: stopped for build 249, which has all of this and runs the same tests
 
 - **iPad navigation**: at the top again, as it was. Settings has a choice for the left
   side. Everyone starts at the top once; side-by-side pages stay on if they were on.

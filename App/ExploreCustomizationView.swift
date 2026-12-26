@@ -215,7 +215,7 @@ struct ExploreRows<Controls: View, Content: View>: View {
     private func known(_ feeds: DiscoveryFeeds) -> Set<UUID> { surface.feedsInForYou ? [] : Set(feeds.items.map(\.id)) }
     private func blocks(_ preferences: ExplorePreferences, _ feeds: DiscoveryFeeds) -> [ExploreBlock] {
         let known = self.known(feeds)
-        let blocks = surface.hasPicture ? preferences.blocks(feeds: known) : preferences.visible(feeds: known).filter { !(surface.offersPicture && $0 == .catalog(.spotlight)) }.map { ExploreBlock([$0]) }
+        let blocks = surface.groupsLists ? preferences.blocks(feeds: known) : preferences.visible(feeds: known).filter { !(surface.offersPicture && $0 == .catalog(.spotlight)) }.map { ExploreBlock([$0]) }
         return unavailable.isEmpty ? blocks : blocks.filter { !$0.rows.allSatisfy { row in if case .catalog(let value) = row { return unavailable.contains(value) }; return false } }
     }
     var body: some View {
@@ -259,7 +259,7 @@ struct ExploreRows<Controls: View, Content: View>: View {
                 Button("Unpin feed", systemImage: "pin.slash") { DiscoveryFeedPins.setExplore(feedID, false) }
             } else if block.rows.count > 1 {
                 Menu("Hide", systemImage: "eye.slash") {
-                    ForEach(block.rows) { row in Button(row.title) { update { $0.setVisible(row, false) } } }
+                    ForEach(block.rows) { row in Button(surface.title(row)) { update { $0.setVisible(row, false) } } }
                 }
             } else {
                 Button("Hide row", systemImage: "eye.slash") { update { value in block.rows.forEach { value.setVisible($0, false) } } }
@@ -283,7 +283,7 @@ struct ExploreRows<Controls: View, Content: View>: View {
         }
     }
     private func move(_ block: ExploreBlock, by offset: Int) {
-        let known = self.known(DiscoveryFeeds(saved: savedFeeds)), paged = surface.hasPicture
+        let known = self.known(DiscoveryFeeds(saved: savedFeeds)), paged = surface.groupsLists
         update { value in
             if paged { value.move(block, by: offset, feeds: known) } else if let row = block.rows.first { value.move(row, by: offset) }
         }

@@ -38,7 +38,17 @@ final class PhoneReadingExploreUITests: XCTestCase {
 
         app.revealInContent(app.buttons["explore-reading-sources"])
         capture("Sources", app)
-        app.revealInContent(app.buttons["explore-reading-list-recentlyAdded"])
+        // MangaBaka's lists are tabs over one set of covers.
+        let trending = app.buttons["explore-list-trending"], popular = app.buttons["explore-list-popular"]
+        app.revealInContent(trending)
+        XCTAssertTrue(trending.isSelected)
+        popular.tap()
+        let chosen = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: popular)
+        XCTAssertEqual(XCTWaiter.wait(for: [chosen], timeout: 10), .completed, app.debugDescription)
+        let link = app.buttons["explore-list-link"]
+        app.revealInContent(link)
+        XCTAssertEqual(link.label, "See all popular titles")
+        capture("Lists", app)
         let all = app.buttons["explore-all-tags"]
         app.revealInContent(all)
         let genre = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'explore-reading-genre-'")).firstMatch

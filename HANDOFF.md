@@ -1,3 +1,18 @@
+## Tabs for the lists on Manga & Novels, a page style choice, and hold to add in a source (0.62.94, build 249)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- `ExploreSurface.groupsLists`: neighbouring MangaBaka lists are one `ExploreBlock`, shown
+  by `ReadingShelfTabs` on both pages. Saved layouts are version 4; an iPhone manga page
+  saved before that has its lists gathered once (`gatherLists`).
+- Ask `PhoneDesign.phoneReading` which Manga & Novels page shows, not `isOn`.
+  `ReadingPageLook` (Core) isn't synced, like the other two.
+- `phoneSizes()` runs one of the iPhone's pages in a compact width inside iPad's view.
+- `SourceQuickAdd.swift`: the menu only changes state; everything it asks (name, removal,
+  duplicate) is shown by `quickAddQuestions` on the page, because a menu can't present.
+
+---
+
 ## iPhone or iPad view on either device, and iPad's navigation back at the top (0.62.93, build 248)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

@@ -21,26 +21,36 @@ enum PhoneDesign {
     }
     /// My Library has its own choice.
     static var libraryShelves: Bool { shelves(UserDefaults.standard.string(forKey: LibraryLook.storageKey)) }
+    /// So has Explore's Manga & Novels page.
+    static var phoneReading: Bool { phoneReading(UserDefaults.standard.string(forKey: ReadingPageLook.storageKey)) }
+    static func phoneReading(_ look: String?) -> Bool { ReadingPageLook(saved: look).shown(in: isOn ? .phone : .tablet) == .phone }
     static func shelves(_ look: String?) -> Bool { LibraryLook(saved: look).usesShelves(in: isOn ? .phone : .tablet) }
 }
 private struct EnlargedPhoneView: ViewModifier {
+    let applies: Bool
     func body(content: Content) -> some View {
-        if PhoneDesign.enlarged { content.environment(\.horizontalSizeClass, .compact) } else { content }
+        if applies { content.environment(\.horizontalSizeClass, .compact) } else { content }
     }
 }
 extension View {
     /// iPad then puts its tabs at the bottom and uses the iPhone's sizes.
-    func enlargedPhoneView() -> some View { modifier(EnlargedPhoneView()) }
+    func enlargedPhoneView() -> some View { modifier(EnlargedPhoneView(applies: PhoneDesign.enlarged)) }
+    /// One of the iPhone's pages, in the iPhone's sizes wherever it is.
+    func phoneSizes() -> some View { modifier(EnlargedPhoneView(applies: PhoneDesign.onTablet)) }
 }
 extension ExploreSurface {
     /// Where Explore's anime page and its manga page keep their rows on this device.
     @MainActor static var animePage: Self { PhoneDesign.isOn ? .phoneAnime : .anime }
-    @MainActor static var readingPage: Self { PhoneDesign.isOn ? .phoneReading : .reading }
+    @MainActor static var readingPage: Self { PhoneDesign.phoneReading ? .phoneReading : .reading }
     /// The iPhone's pages used to share iPad's arrangement: what was added or
     /// hidden there comes along once.
     @MainActor static func startPages() {
+        if PhoneDesign.isOn { copyShared(to: .phoneAnime) }
+        startReadingPage()
+    }
+    @MainActor static func startReadingPage() {
         let defaults = UserDefaults.standard
-        guard PhoneDesign.isOn else {
+        guard PhoneDesign.phoneReading else {
             // iPad's manga page had its feeds in a row of links and as rows. They
             // are inside For you since build 248; the ones made before go there once.
             let flag = "explore.reading.feedsInForYou.v1"
@@ -51,10 +61,12 @@ extension ExploreSurface {
             defaults.set(value.saved, forKey: Self.reading.storageKey); defaults.set(true, forKey: flag)
             return
         }
-        for surface in [Self.phoneAnime, .phoneReading] where defaults.string(forKey: surface.storageKey) == nil {
-            guard let saved = defaults.string(forKey: surface.shared.storageKey), !saved.isEmpty else { continue }
-            if let value = ExplorePreferences.phone(surface, from: ExplorePreferences(surface: surface.shared, saved: saved)) { defaults.set(value.saved, forKey: surface.storageKey) }
-        }
+        copyShared(to: .phoneReading)
+    }
+    private static func copyShared(to surface: ExploreSurface) {
+        let defaults = UserDefaults.standard
+        guard defaults.string(forKey: surface.storageKey) == nil, let saved = defaults.string(forKey: surface.shared.storageKey), !saved.isEmpty else { return }
+        if let value = ExplorePreferences.phone(surface, from: ExplorePreferences(surface: surface.shared, saved: saved)) { defaults.set(value.saved, forKey: surface.storageKey) }
     }
 }
 
@@ -171,31 +183,7 @@ private struct PhoneKindTile: View {
     }
 }
 
-// MARK: Rows
-
-/// A row of series with a page behind it.
-struct PhoneSeriesShelf: View {
-    let title: String
-    let query: MangaBakaQuery
-    let identifier: String
-    let items: [MangaBakaSeries]
-    let width: CGFloat
-    let loading: Bool
-    let error: String?
-    let retry: () -> Void
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HomeWidgetHeader(title: title) {
-                NavigationLink(value: MangaBakaBrowseRoute(query: query)) { SpotlightLink(title: "See all") }.buttonStyle(.plain)
-                    .accessibilityLabel("See all, " + title).accessibilityIdentifier(identifier + "-all")
-            }
-            if !items.isEmpty { HomeShelf { ForEach(items.prefix(16)) { SeriesTile(series: $0).frame(width: width) } } }
-            else if loading { SpotlightShelfPlaceholder(width: width) }
-            else if error == nil { Text("No titles match your content ratings.").font(.subheadline).foregroundStyle(.secondary) }
-            if let error { NoticeView(message: error, action: retry) }
-        }.padding(.horizontal, Spotlight.margin).accessibilityElement(children: .contain).accessibilityIdentifier(identifier)
-    }
-}
+// MARK: Genres
 
 struct PhoneGenre: Identifiable {
     let id: String

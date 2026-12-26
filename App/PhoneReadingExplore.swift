@@ -4,7 +4,7 @@ import AnimeCore
 // Explore's Manga & Novels page on iPhone. iPad has `MangaBakaExploreContent`.
 
 /// What to read by format, reading lists, your sources, picks and feeds, then
-/// one row for each of MangaBaka's lists.
+/// MangaBaka's lists as tabs over one set of covers.
 struct PhoneReadingExplore: View {
     let viewport: SpotlightViewport
     let customize: () -> Void
@@ -17,20 +17,24 @@ struct PhoneReadingExplore: View {
     @State private var widgetRefreshID = 0
     /// Opened from the page, not from its row: rows come and go while scrolling and loading.
     @State private var editor: DiscoveryFeedEditorRequest?
-    private var posters = PosterPreferences(.explore)
 
     init(viewport: SpotlightViewport, model: MangaBakaHomeModel, customize: @escaping () -> Void) {
         self.viewport = viewport; self.model = model; self.customize = customize
     }
     private var filter: MangaBakaContentFilter { preferences.mangaBakaContent }
     private func values(_ shelf: MangaBakaShelf) -> [MangaBakaSeries] { (model.items[shelf] ?? []).filter { $0.isVisible(contentFilter: filter) } }
-    private var coverWidth: CGFloat { min(CGFloat(min(360, max(100, posters.shelfWidth))), viewport.width * 0.8) }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ExploreRows(surface: .phoneReading, refreshID: widgetRefreshID, widgetInset: Spotlight.margin, controls: { EmptyView() }) { rows in
-                    ForEach(rows, id: \.self) { row($0) }
+                    let shelves = rows.compactMap(\.readingShelf)
+                    if shelves.isEmpty { ForEach(rows, id: \.self) { row($0) } }
+                    else {
+                        ReadingShelfTabs(shelves: shelves, columns: viewport.isWide ? 6 : 3, model: model, values: values) {
+                            Task { await model.load(api: account.api, contentFilter: filter, refresh: true) }
+                        }.padding(.horizontal, Spotlight.margin)
+                    }
                 }.padding(.top, Spotlight.header + 22)
                 PhoneReadingFoot(customize: customize).padding(.horizontal, Spotlight.margin).padding(.top, Spotlight.gap).padding(.bottom, 32)
             }.frame(maxWidth: .infinity, alignment: .leading)
@@ -74,13 +78,7 @@ struct PhoneReadingExplore: View {
             PhoneGenres(detail: "Every genre, tag and content rating", genres: genres.map { PhoneGenre(id: $0.value, title: $0.label) }, identifier: "explore-reading-genre-") {
                 MangaBakaTaxonomyView()
             } route: { id in MangaBakaBrowseRoute(query: .init(genres: genres.filter { $0.value == id })) }
-        default:
-            if let shelf = row.readingShelf {
-                PhoneSeriesShelf(title: shelf.label, query: .init(shelf: shelf), identifier: "explore-reading-list-" + shelf.rawValue, items: values(shelf), width: coverWidth,
-                                 loading: model.loading.contains(shelf) || (model.items[shelf] == nil && model.errors[shelf] == nil), error: model.errors[shelf]) {
-                    Task { await model.load(api: account.api, contentFilter: filter, refresh: true) }
-                }
-            }
+        default: EmptyView()
         }
     }
 

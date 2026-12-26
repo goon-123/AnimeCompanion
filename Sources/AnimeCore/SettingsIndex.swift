@@ -107,6 +107,7 @@ public enum SettingsIndex {
         .init("Grid density", "Titles per row and cover size", "columns grid per row card cover size poster width layout compact density library explore pinch", .gridDensity),
         .init("Navigation", "Choose and reorder the tabs in the dock", "dock tab tabs bar bottom hide reorder order", .navigation),
         .init("iPhone or iPad view", "Use either device's pages on this one", "switch phone tablet layout design style mode", .tabletLayout),
+        .init("Manga & Novels page", "The iPhone's or the iPad's", "iphone ipad style design switch explore manga novels page picture formats", .tabletLayout),
         .init("My Library layout", "Shelves or a wall of covers", "iphone ipad style design switch phone tablet", .tabletLayout),
         .init("iPad navigation", "At the top or on the left, and side-by-side pages", "tablet sidebar left top split view columns tabs layout", .tabletLayout, tabletOnly: true),
         .init("Anime series appearance", "How anime pages look", "details hero poster banner spotlight artwork layout page", .seriesAppearance),

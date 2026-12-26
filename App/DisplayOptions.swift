@@ -107,7 +107,7 @@ struct DisplayOptionsView: View {
                     }
                     Section("Rows of covers") {
                         sizeControl("Cover width", value: preferences.$shelfWidth, range: 100...360, key: "shelf-size")
-                        Text(PhoneDesign.isOn ? "Applies to Trending, Last season, Top anime of all time and the manga lists." : "Applies to Trending, Last season and Top anime of all time.").font(.caption).foregroundStyle(.secondary)
+                        Text("Applies to Trending, Last season and Top anime of all time.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Section {

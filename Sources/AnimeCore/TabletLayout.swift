@@ -21,6 +21,21 @@ public enum LibraryLook: String, CaseIterable, Sendable {
     public func usesShelves(in view: DeviceView) -> Bool { self == .shelves || (self == .matching && view == .phone) }
 }
 
+/// Which device's Manga & Novels page Explore shows, whichever view the rest of the app uses.
+public enum ReadingPageLook: String, CaseIterable, Sendable {
+    /// The one that belongs to the view.
+    case matching
+    /// Formats on top, then stacks, sources, picks and MangaBaka's lists.
+    case phone
+    /// One large picture on top.
+    case tablet
+    public static let storageKey = "explore.reading.look.v1"
+    public init(saved: String?) { self = saved.flatMap(Self.init(rawValue:)) ?? .matching }
+    public func shown(in view: DeviceView) -> DeviceView {
+        switch self { case .matching: return view; case .phone: return .phone; case .tablet: return .tablet }
+    }
+}
+
 /// Where an iPad's navigation stands, and whether pages stand side by side.
 public enum TabletLayout: String, CaseIterable, Sendable {
     /// Tabs at the top.

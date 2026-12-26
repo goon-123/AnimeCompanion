@@ -13,19 +13,20 @@ final class HiperRuntimeTests: XCTestCase {
         let gate = DispatchSemaphore(value: 0)
         MangaRuntime.schedule(bulkSource: "a") {
             started.fulfill()
-            XCTAssertEqual(gate.wait(timeout: .now() + 5), .success)
+            XCTAssertEqual(gate.wait(timeout: .now() + 60), .success)
             firstSourceFinished.fulfill()
         }
         MangaRuntime.schedule(bulkSource: "a") { sameSourceFinished.fulfill() }
         MangaRuntime.schedule(bulkSource: "b") {
             started.fulfill()
-            XCTAssertEqual(gate.wait(timeout: .now() + 5), .success)
+            XCTAssertEqual(gate.wait(timeout: .now() + 60), .success)
         }
         MangaRuntime.schedule(bulkSource: nil) { foreground.fulfill() }
-        wait(for: [started], timeout: 3)
+        // Only the order matters; a busy test Mac can take seconds to start a thread.
+        wait(for: [started], timeout: 45)
         gate.signal()
         gate.signal()
-        wait(for: [firstSourceFinished, sameSourceFinished, foreground], timeout: 3, enforceOrder: true)
+        wait(for: [firstSourceFinished, sameSourceFinished, foreground], timeout: 45, enforceOrder: true)
     }
 
     func testFractionalChapterRPCDoesNotExpandFloatRoundingError() throws {

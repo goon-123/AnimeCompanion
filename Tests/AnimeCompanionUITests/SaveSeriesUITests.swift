@@ -78,6 +78,36 @@ final class SaveSeriesUITests: XCTestCase {
         XCTAssertTrue(wait(save, label: "Save series"), app.debugDescription)
     }
 
+    /// Holding a title in a source files it without opening its page.
+    @MainActor
+    func testHoldingATitleInASourceAddsItToACategory() {
+        let app = launch(), category = "Later " + UUID().uuidString.prefix(4)
+        let card = browse(app).buttons["manga-title-0"]
+        card.press(forDuration: 1.2)
+        app.tapMenuItem("New category…")
+        let name = app.alerts.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 10), app.debugDescription); name.tap(); name.typeText(category)
+        app.alerts.buttons["Add"].tap()
+        let saved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS ', saved'"), object: card)
+        XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 15), .completed, app.debugDescription)
+        capture("Source-Quick-Added", app)
+        // Its category is in the menu now.
+        card.press(forDuration: 1.2)
+        let row = app.buttons[category]
+        XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+        capture("Source-Quick-Menu", app)
+        app.tapMenuItem("Remove from Local…")
+        let remove = app.buttons["Remove"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 10), app.debugDescription); remove.tap()
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "NOT (label CONTAINS ', saved')"), object: card)
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 15), .completed, app.debugDescription)
+        // A category that is there takes a title with one tap.
+        card.press(forDuration: 1.2)
+        app.tapMenuItem(category)
+        let again = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS ', saved'"), object: card)
+        XCTAssertEqual(XCTWaiter.wait(for: [again], timeout: 15), .completed, app.debugDescription)
+    }
+
     @MainActor
     func testATitleWithoutAStatusSaysUnknown() {
         let app = launch()

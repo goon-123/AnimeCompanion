@@ -38,6 +38,16 @@ public enum MangaBakaShelf: String, CaseIterable, Codable, Sendable {
         case .recommended: return "For you"
         }
     }
+    /// Its name as a tab beside the others.
+    public var word: String {
+        switch self {
+        case .trending: return "Trending"
+        case .rising: return "Rising"
+        case .popular: return "Popular"
+        case .topRated: return "Top rated"
+        case .hiddenGems, .newReleases, .recentlyAdded, .recommended: return label
+        }
+    }
     public var isCurated: Bool { self == .rising || self == .hiddenGems || self == .recommended }
     public var sort: String {
         switch self {

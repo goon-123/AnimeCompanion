@@ -69,6 +69,8 @@ struct MangaSourceBrowseView: View {
     @State private var query = ""
     @State private var submitted = ""
     @State private var showSettings = false
+    @State private var quickAdd: QuickAddRequest?
+    @State private var quickMessage: String?
     @State private var showWebsite = false
     @State private var showFilters = false
     /// Scrolled down, so the search bar is folded into its icon.
@@ -137,6 +139,7 @@ struct MangaSourceBrowseView: View {
             .verifiesWebsite(source, needed: model.needsVerification, allowed: { !showSettings && !showWebsite }, ask: { showWebsite = true }) {
                 await model.load(source, extensions: extensions, mode: mode, query: submitted, filters: filters, reset: true)
             }
+            .quickAddQuestions($quickAdd, message: $quickMessage)
             .task { await links.load() }
             .task(id: key) {
                 guard showMature || !source.adult else { return }
@@ -204,7 +207,12 @@ struct MangaSourceBrowseView: View {
         let isLinked = !linked.isEmpty && (linked.contains(title.id) || reading.linkedSources(of: title.id).contains { linked.contains($0.id) })
         let content = card(title, reading.record(title.id)?.saved == true, isLinked)
         return NavigationLink(value: MangaTitleRoute(title: title, linkingTo: linkingTo)) { content }
-            .buttonStyle(.plain).accessibilityIdentifier("manga-title-\(item.index)")
+            .buttonStyle(.plain)
+            .contextMenu {
+                // While looking for a source to link, a title is only opened.
+                if linkingTo == nil { QuickAddMenu(title: title, request: $quickAdd) { quickMessage = $0 } }
+            }
+            .accessibilityIdentifier("manga-title-\(item.index)")
     }
     private var rowCover: CGFloat { posters.seriesRowWidth(in: catalogWidth - 32, accessible: textSize.isAccessibilitySize) }
     /// The task belongs to a stable footer, not to the button that disappears

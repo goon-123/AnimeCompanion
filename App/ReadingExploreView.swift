@@ -10,10 +10,18 @@ struct MangaBakaExploreView: View {
     @Binding var page: ExplorePageState
     let customize: () -> Void
     @EnvironmentObject private var preferences: AppStore
+    @AppStorage(ReadingPageLook.storageKey) private var look = ""
     var body: some View {
+        let phone = PhoneDesign.phoneReading(look)
         // The session owns the catalog snapshot; coming back to the page reuses it.
-        if PhoneDesign.isOn { PhoneReadingExplore(viewport: viewport, model: preferences.readingExplore, customize: customize) }
-        else { MangaBakaExploreContent(viewport: viewport, page: $page, customize: customize, model: preferences.readingExplore) }
+        Group {
+            if phone { PhoneReadingExplore(viewport: viewport, model: preferences.readingExplore, customize: customize).phoneSizes() }
+            else { MangaBakaExploreContent(viewport: viewport, page: $page, customize: customize, model: preferences.readingExplore) }
+        }.onChange(of: phone, initial: true) { _, phone in
+            ExploreSurface.startReadingPage()
+            // The iPhone's page has no picture for the header to stand on.
+            if phone, page != ExplorePageState() { page = ExplorePageState() }
+        }
     }
 }
 
@@ -307,13 +315,7 @@ struct SeriesTile: View {
 // MARK: MangaBaka's lists
 
 extension MangaBakaShelf {
-    /// Its name as a word beside the others.
-    var word: String {
-        switch self {
-        case .trending: return "Trending"; case .rising: return "Rising"; case .hiddenGems: return "Hidden gems"; case .popular: return "Popular"
-        case .topRated: return "Top rated"; case .newReleases: return "New releases"; case .recentlyAdded: return "Recently added"; case .recommended: return "For you"
-        }
-    }
+    /// The link under its tab.
     var link: String {
         switch self {
         case .newReleases: return "See all new releases"; case .hiddenGems: return "See all hidden gems"; case .recommended: return "See all picks"
@@ -324,7 +326,7 @@ extension MangaBakaShelf {
 
 /// Lists that stand next to each other share one place: their names are words
 /// to switch between, over the first covers of the chosen one.
-private struct ReadingShelfTabs: View {
+struct ReadingShelfTabs: View {
     let shelves: [MangaBakaShelf]
     let columns: Int
     @ObservedObject var model: MangaBakaHomeModel

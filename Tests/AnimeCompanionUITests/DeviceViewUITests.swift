@@ -40,6 +40,26 @@ final class DeviceViewUITests: XCTestCase {
         XCTAssertEqual(element(app, "explore-formats").waitForExistence(timeout: 10), phone)
     }
 
+    /// Manga & Novels shows the other device's page alone, and comes back.
+    @MainActor
+    func testMangaPageChangesItsStyleAlone() {
+        let app = launch(), phone = XCUIApplication.isPhone
+        app.appTab("Explore").tap(); openManga(app)
+        let formats = element(app, "explore-formats"), picture = element(app, "reading-spotlight")
+        XCTAssertTrue((phone ? formats : picture).waitForExistence(timeout: 20), app.debugDescription)
+        style(phone ? "iPad" : "iPhone", app)
+        XCTAssertTrue((phone ? picture : formats).waitForExistence(timeout: 20), app.debugDescription)
+        settle(); capture("Manga-Style-Other")
+        app.revealInContent(element(app, "explore-lists")); capture("Manga-Style-Other-Lists")
+        // My Library still belongs to this device.
+        app.appTab("My Library").tap()
+        XCTAssertEqual(element(app, "library-shelves").waitForExistence(timeout: 10), phone)
+        app.appTab("Explore").tap()
+        style(phone ? "iPhone" : "iPad", app)
+        XCTAssertTrue((phone ? formats : picture).waitForExistence(timeout: 20), app.debugDescription)
+        settle(); capture("Manga-Style-Own")
+    }
+
     /// iPad's manga page has the sources as icons, and feeds inside For you.
     @MainActor
     func testIPadsMangaPageHasSourcesAndFeedsLikeIPhone() throws {
@@ -69,6 +89,11 @@ final class DeviceViewUITests: XCTestCase {
         app.appTab("My Library").tap()
         XCTAssertEqual(element(app, "library-shelves").waitForExistence(timeout: 10), phoneView, app.debugDescription)
         settle(); capture(name + "-Library")
+    }
+    @MainActor private func style(_ name: String, _ app: XCUIApplication) {
+        let options = app.buttons["explore-customize"]
+        XCTAssertTrue(options.waitForExistence(timeout: 10), app.debugDescription); options.tap()
+        app.tapMenuItem("Page style"); app.tapMenuItem(name)
     }
     @MainActor private func openManga(_ app: XCUIApplication) {
         let written = app.buttons["explore-media-written"]

@@ -130,8 +130,10 @@ final class ExploreLayoutTests: XCTestCase {
     }
     func testPhonePagesStartInTheirOwnOrderAndKeepNoFeeds() {
         let reading = ExplorePreferences(surface: .phoneReading)
-        XCTAssertEqual(reading.visible, [.formats, .stacks, .yourReading, .personal, .newReleases, .recentlyAdded, .topReading, .popular, .readingTrending, .genres].map(ExploreRow.catalog))
-        XCTAssertEqual(reading.hidden, [.catalog(.rising), .catalog(.gems)])
+        XCTAssertEqual(reading.visible, [.formats, .stacks, .yourReading, .personal, .readingTrending, .newReleases, .popular, .topReading, .rising, .recentlyAdded, .gems, .genres].map(ExploreRow.catalog))
+        XCTAssertEqual(reading.hidden, [])
+        // Its lists are tabs in one place; formats and genres stay apart.
+        XCTAssertEqual(reading.blocks(feeds: []).map(\.shelves), [[], [], [], [], [.trending, .newReleases, .popular, .topRated, .rising, .recentlyAdded, .hiddenGems], []])
         let anime = ExplorePreferences(surface: .phoneAnime)
         XCTAssertEqual(anime.visible, [.catalog(.spotlight), .catalog(.animeFormats), .catalog(.topTen), .catalog(.seasonal), .widget(.seasonCountdown), .catalog(.upcoming), .catalog(.topAnime),
                                        .catalog(.animeGenres), .catalog(.studios)])
@@ -143,7 +145,7 @@ final class ExploreLayoutTests: XCTestCase {
             value.setVisible(.catalog(surface.catalog[1]), false)
             XCTAssertEqual(ExplorePreferences(surface: surface, saved: value.saved), value)
         }
-        XCTAssertEqual(ExploreSurface.phoneReading.title(.catalog(.topReading)), "Highest rated")
+        XCTAssertEqual(ExploreSurface.phoneReading.title(.catalog(.topReading)), "Top rated")
         XCTAssertTrue(anime.showsPicture); XCTAssertFalse(reading.showsPicture)
         // Build 245 saved the anime page without a picture. It's back on top, and can be turned off.
         let without = #"{"version":3,"order":["catalog.topTen","catalog.animeFormats"],"hidden":["catalog.studios"]}"#
@@ -153,6 +155,20 @@ final class ExploreLayoutTests: XCTestCase {
         kept.setVisible(.catalog(.spotlight), false)
         XCTAssertFalse(ExplorePreferences(surface: .phoneAnime, saved: kept.saved).showsPicture)
         XCTAssertEqual(ExploreSurface.reading.title(.catalog(.topReading)), "Top rated reads")
+    }
+    func testAnArrangedIPhonePageGathersItsListsIntoTabsOnce() {
+        // Build 248: a row for each list, two of them left out, one moved and one hidden.
+        let earlier = #"{"version":3,"order":["catalog.popular","catalog.formats","catalog.personal","catalog.stacks","catalog.yourReading","catalog.newReleases","catalog.recentlyAdded","catalog.topReading","catalog.readingTrending","catalog.rising","catalog.gems","catalog.genres"],"hidden":["catalog.gems","catalog.newReleases","catalog.rising"]}"#
+        var page = ExplorePreferences(surface: .phoneReading, saved: earlier)
+        XCTAssertEqual(page.order, [.readingTrending, .newReleases, .popular, .topReading, .rising, .recentlyAdded, .gems, .formats, .personal, .stacks, .yourReading, .genres].map(ExploreRow.catalog))
+        XCTAssertEqual(page.hidden, [.catalog(.newReleases)])
+        XCTAssertEqual(page.blocks(feeds: []).first?.shelves, [.trending, .popular, .topRated, .rising, .recentlyAdded, .hiddenGems])
+        // What is arranged from here on stays.
+        page.setVisible(.catalog(.rising), false); page.move(.catalog(.gems), by: 3)
+        XCTAssertEqual(ExplorePreferences(surface: .phoneReading, saved: page.saved), page)
+        // Someone who left every list out keeps it that way.
+        let none = #"{"version":3,"order":["catalog.formats","catalog.popular"],"hidden":["catalog.gems","catalog.newReleases","catalog.popular","catalog.readingTrending","catalog.recentlyAdded","catalog.rising","catalog.topReading"]}"#
+        XCTAssertTrue(ExplorePreferences(surface: .phoneReading, saved: none).blocks(feeds: []).allSatisfy(\.shelves.isEmpty))
     }
     func testPhonePagesTakeAddedWidgetsAndHiddenRowsFromTheSharedOnes() {
         XCTAssertNil(ExplorePreferences.phone(.phoneReading, from: ExplorePreferences(surface: .reading)))
@@ -165,7 +181,7 @@ final class ExploreLayoutTests: XCTestCase {
         let phone = ExplorePreferences.phone(.phoneReading, from: reading)
         XCTAssertEqual(phone?.order.last, .widget(.news))
         XCTAssertEqual(phone?.widgetOptions.layout(for: .news), .compact)
-        XCTAssertEqual(phone?.hidden, [.catalog(.stacks), .catalog(.rising), .catalog(.gems)])
+        XCTAssertEqual(phone?.hidden, [.catalog(.stacks)])
         XCTAssertEqual(phone?.feeds, [])
         var anime = ExplorePreferences(surface: .anime)
         anime.setVisible(.widget(.seasonCountdown), false)

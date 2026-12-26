@@ -288,11 +288,7 @@ struct SeriesActionBar: View {
     }
 
     private func toast(_ message: Message) -> some View {
-        Label(message.text, systemImage: message.failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-            .font(.footnote.weight(.medium)).foregroundStyle(message.failed ? StatusPalette.orange : .primary).lineLimit(3)
-            .padding(.horizontal, 14).padding(.vertical, 9)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .transition(.opacity).accessibilityIdentifier("series-action-message")
+        ActionMessage(text: message.text, failed: message.failed).accessibilityIdentifier("series-action-message")
     }
 
     // MARK: Actions
@@ -462,4 +458,17 @@ extension MangaProgressPolicy {
     static func updatesAutomatically(_ link: MangaSourceLink) -> Bool { choice(link) ?? true }
     static func choice(_ link: MangaSourceLink) -> Bool? { UserDefaults.standard.object(forKey: consentKey(for: link)) as? Bool }
     static func setUpdatesAutomatically(_ on: Bool, for link: MangaSourceLink) { UserDefaults.standard.set(on, forKey: consentKey(for: link)) }
+}
+
+/// What a tap just did, over the page it was done on.
+struct ActionMessage: View {
+    let text: String
+    var failed = false
+    var body: some View {
+        Label(text, systemImage: failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+            .font(.footnote.weight(.medium)).foregroundStyle(failed ? StatusPalette.orange : .primary).lineLimit(3)
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .transition(.opacity)
+    }
 }

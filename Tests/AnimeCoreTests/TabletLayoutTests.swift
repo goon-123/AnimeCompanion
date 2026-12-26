@@ -49,7 +49,9 @@ final class TabletLayoutTests: XCTestCase {
         XCTAssertEqual(DeviceView(saved: "tablet", isTablet: false), .tablet)
         XCTAssertTrue(LibraryLook(saved: nil).usesShelves(in: .phone)); XCTAssertFalse(LibraryLook(saved: nil).usesShelves(in: .tablet))
         XCTAssertTrue(LibraryLook(saved: "shelves").usesShelves(in: .tablet)); XCTAssertFalse(LibraryLook(saved: "wall").usesShelves(in: .phone))
-        for key in [DeviceView.storageKey, LibraryLook.storageKey] { XCTAssertFalse(DeviceSyncPreferences.keys.contains(key), key) }
+        XCTAssertEqual(ReadingPageLook(saved: nil).shown(in: .phone), .phone); XCTAssertEqual(ReadingPageLook(saved: "junk").shown(in: .tablet), .tablet)
+        XCTAssertEqual(ReadingPageLook(saved: "phone").shown(in: .tablet), .phone); XCTAssertEqual(ReadingPageLook(saved: "tablet").shown(in: .phone), .tablet)
+        for key in [DeviceView.storageKey, LibraryLook.storageKey, ReadingPageLook.storageKey] { XCTAssertFalse(DeviceSyncPreferences.keys.contains(key), key) }
         XCTAssertTrue(DeviceSyncPreferences.keys.contains(TabletLayout.preferenceKey))
     }
 

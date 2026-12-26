@@ -22,11 +22,13 @@ public enum ExploreSurface: String, CaseIterable, Sendable {
         case .grid: return [.directory, .posterWall, .yourReading, .trending, .topTen, .studios, .animeGenres, .seasonal, .previousSeason, .topAnime]
         case .reading: return [.spotlight, .yourReading, .stacks, .personal, .formats, .genres, .readingTrending, .rising, .gems, .popular, .topReading, .newReleases, .recentlyAdded]
         case .phoneAnime: return [.spotlight, .animeFormats, .topTen, .seasonal, .upcoming, .topAnime, .trending, .previousSeason, .animeGenres, .studios]
-        case .phoneReading: return [.formats, .stacks, .yourReading, .personal, .newReleases, .recentlyAdded, .topReading, .popular, .readingTrending, .rising, .gems, .genres]
+        case .phoneReading: return [.formats, .stacks, .yourReading, .personal, .readingTrending, .newReleases, .popular, .topReading, .rising, .recentlyAdded, .gems, .genres]
         }
     }
     /// iPad's anime and manga page open with one large picture, above their rows.
     public var hasPicture: Bool { self == .anime || self == .reading }
+    /// MangaBaka's lists that stand next to each other are tabs over one set of covers.
+    public var groupsLists: Bool { hasPicture || self == .phoneReading }
     /// Pages with a large picture on top, which can be turned off. On iPhone only the anime page.
     public var offersPicture: Bool { hasPicture || self == .phoneAnime }
     /// The arrangement of a page nobody changed, with the rows it leaves out.
@@ -46,21 +48,20 @@ public enum ExploreSurface: String, CaseIterable, Sendable {
         }
     }
     /// Trending stays off until it is asked for: the picture and the Top 10 show
-    /// it already. The iPhone's pages start with fewer rows.
+    /// it already. The iPhone's anime page starts with fewer rows.
     public var defaultHidden: Set<ExploreRow> {
         switch self {
         case .anime: return [.catalog(.trending)]
         case .phoneAnime: return [.catalog(.trending), .catalog(.previousSeason)]
-        case .phoneReading: return [.catalog(.rising), .catalog(.gems)]
-        case .discovery, .grid, .reading: return []
+        case .discovery, .grid, .reading, .phoneReading: return []
         }
     }
     public var defaultRows: [ExploreRow] { defaultOrder.filter { !defaultHidden.contains($0) } }
-    /// What a row is called on this page. The iPhone names its lists like their headings.
+    /// What a row is called on this page. The iPhone names its lists like their tabs.
     public func title(_ row: ExploreRow) -> String {
         if self == .reading, row == .catalog(.personal) { return "For you and feeds" }
         guard isPhone, case .catalog(let catalog) = row else { return row.title }
-        if let shelf = catalog.readingShelf { return shelf.label }
+        if let shelf = catalog.readingShelf { return shelf.word }
         return catalog == .personal ? "For you and feeds" : (catalog == .trending ? "Trending this week" : row.title)
     }
     /// What earlier versions saved for a page nobody arranged.
@@ -180,10 +181,10 @@ public struct ExploreBlock: Hashable, Identifiable, Sendable {
         }
     }
     public init(_ rows: [ExploreRow]) { self.rows = rows }
-    fileprivate func takes(_ row: ExploreRow) -> Bool {
+    fileprivate func takes(_ row: ExploreRow, pairsGenres: Bool) -> Bool {
         guard case .catalog(let next) = row, case .catalog(let last)? = rows.last else { return false }
         if next.readingShelf != nil { return last.readingShelf != nil }
-        return Set([next, last]) == [.formats, .genres] && rows.count == 1
+        return pairsGenres && Set([next, last]) == [.formats, .genres] && rows.count == 1
     }
 }
 
@@ -244,6 +245,9 @@ public struct ExplorePreferences: Equatable, Sendable {
         // The picture came back to the iPhone's anime page after build 245.
         if surface == .phoneAnime, seen.insert(.catalog(.spotlight)).inserted { order.insert(.catalog(.spotlight), at: 0) }
         order += surface.catalog.map(ExploreRow.catalog).filter { seen.insert($0).inserted }
+        // Up to build 248 the iPhone had a row for each list. They are tabs in one
+        // place since, where the first one stood, and none of them has to be left out.
+        let gathersLists = surface == .phoneReading && !usesDefaults && (value?.version ?? 1) < 4
         hidden = usesDefaults ? surface.defaultHidden : Set((value?.hidden ?? []).compactMap(ExploreRow.init(id:))).intersection(order)
         // A previously hidden ranked Trending row stays hidden on upgrade.
         if addsRanking, !usesDefaults, value?.hidden.contains("catalog.trending") == true { hidden.insert(.catalog(.topTen)) }
@@ -255,7 +259,16 @@ public struct ExplorePreferences: Equatable, Sendable {
         if usesDefaults && surface.shared == .anime {
             widgetOptions.setLayout(.compact, for: .seasonCountdown)
         }
+        if gathersLists { gatherLists() }
         if usesDefaults { for feed in keptFeeds { if let id = feed.feedID { pinFeed(id) } } }
+    }
+    private mutating func gatherLists() {
+        let lists = surface.catalog.filter { $0.readingShelf != nil }.map(ExploreRow.catalog)
+        guard let first = visible.first(where: lists.contains), let index = order.firstIndex(of: first) else { return }
+        let place = order[..<index].filter { !lists.contains($0) }.count
+        order.removeAll(where: lists.contains)
+        order.insert(contentsOf: lists, at: place)
+        hidden.subtract([.catalog(.rising), .catalog(.gems)])
     }
     /// The iPhone's page for someone who had arranged the shared one: the widgets
     /// they added and the rows they hid come along. Nil when nothing would change.
@@ -326,7 +339,7 @@ public struct ExplorePreferences: Equatable, Sendable {
     /// What stands below the picture, in order, given which feeds still exist.
     public func blocks(feeds existing: Set<UUID>) -> [ExploreBlock] {
         visible(feeds: existing).filter { $0 != .catalog(.spotlight) }.reduce(into: []) { blocks, row in
-            if let last = blocks.last, last.takes(row) { blocks[blocks.count - 1] = ExploreBlock(last.rows + [row]) }
+            if let last = blocks.last, last.takes(row, pairsGenres: surface.hasPicture) { blocks[blocks.count - 1] = ExploreBlock(last.rows + [row]) }
             else { blocks.append(ExploreBlock([row])) }
         }
     }
@@ -360,7 +373,7 @@ public struct ExplorePreferences: Equatable, Sendable {
     public var saved: String {
         let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
         let sizes = Dictionary(uniqueKeysWithValues: cardSizes.map { ($0.key.rawValue, $0.value.rawValue) })
-        let value = Saved(version: 3, order: order.map(\.id), hidden: hidden.map(\.id).sorted(), widgets: widgetOptions.saved, cardSizes: sizes)
+        let value = Saved(version: 4, order: order.map(\.id), hidden: hidden.map(\.id).sorted(), widgets: widgetOptions.saved, cardSizes: sizes)
         return (try? encoder.encode(value)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
     }
 }
