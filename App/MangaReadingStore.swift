@@ -8,7 +8,7 @@ final class MangaReadingStore: ObservableObject {
     @Published private(set) var unreadable = false
     @Published var error: String?
     let catalog = SavedCatalog()
-    let categories = SavedCategoryStore()
+    let categories: SavedCategoryStore
     private let storage: MangaReadingStorage
     private var loadTask: Task<Void, Never>?
     init() {
@@ -23,7 +23,10 @@ final class MangaReadingStore: ObservableObject {
             let proposed = index.flatMap { $0 < args.count ? args[$0] : nil } ?? "default"
             let session = proposed.range(of: "^[a-zA-Z0-9-]{1,80}$", options: .regularExpression) != nil ? proposed : "default"
             directory = FileManager.default.temporaryDirectory.appendingPathComponent("WebtoonPreview-\(session)", isDirectory: true)
-        }
+            categories = SavedCategoryStore(file: directory.appendingPathComponent("categories.json"))
+        } else { categories = SavedCategoryStore() }
+        #else
+        categories = SavedCategoryStore()
         #endif
         storage = MangaReadingStorage(directory: directory)
     }

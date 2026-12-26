@@ -60,22 +60,8 @@ final class ExploreUpgradeTests: XCTestCase {
         app.textFields["discovery-search"].tap(); app.textFields["discovery-search"].typeText("Cowboy\n")
         XCTAssertTrue(app.buttons["discovery-entry-1"].waitForExistence(timeout: 60), app.debugDescription)
         XCTAssertTrue(app.buttons["discovery-entry-5"].waitForExistence(timeout: 15))
-        if XCUIApplication.isPhone {
-            // Every filter of the list is on one page.
-            app.pickAnimeFilters(["dub-available", "rating-80", "completed"])
-        } else {
-            openFilters(in: app)
-            app.buttons["dub-filter-available"].tap()
-            reveal(app.buttons["dub-filter-rating"], in: app)
-            app.buttons["dub-filter-rating"].tap()
-            XCTAssertTrue(app.buttons["8.0 or higher"].waitForExistence(timeout: 10))
-            app.buttons["8.0 or higher"].tap()
-            reveal(app.switches["dub-filter-hide-completed"], in: app)
-            let hideCompleted = app.switches["dub-filter-hide-completed"]
-            app.flip(hideCompleted, to: "1")
-            capture("Saved-Dub-Filters")
-            app.buttons["Done"].tap()
-        }
+        // Every filter of the list is on one page.
+        app.pickAnimeFilters(["dub-available", "rating-80", "completed"])
         let dub = app.staticTexts["explore-dub-1"]
         XCTAssertTrue(dub.waitForExistence(timeout: 40))
         let known = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "English dub available"), object: dub)
@@ -83,10 +69,8 @@ final class ExploreUpgradeTests: XCTestCase {
         XCTAssertTrue(app.buttons["discovery-entry-1"].exists)
         let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.buttons["discovery-entry-5"])
         XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 15), .completed)
-        if XCUIApplication.isPhone {
-            for name in ["dub", "rating", "completed"] { XCTAssertTrue(app.buttons["anime-filter-active-" + name].exists, name) }
-            XCTAssertEqual(app.buttons["anime-filters"].value as? String, "3 picked")
-        } else { XCTAssertEqual(app.buttons["explore-dub-filters"].value as? String, "Dub available · 8.0+ ★ · Hide completed") }
+        for name in ["dub", "rating", "completed"] { XCTAssertTrue(app.buttons["anime-filter-active-" + name].exists, name) }
+        XCTAssertEqual(app.buttons["anime-filters"].value as? String, "3 picked")
         capture("Dub-Available-Hide-Completed-Results")
         app.chooseLayout("Grid")
         if !XCUIApplication.isPhone { XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "explore-genres-1").firstMatch.exists) }

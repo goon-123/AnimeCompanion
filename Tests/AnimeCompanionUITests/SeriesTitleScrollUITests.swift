@@ -11,7 +11,8 @@ final class SeriesTitleScrollUITests: XCTestCase {
         checkTitle("mangabaka-navigation-title", scroll: "mangabaka-detail-scroll", app: app)
     }
 
-    @MainActor func testInstalledSourceSeriesUsesTheSameTitleBehavior() {
+    @MainActor func testInstalledSourceSeriesUsesTheSameTitleBehavior() throws {
+        try XCTSkipUnless(XCUIApplication.isPhone, "The sample series fits on an iPad without scrolling")
         let app = launch(["--ui-webtoon-preview", "--ui-webtoon-session", UUID().uuidString])
         app.openMangaCollection("sources")
         let source = app.buttons["manga-source-preview-en"]

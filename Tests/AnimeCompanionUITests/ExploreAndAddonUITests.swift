@@ -33,8 +33,10 @@ final class ExploreAndAddonUITests: XCTestCase {
         app.closeSettings()
         let watch = app.buttons["featured-watch-1"]
         app.revealInContent(watch); watch.tap()
+        // A sheet on iPad is short: only the first source has to be on screen.
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "playback-source-")).firstMatch.waitForExistence(timeout: 45), app.debugDescription)
         let beta = app.buttons["playback-source-2"]
-        XCTAssertTrue(beta.waitForExistence(timeout: 45), app.debugDescription)
+        app.revealInContent(beta); XCTAssertTrue(beta.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(beta.label.contains("From Beta sources"))
         // English comes first, so this one can start below the screen.
         let alpha = app.buttons["playback-source-1"]
