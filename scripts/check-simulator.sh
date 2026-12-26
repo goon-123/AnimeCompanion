@@ -334,24 +334,30 @@ report_stalled_tests() {
     echo "::endgroup::"
   done
 }
-# A tap that hangs is either a busy app or a slow simulator. Print what the app
-# was doing at that moment, so the job log can tell which.
+# A tap that hangs is either a busy app or a slow simulator, and an app that
+# doesn't get idle for 24 seconds is probably frozen. Print what the app was
+# doing at that moment, so the job log can tell which.
 report_stalled_taps() {
-  local log="$1" last="" line host_pid reports=0
+  local log="$1" last="" line host_pid reports=0 same=0
   while [[ "$reports" -lt 3 ]]; do
     sleep 6
     line="$(tail -n 1 "$log" 2>/dev/null || true)"
-    if [[ "$line" == *"Synthesize event"* && "$line" == "$last" ]]; then
+    if [[ "$line" == "$last" ]]; then same=$((same + 1)); else same=0; fi
+    if [[ "$line" == *"Synthesize event"* && "$same" -ge 1 ]] || [[ "$line" == *" to idle"* && "$same" -ge 4 ]]; then
       reports=$((reports + 1))
       host_pid="$(pgrep -f '/AnimeCompanion\.app/AnimeCompanion( |$)' | head -1 || true)"
       echo "::group::Stalled tap $reports: app ${host_pid:-not running}, load $(sysctl -n vm.loadavg 2>/dev/null || true)"
       if [[ -n "$host_pid" ]]; then
         ps -o pid,stat,etime,%cpu -p "$host_pid" 2>/dev/null || true
-        sample "$host_pid" 3 -mayDie 2>/dev/null | sed -n '1,200p' || true
+        sample "$host_pid" 3 -mayDie > build/stall.txt 2>/dev/null || true
+        sed -n '1,200p' build/stall.txt
+        # SwiftUI's own frames go deep; the app's are what names the cause.
+        echo "AniNext's own frames:"
+        grep -E "\(in AnimeCompanion" build/stall.txt | sed -E 's/^[ +!:|]*//' | sort | uniq -c | sort -rn | head -60 || true
       fi
       ps -Ao %cpu,comm -r 2>/dev/null | head -12 || true
       echo "::endgroup::"
-      last=""
+      last=""; same=0
     else
       last="$line"
     fi

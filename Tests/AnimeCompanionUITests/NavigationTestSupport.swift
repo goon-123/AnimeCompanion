@@ -156,7 +156,8 @@ extension XCUIApplication {
         // iPhone's options are a list, whose menu rows aren't always buttons.
         let control = Self.isPhone ? descendants(matching: .any).matching(identifier: id).firstMatch : buttons[id].firstMatch
         let page = Self.isPhone ? collectionViews["library-controls-page"] : scrollViews["library-controls-page"]
-        for _ in 0..<8 where !(control.exists && control.isHittable) {
+        // Its middle has to be inside the page, or a tap lands beside the sheet.
+        for _ in 0..<8 where !(control.exists && control.isHittable && control.frame.midY < page.frame.maxY - 12) {
             let start = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)), end = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.24))
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.05)
         }
@@ -296,8 +297,9 @@ extension XCUIApplication {
     /// The anime list on screen shows this genre and nothing else is picked.
     @MainActor func assertAnimeGenre(_ name: String) {
         guard Self.isPhone else {
-            let button = trailingmost(buttons.matching(identifier: "discovery-genre"))
-            let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", name), object: button)
+            // While the page slides in, the one under it is still there.
+            let button = buttons.matching(NSPredicate(format: "identifier == 'discovery-genre' AND label == %@", name)).firstMatch
+            let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true"), object: button)
             XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 10), .completed, "The opened page must apply the tapped genre, not retain old filters")
             return
         }

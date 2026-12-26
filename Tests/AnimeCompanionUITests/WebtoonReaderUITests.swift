@@ -415,7 +415,8 @@ final class WebtoonReaderUITests: XCTestCase {
     }
     @MainActor private func resetSourceSettings(_ app: XCUIApplication) {
         let reset = app.buttons["source-settings-reset"]
-        for _ in 0..<3 where !reset.isHittable { app.swipeUp() }
+        // Clear of the home bar, where a tap doesn't reach it.
+        for _ in 0..<3 where !reset.isHittable || reset.frame.maxY > app.frame.maxY - 50 { app.swipeUp() }
         XCTAssertTrue(reset.isHittable); reset.tap()
     }
     @MainActor private func showControls(_ app: XCUIApplication) {

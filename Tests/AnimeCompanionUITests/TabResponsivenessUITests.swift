@@ -29,7 +29,7 @@ final class TabResponsivenessUITests: XCTestCase {
         let anime = app.buttons["explore-media-anime"], reading = app.buttons["explore-media-written"]
         // Exercise the full target, outside the word itself.
         reading.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.12)).tap()
-        let spotlight = app.descendants(matching: .any).matching(identifier: "explore-formats").firstMatch
+        let spotlight = app.descendants(matching: .any).matching(identifier: "explore-row-catalog.formats").firstMatch
         XCTAssertTrue(spotlight.waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertTrue(reading.isSelected)
         let firstFrame = spotlight.frame

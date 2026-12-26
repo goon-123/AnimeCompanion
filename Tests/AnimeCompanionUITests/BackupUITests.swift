@@ -28,6 +28,11 @@ final class BackupUITests: XCTestCase {
         for _ in 0..<3 where !choose.isHittable { app.swipeDown() }
         choose.tap()
         let picked = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'AniNext Backup'")).firstMatch
+        // The picker can open one or two folders above the backups.
+        for folder in ["AniNext, ", "Backups, "] where !picked.waitForExistence(timeout: 8) {
+            let row = app.cells.matching(NSPredicate(format: "label BEGINSWITH %@", folder)).firstMatch
+            if row.waitForExistence(timeout: 8) { row.tap() }
+        }
         XCTAssertTrue(picked.waitForExistence(timeout: 30), app.debugDescription)
         capture("Backup-Picker")
         picked.tap()
@@ -40,7 +45,8 @@ final class BackupUITests: XCTestCase {
         let app = launch()
         let github = app.buttons["device-sync-github"]
         app.revealInContent(github)
-        XCTAssertTrue(app.buttons["device-sync-choose-folder"].exists)
+        let folder = app.buttons["device-sync-choose-folder"]
+        app.revealInContent(folder); XCTAssertTrue(folder.exists)
         capture("Sync-Choices")
         github.tap()
         let connect = app.buttons["github-connect"], token = app.secureTextFields["github-token"]

@@ -82,7 +82,8 @@ final class SaveSeriesUITests: XCTestCase {
     @MainActor
     func testHoldingATitleInASourceAddsItToACategory() {
         let app = launch(), category = "Later " + UUID().uuidString.prefix(4)
-        let card = browse(app).buttons["manga-title-0"]
+        // Not the title the other tests save: AniNext remembers its category.
+        let card = browse(app).buttons["manga-title-1"]
         card.press(forDuration: 1.2)
         app.tapMenuItem("New category…")
         let name = app.alerts.textFields.firstMatch

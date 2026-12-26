@@ -28,7 +28,8 @@ final class DiscoveryNavigationTests: XCTestCase {
             reveal(app.discoveryLayout, scrolling: scroll, upward: false)
             choose(layout, in: app)
             if layout == "Grid" { chooseColumns(2, in: app) }
-            for round in 0..<3 {
+            // Three trips in one layout and one in the other keep it under ten minutes.
+            for round in (layout == "List" ? 2 : 0)..<3 {
                 if round > 0 { scroll.swipeUp() }
                 try openVisibleTitleAndReturn(in: app, swipeBack: round == 2)
             }

@@ -37,7 +37,7 @@ final class DeviceViewUITests: XCTestCase {
         capture("Library-Look")
         // Explore still belongs to this device.
         app.appTab("Explore").tap(); openManga(app)
-        XCTAssertEqual(element(app, "explore-formats").waitForExistence(timeout: 10), phone)
+        XCTAssertEqual(app.staticTexts["What will you read?"].waitForExistence(timeout: 10), phone)
     }
 
     /// Manga & Novels shows the other device's page alone, and comes back.
@@ -45,7 +45,7 @@ final class DeviceViewUITests: XCTestCase {
     func testMangaPageChangesItsStyleAlone() {
         let app = launch(), phone = XCUIApplication.isPhone
         app.appTab("Explore").tap(); openManga(app)
-        let formats = element(app, "explore-formats"), picture = element(app, "reading-spotlight")
+        let formats = app.staticTexts["What will you read?"], picture = element(app, "reading-spotlight")
         XCTAssertTrue((phone ? formats : picture).waitForExistence(timeout: 20), app.debugDescription)
         style(phone ? "iPad" : "iPhone", app)
         XCTAssertTrue((phone ? picture : formats).waitForExistence(timeout: 20), app.debugDescription)
@@ -84,7 +84,7 @@ final class DeviceViewUITests: XCTestCase {
         app.appTab("Home").tap(); settle(); capture(name + "-Home")
         app.appTab("Explore").tap(); settle(); capture(name + "-Anime")
         openManga(app)
-        XCTAssertEqual(element(app, "explore-formats").waitForExistence(timeout: 10), phoneView, app.debugDescription)
+        XCTAssertEqual(app.staticTexts["What will you read?"].waitForExistence(timeout: 10), phoneView, app.debugDescription)
         settle(); capture(name + "-Manga")
         app.appTab("My Library").tap()
         XCTAssertEqual(element(app, "library-shelves").waitForExistence(timeout: 10), phoneView, app.debugDescription)
@@ -100,6 +100,7 @@ final class DeviceViewUITests: XCTestCase {
         XCTAssertTrue(written.waitForExistence(timeout: 20), app.debugDescription); written.tap()
     }
     @MainActor private func choose(_ view: String, _ app: XCUIApplication) {
+        app.appTab("My Library").tap()
         app.openLibrarySettings()
         app.revealSettingsDestination("settings-ipad-layout")
         let row = app.buttons["settings-ipad-layout"]

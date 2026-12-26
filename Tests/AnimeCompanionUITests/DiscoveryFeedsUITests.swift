@@ -41,7 +41,7 @@ final class DiscoveryFeedsUITests: XCTestCase {
 
         // Pinned to Manga Explore, as a name inside For you.
         goBack(from: "Most popular", app) // Discovery's title is its sort.
-        let shortcut = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Harbor Picks")).firstMatch
+        let shortcut = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND identifier != 'explore-feed-see-all'", "Harbor Picks")).firstMatch
         XCTAssertTrue(shortcut.waitForExistence(timeout: 10), "The feed is on Manga Explore\n" + app.debugDescription)
         app.revealInContent(shortcut); shortcut.tap()
         let onExplore = element(app, "discovery-feed-Harbor Picks")
