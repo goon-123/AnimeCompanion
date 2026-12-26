@@ -5,7 +5,9 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51939505800/artifacts/17911421829
 (expires 2027-01-25)
-UI tests: both freezes are gone (Dub filters on iPad, closing the player on iPhone). More are running.
+UI tests: Dub filters on iPad opened and closed without freezing (one run; it froze in 253).
+The iPhone player test closed the player without freezing (one run); why it froze in an
+earlier run was never found, so that one stays open. More are running.
 
 - **Freezes**: opening Dub filters from Explore on iPad could freeze AniNext, because the
   big picture on top measured its text and drew itself again without end while the sheet
