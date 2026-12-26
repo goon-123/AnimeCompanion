@@ -3,8 +3,9 @@
 Everything in builds 227 to 252, plus the changes below. Not on main until it's
 approved.
 
-IPA: building
-UI tests: not run yet
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51922746408/artifacts/17903834444
+(expires 2027-01-25)
+UI tests: running
 
 - **One Explore**: the "Explore design" choice is gone on iPhone and iPad, with its
   Discovery shelves and Mixed poster grid. Spotlight is the design. The iPhone and iPad
@@ -39,7 +40,7 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51920711421/artifacts/17902797307
 (expires 2027-01-25)
-UI tests: not run yet
+UI tests: running with build 253
 
 - **All sources reach the other device**: a sync only tried three, the same three every
   time, so three that couldn't be downloaded kept the rest out. Now each one gets its turn,
