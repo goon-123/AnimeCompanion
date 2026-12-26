@@ -37,7 +37,8 @@ UI tests: not run yet
 Everything in builds 227 to 251, plus the changes below. Not on main until it's
 approved.
 
-IPA: building
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51920711421/artifacts/17902797307
+(expires 2027-01-25)
 UI tests: not run yet
 
 - **All sources reach the other device**: a sync only tried three, the same three every
