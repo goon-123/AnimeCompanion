@@ -9,14 +9,15 @@ UI tests: not run yet
 - **Spotlight (iPhone)**: the large picture is back on top of Anime, with Watch, Add and
   the dots. The four tiles and the rows stay under it. Manga & Novels has none.
 - **Its settings (iPhone)**: "Picture on top" is back in Customize and the picture's size
-  in Display options. If it was turned off before build 245, it stays off.
+  in Display options.
 - **Search on Anime (iPhone)**: opens Anime search right away. "Search everything" is in
   "…" and on Home.
 - **Making a feed**: the suggested name follows what you pick. It stayed "Most popular",
   and typing added to it.
 - **What it finds (iPhone)**: nothing found says so instead of showing grey covers that
   look like loading. Quick taps no longer leave an old count, and an error has Try again.
-- **All genres and tags, More filters (iPhone)**: scrolling over them doesn't open them.
+- **All genres and tags, More filters (iPhone)**: scrolling the form no longer opens one
+  of these pages by itself.
 - **Leave out my library (iPhone)**: the covers in the form follow it.
 - **Two feeds with the same suggested name**: the second one gets a number.
 
@@ -42,7 +43,9 @@ approved. On iPhone it replaces build 244's Explore; iPad is unchanged.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51864604501/artifacts/17879813335
 (expires Jan 24 2027)
-UI tests: running
+UI tests: stopped part way for build 246. Of those that ran, iPhone 38 passed and 6
+failed, iPad 21 passed and 4 failed. Two of them were the feed form opening a page while it was
+scrolled, fixed in build 246. The rest run again on 246.
 
 - **Two pages (iPhone)**: Anime, and Manga & Novels together. The All page and the
   large picture are gone.
