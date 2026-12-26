@@ -74,6 +74,7 @@ final class MangaBrowsingUITests: XCTestCase {
         // The scopes are a scrolling row: Sources can start past its right edge.
         let sources = app.buttons["search-scope-sources"]
         XCTAssertTrue(sources.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["search-scope-reading"].isSelected, "Manga & Novels searches manga, novels and sources")
         // By frame: asking an off-screen chip whether it's hittable is an error.
         let window = app.windows.firstMatch
         for _ in 0..<4 where sources.frame.maxX > window.frame.maxX - 8 {

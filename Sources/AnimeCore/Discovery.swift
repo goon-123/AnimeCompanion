@@ -66,6 +66,8 @@ public struct DiscoveryFilters: Hashable, Sendable {
         sort = .popularity
         if formats.count == 1 { format = formats[0] } else { self.formats = formats }
     }
+    /// The same formats as another list, one or several.
+    public mutating func takeFormats(from other: DiscoveryFilters) { format = other.format; formats = other.formats }
     public func variables(page: Int) -> [String: QueryValue] {
         var result: [String: QueryValue] = ["page": .int(max(1, page)), "sort": .string(sort.rawValue)]
         let text = search.trimmingCharacters(in: .whitespacesAndNewlines)

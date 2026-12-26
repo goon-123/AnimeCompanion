@@ -151,7 +151,7 @@ final class AppStore: ObservableObject {
         }
         if phaseTwoPreview && !ProcessInfo.processInfo.arguments.contains("--ui-phase2-keep-display") && !ProcessInfo.processInfo.arguments.contains("--ui-library-design-preview") {
             for key in ["library.layout", "library.sort", "discovery.layout", "explore.poster.fillScreen", "explore.poster.balanced",
-                        SeriesCollection.libraryAnime.layoutKey, SeriesCollection.animeBrowse.layoutKey] {
+                        SeriesCollection.libraryAnime.layoutKey, SeriesCollection.animeBrowse.layoutKey, SeriesLayoutDefaults.phoneAnimeKey] {
                 UserDefaults.standard.removeObject(forKey: key)
             }
         }

@@ -11,14 +11,19 @@ struct DiscoveryBrowseView: View {
     private var layout: String { layoutChoice.mode.rawValue }
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.animeSplitPresentation) private var usesSplit
+    @Environment(\.stackNavigator) private var navigator
     private var posters = PosterPreferences(.explore)
     @State private var showDisplay = false
     @State private var showDubFilters = false
+    /// iPhone's one page of filters.
+    @State private var showFilters = false
     let category: DiscoveryCategory
     let selection: SeasonSelection
     var titleOverride: String? = nil
     /// The formats the page opened with; Reset goes back to them.
     private let initialFormats: [String]
+    /// What the page opened with, without its search: iPhone's Clear goes back to it.
+    private let opening: DiscoveryFilters
     @State private var filters: DiscoveryFilters
     @State private var results: [Anime] = []
     @State private var page = 1
@@ -41,17 +46,19 @@ struct DiscoveryBrowseView: View {
         self.category = category; self.selection = selection; self.titleOverride = titleOverride
         self.initialFormats = initialFormats
         var initial = initialGenre.map { DiscoveryFilters(genre: $0) } ?? Self.start(category, selection, initialFormats)
+        opening = initial
         initial.search = initialQuery
         _filters = State(initialValue: initial)
     }
     private static func start(_ category: DiscoveryCategory, _ selection: SeasonSelection, _ formats: [String]) -> DiscoveryFilters {
         formats.isEmpty ? DiscoveryFilters(category: category, selection: selection) : DiscoveryFilters(formats: formats)
     }
+    /// The whole catalog's search, rather than one of Explore's lists.
+    private var isSearch: Bool { titleOverride == DiscoveryRoute.search.titleOverride }
+    private var margin: CGFloat { PhoneDesign.isOn ? Spotlight.margin : 12 }
     private var genres: [String] { DiscoveryGenres.all }
-    private var formats: [(String, String)] {
-        [("TV", "TV show"), ("TV_SHORT", "TV short"), ("MOVIE", "Movie"), ("OVA", "OVA"), ("ONA", "ONA"), ("SPECIAL", "Special"), ("MUSIC", "Music")]
-    }
-    private let statuses = [("RELEASING", "Releasing"), ("NOT_YET_RELEASED", "Not yet released"), ("FINISHED", "Finished"), ("HIATUS", "On hiatus"), ("CANCELLED", "Cancelled")]
+    private var formats: [(id: String, title: String)] { AnimeFilterNames.formats }
+    private var statuses: [(id: String, title: String)] { AnimeFilterNames.statuses }
     private var queryFilters: DiscoveryFilters {
         var query = filters; query.minimumScore = dubFilters.selection.minimumScore; return query
     }
@@ -65,29 +72,12 @@ struct DiscoveryBrowseView: View {
 
     var body: some View {
         GeometryReader { geometry in
-          let contentWidth = max(0, min(geometry.size.width, layout == "grid" ? 1280 : 1000) - 24)
+          let contentWidth = max(0, min(geometry.size.width, layout == "grid" ? 1280 : 1000) - margin * 2)
           ScrollViewReader { scroll in
            ScrollView {
             // Keep controls mounted while the lazy results preserve their scroll layout.
             VStack(alignment: .leading, spacing: 16) {
-                searchBar.id("discovery-top")
-                DubFilterButton { showDubFilters = true }
-                filterBar.zIndex(1)
-                SeriesControlsRow(.animeBrowse, identifier: "discovery-layout", columnsIdentifier: "discovery-columns") {
-                    Text(dubFilters.selection.isActive ? "\(visibleResults.count) matches · \(results.count) loaded" : "\(results.count) titles").font(.caption).foregroundStyle(.secondary)
-                        .accessibilityIdentifier("discovery-count")
-                }.zIndex(1)
-                HStack {
-                    Menu {
-                        ForEach(DiscoverySort.allCases, id: \.self) { order in
-                            MenuChoice(title: order.label, selected: filters.sort == order) { filters.sort = order }
-                        }
-                    } label: { Label(filters.sort.label, systemImage: "arrow.up.arrow.down").font(.subheadline).padding(10).background(Theme.surface, in: RoundedRectangle(cornerRadius: 9)) }
-                        .accessibilityIdentifier("discovery-sort")
-                    Spacer()
-                    Button { filters = Self.start(category, selection, initialFormats) } label: { Image(systemName: "line.3.horizontal.decrease.circle").frame(width: 44, height: 44) }
-                        .accessibilityLabel("Reset category filters")
-                }.zIndex(1)
+                if PhoneDesign.isOn { phoneTop.id("discovery-top") } else { tabletTop }
                 if let error { NoticeView(message: error) { Task { await load(refresh: true) } } }
                 if loading { ProgressView(results.isEmpty ? "Loading anime…" : "Refreshing anime…").frame(maxWidth: .infinity).padding() }
                 if coverage == .checkingDubs {
@@ -108,7 +98,9 @@ struct DiscoveryBrowseView: View {
                         .font(.caption2).foregroundStyle(.secondary).accessibilityIdentifier("explore-list-size-constrained")
                 }
                 if layout == "grid" {
-                    SeriesGrid(visibleResults, collection: .animeBrowse, identifier: "discovery-grid") { DiscoveryAnimeTile(anime: $0) }
+                    SeriesGrid(visibleResults, collection: .animeBrowse, identifier: "discovery-grid") { anime in
+                        if PhoneDesign.isOn { PhoneAnimeTile(anime: anime) } else { DiscoveryAnimeTile(anime: anime) }
+                    }
                 } else {
                     SeriesList(items: visibleResults, identifier: "discovery-list") { DiscoveryAnimeRow(anime: $0, posterWidth: posters.listPosterWidth(in: contentWidth - 18)) }
                 }
@@ -121,12 +113,14 @@ struct DiscoveryBrowseView: View {
                         .accessibilityIdentifier("discovery-pagination")
                 }
                 if visibleResults.isEmpty && error == nil && paginationError == nil, let title = coverage.emptyTitle {
+                    if PhoneDesign.isOn { phoneEmpty(title) } else {
                     ContentUnavailableView(title, systemImage: "magnifyingglass", description: Text(coverage.emptyMessage ?? ""))
                         .accessibilityIdentifier("discovery-empty-state")
                     if dubFilters.selection.isActive { Button("Reset dub filters") { dubFilters.selection = DiscoveryPreferences() }.buttonStyle(.bordered) }
+                    }
                 }
                 DiscoveryDataNote()
-            }.padding(12).readableContent(width: layout == "grid" ? 1280 : 1000)
+            }.padding(.horizontal, margin).padding(.vertical, 12).readableContent(width: layout == "grid" ? 1280 : 1000)
                 .background {
                     DiscoveryScrollObserver { nearEnd, userContinued in
                         if paginationVisible != nearEnd { paginationVisible = nearEnd }
@@ -144,17 +138,26 @@ struct DiscoveryBrowseView: View {
             .navigationTitle(titleOverride ?? category.label(season: selection)).navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showDubFilters = true } label: { Image(systemName: "line.3.horizontal.decrease") }
-                        .accessibilityLabel("Dub filters").accessibilityIdentifier("explore-dub-filter-toolbar")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showDisplay = true } label: { Image(systemName: "slider.horizontal.3") }
-                        .accessibilityLabel("Explore display options").accessibilityIdentifier("explore-display-options")
+                if PhoneDesign.isOn {
+                    if isSearch { ToolbarItem(placement: .principal) { PhoneSearchPlaceMenu(title: titleOverride ?? "") { navigator?.open(ExploreSearchRoute(scope: $0, text: filters.search)) } } }
+                    ToolbarItem(placement: .topBarTrailing) { PhoneAnimeSearchOptions(grid: layoutChoice.isGrid) { showDisplay = true } }
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showDubFilters = true } label: { Image(systemName: "line.3.horizontal.decrease") }
+                            .accessibilityLabel("Dub filters").accessibilityIdentifier("explore-dub-filter-toolbar")
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showDisplay = true } label: { Image(systemName: "slider.horizontal.3") }
+                            .accessibilityLabel("Explore display options").accessibilityIdentifier("explore-display-options")
+                    }
                 }
             }
             .sheet(isPresented: $showDisplay) { DisplayOptionsView(scope: .explore) }
             .sheet(isPresented: $showDubFilters) { DubFiltersView() }
+            .sheet(isPresented: $showFilters) {
+                PhoneAnimeFilters(filters: $filters, opening: opening, found: visibleResults.count, more: hasMore,
+                                  loading: loading || loadedFilters != queryFilters || (visibleResults.isEmpty && (scanning || loadingMore)))
+            }
             .task(id: DiscoveryRequestKey(filters: queryFilters, includeAdult: store.includeAdult)) { await load(); await fillFilteredPages() }
             .task(id: dubFilters.selection) { await dubs.load(using: store.dubs); await fillFilteredPages() }
             .task(id: dubs.revision) { await fillFilteredPages() }
@@ -164,6 +167,50 @@ struct DiscoveryBrowseView: View {
                 _ = await (metadata, dubInfo)
                 await fillFilteredPages()
             }
+    }
+    private var counted: String {
+        dubFilters.selection.isActive ? "\(visibleResults.count) matches · \(results.count) loaded" : "\(results.count) titles"
+    }
+    private var phoneTop: some View {
+        PhoneAnimeSearchTop(filters: $filters, opening: opening, prompt: isSearch ? "Search anime" : "Search this list", count: counted,
+                            layout: layoutChoice.binding, searching: $searching) { showFilters = true }.zIndex(1)
+    }
+    @ViewBuilder private func phoneEmpty(_ title: String) -> some View {
+        let picked = !AnimeActiveFilter.list(filters, opening: opening, dub: dubFilters.selection).isEmpty
+        ContentUnavailableView {
+            Label(title, systemImage: "magnifyingglass")
+        } description: { Text(coverage.emptyMessage ?? "") } actions: {
+            if picked {
+                Button("Clear filters") {
+                    var value = opening; value.search = filters.search
+                    filters = value; dubFilters.selection = DiscoveryPreferences()
+                }.buttonStyle(.bordered)
+            }
+            if !filters.search.isEmpty {
+                NavigationLink("Search all catalogs", value: ExploreSearchRoute(scope: .catalogs, text: filters.search)).buttonStyle(.bordered)
+            }
+        }.accessibilityElement(children: .contain).accessibilityIdentifier("discovery-empty-state")
+    }
+    /// iPad's controls, in the page's own column.
+    @ViewBuilder private var tabletTop: some View {
+        searchBar.id("discovery-top")
+        DubFilterButton { showDubFilters = true }
+        filterBar.zIndex(1)
+        SeriesControlsRow(.animeBrowse, identifier: "discovery-layout", columnsIdentifier: "discovery-columns") {
+            Text(counted).font(.caption).foregroundStyle(.secondary)
+                .accessibilityIdentifier("discovery-count")
+        }.zIndex(1)
+        HStack {
+            Menu {
+                ForEach(DiscoverySort.allCases, id: \.self) { order in
+                    MenuChoice(title: order.label, selected: filters.sort == order) { filters.sort = order }
+                }
+            } label: { Label(filters.sort.label, systemImage: "arrow.up.arrow.down").font(.subheadline).padding(10).background(Theme.surface, in: RoundedRectangle(cornerRadius: 9)) }
+                .accessibilityIdentifier("discovery-sort")
+            Spacer()
+            Button { filters = Self.start(category, selection, initialFormats) } label: { Image(systemName: "line.3.horizontal.decrease.circle").frame(width: 44, height: 44) }
+                .accessibilityLabel("Reset category filters")
+        }.zIndex(1)
     }
     private var searchBar: some View {
         HStack {
@@ -218,7 +265,8 @@ struct DiscoveryBrowseView: View {
         loading = true; loadingMore = false; error = nil; paginationError = nil
         defer { if requestID == attempt { loading = false } }
         do {
-            if !refresh && !selected.search.isEmpty { try await Task.sleep(for: .milliseconds(400)) }
+            // Several filters are often picked one after the other.
+            if !refresh && (!selected.search.isEmpty || showFilters) { try await Task.sleep(for: .milliseconds(400)) }
             let response = try await store.aniList.browse(selected, refresh: refresh, includeAdult: requestedAdult)
             try Task.checkCancellation(); guard requestID == attempt, queryFilters == selected, store.includeAdult == requestedAdult else { return }
             results = response.media ?? []; page = 1; hasMore = response.pageInfo?.hasNextPage == true

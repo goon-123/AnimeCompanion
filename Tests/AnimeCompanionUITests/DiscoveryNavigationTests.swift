@@ -25,7 +25,7 @@ final class DiscoveryNavigationTests: XCTestCase {
         waitForTitles(in: app)
 
         for layout in ["List", "Grid"] {
-            reveal(app.segmentedControls["discovery-layout"], scrolling: scroll, upward: false)
+            reveal(app.discoveryLayout, scrolling: scroll, upward: false)
             choose(layout, in: app)
             if layout == "Grid" { chooseColumns(2, in: app) }
             for round in 0..<3 {
@@ -36,7 +36,7 @@ final class DiscoveryNavigationTests: XCTestCase {
         }
 
         // A return must retain appended pages, not replace them with page one.
-        reveal(app.segmentedControls["discovery-layout"], scrolling: scroll, upward: false)
+        reveal(app.discoveryLayout, scrolling: scroll, upward: false)
         chooseColumns(4, in: app)
         let marker = app.descendants(matching: .any)["discovery-pagination"].firstMatch
         if marker.exists {
@@ -52,22 +52,32 @@ final class DiscoveryNavigationTests: XCTestCase {
         }
         XCTAssertFalse(app.buttons["discovery-more"].exists)
 
-        reveal(app.buttons["discovery-genre"], scrolling: scroll, upward: false)
-        app.buttons["discovery-genre"].tap(); app.buttons["discovery-genre-option-Action"].tap()
-        waitForTitles(in: app)
-        app.buttons["discovery-sort"].tap(); app.buttons["AniList rating"].tap()
-        waitForTitles(in: app)
-        try openVisibleTitleAndReturn(in: app)
-        reveal(app.buttons["discovery-genre"], scrolling: scroll, upward: false)
-        XCTAssertEqual(app.buttons["discovery-genre"].label, "Action")
-        XCTAssertTrue(app.buttons["discovery-sort"].label.contains("AniList rating"))
+        if XCUIApplication.isPhone {
+            reveal(app.buttons["anime-filters"], scrolling: scroll, upward: false)
+            app.pickAnimeFilters(["sort-rating", "genre-Action"])
+            waitForTitles(in: app)
+            try openVisibleTitleAndReturn(in: app)
+            reveal(app.buttons["anime-filter-active-genre"], scrolling: scroll, upward: false)
+            XCTAssertEqual(app.buttons["anime-filter-active-genre"].label, "Remove Action")
+            XCTAssertTrue(app.staticTexts["discovery-count"].label.contains("AniList rating"))
+        } else {
+            reveal(app.buttons["discovery-genre"], scrolling: scroll, upward: false)
+            app.buttons["discovery-genre"].tap(); app.buttons["discovery-genre-option-Action"].tap()
+            waitForTitles(in: app)
+            app.buttons["discovery-sort"].tap(); app.buttons["AniList rating"].tap()
+            waitForTitles(in: app)
+            try openVisibleTitleAndReturn(in: app)
+            reveal(app.buttons["discovery-genre"], scrolling: scroll, upward: false)
+            XCTAssertEqual(app.buttons["discovery-genre"].label, "Action")
+            XCTAssertTrue(app.buttons["discovery-sort"].label.contains("AniList rating"))
+            XCTAssertTrue(app.buttons["discovery-columns"].label.contains("4 per row"))
+        }
         XCTAssertTrue(app.showsLayout("Grid"))
-        XCTAssertTrue(app.buttons["discovery-columns"].label.contains("4 per row"))
         // Cards narrower than 140 pt (four per row in a phone or tablet pane) leave
         // the genres to the list; the genre filter above still reads Action.
         let genre = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-genres-")).firstMatch
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "discovery-entry-")).firstMatch
-        if card.frame.width >= 140 { XCTAssertTrue(genre.exists); XCTAssertTrue(genre.label.contains("Action")) }
+        if card.frame.width >= 140, !XCUIApplication.isPhone { XCTAssertTrue(genre.exists); XCTAssertTrue(genre.label.contains("Action")) }
         else { XCTAssertFalse(genre.exists) }
         capture("Popular-Season-Grid-Genres-And-Saved-Filters")
     }

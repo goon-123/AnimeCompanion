@@ -3,7 +3,11 @@ import AnimeCore
 
 struct MangaBakaSeriesRoute: Hashable { let series: MangaBakaSeries }
 struct MangaBakaBrowseRoute: Hashable { let query: MangaBakaQuery }
-struct ExploreSearchRoute: Hashable { var scope: StorySearchScope = .catalogs }
+struct ExploreSearchRoute: Hashable {
+    var scope: StorySearchScope = .catalogs
+    /// What was typed in the search this one was opened from.
+    var text = ""
+}
 
 private struct MangaBakaNavigation: ViewModifier {
     func body(content: Content) -> some View {

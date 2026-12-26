@@ -81,7 +81,7 @@ struct CompanionFilterChipLabel: View {
 struct CompanionSearchLink: View {
     @Environment(\.homeVisuals) private var visuals
     var body: some View {
-        NavigationLink(value: ExploreSearchRoute(scope: .all)) {
+        NavigationLink(value: ExploreSearchRoute(scope: .catalogs)) {
             HStack(spacing: 11) {
                 Image(systemName: "magnifyingglass").font(visuals.enlarged ? .title2 : .subheadline).foregroundStyle(Theme.accent)
                 Text("Search anime, manga & novels").foregroundStyle(.secondary)

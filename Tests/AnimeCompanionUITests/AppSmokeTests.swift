@@ -42,13 +42,19 @@ final class AppSmokeTests: XCTestCase {
         waitForLoadingToFinish("Loading anime…", in: app)
         let entry = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "discovery-entry-")).firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 35))
-        XCTAssertTrue(app.buttons["discovery-genre"].exists)
-        XCTAssertTrue(app.buttons["discovery-year"].exists)
-        XCTAssertTrue(app.buttons["discovery-season"].exists)
-        capture("Expanded-Trending")
-        app.buttons["discovery-format"].tap()
-        XCTAssertTrue(app.buttons["Movie"].waitForExistence(timeout: 10))
-        app.buttons["Movie"].tap()
+        if XCUIApplication.isPhone {
+            capture("Expanded-Trending")
+            app.pickAnimeFilters(["format-MOVIE"])
+            XCTAssertEqual(app.buttons["anime-filters"].value as? String, "1 picked")
+        } else {
+            XCTAssertTrue(app.buttons["discovery-genre"].exists)
+            XCTAssertTrue(app.buttons["discovery-year"].exists)
+            XCTAssertTrue(app.buttons["discovery-season"].exists)
+            capture("Expanded-Trending")
+            app.buttons["discovery-format"].tap()
+            XCTAssertTrue(app.buttons["Movie"].waitForExistence(timeout: 10))
+            app.buttons["Movie"].tap()
+        }
         waitForLoadingToFinish("Loading anime…", in: app)
         XCTAssertTrue(entry.waitForExistence(timeout: 35))
         capture("Filtered-Category")
@@ -130,9 +136,10 @@ final class AppSmokeTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["explore-library-5"].label, "Completed")
         XCTAssertFalse(app.descendants(matching: .any)["explore-airing-5"].exists)
         XCTAssertFalse(app.staticTexts["explore-next-sub-5"].exists)
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "explore-genres-1").firstMatch.exists)
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "explore-genres-1").firstMatch.label.contains("Action"))
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "explore-genres-1").firstMatch.label.contains("Sci-Fi"))
+        // iPhone's plain covers leave the genres to the list.
+        let genres = app.descendants(matching: .any).matching(identifier: "explore-genres-1").firstMatch
+        XCTAssertEqual(genres.exists, !XCUIApplication.isPhone)
+        if genres.exists { XCTAssertTrue(genres.label.contains("Action")); XCTAssertTrue(genres.label.contains("Sci-Fi")) }
         capture("Explore-Glance-Grid")
         app.chooseLayout("List")
     }

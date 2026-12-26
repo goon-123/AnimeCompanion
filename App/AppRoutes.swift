@@ -91,7 +91,7 @@ private struct PageNavigation: ViewModifier {
                 .toolbar(.visible, for: .navigationBar)
         }
         .navigationDestination(for: ExploreSearchRoute.self) { route in
-            UnifiedExploreSearchView(initialScope: route.scope)
+            UnifiedExploreSearchView(initialScope: route.scope, initialText: route.text).id(route)
         }
         .navigationDestination(for: HomeDestination.self) { destination in
             HomeDestinationPage(destination: destination).environment(\.animeSplitPresentation, false)
@@ -102,7 +102,7 @@ private struct PageNavigation: ViewModifier {
                 .environment(\.animeDetailContext, true).toolbar(.visible, for: .navigationBar)
         }
         .navigationDestination(for: MangaBakaAnimeSearchRoute.self) { route in
-            DiscoveryBrowseView(category: .trending, selection: .current(), initialQuery: route.title)
+            DiscoveryBrowseView(category: .trending, selection: .current(), titleOverride: PhoneDesign.isOn ? DiscoveryRoute.search.titleOverride : nil, initialQuery: route.title)
                 .id(route).toolbar(.visible, for: .navigationBar)
         }
     }

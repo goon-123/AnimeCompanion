@@ -9,6 +9,10 @@ import AnimeCore
 
 /// Copies older layout settings into each collection's own keys, once per launch.
 enum SeriesLayoutDefaults {
+    static let phone: Bool = { UIDevice.current.userInterfaceIdiom == .phone }()
+    /// iPhone's anime lists are covers unless the person picks the list there.
+    /// Its choice stays on the phone: the other one is shared with iPad.
+    static let phoneAnimeKey = "phone.animeBrowse.layout.v1"
     static let prepared: Void = {
         let defaults = UserDefaults.standard
         // The Anime tab's old “per row” menu saved a count its grid never used.
@@ -38,13 +42,16 @@ enum SeriesLayoutDefaults {
 struct SeriesLayoutChoice: DynamicProperty {
     @AppStorage private var value: String
     let collection: SeriesCollection
+    private let standard: SeriesLayoutMode
     init(_ collection: SeriesCollection) {
         _ = SeriesLayoutDefaults.prepared
         self.collection = collection
-        _value = AppStorage(wrappedValue: collection.defaultLayout.rawValue, collection.layoutKey)
+        let phone = collection == .animeBrowse && SeriesLayoutDefaults.phone
+        standard = phone ? .grid : collection.defaultLayout
+        _value = AppStorage(wrappedValue: standard.rawValue, phone ? SeriesLayoutDefaults.phoneAnimeKey : collection.layoutKey)
     }
     var mode: SeriesLayoutMode {
-        get { SeriesLayoutMode(rawValue: value) ?? collection.defaultLayout }
+        get { SeriesLayoutMode(rawValue: value) ?? standard }
         nonmutating set { value = newValue.rawValue }
     }
     var isGrid: Bool { mode == .grid }
@@ -75,7 +82,10 @@ struct SeriesGridDensity: DynamicProperty {
     var preferred: Int { isRegular ? regular : compact }
     func set(_ value: Int) { if isRegular { regular = value } else { compact = value } }
     func columns(width: CGFloat) -> Int {
-        SeriesGridLayout.columns(width: Double(width), preferred: preferred, minimum: minimum, accessible: accessible)
+        // iPhone's anime lists are three across on Automatic, like My Library,
+        // which measures the whole screen.
+        if collection == .animeBrowse && SeriesLayoutDefaults.phone { return wallColumns(width: width + Spotlight.margin * 2) }
+        return SeriesGridLayout.columns(width: Double(width), preferred: preferred, minimum: minimum, accessible: accessible)
     }
     /// Covers in a row of My Library's wall, where Automatic is three on a phone.
     func wallColumns(width: CGFloat) -> Int {

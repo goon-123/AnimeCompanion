@@ -83,9 +83,9 @@ struct MediaExploreView: View {
                 if PhoneDesign.isOn { PhoneExploreTabs(written: written, change: switchMedia) } else { ExploreCatalogSwitch(mode: mode, change: switchMedia) }
             } actions: {
                 Group {
-                    // On iPhone the anime page searches anime right away. The rest is in "…".
+                    // Each side searches its own catalog first. On iPhone that is the anime page with its filters.
                     if PhoneDesign.isOn && !written { NavigationLink(value: DiscoveryRoute.search) { SpotlightHeaderIcon(symbol: "magnifyingglass") } }
-                    else { NavigationLink(value: ExploreSearchRoute(scope: written ? .manga : .catalogs)) { SpotlightHeaderIcon(symbol: "magnifyingglass") } }
+                    else { NavigationLink(value: ExploreSearchRoute(scope: written ? .reading : .anime)) { SpotlightHeaderIcon(symbol: "magnifyingglass") } }
                 }.buttonStyle(.plain).accessibilityLabel("Search").accessibilityIdentifier(written ? "explore-search" : "unified-explore-search")
                 options
             }

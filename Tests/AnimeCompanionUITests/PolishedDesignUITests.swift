@@ -60,6 +60,7 @@ final class PolishedDesignUITests: XCTestCase {
 
     @MainActor
     func testExploreGridGenreSwipeOnlyScrollsAndTapsOpenFreshResults() throws {
+        try XCTSkipIf(XCUIApplication.isPhone, "iPhone's plain covers have no genre buttons; its list does")
         let app = launchPreview()
         app.appTab("Explore").tap(); app.openAnimeCatalogSearch()
         let search = app.textFields["discovery-search"]
@@ -215,10 +216,11 @@ final class PolishedDesignUITests: XCTestCase {
         // Explore's navigation stack.
         // Over a series there is no tab bar, as on the series itself.
         if let tab, UIDevice.current.userInterfaceIdiom != .pad { XCTAssertTrue(app.appTab(tab).isSelected, "The genre opens in the tab it was tapped in") }
-        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", name), object: app.buttons["discovery-genre"])
-        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 10), .completed, "The opened page must apply the tapped genre, not retain old filters")
-        XCTAssertEqual(app.buttons["discovery-year"].label, "Year")
-        XCTAssertEqual(app.buttons["discovery-season"].label, "Season")
+        app.assertAnimeGenre(name)
+        if !XCUIApplication.isPhone {
+            XCTAssertEqual(app.buttons["discovery-year"].label, "Year")
+            XCTAssertEqual(app.buttons["discovery-season"].label, "Season")
+        }
         let search = app.textFields["discovery-search"]
         XCTAssertEqual(search.value as? String, search.placeholderValue)
     }

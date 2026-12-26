@@ -20,7 +20,7 @@ final class AgendaPosterPresentationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["detail-options"].waitForExistence(timeout: 15))
         app.returnToBrowsing()
         app.appTab("Explore").tap(); app.openAnimeCatalogSearch()
-        XCTAssertTrue(app.segmentedControls["discovery-layout"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.discoveryLayout.waitForExistence(timeout: 15))
         app.chooseLayout("List")
         let explore = app.buttons["discovery-entry-1"]
         app.revealInContent(explore)

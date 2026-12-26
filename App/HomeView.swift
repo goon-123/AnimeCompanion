@@ -182,7 +182,7 @@ private struct HomeDashboardView: View {
                 }.accessibilityElement(children: .combine).accessibilityIdentifier("home-greeting")
             } else { SpotlightHeaderTitle(title: "Home") }
         } actions: {
-            Button { navigator?.open(ExploreSearchRoute(scope: .all)) } label: { SpotlightHeaderIcon(symbol: "magnifyingglass") }
+            Button { navigator?.open(ExploreSearchRoute(scope: .catalogs)) } label: { SpotlightHeaderIcon(symbol: "magnifyingglass") }
                 .buttonStyle(.plain).accessibilityLabel("Search").accessibilityIdentifier("home-toolbar-search")
             Button { editing = true } label: { SpotlightHeaderIcon(symbol: "slider.horizontal.3") }
                 .buttonStyle(.plain).accessibilityLabel("Edit Home").accessibilityIdentifier("home-customize")

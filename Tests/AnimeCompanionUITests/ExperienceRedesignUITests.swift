@@ -47,7 +47,9 @@ final class ExperienceRedesignUITests: XCTestCase {
         capture("Redesign-Home-Light")
         app.buttons["home-toolbar-search"].tap()
         let search = app.searchFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 10)); search.tap(); search.typeText("harbor\n")
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["search-scope-catalogs"].isSelected, "Home searches all catalogs")
+        search.tap(); search.typeText("harbor\n")
         XCTAssertTrue(app.buttons["explore-story-anilist:1"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["explore-story-mangabaka:73"].waitForExistence(timeout: 15))
         capture("Redesign-Unified-Search")

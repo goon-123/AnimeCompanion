@@ -1,3 +1,20 @@
+## Anime search with one Filters page, and a search for each part (0.62.92, build 247)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- `PhoneAnimeSearch.swift` holds the iPhone's controls, Filters page and covers.
+  `DiscoveryBrowseView` keeps the loading for both devices; iPad's controls are `tabletTop`.
+- `AnimeActiveFilter.list` compares with `opening`, what the page was opened with, so
+  "This season" doesn't show its own season as a chip. Clear goes back to `opening`.
+- The iPhone's grid-or-list choice for anime lists has its own key
+  (`SeriesLayoutDefaults.phoneAnimeKey`), which isn't synced: the shared one is iPad's.
+- `StorySearchScope.reading` is manga, novels and installed sources. `ExploreSearchRoute`
+  takes the words typed so far.
+- Chips on the Filters page use `SheetTap`: on iOS 18 a normal button in a sheet's scroll
+  view fires when a scroll starts on it.
+
+---
+
 ## Spotlight back on Anime, anime search and feed fixes (0.62.91, build 246)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

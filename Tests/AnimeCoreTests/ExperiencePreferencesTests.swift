@@ -120,6 +120,17 @@ final class ExperiencePreferencesTests: XCTestCase {
         XCTAssertFalse(StorySearchScope.manga.needsAnime); XCTAssertTrue(StorySearchScope.manga.needsReading)
         XCTAssertFalse(StorySearchScope.novels.needsAnime); XCTAssertTrue(StorySearchScope.novels.needsReading)
     }
+    func testTheReadingScopeHoldsMangaNovelsAndInstalledSources() throws {
+        let scope = StorySearchScope.reading
+        XCTAssertEqual(scope.label, "Manga & novels")
+        XCTAssertTrue(scope.needsReading && scope.needsInstalledSources)
+        XCTAssertFalse(scope.needsAnime)
+        for type in ["manga", "manhwa", "novel"] {
+            let series = try JSONDecoder().decode(MangaBakaSeries.self, from: Data(#"{"id":1,"title":"Paper Lanterns","type":"\#(type)"}"#.utf8))
+            XCTAssertTrue(scope.includes(.reading(series)), type)
+            XCTAssertEqual(StorySearchScope.manga.includes(.reading(series)), type != "novel")
+        }
+    }
     func testArtworkSizingSharesVariantsNeverUndersamplesAndBoundsAllocation() {
         XCTAssertEqual(ArtworkDecodeSize.pixels(for: 401), ArtworkDecodeSize.pixels(for: 477))
         XCTAssertEqual(ArtworkDecodeSize.pixels(for: Int.min), 128)

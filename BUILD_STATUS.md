@@ -1,9 +1,48 @@
+## Anime search with one Filters page, and a search for each part (0.62.92, build 247)
+
+Everything in builds 227 to 246, plus the changes below. Not on main until it's
+approved. iPad's pages look the same.
+
+IPA: building
+UI tests: not run yet
+
+- **Anime search (iPhone)**: a search field, one Filters button and plain covers, three
+  across. The same page is behind every "See all" on Anime.
+- **Filters (iPhone)**: order, English dub, genre, season, year, format, status, rating
+  and hide completed on one page. The button at the end says how many titles match.
+- **What is picked (iPhone)**: shown as chips under the search field; × takes one out.
+- **"…" on that page (iPhone)**: covers across, titles below or on the cover, and Display
+  options. The button beside the count switches between covers and the list.
+- **Each part has its own search**: Home searches all catalogs, Anime searches anime, and
+  Manga & Novels searches MangaBaka and the installed sources.
+- **Switching**: tap the title of Anime search (iPhone) to move the same words to all
+  catalogs, manga and novels, or your sources. The other searches keep their row of
+  choices, with a new "Manga & novels".
+
+### Checklist
+
+1. iPhone, Explore, Anime, magnifier: Anime search with three covers across.
+2. Filters button: pick an order, a genre and a season. The number on the big button
+   follows. Tap it.
+3. Take one out with its ×, then Clear on the Filters page.
+4. Scroll the Filters page with a finger on the chips: nothing gets picked by itself.
+5. Switch to the list and back. "…": change how many covers go across.
+6. Type a name, tap the title "Anime search", choose All catalogs: the same words are
+   searched there. Back returns to the anime results.
+7. Home's magnifier starts on All catalogs. Manga & Novels' starts on Manga & novels, with
+   results from your sources too.
+8. "See all" on a row of Anime, and a genre: the same new page.
+9. iPad: the anime search page and Explore look the same as before.
+
+---
+
 ## Spotlight back on Anime, anime search and feed fixes (0.62.91, build 246)
 
 Everything in builds 227 to 245, plus the changes below. Not on main until it's
 approved. iPad's pages look the same.
 
-IPA: building
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51875268226/artifacts/17884741588
+(expires 2027-01-25)
 UI tests: not run yet
 
 - **Spotlight (iPhone)**: the large picture is back on top of Anime, with Watch, Add and

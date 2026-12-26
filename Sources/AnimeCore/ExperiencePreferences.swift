@@ -19,23 +19,25 @@ public enum ArtworkDecodeSize {
 }
 
 public enum StorySearchScope: String, CaseIterable, Identifiable, Sendable {
-    case catalogs, all, anime, manga, novels, sources
+    /// `reading` is everything to read: manga and novels, from MangaBaka and the installed sources.
+    case catalogs, all, anime, reading, manga, novels, sources
     public var id: String { rawValue }
     public var label: String {
         switch self {
         case .catalogs: return "All catalogs"
         case .all: return "All + sources"
+        case .reading: return "Manga & novels"
         default: return rawValue.capitalized
         }
     }
     public var needsAnime: Bool { self == .catalogs || self == .all || self == .anime }
-    public var needsReading: Bool { self == .catalogs || self == .all || self == .manga || self == .novels }
-    public var needsInstalledSources: Bool { self == .all || self == .manga || self == .sources }
+    public var needsReading: Bool { self == .catalogs || self == .all || self == .reading || self == .manga || self == .novels }
+    public var needsInstalledSources: Bool { self == .all || self == .reading || self == .manga || self == .sources }
     public func includes(_ story: ExploreStory) -> Bool {
         switch story {
         case .anime: return needsAnime
         case .reading(let value):
-            if self == .catalogs || self == .all { return true }
+            if self == .catalogs || self == .all || self == .reading { return true }
             return needsReading && (self == .novels ? value.type == "novel" : value.type != "novel")
         }
     }

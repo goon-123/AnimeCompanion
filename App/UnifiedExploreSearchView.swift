@@ -67,22 +67,44 @@ struct UnifiedExploreSearchView: View {
     @State private var scope: StorySearchScope
     @State private var searchPresented = false
     @State private var focusedOnce = false
-    init(initialScope: StorySearchScope = .all) {
+    init(initialScope: StorySearchScope = .catalogs, initialText: String = "") {
         _scope = State(initialValue: initialScope)
+        _text = State(initialValue: initialText)
+        // Results that are already there matter more than the keyboard.
+        _focusedOnce = State(initialValue: !initialText.isEmpty)
     }
     @State private var sourceRefresh = 0
+    private var hint: String {
+        switch scope {
+        case .sources: return "Enter a title to search all enabled sources, or turn on Only pinned sources."
+        case .reading: return "Searches MangaBaka and your installed sources at once."
+        default: return "One search for anime, manga, manhwa, light novels and more. No account needed."
+        }
+    }
+    private var prompt: String {
+        switch scope {
+        case .catalogs, .all: return "Anime, manga & novels"
+        case .sources: return "Installed sources"
+        default: return scope.label
+        }
+    }
     private var key: UnifiedSearchKey { .init(text: String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300)), adult: anime.includeAdult, contentFilter: anime.mangaBakaContent, scope: scope) }
     private var results: [ExploreStory] { ExploreStory.mix(anime: model.anime, reading: model.reading, includeAdult: anime.includeAdult, contentFilter: anime.mangaBakaContent).filter(scope.includes) }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(StorySearchScope.allCases) { value in
-                            CompanionFilterChip(title: value.label, selected: scope == value) { scope = value }
-                                .accessibilityIdentifier("search-scope-" + value.rawValue)
+                ScrollViewReader { chips in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(StorySearchScope.allCases) { value in
+                                CompanionFilterChip(title: value.label, selected: scope == value) { scope = value }
+                                    .accessibilityIdentifier("search-scope-" + value.rawValue).id(value)
+                            }
                         }
                     }
+                    // The one the search opened with can be past the edge.
+                    .onAppear { chips.scrollTo(scope, anchor: .center) }
+                    .onChange(of: scope) { _, value in withAnimation(.easeOut(duration: 0.2)) { chips.scrollTo(value, anchor: .center) } }
                 }
                 if scope.needsInstalledSources {
                     InstalledMangaSearchView(query: key.text, compact: scope != .sources, refresh: sourceRefresh) { scope = .sources }
@@ -92,8 +114,7 @@ struct UnifiedExploreSearchView: View {
                         .font(.caption).accessibilityLabel("Clear all-catalog search")
                 }
                 if key.text.isEmpty {
-                    ContentUnavailableView(scope == .sources ? "Search your sources" : "Find your next story", systemImage: "magnifyingglass",
-                        description: Text(scope == .sources ? "Enter a title to search all enabled sources, or turn on Only pinned sources." : "One search for anime, manga, manhwa, light novels and more. No account needed."))
+                    ContentUnavailableView(scope == .sources ? "Search your sources" : "Find your next story", systemImage: "magnifyingglass", description: Text(hint))
                 } else {
                     if scope != .sources {
                         SeriesControlsRow(.search, identifier: "unified-search-layout", columnsIdentifier: "unified-search-columns") {
@@ -129,7 +150,7 @@ struct UnifiedExploreSearchView: View {
             }.padding(20).frame(maxWidth: 1180).frame(maxWidth: .infinity)
         }.background(Theme.background).navigationTitle("Search stories").navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar).scrollDismissesKeyboard(.immediately)
-            .searchable(text: $text, isPresented: $searchPresented, placement: .navigationBarDrawer(displayMode: .always), prompt: "Anime, manga & novels")
+            .searchable(text: $text, isPresented: $searchPresented, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
             .textInputAutocapitalization(.never).autocorrectionDisabled()
             .accessibilityIdentifier("unified-search")
             .task {

@@ -6,6 +6,8 @@ enum AnimePosterBadgeStyle: Equatable {
     /// Grid cards: standard badges, or compact on cards narrower than
     /// LibraryCard's compact width. My Library and Explore grids share it.
     case tile
+    /// iPhone's plain covers: the rating and Dub side by side, on the left.
+    case line
 }
 
 /// All listing artwork shares the Library badge layout. The parent owns sizing,
@@ -51,8 +53,9 @@ struct AnimePosterBadges: View {
                         symbolSize: metrics.dotSize, artworkPadding: metrics.dotPadding)
                         .padding(metrics.airingInset)
                 }
-                .overlay(alignment: titleOverlaid ? .topTrailing : .bottomTrailing) {
-                    VStack(alignment: .trailing, spacing: metrics.spacing) {
+                .overlay(alignment: style == .line ? .bottomLeading : titleOverlaid ? .topTrailing : .bottomTrailing) {
+                    let stack = style == .line ? AnyLayout(PosterBadgeLine(spacing: metrics.spacing)) : AnyLayout(VStackLayout(alignment: .trailing, spacing: metrics.spacing))
+                    stack {
                         if hasDub {
                             Text("DUB").font(.system(size: metrics.dubSize, weight: .heavy))
                                 .tracking(metrics.letterSpacing).foregroundStyle(Color.mint)
@@ -76,6 +79,23 @@ struct AnimePosterBadges: View {
                     }.fixedSize().padding(metrics.inset)
                 }
         }.allowsHitTesting(false)
+    }
+}
+
+/// Badges side by side with the last one first: the rating, then Dub.
+private struct PosterBadgeLine: Layout {
+    let spacing: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        return CGSize(width: sizes.map(\.width).reduce(0, +) + spacing * CGFloat(max(0, sizes.count - 1)), height: sizes.map(\.height).max() ?? 0)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for view in subviews.reversed() {
+            let size = view.sizeThatFits(.unspecified)
+            view.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(size))
+            x += size.width + spacing
+        }
     }
 }
 

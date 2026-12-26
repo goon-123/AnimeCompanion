@@ -77,10 +77,14 @@ final class ExplorePresentationUITests: XCTestCase {
         app.returnToBrowsing()
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         app.buttons["Clear category search"].tap()
-        // On iPhone the status chip sits past the screen edge of the chip row.
-        let status = app.buttons["discovery-status"]
-        revealChip(status, in: app); status.tap()
-        app.buttons["Releasing"].tap()
+        if XCUIApplication.isPhone {
+            app.pickAnimeFilters(["status-RELEASING"])
+            XCTAssertTrue(app.buttons["anime-filter-active-status"].waitForExistence(timeout: 10))
+        } else {
+            let status = app.buttons["discovery-status"]
+            revealChip(status, in: app); status.tap()
+            app.buttons["Releasing"].tap()
+        }
         let dot = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "explore-airing-")).firstMatch
         XCTAssertTrue(dot.waitForExistence(timeout: 40))
         reveal(dot, in: app)
@@ -91,18 +95,19 @@ final class ExplorePresentationUITests: XCTestCase {
         assertNoEpisodeSchedules(in: app)
         capture("Explore-Simple-Airing-List")
 
-        reveal(app.segmentedControls["discovery-layout"], in: app, upward: false)
+        reveal(app.discoveryLayout, in: app, upward: false)
         app.chooseLayout("Grid")
         app.chooseColumns(2)
         let gridDot = app.descendants(matching: .any)["explore-airing-\(id)"]
         XCTAssertTrue(gridDot.waitForExistence(timeout: 15))
         reveal(gridDot, in: app)
         XCTAssertEqual(gridDot.label, "Currently airing")
-        XCTAssertTrue(app.staticTexts["explore-library-\(id)"].exists)
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "explore-genres-\(id)").firstMatch.exists)
+        // iPhone's covers name a status only for what is on a list, and leave genres to the list.
+        XCTAssertEqual(app.staticTexts["explore-library-\(id)"].exists, !XCUIApplication.isPhone)
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "explore-genres-\(id)").firstMatch.exists, !XCUIApplication.isPhone)
         assertNoEpisodeSchedules(in: app)
         capture("Explore-Simple-Airing-Grid")
-        reveal(app.segmentedControls["discovery-layout"], in: app, upward: false)
+        reveal(app.discoveryLayout, in: app, upward: false)
         selectList(in: app)
     }
 
