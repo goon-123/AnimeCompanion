@@ -1,12 +1,12 @@
 {
 "appBuild": 226,
 "appVersion": "0.62.71",
-"catalogRef": "65cb3d0386a1f53b3c511fe588a36f13fcaeec0f",
-"checkedAt": "2026-12-25T11:44:15Z",
+"catalogRef": "8f84f374e4107dfc90c8f055ce6578fd7f48e2a0",
+"checkedAt": "2026-12-26T11:12:58Z",
 "counts": {
-"broken": 19,
-"clean": 1756,
-"total": 1777,
+"broken": 21,
+"clean": 1781,
+"total": 1804,
 "unchecked": 2
 },
 "extensions": [
@@ -80,7 +80,7 @@
 "package": "eu.kanade.tachiyomi.extension.ar.manga3asq",
 "sources": 1,
 "status": "clean",
-"version": "1.6.73"
+"version": "1.6.74"
 },
 {
 "adult": true,
@@ -117,15 +117,6 @@
 "sources": 1,
 "status": "clean",
 "version": "1.6.5"
-},
-{
-"adult": true,
-"missing": {},
-"name": "8Muses",
-"package": "eu.kanade.tachiyomi.extension.en.eightmuses",
-"sources": 1,
-"status": "clean",
-"version": "1.6.2"
 },
 {
 "adult": true,
@@ -170,7 +161,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.acervohentai",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -360,7 +351,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.allanime",
 "sources": 1,
 "status": "clean",
-"version": "1.6.33"
+"version": "1.6.34"
 },
 {
 "adult": true,
@@ -369,7 +360,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.allporncomic",
 "sources": 1,
 "status": "clean",
-"version": "1.6.74"
+"version": "1.6.75"
 },
 {
 "adult": true,
@@ -378,7 +369,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.allporncomicio",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -387,7 +378,7 @@
 "package": "eu.kanade.tachiyomi.extension.all.allporncomicsco",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -432,7 +423,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.amuy",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": false,
@@ -441,7 +432,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.anikiga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -477,7 +468,7 @@
 "package": "eu.kanade.tachiyomi.extension.it.animeshinigami",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -513,7 +504,7 @@
 "package": "eu.kanade.tachiyomi.extension.ar.anyonemanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -540,7 +531,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.apcomics",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -567,7 +558,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.apollcomics",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": false,
@@ -576,7 +567,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.aquamanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.87"
+"version": "1.6.88"
 },
 {
 "adult": false,
@@ -585,7 +576,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.aquellosquetraducen",
 "sources": 1,
 "status": "clean",
-"version": "1.6.2"
+"version": "1.6.3"
 },
 {
 "adult": true,
@@ -594,7 +585,7 @@
 "package": "eu.kanade.tachiyomi.extension.ar.arhentai",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -657,7 +648,7 @@
 "package": "eu.kanade.tachiyomi.extension.ar.arbxcomix",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -702,7 +693,16 @@
 "package": "eu.kanade.tachiyomi.extension.en.arenascans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.3"
+"version": "1.6.4"
+},
+{
+"adult": false,
+"missing": {},
+"name": "ARESManga",
+"package": "eu.kanade.tachiyomi.extension.ar.iimanga",
+"sources": 1,
+"status": "clean",
+"version": "1.6.34"
 },
 {
 "adult": false,
@@ -765,7 +765,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.arthurscan",
 "sources": 1,
 "status": "clean",
-"version": "1.6.76"
+"version": "1.6.77"
 },
 {
 "adult": false,
@@ -815,6 +815,15 @@
 {
 "adult": false,
 "missing": {},
+"name": "Asmori",
+"package": "eu.kanade.tachiyomi.extension.id.izanamiscans",
+"sources": 1,
+"status": "clean",
+"version": "1.6.5"
+},
+{
+"adult": false,
+"missing": {},
 "name": "Assorted Scans",
 "package": "eu.kanade.tachiyomi.extension.en.assortedscans",
 "sources": 1,
@@ -837,7 +846,7 @@
 "package": "eu.kanade.tachiyomi.extension.id.astralscans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.15"
+"version": "1.6.16"
 },
 {
 "adult": false,
@@ -846,7 +855,7 @@
 "package": "eu.kanade.tachiyomi.extension.fr.astralmanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.3"
+"version": "1.6.4"
 },
 {
 "adult": false,
@@ -909,7 +918,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.atsumaru",
 "sources": 1,
 "status": "clean",
-"version": "1.6.31"
+"version": "1.6.32"
 },
 {
 "adult": false,
@@ -927,7 +936,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.averisfansub",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -982,7 +991,7 @@
 "package": "eu.kanade.tachiyomi.extension.id.bacakomik",
 "sources": 1,
 "status": "clean",
-"version": "1.6.6"
+"version": "1.6.7"
 },
 {
 "adult": true,
@@ -1018,7 +1027,7 @@
 "package": "eu.kanade.tachiyomi.extension.zh.bakamh",
 "sources": 1,
 "status": "clean",
-"version": "1.6.83"
+"version": "1.6.84"
 },
 {
 "adult": true,
@@ -1117,7 +1126,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.barmanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.80"
+"version": "1.6.81"
 },
 {
 "adult": false,
@@ -1135,7 +1144,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.battleinfivesecondsaftermeeting",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -1162,7 +1171,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.begatranslation",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": true,
@@ -1261,7 +1270,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.blackparadise",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -1405,7 +1414,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.boratscans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -1414,7 +1423,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.borutoexplorer",
 "sources": 1,
 "status": "clean",
-"version": "1.6.70"
+"version": "1.6.71"
 },
 {
 "adult": true,
@@ -1441,7 +1450,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.aryascans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": true,
@@ -1495,7 +1504,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.bunmanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -1540,7 +1549,25 @@
 "package": "eu.kanade.tachiyomi.extension.pt.cafecomyaoi",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
+},
+{
+"adult": false,
+"missing": {},
+"name": "Capibara Comic",
+"package": "eu.kanade.tachiyomi.extension.es.capibaracomic",
+"sources": 1,
+"status": "clean",
+"version": "1.6.69"
+},
+{
+"adult": false,
+"missing": {},
+"name": "Capibara Comics (ComicFury)",
+"package": "eu.kanade.tachiyomi.extension.es.capibaracomics",
+"sources": 1,
+"status": "clean",
+"version": "1.6.0"
 },
 {
 "adult": false,
@@ -1576,7 +1603,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.cartoonporn",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -1585,7 +1612,7 @@
 "package": "eu.kanade.tachiyomi.extension.th.cat300",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": false,
@@ -1604,7 +1631,7 @@
 "since": "2026-12-24T16:34:08Z",
 "sources": 1,
 "status": "broken",
-"version": "1.6.16"
+"version": "1.6.17"
 },
 {
 "adult": true,
@@ -1631,7 +1658,7 @@
 "package": "eu.kanade.tachiyomi.extension.vi.hentaicube",
 "sources": 1,
 "status": "clean",
-"version": "1.6.111"
+"version": "1.6.112"
 },
 {
 "adult": false,
@@ -1685,7 +1712,7 @@
 "package": "eu.kanade.tachiyomi.extension.fr.chaostrad",
 "sources": 1,
 "status": "clean",
-"version": "1.6.1"
+"version": "1.6.2"
 },
 {
 "adult": false,
@@ -1703,7 +1730,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.chikari",
 "sources": 1,
 "status": "clean",
-"version": "1.6.3"
+"version": "1.6.4"
 },
 {
 "adult": true,
@@ -1784,7 +1811,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.cocomic",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": true,
@@ -2059,6 +2086,15 @@
 {
 "adult": false,
 "missing": {},
+"name": "ComicGo",
+"package": "eu.kanade.tachiyomi.extension.th.comicgo",
+"sources": 1,
+"status": "clean",
+"version": "1.6.0"
+},
+{
+"adult": false,
+"missing": {},
 "name": "ComicHubFree",
 "package": "eu.kanade.tachiyomi.extension.en.comichubfree",
 "sources": 1,
@@ -2131,6 +2167,15 @@
 {
 "adult": false,
 "missing": {},
+"name": "Comictt (unoriginal)",
+"package": "eu.kanade.tachiyomi.extension.ko.comictt",
+"sources": 1,
+"status": "clean",
+"version": "1.6.1"
+},
+{
+"adult": false,
+"missing": {},
 "name": "Comikey",
 "package": "eu.kanade.tachiyomi.extension.all.comikey",
 "sources": 5,
@@ -2180,7 +2225,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.comizy",
 "sources": 1,
 "status": "clean",
-"version": "1.6.15"
+"version": "1.6.16"
 },
 {
 "adult": false,
@@ -2297,7 +2342,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.covenscan",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": false,
@@ -2336,7 +2381,7 @@
 "since": "2026-12-24T16:34:08Z",
 "sources": 1,
 "status": "broken",
-"version": "1.6.1"
+"version": "1.6.2"
 },
 {
 "adult": false,
@@ -2363,7 +2408,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.cucumbermanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -2409,6 +2454,27 @@
 "sources": 1,
 "status": "clean",
 "version": "1.6.2"
+},
+{
+"adult": false,
+"missing": {
+"kotlin.text.StringsKt.getCASE_INSENSITIVE_ORDER": {
+"operations": [
+"latest",
+"popular",
+"search"
+],
+"signatures": [
+"Lkotlin/text/StringsKt; getCASE_INSENSITIVE_ORDER (Lkotlin/jvm/internal/StringCompanionObject;)Ljava/util/Comparator;"
+]
+}
+},
+"name": "Cyrisia",
+"package": "eu.kanade.tachiyomi.extension.en.cyrisia",
+"since": "2026-12-26T11:12:58Z",
+"sources": 1,
+"status": "broken",
+"version": "1.6.0"
 },
 {
 "adult": false,
@@ -2561,7 +2627,7 @@
 "package": "eu.kanade.tachiyomi.extension.ko.ddtoon",
 "sources": 1,
 "status": "clean",
-"version": "1.6.1"
+"version": "1.6.3"
 },
 {
 "adult": false,
@@ -2579,7 +2645,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.decadencescans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.70"
+"version": "1.6.71"
 },
 {
 "adult": true,
@@ -2633,7 +2699,7 @@
 "package": "eu.kanade.tachiyomi.extension.ar.detectiveconanar",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": false,
@@ -2660,7 +2726,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.diamondfansub",
 "sources": 1,
 "status": "clean",
-"version": "1.6.70"
+"version": "1.6.71"
 },
 {
 "adult": false,
@@ -2831,7 +2897,7 @@
 "package": "eu.kanade.tachiyomi.extension.th.doodmanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -2867,7 +2933,7 @@
 "package": "eu.kanade.tachiyomi.extension.th.doujinlc",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -2886,6 +2952,15 @@
 "sources": 1,
 "status": "clean",
 "version": "1.6.3"
+},
+{
+"adult": true,
+"missing": {},
+"name": "DoujinB",
+"package": "eu.kanade.tachiyomi.extension.th.doujinb",
+"sources": 1,
+"status": "clean",
+"version": "1.6.0"
 },
 {
 "adult": true,
@@ -2930,7 +3005,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.doujinshell",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -2939,7 +3014,7 @@
 "package": "eu.kanade.tachiyomi.extension.th.doujinxh",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -2948,7 +3023,7 @@
 "package": "eu.kanade.tachiyomi.extension.th.doujinza",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -2975,7 +3050,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.dragontea",
 "sources": 1,
 "status": "clean",
-"version": "1.6.73"
+"version": "1.6.74"
 },
 {
 "adult": false,
@@ -2984,7 +3059,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.dragontranslationorg",
 "sources": 1,
 "status": "clean",
-"version": "1.6.76"
+"version": "1.6.77"
 },
 {
 "adult": false,
@@ -3160,6 +3235,15 @@
 {
 "adult": true,
 "missing": {},
+"name": "Eggplants",
+"package": "eu.kanade.tachiyomi.extension.en.mangafree",
+"sources": 1,
+"status": "clean",
+"version": "1.6.71"
+},
+{
+"adult": true,
+"missing": {},
 "name": "Eggporncomics",
 "package": "eu.kanade.tachiyomi.extension.en.eggporncomics",
 "sources": 1,
@@ -3254,7 +3338,7 @@
 "package": "eu.kanade.tachiyomi.extension.ar.empirewebtoon",
 "sources": 1,
 "status": "clean",
-"version": "1.6.74"
+"version": "1.6.75"
 },
 {
 "adult": false,
@@ -3303,7 +3387,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.ero18x",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -3348,7 +3432,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.euphoriascan",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -3429,7 +3513,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.faichisubs",
 "sources": 1,
 "status": "clean",
-"version": "1.6.2"
+"version": "1.6.3"
 },
 {
 "adult": true,
@@ -3483,7 +3567,7 @@
 "package": "eu.kanade.tachiyomi.extension.all.fastestmanga",
 "sources": 3,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -3573,7 +3657,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.fleurblanche",
 "sources": 1,
 "status": "clean",
-"version": "1.6.75"
+"version": "1.6.76"
 },
 {
 "adult": true,
@@ -3609,7 +3693,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.flowermanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.72"
+"version": "1.6.73"
 },
 {
 "adult": false,
@@ -3672,7 +3756,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.frierenonline",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -3762,7 +3846,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.gakamangas",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -3780,7 +3864,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.galaxydegenscans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.72"
+"version": "1.6.73"
 },
 {
 "adult": true,
@@ -3852,7 +3936,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.gedecomix",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -3888,7 +3972,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.ghosthentai",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -3996,7 +4080,7 @@
 "package": "eu.kanade.tachiyomi.extension.ko.goodtoon",
 "sources": 1,
 "status": "clean",
-"version": "1.6.73"
+"version": "1.6.74"
 },
 {
 "adult": false,
@@ -4019,6 +4103,15 @@
 {
 "adult": false,
 "missing": {},
+"name": "Goraetoon (unoriginal)",
+"package": "eu.kanade.tachiyomi.extension.ko.goraetoon",
+"sources": 1,
+"status": "clean",
+"version": "1.6.0"
+},
+{
+"adult": false,
+"missing": {},
 "name": "Goraku Web",
 "package": "eu.kanade.tachiyomi.extension.ja.gorakuweb",
 "sources": 1,
@@ -4032,7 +4125,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.gourmetscans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -4041,7 +4134,7 @@
 "package": "eu.kanade.tachiyomi.extension.all.grabberzone",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -4149,7 +4242,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.hadesnofansub",
 "sources": 1,
 "status": "clean",
-"version": "1.6.73"
+"version": "1.6.74"
 },
 {
 "adult": false,
@@ -4194,7 +4287,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.noindexscan",
 "sources": 1,
 "status": "clean",
-"version": "1.6.74"
+"version": "1.6.75"
 },
 {
 "adult": false,
@@ -4455,7 +4548,7 @@
 "package": "eu.kanade.tachiyomi.extension.ar.hentaislayer",
 "sources": 1,
 "status": "clean",
-"version": "1.6.3"
+"version": "1.6.4"
 },
 {
 "adult": true,
@@ -4464,7 +4557,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.hentaiteca",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -4473,7 +4566,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.hentaitecanet",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -4518,7 +4611,7 @@
 "package": "eu.kanade.tachiyomi.extension.fr.hentaiscantrad",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": true,
@@ -4554,7 +4647,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.hentai1io",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -4581,7 +4674,7 @@
 "package": "eu.kanade.tachiyomi.extension.all.hentai20ink",
 "sources": 3,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -4590,7 +4683,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.hentai4free",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -4806,7 +4899,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.hentaireadio",
 "sources": 1,
 "status": "clean",
-"version": "1.6.2"
+"version": "1.6.3"
 },
 {
 "adult": true,
@@ -4887,7 +4980,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.hentaixcomic",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -4896,7 +4989,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.hentaixdickgirl",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -4905,7 +4998,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.hentaixyuri",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -4923,7 +5016,7 @@
 "package": "eu.kanade.tachiyomi.extension.fr.hentaizone",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -5040,7 +5133,7 @@
 "package": "eu.kanade.tachiyomi.extension.ar.hizomanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -5049,7 +5142,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.hm2d",
 "sources": 1,
 "status": "clean",
-"version": "1.6.70"
+"version": "1.6.71"
 },
 {
 "adult": true,
@@ -5130,7 +5223,7 @@
 "package": "eu.kanade.tachiyomi.extension.vi.hongtrateam",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -5166,7 +5259,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.hotcabaretscan",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -5193,7 +5286,7 @@
 "package": "eu.kanade.tachiyomi.extension.all.hotleak",
 "sources": 1,
 "status": "clean",
-"version": "1.6.0"
+"version": "1.6.1"
 },
 {
 "adult": false,
@@ -5202,7 +5295,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.houseofotakus",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -5238,7 +5331,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.hunlightcomics",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -5247,7 +5340,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.huntersscans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.80"
+"version": "1.6.81"
 },
 {
 "adult": false,
@@ -5396,11 +5489,20 @@
 {
 "adult": false,
 "missing": {},
+"name": "IndianManga",
+"package": "eu.kanade.tachiyomi.extension.all.indianmanga",
+"sources": 1,
+"status": "clean",
+"version": "1.6.0"
+},
+{
+"adult": false,
+"missing": {},
 "name": "IndiManga",
 "package": "eu.kanade.tachiyomi.extension.hi.indimanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -5436,7 +5538,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.inkapk",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": false,
@@ -5463,7 +5565,7 @@
 "package": "eu.kanade.tachiyomi.extension.ru.inkstory",
 "sources": 1,
 "status": "clean",
-"version": "1.6.10"
+"version": "1.6.11"
 },
 {
 "adult": false,
@@ -5490,7 +5592,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.inmortalscan",
 "sources": 1,
 "status": "clean",
-"version": "1.6.73"
+"version": "1.6.74"
 },
 {
 "adult": false,
@@ -5535,7 +5637,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.inventariooculto",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -5554,15 +5656,6 @@
 "sources": 1,
 "status": "clean",
 "version": "1.6.0"
-},
-{
-"adult": false,
-"missing": {},
-"name": "Izanami Scans",
-"package": "eu.kanade.tachiyomi.extension.id.izanamiscans",
-"sources": 1,
-"status": "clean",
-"version": "1.6.4"
 },
 {
 "adult": false,
@@ -5643,7 +5736,7 @@
 "package": "eu.kanade.tachiyomi.extension.vi.jellycomics",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -5850,7 +5943,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.kaliscanorg",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -5868,7 +5961,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.kamisamaexplorer",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": false,
@@ -5905,6 +5998,15 @@
 "sources": 1,
 "status": "clean",
 "version": "1.6.2"
+},
+{
+"adult": false,
+"missing": {},
+"name": "Karh Scans",
+"package": "eu.kanade.tachiyomi.extension.all.karhscans",
+"sources": 2,
+"status": "clean",
+"version": "1.6.0"
 },
 {
 "adult": false,
@@ -5949,7 +6051,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.kazokuden",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -6003,7 +6105,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.kensscan",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -6120,7 +6222,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.kissmangain",
 "sources": 1,
 "status": "clean",
-"version": "1.6.72"
+"version": "1.6.73"
 },
 {
 "adult": false,
@@ -6156,7 +6258,7 @@
 "package": "eu.kanade.tachiyomi.extension.id.klikmanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.73"
+"version": "1.6.74"
 },
 {
 "adult": false,
@@ -6183,7 +6285,7 @@
 "package": "eu.kanade.tachiyomi.extension.ja.kmansin09",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -6228,7 +6330,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.wearehunger",
 "sources": 1,
 "status": "clean",
-"version": "1.6.70"
+"version": "1.6.71"
 },
 {
 "adult": true,
@@ -6318,7 +6420,7 @@
 "package": "eu.kanade.tachiyomi.extension.id.komikindoid",
 "sources": 1,
 "status": "clean",
-"version": "1.6.6"
+"version": "1.6.7"
 },
 {
 "adult": true,
@@ -6453,7 +6555,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.ksgroupscans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -6552,7 +6654,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.kuroimanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.75"
+"version": "1.6.76"
 },
 {
 "adult": false,
@@ -6588,7 +6690,7 @@
 "package": "eu.kanade.tachiyomi.extension.zh.favcomic",
 "sources": 2,
 "status": "clean",
-"version": "1.6.6"
+"version": "1.6.7"
 },
 {
 "adult": true,
@@ -6660,7 +6762,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.laviniafansub",
 "sources": 1,
 "status": "clean",
-"version": "1.6.75"
+"version": "1.6.76"
 },
 {
 "adult": false,
@@ -6822,7 +6924,7 @@
 "package": "eu.kanade.tachiyomi.extension.fr.lelscanvf",
 "sources": 1,
 "status": "clean",
-"version": "1.6.3"
+"version": "1.6.4"
 },
 {
 "adult": false,
@@ -6872,6 +6974,15 @@
 {
 "adult": false,
 "missing": {},
+"name": "Lethe Scans",
+"package": "eu.kanade.tachiyomi.extension.tr.lethescans",
+"sources": 1,
+"status": "clean",
+"version": "1.6.3"
+},
+{
+"adult": false,
+"missing": {},
 "name": "Lezhin",
 "package": "eu.kanade.tachiyomi.extension.all.lezhin",
 "sources": 4,
@@ -6912,7 +7023,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.lgbtics",
 "sources": 1,
 "status": "clean",
-"version": "1.6.70"
+"version": "1.6.71"
 },
 {
 "adult": true,
@@ -6939,7 +7050,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.lhtranslation",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -6953,11 +7064,20 @@
 {
 "adult": false,
 "missing": {},
+"name": "LikeMangas (unoriginal)",
+"package": "eu.kanade.tachiyomi.extension.en.likemangas",
+"sources": 1,
+"status": "clean",
+"version": "1.6.1"
+},
+{
+"adult": false,
+"missing": {},
 "name": "Lily Manga",
 "package": "eu.kanade.tachiyomi.extension.en.lilymanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.75"
+"version": "1.6.76"
 },
 {
 "adult": false,
@@ -6984,7 +7104,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.linkmanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -6993,7 +7113,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.littletyrant",
 "sources": 1,
 "status": "clean",
-"version": "1.6.83"
+"version": "1.6.84"
 },
 {
 "adult": false,
@@ -7074,7 +7194,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.lovesjanescans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -7110,7 +7230,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.lunascans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.73"
+"version": "1.6.74"
 },
 {
 "adult": true,
@@ -7209,7 +7329,7 @@
 "package": "eu.kanade.tachiyomi.extension.vi.lxhentai",
 "sources": 1,
 "status": "clean",
-"version": "1.6.48"
+"version": "1.6.49"
 },
 {
 "adult": true,
@@ -7236,7 +7356,7 @@
 "package": "eu.kanade.tachiyomi.extension.fr.mabrute",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -7254,7 +7374,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.madaradex",
 "sources": 1,
 "status": "clean",
-"version": "1.6.79"
+"version": "1.6.80"
 },
 {
 "adult": false,
@@ -7362,7 +7482,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.manga18x",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -7416,7 +7536,7 @@
 "package": "eu.kanade.tachiyomi.extension.id.mangacan",
 "sources": 1,
 "status": "clean",
-"version": "1.6.4"
+"version": "1.6.5"
 },
 {
 "adult": false,
@@ -7461,7 +7581,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.mangadistrict",
 "sources": 1,
 "status": "clean",
-"version": "1.6.87"
+"version": "1.6.88"
 },
 {
 "adult": false,
@@ -7497,7 +7617,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.mangaeclipse",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -7579,7 +7699,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.mangalivreto",
 "sources": 1,
 "status": "clean",
-"version": "1.6.70"
+"version": "1.6.71"
 },
 {
 "adult": true,
@@ -7660,7 +7780,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.mangaonline",
 "sources": 1,
 "status": "clean",
-"version": "1.6.59"
+"version": "1.6.60"
 },
 {
 "adult": false,
@@ -7760,7 +7880,7 @@
 "package": "eu.kanade.tachiyomi.extension.ar.mangastarz",
 "sources": 1,
 "status": "clean",
-"version": "1.6.79"
+"version": "1.6.80"
 },
 {
 "adult": false,
@@ -7913,7 +8033,7 @@
 "package": "eu.kanade.tachiyomi.extension.th.mangalc",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -7940,7 +8060,7 @@
 "package": "eu.kanade.tachiyomi.extension.fr.mangascantrad",
 "sources": 1,
 "status": "clean",
-"version": "1.6.73"
+"version": "1.6.74"
 },
 {
 "adult": false,
@@ -7976,7 +8096,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.mangauno",
 "sources": 1,
 "status": "clean",
-"version": "1.6.5"
+"version": "1.6.6"
 },
 {
 "adult": false,
@@ -8012,7 +8132,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.manga18free",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -8039,7 +8159,7 @@
 "package": "eu.kanade.tachiyomi.extension.ko.manga24",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -8075,7 +8195,7 @@
 "package": "eu.kanade.tachiyomi.extension.th.onemanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.3"
+"version": "1.6.4"
 },
 {
 "adult": false,
@@ -8174,7 +8294,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.mangacloud",
 "sources": 1,
 "status": "clean",
-"version": "1.6.3"
+"version": "1.6.4"
 },
 {
 "adult": true,
@@ -8183,7 +8303,7 @@
 "package": "eu.kanade.tachiyomi.extension.all.mangacrazy",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -8246,7 +8366,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.mangadotnet",
 "sources": 108,
 "status": "clean",
-"version": "1.6.36"
+"version": "1.6.37"
 },
 {
 "adult": false,
@@ -8295,7 +8415,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.mangaforfreecom",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": true,
@@ -8304,7 +8424,7 @@
 "package": "eu.kanade.tachiyomi.extension.all.mangaforfree",
 "sources": 3,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": false,
@@ -8334,15 +8454,6 @@
 "version": "1.6.2"
 },
 {
-"adult": true,
-"missing": {},
-"name": "Mangafree",
-"package": "eu.kanade.tachiyomi.extension.en.mangafree",
-"sources": 1,
-"status": "clean",
-"version": "1.6.69"
-},
-{
 "adult": false,
 "missing": {},
 "name": "MangaGeko",
@@ -8358,7 +8469,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.mangagg",
 "sources": 1,
 "status": "clean",
-"version": "1.6.72"
+"version": "1.6.73"
 },
 {
 "adult": false,
@@ -8403,7 +8514,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.mangahot",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -8421,7 +8532,7 @@
 "package": "eu.kanade.tachiyomi.extension.ar.mangahub",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -8448,7 +8559,7 @@
 "package": "eu.kanade.tachiyomi.extension.fr.mangahubfr",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": false,
@@ -8466,7 +8577,7 @@
 "package": "eu.kanade.tachiyomi.extension.th.mangaisekaithai",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -8475,7 +8586,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.mangabuddy",
 "sources": 1,
 "status": "clean",
-"version": "1.6.46"
+"version": "1.6.47"
 },
 {
 "adult": false,
@@ -8556,7 +8667,7 @@
 "package": "eu.kanade.tachiyomi.extension.ar.mangalek",
 "sources": 1,
 "status": "clean",
-"version": "1.6.83"
+"version": "1.6.84"
 },
 {
 "adult": false,
@@ -8574,7 +8685,7 @@
 "package": "eu.kanade.tachiyomi.extension.ar.mangalink",
 "sources": 1,
 "status": "clean",
-"version": "1.6.73"
+"version": "1.6.74"
 },
 {
 "adult": false,
@@ -8583,7 +8694,7 @@
 "package": "eu.kanade.tachiyomi.extension.ar.mangalionz",
 "sources": 1,
 "status": "clean",
-"version": "1.6.73"
+"version": "1.6.74"
 },
 {
 "adult": false,
@@ -8628,7 +8739,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.mangamaniacs",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -8763,7 +8874,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.mangaowlio",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -8781,7 +8892,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.mangaparktv",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -8835,7 +8946,7 @@
 "package": "eu.kanade.tachiyomi.extension.uk.pureskill",
 "sources": 1,
 "status": "clean",
-"version": "1.6.72"
+"version": "1.6.73"
 },
 {
 "adult": false,
@@ -8853,7 +8964,7 @@
 "package": "eu.kanade.tachiyomi.extension.ja.mangarawai",
 "sources": 1,
 "status": "clean",
-"version": "1.6.0"
+"version": "1.6.1"
 },
 {
 "adult": false,
@@ -8889,7 +9000,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.mangareadorg",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": false,
@@ -8934,7 +9045,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.mangasnosekai",
 "sources": 1,
 "status": "clean",
-"version": "1.6.89"
+"version": "1.6.90"
 },
 {
 "adult": false,
@@ -8964,13 +9075,22 @@
 "version": "1.6.7"
 },
 {
+"adult": true,
+"missing": {},
+"name": "MangaShelter",
+"package": "eu.kanade.tachiyomi.extension.uk.mangashelter",
+"sources": 1,
+"status": "clean",
+"version": "1.6.0"
+},
+{
 "adult": false,
 "missing": {},
 "name": "MangaSpark",
 "package": "eu.kanade.tachiyomi.extension.ar.mangaspark",
 "sources": 1,
 "status": "clean",
-"version": "1.6.77"
+"version": "1.6.78"
 },
 {
 "adult": false,
@@ -8997,7 +9117,7 @@
 "package": "eu.kanade.tachiyomi.extension.th.mangasuper",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -9006,7 +9126,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.mangasushi",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": true,
@@ -9069,7 +9189,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.mangatilkisi",
 "sources": 1,
 "status": "clean",
-"version": "1.6.72"
+"version": "1.6.73"
 },
 {
 "adult": false,
@@ -9159,7 +9279,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.mangawow",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -9222,7 +9342,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.lectormonline",
 "sources": 1,
 "status": "clean",
-"version": "1.6.8"
+"version": "1.6.9"
 },
 {
 "adult": true,
@@ -9258,7 +9378,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.manhuaplus",
 "sources": 1,
 "status": "clean",
-"version": "1.6.76"
+"version": "1.6.77"
 },
 {
 "adult": false,
@@ -9276,7 +9396,7 @@
 "package": "eu.kanade.tachiyomi.extension.th.manhuabug",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -9294,7 +9414,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.manhuahot",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -9303,7 +9423,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.manhuanext",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -9372,7 +9492,7 @@
 "package": "eu.kanade.tachiyomi.extension.th.manhuathai",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -9390,7 +9510,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.manhuausunoriginal",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -9408,7 +9528,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.manhwacomics",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -9435,7 +9555,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.manhwareads",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -9444,7 +9564,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.manhwatoon",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": false,
@@ -9453,7 +9573,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.manhwalatino",
 "sources": 1,
 "status": "clean",
-"version": "1.6.79"
+"version": "1.6.80"
 },
 {
 "adult": true,
@@ -9462,7 +9582,7 @@
 "package": "eu.kanade.tachiyomi.extension.all.manhwadashraw",
 "sources": 1,
 "status": "clean",
-"version": "1.6.72"
+"version": "1.6.73"
 },
 {
 "adult": true,
@@ -9498,7 +9618,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.manhwa18today",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -9534,7 +9654,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.manhwa68",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": false,
@@ -9543,7 +9663,7 @@
 "package": "eu.kanade.tachiyomi.extension.th.manhwabreakup",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -9561,7 +9681,7 @@
 "package": "eu.kanade.tachiyomi.extension.all.manhwaclubnet",
 "sources": 2,
 "status": "clean",
-"version": "1.6.70"
+"version": "1.6.71"
 },
 {
 "adult": false,
@@ -9579,7 +9699,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.manhwaden",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -9624,7 +9744,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.manhwahubto",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -9669,7 +9789,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.manhwaonline",
 "sources": 1,
 "status": "clean",
-"version": "1.6.63"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -9696,7 +9816,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.manhwatop",
 "sources": 1,
 "status": "clean",
-"version": "1.6.70"
+"version": "1.6.71"
 },
 {
 "adult": true,
@@ -9818,7 +9938,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.marmota",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -9971,7 +10091,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.merlinmanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -10125,7 +10245,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.milasub",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": true,
@@ -10161,7 +10281,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.mindafansub",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -10170,7 +10290,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.minitwoscan",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -10292,7 +10412,7 @@
 "package": "eu.kanade.tachiyomi.extension.ja.mokuro",
 "sources": 1,
 "status": "clean",
-"version": "1.6.9"
+"version": "1.6.10"
 },
 {
 "adult": true,
@@ -10337,7 +10457,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.monopolyscan",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -10346,7 +10466,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.montetai",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": true,
@@ -10358,22 +10478,54 @@
 "version": "1.6.10"
 },
 {
+"adult": false,
+"missing": {},
+"name": "MooToon",
+"package": "eu.kanade.tachiyomi.extension.ko.mootoon",
+"sources": 1,
+"status": "clean",
+"version": "1.6.0"
+},
+{
 "adult": true,
 "missing": {},
 "name": "MR Tenzus",
 "package": "eu.kanade.tachiyomi.extension.pt.mrtenzus",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
+},
+{
+"adult": false,
+"missing": {
+"kotlin.uuid.Uuid": {
+"operations": [
+"book",
+"latest",
+"pages",
+"popular",
+"search"
+],
+"signatures": [
+"Lkotlin/uuid/Uuid;"
+]
+}
+},
+"name": "Mr. Blue",
+"package": "eu.kanade.tachiyomi.extension.ko.mrblue",
+"since": "2026-12-26T11:12:58Z",
+"sources": 1,
+"status": "broken",
+"version": "1.6.1"
 },
 {
 "adult": false,
 "missing": {},
-"name": "Mr. Blue",
-"package": "eu.kanade.tachiyomi.extension.ko.mrblue",
+"name": "MToon",
+"package": "eu.kanade.tachiyomi.extension.vi.mtoon",
 "sources": 1,
 "status": "clean",
-"version": "1.6.0"
+"version": "1.6.1"
 },
 {
 "adult": false,
@@ -10427,7 +10579,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.mundomanhwa",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -10589,7 +10741,7 @@
 "package": "eu.kanade.tachiyomi.extension.all.namicomi",
 "sources": 28,
 "status": "clean",
-"version": "1.6.4"
+"version": "1.6.5"
 },
 {
 "adult": false,
@@ -10607,7 +10759,7 @@
 "package": "eu.kanade.tachiyomi.extension.th.nanomanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -10661,7 +10813,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.nebulosascan",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -10774,6 +10926,15 @@
 {
 "adult": false,
 "missing": {},
+"name": "NewToon (unoriginal)",
+"package": "eu.kanade.tachiyomi.extension.ko.newtoon",
+"sources": 1,
+"status": "clean",
+"version": "1.6.0"
+},
+{
+"adult": false,
+"missing": {},
 "name": "NewXToon",
 "package": "eu.kanade.tachiyomi.extension.ko.newxtoon",
 "sources": 1,
@@ -10860,7 +11021,7 @@
 "package": "eu.kanade.tachiyomi.extension.all.nhentaiyaoi",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -10959,7 +11120,7 @@
 "package": "eu.kanade.tachiyomi.extension.ar.nijitranslations",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -10995,7 +11156,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.ninjascan",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": false,
@@ -11022,7 +11183,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.niverafansub",
 "sources": 1,
 "status": "clean",
-"version": "1.6.73"
+"version": "1.6.74"
 },
 {
 "adult": true,
@@ -11049,7 +11210,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.nocturnesummer",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": false,
@@ -11058,7 +11219,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.nonafansub",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -11121,7 +11282,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.novelcrow",
 "sources": 1,
 "status": "clean",
-"version": "1.6.70"
+"version": "1.6.71"
 },
 {
 "adult": true,
@@ -11131,6 +11292,15 @@
 "sources": 1,
 "status": "clean",
 "version": "1.6.13"
+},
+{
+"adult": false,
+"missing": {},
+"name": "Nox Subs",
+"package": "eu.kanade.tachiyomi.extension.tr.noxsubs",
+"sources": 1,
+"status": "clean",
+"version": "1.6.3"
 },
 {
 "adult": false,
@@ -11216,6 +11386,15 @@
 {
 "adult": false,
 "missing": {},
+"name": "Nyrax Manga",
+"package": "eu.kanade.tachiyomi.extension.en.nyraxmanga",
+"sources": 1,
+"status": "clean",
+"version": "1.6.31"
+},
+{
+"adult": false,
+"missing": {},
 "name": "Nyx Scans",
 "package": "eu.kanade.tachiyomi.extension.en.nyxscans",
 "sources": 1,
@@ -11256,7 +11435,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.octopusmanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -11454,7 +11633,7 @@
 "package": "eu.kanade.tachiyomi.extension.all.onlyhaven",
 "sources": 1,
 "status": "clean",
-"version": "1.6.1"
+"version": "1.6.2"
 },
 {
 "adult": false,
@@ -11490,7 +11669,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.opiatoon",
 "sources": 1,
 "status": "clean",
-"version": "1.6.73"
+"version": "1.6.74"
 },
 {
 "adult": false,
@@ -11508,7 +11687,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.orchisasia",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -11580,7 +11759,7 @@
 "package": "eu.kanade.tachiyomi.extension.id.otascans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.73"
+"version": "1.6.74"
 },
 {
 "adult": false,
@@ -11616,7 +11795,16 @@
 "package": "eu.kanade.tachiyomi.extension.tr.outcatsscans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
+},
+{
+"adult": false,
+"missing": {},
+"name": "PALScans",
+"package": "eu.kanade.tachiyomi.extension.all.palscans",
+"sources": 3,
+"status": "clean",
+"version": "1.6.0"
 },
 {
 "adult": false,
@@ -11661,7 +11849,7 @@
 "package": "eu.kanade.tachiyomi.extension.fr.pantheonscan",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -11670,7 +11858,7 @@
 "package": "eu.kanade.tachiyomi.extension.ar.paradisebl",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -11697,7 +11885,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.paritehaber",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -11769,7 +11957,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.petrotechsociety",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -11841,7 +12029,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.piescans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.3"
+"version": "1.6.4"
 },
 {
 "adult": false,
@@ -11859,7 +12047,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.pinkseaunicorn",
 "sources": 1,
 "status": "clean",
-"version": "1.6.70"
+"version": "1.6.71"
 },
 {
 "adult": true,
@@ -12003,7 +12191,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.pornhwaz",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": true,
@@ -12030,7 +12218,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.portalyaoi",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": false,
@@ -12084,7 +12272,7 @@
 "package": "eu.kanade.tachiyomi.extension.ru.puremanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.9"
+"version": "1.6.10"
 },
 {
 "adult": true,
@@ -12116,6 +12304,15 @@
 {
 "adult": false,
 "missing": {},
+"name": "Qtoon",
+"package": "eu.kanade.tachiyomi.extension.ko.qtoon",
+"sources": 1,
+"status": "clean",
+"version": "1.6.0"
+},
+{
+"adult": false,
+"missing": {},
 "name": "Qtoon (unoriginal)",
 "package": "eu.kanade.tachiyomi.extension.all.qtoonunoriginal",
 "sources": 4,
@@ -12129,7 +12326,7 @@
 "package": "eu.kanade.tachiyomi.extension.vi.quadaocute",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -12192,7 +12389,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.ragnarokscanlation",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": false,
@@ -12543,7 +12740,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.readsololevelingmangamanhwaonline",
 "sources": 1,
 "status": "clean",
-"version": "1.6.3"
+"version": "1.6.4"
 },
 {
 "adult": false,
@@ -12710,6 +12907,15 @@
 {
 "adult": false,
 "missing": {},
+"name": "Renta!",
+"package": "eu.kanade.tachiyomi.extension.zh.renta",
+"sources": 1,
+"status": "clean",
+"version": "1.6.0"
+},
+{
+"adult": false,
+"missing": {},
 "name": "REUO MANGA",
 "package": "eu.kanade.tachiyomi.extension.ar.reuomanga",
 "sources": 1,
@@ -12759,7 +12965,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.richtoscan",
 "sources": 1,
 "status": "clean",
-"version": "1.6.73"
+"version": "1.6.74"
 },
 {
 "adult": false,
@@ -12822,7 +13028,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.ritto",
 "sources": 1,
 "status": "clean",
-"version": "1.6.3"
+"version": "1.6.4"
 },
 {
 "adult": false,
@@ -12849,7 +13055,7 @@
 "package": "eu.kanade.tachiyomi.extension.vi.roadsteam",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -12894,7 +13100,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.rosesquadscans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -12939,7 +13145,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.rubycomics",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -13026,7 +13232,7 @@
 "package": "eu.kanade.tachiyomi.extension.vi.ruahapchanhday",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -13035,7 +13241,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.ruyamanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.73"
+"version": "1.6.74"
 },
 {
 "adult": false,
@@ -13044,7 +13250,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.s2manga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.73"
+"version": "1.6.74"
 },
 {
 "adult": false,
@@ -13198,7 +13404,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.sacguzellik",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -13279,7 +13485,7 @@
 "package": "eu.kanade.tachiyomi.extension.all.seanime",
 "sources": 1,
 "status": "clean",
-"version": "1.6.1"
+"version": "1.6.2"
 },
 {
 "adult": false,
@@ -13378,7 +13584,7 @@
 "package": "eu.kanade.tachiyomi.extension.all.seraphicdeviltry",
 "sources": 2,
 "status": "clean",
-"version": "1.6.70"
+"version": "1.6.71"
 },
 {
 "adult": false,
@@ -13396,7 +13602,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.setsuscans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.72"
+"version": "1.6.73"
 },
 {
 "adult": true,
@@ -13459,7 +13665,7 @@
 "package": "eu.kanade.tachiyomi.extension.it.shinobiscans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -13523,6 +13729,15 @@
 "sources": 1,
 "status": "clean",
 "version": "1.6.4"
+},
+{
+"adult": true,
+"missing": {},
+"name": "Simply Cosplay",
+"package": "eu.kanade.tachiyomi.extension.all.simplycosplay",
+"sources": 1,
+"status": "clean",
+"version": "1.6.5"
 },
 {
 "adult": true,
@@ -13603,7 +13818,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.sleepytranslations",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -13688,7 +13903,7 @@
 "package": "eu.kanade.tachiyomi.extension.ja.sokuyomi",
 "sources": 1,
 "status": "clean",
-"version": "1.6.3"
+"version": "1.6.4"
 },
 {
 "adult": false,
@@ -13769,7 +13984,16 @@
 "package": "eu.kanade.tachiyomi.extension.ja.spoilerplus",
 "sources": 1,
 "status": "clean",
-"version": "1.6.2"
+"version": "1.6.3"
+},
+{
+"adult": false,
+"missing": {},
+"name": "SpoilerPlus (unoriginal)",
+"package": "eu.kanade.tachiyomi.extension.ja.spoilerplusac",
+"sources": 1,
+"status": "clean",
+"version": "1.6.1"
 },
 {
 "adult": true,
@@ -13958,7 +14182,7 @@
 "package": "eu.kanade.tachiyomi.extension.all.swarm",
 "sources": 13,
 "status": "clean",
-"version": "1.6.1"
+"version": "1.6.2"
 },
 {
 "adult": false,
@@ -14048,7 +14272,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.tankouhentai",
 "sources": 1,
 "status": "clean",
-"version": "1.6.70"
+"version": "1.6.71"
 },
 {
 "adult": false,
@@ -14093,7 +14317,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.tarotscans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -14102,7 +14326,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.taurusfansub",
 "sources": 1,
 "status": "clean",
-"version": "1.6.79"
+"version": "1.6.80"
 },
 {
 "adult": false,
@@ -14354,7 +14578,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.tiamanhwa",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": true,
@@ -14453,7 +14677,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.tonizutoon",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": true,
@@ -14463,6 +14687,15 @@
 "sources": 12,
 "status": "clean",
 "version": "1.6.3"
+},
+{
+"adult": false,
+"missing": {},
+"name": "Toomics Korea",
+"package": "eu.kanade.tachiyomi.extension.ko.toomics",
+"sources": 1,
+"status": "clean",
+"version": "1.6.0"
 },
 {
 "adult": false,
@@ -14480,7 +14713,7 @@
 "package": "eu.kanade.tachiyomi.extension.fr.toonfr",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -14498,7 +14731,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.toones",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -14525,7 +14758,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.toongod",
 "sources": 1,
 "status": "clean",
-"version": "1.6.73"
+"version": "1.6.74"
 },
 {
 "adult": false,
@@ -14570,7 +14803,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.toonily",
 "sources": 1,
 "status": "clean",
-"version": "1.6.87"
+"version": "1.6.88"
 },
 {
 "adult": false,
@@ -14579,7 +14812,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.toonizy",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -14606,7 +14839,16 @@
 "package": "eu.kanade.tachiyomi.extension.en.toonkotsu",
 "sources": 1,
 "status": "clean",
-"version": "1.6.11"
+"version": "1.6.12"
+},
+{
+"adult": true,
+"missing": {},
+"name": "Toonkr",
+"package": "eu.kanade.tachiyomi.extension.fr.toonkr",
+"sources": 1,
+"status": "clean",
+"version": "1.6.0"
 },
 {
 "adult": false,
@@ -14673,7 +14915,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.toonilyme",
 "sources": 1,
 "status": "clean",
-"version": "1.6.17"
+"version": "1.6.18"
 },
 {
 "adult": false,
@@ -14682,7 +14924,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.topmanhua",
 "sources": 1,
 "status": "clean",
-"version": "1.6.75"
+"version": "1.6.76"
 },
 {
 "adult": false,
@@ -14700,7 +14942,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.topcomicporno",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -14709,7 +14951,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.topcomicpornonet",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -14742,7 +14984,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.topmanhuafan",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -14787,7 +15029,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.tortugaceviri",
 "sources": 1,
 "status": "clean",
-"version": "1.6.70"
+"version": "1.6.71"
 },
 {
 "adult": false,
@@ -14841,7 +15083,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.tritiniascans",
 "sources": 1,
 "status": "clean",
-"version": "1.6.72"
+"version": "1.6.73"
 },
 {
 "adult": true,
@@ -14859,7 +15101,7 @@
 "package": "eu.kanade.tachiyomi.extension.vi.truyentranhdammy",
 "sources": 1,
 "status": "clean",
-"version": "1.6.72"
+"version": "1.6.73"
 },
 {
 "adult": true,
@@ -14913,7 +15155,7 @@
 "package": "eu.kanade.tachiyomi.extension.vi.truyentuoitho",
 "sources": 1,
 "status": "clean",
-"version": "1.6.76"
+"version": "1.6.77"
 },
 {
 "adult": true,
@@ -14931,7 +15173,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.tsukicomics",
 "sources": 1,
 "status": "clean",
-"version": "1.6.1"
+"version": "1.6.2"
 },
 {
 "adult": false,
@@ -14999,11 +15241,20 @@
 {
 "adult": false,
 "missing": {},
+"name": "Türkçe Manga",
+"package": "eu.kanade.tachiyomi.extension.tr.turkcemanga",
+"sources": 1,
+"status": "clean",
+"version": "1.6.69"
+},
+{
+"adult": false,
+"missing": {},
 "name": "Türkçe Manga Oku",
 "package": "eu.kanade.tachiyomi.extension.tr.turkcemangaoku",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -15013,6 +15264,15 @@
 "sources": 1,
 "status": "clean",
 "version": "1.6.5"
+},
+{
+"adult": false,
+"missing": {},
+"name": "UAManga",
+"package": "eu.kanade.tachiyomi.extension.uk.uamanga",
+"sources": 1,
+"status": "clean",
+"version": "1.6.0"
 },
 {
 "adult": false,
@@ -15067,6 +15327,15 @@
 "sources": 1,
 "status": "clean",
 "version": "1.6.1"
+},
+{
+"adult": false,
+"missing": {},
+"name": "Up-Manga",
+"package": "eu.kanade.tachiyomi.extension.th.upmanga",
+"sources": 1,
+"status": "clean",
+"version": "1.6.3"
 },
 {
 "adult": false,
@@ -15147,7 +15416,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.vermanhwas",
 "sources": 1,
 "status": "clean",
-"version": "1.6.70"
+"version": "1.6.71"
 },
 {
 "adult": false,
@@ -15381,7 +15650,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.webnex",
 "sources": 1,
 "status": "clean",
-"version": "1.6.14"
+"version": "1.6.15"
 },
 {
 "adult": false,
@@ -15419,7 +15688,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.webtoonhatti",
 "sources": 1,
 "status": "clean",
-"version": "1.6.75"
+"version": "1.6.76"
 },
 {
 "adult": true,
@@ -15437,7 +15706,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.webtoonia",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -15446,7 +15715,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.webtoonlib",
 "sources": 1,
 "status": "clean",
-"version": "1.6.3"
+"version": "1.6.4"
 },
 {
 "adult": false,
@@ -15464,7 +15733,7 @@
 "package": "eu.kanade.tachiyomi.extension.all.webtoons",
 "sources": 7,
 "status": "clean",
-"version": "1.6.8"
+"version": "1.6.9"
 },
 {
 "adult": true,
@@ -15473,7 +15742,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.webtoonscan",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -15482,7 +15751,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.webtoonxyz",
 "sources": 1,
 "status": "clean",
-"version": "1.6.72"
+"version": "1.6.73"
 },
 {
 "adult": false,
@@ -15491,7 +15760,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.weebcentral",
 "sources": 1,
 "status": "clean",
-"version": "1.6.29"
+"version": "1.6.30"
 },
 {
 "adult": false,
@@ -15561,9 +15830,9 @@
 "missing": {},
 "name": "Wolf.com",
 "package": "eu.kanade.tachiyomi.extension.ko.wolfdotcom",
-"sources": 3,
+"sources": 2,
 "status": "clean",
-"version": "1.6.2"
+"version": "1.6.3"
 },
 {
 "adult": false,
@@ -15743,7 +16012,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.yakshacomics",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": false,
@@ -15752,7 +16021,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.yaoifanclub",
 "sources": 1,
 "status": "clean",
-"version": "1.6.71"
+"version": "1.6.72"
 },
 {
 "adult": true,
@@ -15779,7 +16048,7 @@
 "package": "eu.kanade.tachiyomi.extension.tr.yaoimangaoku",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": true,
@@ -15824,7 +16093,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.yaoiscan",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -15932,7 +16201,7 @@
 "package": "eu.kanade.tachiyomi.extension.ar.yonabar",
 "sources": 1,
 "status": "clean",
-"version": "1.6.69"
+"version": "1.6.70"
 },
 {
 "adult": false,
@@ -16013,7 +16282,7 @@
 "package": "eu.kanade.tachiyomi.extension.pt.yuriverso",
 "sources": 1,
 "status": "clean",
-"version": "1.6.75"
+"version": "1.6.76"
 },
 {
 "adult": false,
@@ -16022,7 +16291,7 @@
 "package": "eu.kanade.tachiyomi.extension.es.yurionline",
 "sources": 1,
 "status": "clean",
-"version": "1.6.68"
+"version": "1.6.69"
 },
 {
 "adult": false,
@@ -16076,7 +16345,7 @@
 "package": "eu.kanade.tachiyomi.extension.en.zazamanga",
 "sources": 1,
 "status": "clean",
-"version": "1.6.72"
+"version": "1.6.73"
 },
 {
 "adult": false,
@@ -16335,6 +16604,22 @@
 "since": "2026-12-25T11:44:15Z",
 "sinceBuild": 226
 },
+"kotlin.text.StringsKt.getCASE_INSENSITIVE_ORDER": {
+"issue": 120,
+"operations": [
+"latest",
+"popular",
+"search"
+],
+"packages": [
+"eu.kanade.tachiyomi.extension.en.cyrisia"
+],
+"signatures": [
+"Lkotlin/text/StringsKt; getCASE_INSENSITIVE_ORDER (Lkotlin/jvm/internal/StringCompanionObject;)Ljava/util/Comparator;"
+],
+"since": "2026-12-26T11:12:58Z",
+"sinceBuild": 226
+},
 "kotlin.uuid.Uuid": {
 "issue": 115,
 "operations": [
@@ -16352,6 +16637,7 @@
 "eu.kanade.tachiyomi.extension.all.mangaplus",
 "eu.kanade.tachiyomi.extension.zh.manhuaren",
 "eu.kanade.tachiyomi.extension.zh.mojoin",
+"eu.kanade.tachiyomi.extension.ko.mrblue",
 "eu.kanade.tachiyomi.extension.all.toonsutra",
 "eu.kanade.tachiyomi.extension.en.topmanga"
 ],
@@ -16405,6 +16691,12 @@
 "broken": 19,
 "build": 226,
 "total": 1777
+},
+{
+"at": "2026-12-26T11:12:58Z",
+"broken": 21,
+"build": 226,
+"total": 1804
 }
 ],
 "runtimeRevision": "74d481901885c9f0e86719e7908e0b1d64f9a21f",
