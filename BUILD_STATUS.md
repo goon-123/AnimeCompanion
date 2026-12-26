@@ -3,8 +3,9 @@
 Everything in builds 227 to 244, plus the changes below. Not on main until it's
 approved. On iPhone it replaces build 244's Explore; iPad is unchanged.
 
-IPA: building
-UI tests: after the IPA
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51864604501/artifacts/17879813335
+(expires Jan 24 2027)
+UI tests: running
 
 - **Two pages (iPhone)**: Anime, and Manga & Novels together. The All page and the
   large picture are gone.
