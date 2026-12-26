@@ -61,6 +61,14 @@ struct MangaSourceBrowseView: View {
     let linkingTo: MangaSourceLinkTarget?
     @StateObject private var model = MangaBrowseModel()
     @ObservedObject private var verifier = MangaAutoVerifier.shared
+    /// The first page of Latest, for the design with a row of it over Popular.
+    @StateObject private var newest = MangaBrowseModel()
+    @AppStorage(SourcePageLook.storageKey) private var savedLook = ""
+    @State private var place = SourceBarPlace()
+    /// The search bar reached the top, so the source's name moves into the bar.
+    @State private var stuck = false
+    @State private var accent: PosterAccent?
+    private var look: SourcePageLook { SourcePageLook.current(savedLook) }
     private var layout = SeriesLayoutChoice(.sources)
     private var posters = PosterPreferences(.library)
     @Environment(\.dynamicTypeSize) private var textSize
@@ -100,29 +108,12 @@ struct MangaSourceBrowseView: View {
                 submitted = ""
                 if filters.isEmpty { mode = "popular" }
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showFilters = true } label: {
-                        Image(systemName: filters.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                    }.accessibilityLabel(filters.isEmpty ? "Filters" : "Filters, \(activeFilters) active")
-                        .accessibilityIdentifier("manga-source-filters")
-                        .disabled(source.adult && !showMature)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showWebsite = true } label: { Image(systemName: "globe") }
-                        .accessibilityLabel("Source website session").accessibilityIdentifier("manga-source-website")
-                        .disabled(source.adult && !showMature)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
-                        .accessibilityLabel("Source settings").accessibilityIdentifier("manga-source-settings")
-                }
-            }
+            .toolbar { bar }
             .sheet(isPresented: $showSettings) {
                 MangaSourceSettingsView(source: source) {
                     // Settings can change what a source offers, filters included.
                     filterDefaults = nil
-                    Task { await model.load(source, extensions: extensions, mode: mode, query: submitted, filters: filters, reset: true) }
+                    Task { await reload() }
                 }
             }
             .sheet(isPresented: $showFilters) {
@@ -133,11 +124,11 @@ struct MangaSourceBrowseView: View {
             }
             .sheet(isPresented: $showWebsite) {
                 MangaSourceSessionView(source: source, verifying: model.needsVerification) {
-                    Task { await model.load(source, extensions: extensions, mode: mode, query: submitted, filters: filters, reset: true) }
+                    Task { await reload() }
                 }
             }
             .verifiesWebsite(source, needed: model.needsVerification, allowed: { !showSettings && !showWebsite }, ask: { showWebsite = true }) {
-                await model.load(source, extensions: extensions, mode: mode, query: submitted, filters: filters, reset: true)
+                await reload()
             }
             .quickAddQuestions($quickAdd, message: $quickMessage)
             .task { await links.load() }
@@ -148,7 +139,222 @@ struct MangaSourceBrowseView: View {
                 await model.loadIfNeeded(source, extensions: extensions, mode: mode, query: submitted, filters: filters)
             }
     }
-    private var catalog: some View {
+    private var isHidden: Bool { source.adult && !showMature }
+    @ToolbarContentBuilder private var bar: some ToolbarContent {
+        switch look {
+        case .classic:
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showFilters = true } label: {
+                    Image(systemName: filters.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                }.accessibilityLabel(filters.isEmpty ? "Filters" : "Filters, \(activeFilters) active")
+                    .accessibilityIdentifier("manga-source-filters")
+                    .disabled(isHidden)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showWebsite = true } label: { Image(systemName: "globe") }
+                    .accessibilityLabel("Source website session").accessibilityIdentifier("manga-source-website")
+                    .disabled(isHidden)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                    .accessibilityLabel("Source settings").accessibilityIdentifier("manga-source-settings")
+            }
+        case .header:
+            ToolbarItem(placement: .principal) {
+                Text(source.name).font(.headline).lineLimit(1).opacity(stuck || isHidden ? 1 : 0).accessibilityHidden(!stuck)
+            }
+            ToolbarItem(placement: .topBarTrailing) { options }
+        case .clean:
+            ToolbarItem(placement: .principal) {
+                HStack(spacing: 9) {
+                    PhoneSourceIcon(source: source, size: 28, cornerRadius: 7).accessibilityHidden(true)
+                    Text(source.name).font(.headline).lineLimit(1)
+                }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+            }
+            ToolbarItem(placement: .topBarTrailing) { options }
+        case .newAndPopular:
+            ToolbarItem(placement: .principal) {
+                if isHidden { Text(source.name).font(.headline) } else { SourceSearchField(text: $query, prompt: "Search \(source.name)", submit: search) }
+            }
+            ToolbarItem(placement: .topBarTrailing) { filterButton.disabled(isHidden) }
+            ToolbarItem(placement: .topBarTrailing) { options }
+        }
+    }
+    private var filterButton: some View {
+        Button { showFilters = true } label: {
+            Image(systemName: filters.isEmpty ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill").font(.title3)
+                .frame(width: 40, height: 44).contentShape(Rectangle())
+        }.accessibilityLabel(filters.isEmpty ? "Filters" : "Filters, \(activeFilters) active").accessibilityIdentifier("manga-source-filters")
+    }
+    /// What the new designs keep out of the way.
+    private var options: some View {
+        let pinned = reading.state.pinnedSources.contains(source.id)
+        return Menu {
+            Section {
+                Button("Filters", systemImage: "line.3.horizontal.decrease") { showFilters = true }.disabled(isHidden).accessibilityIdentifier("source-menu-filters")
+                Button("Open website", systemImage: "globe") { showWebsite = true }.disabled(isHidden).accessibilityIdentifier("source-menu-website")
+                Button("Source settings", systemImage: "gearshape") { showSettings = true }.accessibilityIdentifier("source-menu-settings")
+                Button(pinned ? "Unpin source" : "Pin source", systemImage: pinned ? "pin.slash" : "pin") { Task { await reading.pin(source) } }
+                    .accessibilityIdentifier("source-menu-pin")
+            }
+            LookMenu(title: "Page style", symbol: "rectangle.3.group", looks: SourcePageLook.allCases, name: \.title,
+                     selection: SourcePageLook.binding($savedLook), identifier: "source-page-style")
+        } label: { Image(systemName: "ellipsis.circle").font(.title3).frame(width: 40, height: 44).contentShape(Rectangle()) }
+            .accessibilityLabel("Source options").accessibilityIdentifier("source-page-options")
+    }
+    @ViewBuilder private var catalog: some View {
+        switch look {
+        case .header: headerCatalog
+        case .clean: cleanCatalog
+        case .newAndPopular: mixedCatalog
+        case .classic: classicCatalog
+        }
+    }
+
+    // MARK: The new designs
+
+    private var modes: [(name: String, value: String)] {
+        var values = [(name: "Popular", value: "popular")]
+        if latest { values.append((name: "Latest", value: "latest")) }
+        if !submitted.isEmpty || !filters.isEmpty { values.append((name: submitted.isEmpty ? "Filtered" : "Search", value: "search")) }
+        return values
+    }
+    private func page<Content: View>(tinted: Bool = false, @ViewBuilder _ content: () -> Content) -> some View {
+        ScrollView {
+            // Not lazy, like the page below.
+            VStack(alignment: .leading, spacing: 14, content: content).padding(.horizontal, Spotlight.margin).padding(.bottom, 16)
+                .background(alignment: .top) { if tinted { SourcePageTint(accent: accent ?? SourceIconColor.remembered(source)) } }
+        }
+        .accessibilityIdentifier("manga-source-catalog").coordinateSpace(.named(SourceBarGap.space)).scrollDismissesKeyboard(.immediately)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { catalogWidth = $0 }
+        .refreshable { await reload() }
+    }
+    /// The source's icon, name and buttons on its color, over a search bar that never leaves.
+    private var headerCatalog: some View {
+        page(tinted: true) {
+            SourcePageHeader(source: source, activeFilters: activeFilters, filters: { showFilters = true }, website: { showWebsite = true }, settings: { showSettings = true })
+                .padding(.top, 6)
+            SourceBarGap(place: place, stuck: $stuck)
+            SourceModeWords(modes: modes, mode: $mode)
+            filterLine
+            titles
+            paginationFooter
+        }
+        .overlay(alignment: .top) {
+            SourceBarHolder(place: place) {
+                FloatingSearchBar(text: $query, prompt: "Search \(source.name)", folded: false, submit: search) { layoutControl }
+            }
+        }
+        .task(id: source.extensionID) { accent = await SourceIconColor.find(source, extensions: extensions) }
+    }
+    /// One tidy bar, then the covers.
+    private var cleanCatalog: some View {
+        page {
+            chips
+            filterLine
+            titles
+            paginationFooter
+        }.floatingSearch(text: $query, prompt: "Search \(source.name)", folded: false, submit: search) { filterButton.buttonStyle(.plain).foregroundStyle(Theme.accent) }
+    }
+    /// A row of the latest updates over the popular titles.
+    private var mixedCatalog: some View {
+        page {
+            HStack(spacing: 12) {
+                PhoneSourceIcon(source: source, size: 40, cornerRadius: 10).accessibilityHidden(true)
+                Text(source.name).font(.title3.weight(.bold)).lineLimit(1).accessibilityAddTraits(.isHeader)
+            }.padding(.top, 10)
+            if mode == "popular" {
+                if latest && !newest.mangas.isEmpty { newestShelf }
+                HStack {
+                    Text("Popular").wideText(22).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    layoutControl
+                }.padding(.top, 6)
+            } else { chips }
+            filterLine
+            titles
+            paginationFooter
+        }
+        .task(id: "\(latest)-\(model.pagination.page > 0)") {
+            // After Popular, so the page itself never waits for the row.
+            guard latest, model.pagination.page > 0 else { return }
+            await newest.loadIfNeeded(source, extensions: extensions, mode: "latest", query: "")
+        }
+    }
+    private var newestShelf: some View {
+        let linked = account.connected ? links.linkedTitles(for: account.profile?.id) : []
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Latest updates").wideText(22).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                Button("See all") { mode = "latest" }.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).frame(minHeight: 44)
+                    .accessibilityLabel("See all latest updates").accessibilityIdentifier("manga-source-latest-all")
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(newest.mangas.prefix(20).enumerated().map { IndexedManga(index: $0.offset, manga: $0.element) }) { item in
+                        titleLink(item, linked: linked, name: "manga-latest-") { title, saved, linked in MangaTitleCard(title: title, saved: saved, linked: linked) }
+                            .frame(width: 120)
+                    }
+                }.environment(\.libraryCardWidth, 120)
+            }.contentMargins(.horizontal, Spotlight.margin, for: .scrollContent).padding(.horizontal, -Spotlight.margin)
+        }.accessibilityElement(children: .contain).accessibilityIdentifier("manga-source-latest-row")
+    }
+    private var layoutControl: some View {
+        SeriesCompactLayoutControl(.sources, identifier: "manga-source-layout", columnsIdentifier: "manga-source-columns")
+    }
+    private var chips: some View {
+        HStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(modes, id: \.value) { item in
+                        Button { mode = item.value } label: { SpotlightChip(title: item.name, selected: mode == item.value) }.buttonStyle(.plain)
+                            .accessibilityAddTraits(mode == item.value ? .isSelected : []).accessibilityIdentifier("manga-source-mode-" + item.value)
+                    }
+                }
+            }.scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            layoutControl
+        }
+    }
+    @ViewBuilder private var filterLine: some View {
+        if !filters.isEmpty {
+            HStack {
+                Text(activeFilters == 1 ? "1 filter on" : "\(activeFilters) filters on").foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                clearFilters
+            }.font(.subheadline).frame(minHeight: 32)
+        }
+    }
+    private var clearFilters: some View {
+        Button("Clear filters") {
+            filters = []
+            mode = submitted.isEmpty ? "popular" : "search"
+        }.font(.subheadline).accessibilityIdentifier("manga-source-clear-filters")
+    }
+    @ViewBuilder private var titles: some View {
+        let items = model.mangas.enumerated().map { IndexedManga(index: $0.offset, manga: $0.element) }
+        let linked = account.connected ? links.linkedTitles(for: account.profile?.id) : []
+        if layout.isGrid {
+            SeriesGrid(items, collection: .sources, identifier: "manga-source-grid") { item in titleLink(item, linked: linked) { title, saved, linked in
+                MangaTitleCard(title: title, saved: saved, linked: linked)
+            } }
+        } else {
+            SeriesList(items: items, identifier: "manga-source-list") { item in titleLink(item, linked: linked) { title, saved, linked in
+                MangaTitleRow(title: title, saved: saved, linked: linked, posterWidth: rowCover)
+            } }
+        }
+    }
+    /// The page that is on, and the row of latest updates with it.
+    private func reload() async {
+        await model.load(source, extensions: extensions, mode: mode, query: submitted, filters: filters, reset: true)
+        if look == .newAndPopular && latest && mode == "popular" && model.error == nil {
+            await newest.load(source, extensions: extensions, mode: "latest", query: "", reset: true)
+        }
+    }
+
+    // MARK: The page up to build 249
+
+    private var classicCatalog: some View {
         ScrollView {
             // Not lazy: only the grid or list inside is. A lazy grid in a lazy stack
             // can come out blank after more titles load.
@@ -165,23 +371,10 @@ struct MangaSourceBrowseView: View {
                             .accessibilityLabel("\(model.mangas.count) titles loaded")
                     }
                     if !filters.isEmpty {
-                        Button("Clear filters") {
-                            filters = []
-                            mode = submitted.isEmpty ? "popular" : "search"
-                        }.font(.subheadline).accessibilityIdentifier("manga-source-clear-filters")
+                        clearFilters
                     }
                 }
-                let items = model.mangas.enumerated().map { IndexedManga(index: $0.offset, manga: $0.element) }
-                let linked = account.connected ? links.linkedTitles(for: account.profile?.id) : []
-                if layout.isGrid {
-                    SeriesGrid(items, collection: .sources, identifier: "manga-source-grid") { item in titleLink(item, linked: linked) { title, saved, linked in
-                        MangaTitleCard(title: title, saved: saved, linked: linked)
-                    } }
-                } else {
-                    SeriesList(items: items, identifier: "manga-source-list") { item in titleLink(item, linked: linked) { title, saved, linked in
-                        MangaTitleRow(title: title, saved: saved, linked: linked, posterWidth: rowCover)
-                    } }
-                }
+                titles
                 paginationFooter
             }.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 16)
                 .background(SeriesScrollTitleObserver { searchFolded = !$0 })
@@ -190,7 +383,7 @@ struct MangaSourceBrowseView: View {
                 SeriesCompactLayoutControl(.sources, identifier: "manga-source-layout", columnsIdentifier: "manga-source-columns")
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { catalogWidth = $0 }
-            .refreshable { await model.load(source, extensions: extensions, mode: mode, query: submitted, filters: filters, reset: true) }
+            .refreshable { await reload() }
     }
     private func search() {
         submitted = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -201,7 +394,7 @@ struct MangaSourceBrowseView: View {
         let manga: SourceManga
         var id: String { manga.id }
     }
-    private func titleLink<Card: View>(_ item: IndexedManga, linked: Set<String>, @ViewBuilder card: (MangaTitleReference, Bool, Bool) -> Card) -> some View {
+    private func titleLink<Card: View>(_ item: IndexedManga, linked: Set<String>, name: String = "manga-title-", @ViewBuilder card: (MangaTitleReference, Bool, Bool) -> Card) -> some View {
         let title = MangaTitleReference(source: source, manga: item.manga)
         // A series is linked through any of its sources, as on its page.
         let isLinked = !linked.isEmpty && (linked.contains(title.id) || reading.linkedSources(of: title.id).contains { linked.contains($0.id) })
@@ -212,7 +405,7 @@ struct MangaSourceBrowseView: View {
                 // While looking for a source to link, a title is only opened.
                 if linkingTo == nil { QuickAddMenu(title: title, request: $quickAdd) { quickMessage = $0 } }
             }
-            .accessibilityIdentifier("manga-title-\(item.index)")
+            .accessibilityIdentifier(name + "\(item.index)")
     }
     private var rowCover: CGFloat { posters.seriesRowWidth(in: catalogWidth - 32, accessible: textSize.isAccessibilitySize) }
     /// The task belongs to a stable footer, not to the button that disappears

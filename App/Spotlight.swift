@@ -360,6 +360,8 @@ struct SpotlightHero<Open: View, Info: View>: View {
     /// Manga and novels only have a cover, which would be soft across the whole
     /// screen: it stands in the picture at its own size. Wide pages always do this.
     var covers = false
+    /// The text brings its own cover, so the picture is only the title's color.
+    var besideText = false
     /// The empty part of the picture, which opens the title.
     @ViewBuilder let open: (SpotlightTitle) -> Open
     @ViewBuilder let info: (SpotlightTitle) -> Info
@@ -486,7 +488,7 @@ struct SpotlightHero<Open: View, Info: View>: View {
         ZStack(alignment: .top) {
             fill
             if let current {
-                SpotlightPicture(artwork: current.artwork, size: CGSize(width: max(1, viewport.width), height: height), plain: stands(current))
+                SpotlightPicture(artwork: current.artwork, size: CGSize(width: max(1, viewport.width), height: height), plain: stands(current) || (besideText && !viewport.isWide && !current.artwork.isAnime))
                     .id(current.id).transition(.opacity)
             }
         }

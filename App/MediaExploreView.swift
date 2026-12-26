@@ -15,6 +15,7 @@ struct MediaExploreView: View {
     @AppStorage(ExplorePageColor.anime) private var animeColor = ""
     @AppStorage(ExplorePageColor.reading) private var readingColor = ""
     @AppStorage(HomePageColor.storageKey) private var takesColor = true
+    @AppStorage(SeasonTilesLook.storageKey) private var seasonLook = ""
     @AppStorage(ReadingPageLook.storageKey) private var readingLook = ""
     @State private var visitedCatalogs = Set<String>()
     @State private var animePage = ExplorePageState()
@@ -112,6 +113,10 @@ struct MediaExploreView: View {
                 Button("Dub filters", systemImage: "mic") { filters = true }
                 Button("Browse seasons", systemImage: "calendar") { seasons = true }
                 Button("Display options", systemImage: "rectangle.grid.2x2") { display = true }
+                if PhoneDesign.isOn {
+                    LookMenu(title: "Season tiles", symbol: "leaf", looks: SeasonTilesLook.allCases, name: \.title,
+                             selection: Binding(get: { SeasonTilesLook(saved: seasonLook) }, set: { seasonLook = $0.rawValue }), identifier: "explore-season-tiles")
+                }
                 if PhoneDesign.isOn { NavigationLink(value: ExploreSearchRoute(scope: .all)) { Label("Search everything", systemImage: "sparkle.magnifyingglass") } }
             }
             Divider()

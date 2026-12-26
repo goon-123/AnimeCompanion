@@ -26,6 +26,9 @@ struct ExploreView: View {
     @State private var selection: String?
     @State private var widgetRefreshID = 0
     @StateObject private var covers = PhoneKindCovers()
+    @StateObject private var seasonCovers = PhoneKindCovers()
+    @AppStorage(SeasonTilesLook.storageKey) private var savedSeasonLook = ""
+    @AppStorage(SeasonTilesLook.shownKey) private var showsSeasonTiles = false
     private var posters = PosterPreferences(.explore)
     /// The iPhone's page has the kinds of shows under its picture, instead of chips.
     private var phone: Bool { PhoneDesign.isOn }
@@ -86,6 +89,7 @@ struct ExploreView: View {
         .task(id: "\(season.label)-\(store.includeAdult)") { await load() }
         .task { await dubs.load(using: store.dubs) }
         .task(id: "\(shown == nil && error == nil)-\(store.includeAdult)") { if phone { await fillCovers() } }
+        .task(id: "\(shown == nil && error == nil)-\(store.includeAdult)-\(showsSeasonTiles)-\(savedSeasonLook)") { await fillSeasonCovers() }
         .refreshable {
             widgetRefreshID += 1
             async let metadata: Void = load(refresh: true)
@@ -192,10 +196,52 @@ struct ExploreView: View {
         Button { dubFilters.selection = DiscoveryPreferences() } label: { SpotlightChip(title: "Clear", symbol: "xmark") }
             .accessibilityLabel("Clear dub filters").accessibilityIdentifier("explore-clear-dub-filters")
     }
-    private var greeting: some View {
-        PhoneGreeting(question: "What will you watch?", kinds: Self.kinds.map(\.kind), covers: covers.covers, identifier: "explore-kind-") { kind in
-            DiscoveryRoute(category: .trending, titleOverride: kind.title, formats: Self.kinds.first { $0.kind.id == kind.id }?.formats ?? [])
-        }.accessibilityElement(children: .contain).accessibilityIdentifier("explore-kinds")
+    private var seasonLook: SeasonTilesLook { SeasonTilesLook(saved: savedSeasonLook) }
+    /// Kinds of shows, and the four seasons a tap away unless they are switched off.
+    @ViewBuilder private var greeting: some View {
+        if seasonLook == .hidden { kindTiles } else {
+            VStack(spacing: 16) {
+                PhoneQuestion(text: "What will you watch?")
+                Picker("Tiles", selection: $showsSeasonTiles) { Text("Kinds").tag(false); Text("Seasons").tag(true) }
+                    .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 260).accessibilityIdentifier("explore-tiles-switch")
+                if showsSeasonTiles {
+                    PhoneSeasonTiles(look: seasonLook, tiles: SeasonTile.around(.current()), covers: seasonCovers.covers, current: currentShows)
+                } else {
+                    PhoneKindGrid(kinds: Self.kinds.map(\.kind), covers: covers.covers, identifier: "explore-kind-", route: { kindRoute($0) })
+                        .accessibilityElement(children: .contain).accessibilityIdentifier("explore-kinds")
+                }
+            }.padding(.horizontal, Spotlight.margin)
+        }
+    }
+    private func kindRoute(_ kind: PhoneKind) -> DiscoveryRoute {
+        DiscoveryRoute(category: .trending, titleOverride: kind.title, formats: Self.kinds.first { $0.kind.id == kind.id }?.formats ?? [])
+    }
+    /// The season that is on, whichever one the page is showing.
+    private var currentShows: [HomeArtwork] {
+        let current = SeasonSelection.current()
+        let response = season == current ? shown : store.exploreCache.remembered(current, includeAdult: store.includeAdult)?.response
+        return Array((response?.media(for: .seasonal) ?? []).filter { store.isVisible($0) }.prefix(3).map(HomeArtwork.anime))
+    }
+    /// A cover for each season tile that shows one: this page has three of the
+    /// seasons already, the one before them is looked up.
+    private func fillSeasonCovers() async {
+        guard phone, showsSeasonTiles, seasonLook == .covers || seasonLook == .currentFirst, shown != nil || error != nil else { return }
+        let store = self.store, tiles = SeasonTile.around(.current())
+        var known: [String: HomeArtwork] = [:]
+        if season == .current() {
+            for (place, category) in [(SeasonTile.Place.now, DiscoveryCategory.seasonal), (.next, .upcoming)] {
+                if let tile = tiles.first(where: { $0.place == place }) { known[tile.id] = shown?.media(for: category).first { store.isVisible($0) }.map(HomeArtwork.anime) }
+            }
+        }
+        await seasonCovers.fill(tiles.map(\.id), key: "\(store.includeAdult)-\(SeasonSelection.current().label)", known: known) { id in
+            guard let tile = tiles.first(where: { $0.id == id }),
+                  let page = try? await store.aniList.browse(DiscoveryFilters(category: .seasonal, selection: tile.selection)) else { return nil }
+            return (page.media ?? []).first { store.isVisible($0) }.map(HomeArtwork.anime)
+        }
+    }
+    private var kindTiles: some View {
+        PhoneGreeting(question: "What will you watch?", kinds: Self.kinds.map(\.kind), covers: covers.covers, identifier: "explore-kind-", route: { kindRoute($0) })
+            .accessibilityElement(children: .contain).accessibilityIdentifier("explore-kinds")
     }
     /// The tiles show titles this page already has. Only a kind it has none of is looked up.
     private func fillCovers() async {

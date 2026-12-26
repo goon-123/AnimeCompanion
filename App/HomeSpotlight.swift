@@ -45,6 +45,8 @@ struct HomeSpotlight: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(HomePageColor.rememberedKey) private var remembered = ""
     @AppStorage(HomeReadingWidget.sourceKey) private var showsSource = true
+    @AppStorage(HomePictureLook.storageKey) private var savedLook = ""
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var selection: String?
     @State private var fresh: [String: Int] = [:]
     @State private var watching: Anime?
@@ -68,6 +70,19 @@ struct HomeSpotlight: View {
         let reads = preferences.pictures.contains(.reading) ? self.reads(preferences.count(for: .reading)) : []
         return (shows + reads).enumerated().sorted { $0.element.date == $1.element.date ? $0.offset < $1.offset : $0.element.date > $1.element.date }.map(\.element)
     }
+    /// A manga or novel cover is too small to fill the screen sharply. Wide pages
+    /// stand it beside the text on their own.
+    private var look: HomePictureLook {
+        let look = HomePictureLook(saved: savedLook)
+        return look == .beside && (viewport.isWide || textSize.isAccessibilitySize) ? .cover : look
+    }
+    private static let besideWidth: CGFloat = 150
+    /// Lower with only covers beside their text, so there is no empty color above them.
+    private func height(_ items: [HomePictureItem]) -> CGFloat {
+        let full = viewport.picture(0.74)
+        guard look == .beside, !items.isEmpty, items.allSatisfy({ !$0.artwork.isAnime }) else { return full }
+        return min(full, viewport.top + Spotlight.header + Self.besideWidth * 1.45 + 172)
+    }
     private var loading: Bool { anime.restoring || books.restoring || reading.loading || extensions.loading }
 
     var body: some View {
@@ -75,12 +90,13 @@ struct HomeSpotlight: View {
         let known = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // The page keeps the color of the last title, even with the picture switched off.
         let colored = selection.flatMap { known[$0] } ?? items.first ?? (shows(1) + reads(1)).max { $0.date < $1.date }
-        let height = viewport.picture(0.74), waits = items.isEmpty && loading && !remembered.isEmpty && !preferences.pictures.isEmpty
+        let height = self.height(items), waits = items.isEmpty && loading && !remembered.isEmpty && !preferences.pictures.isEmpty
         VStack(alignment: .leading, spacing: 0) {
             if !items.isEmpty {
                 SpotlightHero(titles: items.map { SpotlightTitle(id: $0.id, artwork: $0.artwork, title: $0.title) }, viewport: viewport, height: height,
                               fill: fill, identifier: "home-picture", selection: $selection, passed: $passed,
-                              more: SpotlightMore(label: "See all in My Library") { navigation.open(.library) }) { title in
+                              more: SpotlightMore(label: "See all in My Library") { navigation.open(.library) },
+                              covers: look == .cover, besideText: look == .beside) { title in
                     if let item = known[title.id] { seriesLink(item) { Color.clear.contentShape(Rectangle()) }.accessibilityHidden(true) }
                 } info: { title in
                     if let item = known[title.id] { info(item) }
@@ -132,9 +148,15 @@ struct HomeSpotlight: View {
     private func info(_ item: HomePictureItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             seriesLink(item) {
-                VStack(alignment: .leading, spacing: 8) {
-                    SpotlightText(kicker: kicker(item), title: item.title)
-                    Text(facts(item)).font(.subheadline.monospacedDigit()).foregroundStyle(.primary.opacity(0.88)).lineLimit(2)
+                HStack(alignment: .bottom, spacing: 18) {
+                    if look == .beside && !item.artwork.isAnime {
+                        HomeCover(artwork: item.artwork, width: Self.besideWidth, cornerRadius: 14, sharp: true).shadow(color: .black.opacity(0.4), radius: 17, y: 8)
+                            .accessibilityHidden(true)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        SpotlightText(kicker: kicker(item), title: item.title)
+                        Text(facts(item)).font(.subheadline.monospacedDigit()).foregroundStyle(.primary.opacity(0.88)).lineLimit(look == .beside ? 3 : 2)
+                    }
                 }.contentShape(Rectangle())
             }.accessibilityElement(children: .combine).accessibilityHint("Opens the series")
                 .accessibilityIdentifier(identifier(item))

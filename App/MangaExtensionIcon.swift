@@ -6,7 +6,8 @@ struct MangaExtensionIcon: View {
     let entry: MangaExtensionDescriptor
     var size: CGFloat = 44
     var cornerRadius: CGFloat = 10
-    private var pipeline: ArtworkPipeline {
+    private var pipeline: ArtworkPipeline { Self.pipeline(for: entry) }
+    static func pipeline(for entry: MangaExtensionDescriptor) -> ArtworkPipeline {
         #if DEBUG
         if MangaReaderPreview.owns(entry.id) { return MangaReaderPreview.iconPipeline }
         #endif

@@ -5,7 +5,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     // The directory.
     case appearance, reader, library, discovery, sources, storage, accounts
     // Pages inside them.
-    case gridDensity, seriesAppearance, navigation, tabletLayout
+    case gridDensity, seriesAppearance, navigation, tabletLayout, pageDesigns
     case libraryDefaults, watchTracking
     case homeSections, explore, content, community
     case stremio, torrentExtensions, torBox, player, readingExtensions, safari
@@ -27,6 +27,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
         case .seriesAppearance: return "Anime series appearance"
         case .navigation: return "Navigation"
         case .tabletLayout: return "iPhone & iPad view"
+        case .pageDesigns: return "Page designs"
         case .libraryDefaults: return "Library defaults"
         case .watchTracking: return "Watch tracking"
         case .homeSections: return "Home sections"
@@ -52,7 +53,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     public var category: SettingsPage? {
         switch self {
         case .appearance, .reader, .library, .discovery, .sources, .storage, .accounts: return nil
-        case .gridDensity, .seriesAppearance, .navigation, .tabletLayout: return .appearance
+        case .gridDensity, .seriesAppearance, .navigation, .tabletLayout, .pageDesigns: return .appearance
         case .libraryDefaults, .watchTracking: return .library
         case .homeSections, .explore, .content, .community: return .discovery
         case .stremio, .torrentExtensions, .torBox, .player, .readingExtensions, .safari: return .sources
@@ -109,6 +110,9 @@ public enum SettingsIndex {
         .init("iPhone or iPad view", "Use either device's pages on this one", "switch phone tablet layout design style mode", .tabletLayout),
         .init("Manga & Novels page", "The iPhone's or the iPad's", "iphone ipad style design switch explore manga novels page picture formats", .tabletLayout),
         .init("My Library layout", "Shelves or a wall of covers", "iphone ipad style design switch phone tablet", .tabletLayout),
+        .init("Source page", "Source header, clean, new and popular, or the earlier page", "style design switch manga source browse toolbar search layout", .pageDesigns),
+        .init("Season tiles", "Winter, spring, summer and fall on Explore", "style design switch seasons anime kinds colors covers explore tiles", .pageDesigns),
+        .init("Manga on Home's picture", "A sharp cover, a cover beside the text, or full screen", "style design switch blurry spotlight cover novel home picture", .pageDesigns),
         .init("iPad navigation", "At the top or on the left, and side-by-side pages", "tablet sidebar left top split view columns tabs layout", .tabletLayout, tabletOnly: true),
         .init("Anime series appearance", "How anime pages look", "details hero poster banner spotlight artwork layout page", .seriesAppearance),
         // Reader

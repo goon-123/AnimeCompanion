@@ -54,6 +54,7 @@ struct MangaSourceSettingsView: View {
             } footer: {
                 Text("Options are provided by this source. Saved values stay on this device and are available whenever the source runs.")
             }
+            SourcePageLookSection()
             if schema.settings.isEmpty {
                 Section { Text("This source has no configurable options.").foregroundStyle(.secondary) }
             }

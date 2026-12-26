@@ -1,3 +1,40 @@
+## Source page, season tiles and Home's manga covers, each with several designs (0.62.95, build 250)
+
+Everything in builds 227 to 249, plus the changes below. Not on main until it's
+approved.
+
+IPA: being built
+UI tests: after the IPA
+
+- **Source page**: four designs. "Source header" (the default on iPhone) has the source's
+  icon, name, language and last read on its own color, with Filters, Website, Settings and
+  Pin. The search bar stays on screen while scrolling, with covers per row and grid or list
+  beside it. "Clean", "New and popular" and "Earlier page" (as in build 249) are the others.
+  iPad starts with the earlier page and can use any of them.
+- **Season tiles (iPhone, Anime)**: a Kinds / Seasons switch under "What will you watch?".
+  TV shows, Movies, Online and Specials are as they were. Seasons has Winter, Spring, Summer
+  and Fall in season colors, with covers, or with this season first. They can be switched off.
+- **Manga on Home's picture (iPhone)**: the cover stands sharp at its own size, or beside
+  the text. "Full screen" is what build 249 had. Anime still fills the screen.
+- **Page designs**: all three are in Settings, Appearance & layout, "Page designs", and in
+  each page's … menu.
+
+### Checklist
+
+1. iPhone, open a source: icon, name and four round buttons on the source's color. Scroll
+   down: the search bar stops at the top and stays there. Search from there.
+2. While scrolled down, change covers per row and grid or list beside the search.
+3. Source's … menu, Page style: try Clean, New and popular (a row of latest updates, See
+   all) and Earlier page. To leave Earlier page: gear, Page style.
+4. Pin and unpin the source, turn a filter on, and clear it.
+5. Explore, Anime: tap Seasons, then a season. Switch back to Kinds.
+6. Explore's … menu, Season tiles: try With covers, This season first and No season tiles.
+7. Home with a manga on the picture: the cover is sharp. Home's … menu, Manga on the
+   picture: try the other two.
+8. iPad: open a source, gear, Page style: try the new ones there too.
+
+---
+
 ## Tabs for the lists on Manga & Novels, a page style choice, and hold to add in a source (0.62.94, build 249)
 
 Everything in builds 227 to 248, plus the changes below. Not on main until it's
@@ -5,7 +42,7 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51891970002/artifacts/17891165873
 (expires 2027-01-25)
-UI tests: running
+UI tests: stopped for build 250, which has all of this and runs the same tests
 
 - **Manga & Novels (iPhone)**: Trending, New releases, Popular, Top rated, Rising,
   Recently added and Hidden gems are tabs over one set of covers, three across, with a

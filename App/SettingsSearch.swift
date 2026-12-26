@@ -109,6 +109,7 @@ extension SettingsPage {
         case .seriesAppearance: return "rectangle.on.rectangle"
         case .navigation: return "rectangle.bottomthird.inset.filled"
         case .tabletLayout: return "ipad.and.iphone"
+        case .pageDesigns: return "rectangle.3.group"
         case .libraryDefaults: return "list.bullet.rectangle"
         case .watchTracking: return "checkmark.circle"
         case .homeSections: return "house"

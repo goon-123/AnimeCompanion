@@ -122,42 +122,59 @@ struct PhoneGreeting<Route: Hashable>: View {
     let covers: [String: HomeArtwork]
     let identifier: String
     let route: (PhoneKind) -> Route
-    @Environment(\.dynamicTypeSize) private var textSize
     var body: some View {
         VStack(spacing: 18) {
-            Text(question).wideText(28, relativeTo: .title).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: textSize.isAccessibilitySize ? 1 : 2), spacing: 12) {
-                ForEach(kinds) { kind in
-                    NavigationLink(value: route(kind)) { PhoneKindTile(kind: kind, cover: covers[kind.id]) }.buttonStyle(.plain)
-                        .accessibilityLabel(kind.title + ", " + kind.detail)
-                        .accessibilityIdentifier(identifier + kind.id)
-                }
-            }
+            PhoneQuestion(text: question)
+            PhoneKindGrid(kinds: kinds, covers: covers, identifier: identifier, route: route)
         }.padding(.horizontal, Spotlight.margin)
     }
 }
-private struct PhoneKindTile: View {
+struct PhoneQuestion: View {
+    let text: String
+    var body: some View {
+        Text(text).wideText(28, relativeTo: .title).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
+    }
+}
+struct PhoneKindGrid<Route: Hashable>: View {
+    let kinds: [PhoneKind]
+    let covers: [String: HomeArtwork]
+    let identifier: String
+    let route: (PhoneKind) -> Route
+    @Environment(\.dynamicTypeSize) private var textSize
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: textSize.isAccessibilitySize ? 1 : 2), spacing: 12) {
+            ForEach(kinds) { kind in
+                NavigationLink(value: route(kind)) { PhoneKindTile(kind: kind, cover: covers[kind.id]) }.buttonStyle(.plain)
+                    .accessibilityLabel(kind.title + ", " + kind.detail)
+                    .accessibilityIdentifier(identifier + kind.id)
+            }
+        }
+    }
+}
+struct PhoneKindTile: View {
     let kind: PhoneKind
     let cover: HomeArtwork?
+    /// One of three across.
+    var small = false
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: small ? 16 : 18, style: .continuous)
         VStack(alignment: .leading, spacing: 2) {
             Spacer(minLength: 0)
             HStack(spacing: 8) {
                 Text(kind.title).font(.headline.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
-                Image(systemName: "chevron.right").font(.footnote.weight(.bold))
+                if !small { Image(systemName: "chevron.right").font(.footnote.weight(.bold)) }
             }
             Text(kind.detail).font(.footnote).foregroundStyle(.white.opacity(0.86)).lineLimit(1).minimumScaleFactor(0.7)
         }
         .foregroundStyle(.white).shadow(color: .black.opacity(0.5), radius: 3, y: 1)
-        .padding(.horizontal, 14).padding(.vertical, 13).frame(maxWidth: .infinity, minHeight: 112, alignment: .bottomLeading)
+        .padding(.horizontal, small ? 11 : 14).padding(.vertical, small ? 10 : 13).frame(maxWidth: .infinity, minHeight: small ? 92 : 112, alignment: .bottomLeading)
         .background {
             LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black.opacity(0.62), location: 1)], startPoint: .top, endPoint: .bottom)
         }
         .background(alignment: .trailing) {
             if let cover {
-                HomeCover(artwork: cover, width: 86, cornerRadius: 10).rotationEffect(.degrees(12)).offset(x: 14).transition(.opacity)
+                HomeCover(artwork: cover, width: small ? 60 : 86, cornerRadius: small ? 8 : 10).rotationEffect(.degrees(12)).offset(x: small ? 16 : 14, y: small ? -8 : 0).transition(.opacity)
             }
         }
         .background { LinearGradient(colors: [PhoneKind.ground, kind.tint], startPoint: .topLeading, endPoint: .trailing) }

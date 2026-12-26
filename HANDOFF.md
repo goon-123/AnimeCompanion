@@ -1,3 +1,18 @@
+## Source page, season tiles and Home's manga covers, each with several designs (0.62.95, build 250)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- `PageLooks.swift` (Core) has the choices: `SourcePageLook`, `SeasonTilesLook`,
+  `HomePictureLook`. Each keeps the earlier page as a case. None are synced.
+- `MangaSourceBrowseView` has one catalog for each look; `classicCatalog` is the page up to
+  build 249 and only that one folds its search. Shared pieces are in `SourcePageParts.swift`.
+- The header design's search bar lies over the scroll view. `SourceBarGap` reports where it
+  belongs and only `SourceBarHolder` observes that, so scrolling doesn't redraw the catalog.
+- `SeasonTile.around(.current())`: the season that is on, the next and the two before.
+- `SpotlightHero.besideText`: the text brings its own cover, the picture is only color.
+
+---
+
 ## Tabs for the lists on Manga & Novels, a page style choice, and hold to add in a source (0.62.94, build 249)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

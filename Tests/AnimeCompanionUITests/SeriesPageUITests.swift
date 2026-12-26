@@ -65,7 +65,8 @@ final class SeriesPageUITests: XCTestCase {
 
     @MainActor
     func testSourceSearchFoldsOnScrollAndIsKeptOnReturn() {
-        let app = launch(["--ui-manga-pagination"])
+        // The earlier page folds its search. The new ones keep it: see PageDesignsUITests.
+        let app = launch(["--ui-manga-pagination", "-manga.source.look.v1", "classic"])
         openSource(app)
         let field = app.textFields["floating-search-field"], folded = app.buttons["floating-search-open"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)

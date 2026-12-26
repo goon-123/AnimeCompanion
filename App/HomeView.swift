@@ -40,6 +40,7 @@ private struct HomeDashboardView: View {
     @AppStorage(HomePreferences.storageKey) private var sections = ""
     @AppStorage(CommunityDestination.storageKey) private var communitySource = CommunityDestination.aniList.rawValue
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
+    @AppStorage(HomePictureLook.storageKey) private var pictureLook = ""
     @State private var accent: PosterAccent?
     @State private var passed = false
     @State private var hasPicture = false
@@ -190,6 +191,10 @@ private struct HomeDashboardView: View {
                 Button("Add widgets", systemImage: "plus.square.on.square") { pickingWidgets = true }.accessibilityIdentifier("home-actions-gallery")
                 Button("Reading history", systemImage: "clock.arrow.circlepath") { navigation.openReadingHistory() }
                     .accessibilityIdentifier("home-reading-history")
+                if !viewport.isWide {
+                    LookMenu(title: "Manga on the picture", symbol: "book.closed", looks: HomePictureLook.allCases, name: \.title,
+                             selection: Binding(get: { HomePictureLook(saved: pictureLook) }, set: { pictureLook = $0.rawValue }), identifier: "home-picture-look")
+                }
                 Button("Settings", systemImage: "gearshape") { settings = true }
             } label: { SpotlightHeaderIcon(symbol: "ellipsis") }.menuStyle(.button).buttonStyle(.plain)
                 .accessibilityLabel("Home actions").accessibilityIdentifier("home-actions")

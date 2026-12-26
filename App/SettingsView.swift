@@ -106,6 +106,7 @@ private struct SettingsPageContent: View {
         case .seriesAppearance: SeriesAppearanceSettingsView()
         case .navigation: TabCustomizationView()
         case .tabletLayout: TabletLayoutSettingsView()
+        case .pageDesigns: PageDesignsSettingsView()
         case .libraryDefaults: LibraryPreferencesView()
         case .watchTracking: TrackingSettingsView()
         case .homeSections: HomeCustomizationView()
