@@ -65,11 +65,14 @@ final class PageDesignsUITests: XCTestCase {
         seasons.tap()
         for (style, name) in [("With covers", "Covers"), ("This season first", "Current"), ("Season colors", "Colors")] {
             chooseSeasons(style, app)
-            app.revealInContent(winter)
-            for id in ["winter", "spring", "summer", "fall"] { XCTAssertTrue(app.buttons["explore-season-" + id].exists, "\(style) \(id)") }
+            // The lower row is only there once it is near the screen.
+            for id in ["winter", "spring", "summer", "fall"] {
+                let tile = app.buttons["explore-season-" + id]
+                app.revealInContent(tile); XCTAssertTrue(tile.exists, "\(style) \(id)")
+            }
             settle(); capture("Seasons-" + name)
         }
-        winter.tap()
+        app.revealInContent(winter); winter.tap()
         let page = app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH 'Winter'")).firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 15), app.debugDescription)
         page.buttons.firstMatch.tap()
@@ -101,6 +104,7 @@ final class PageDesignsUITests: XCTestCase {
     @MainActor
     func testSettingsHasEveryDesignOnOnePage() {
         let app = launchTour()
+        app.appTab("My Library").tap()
         app.openLibrarySettings()
         app.revealSettingsDestination("settings-page-designs")
         let row = app.buttons["settings-page-designs"]

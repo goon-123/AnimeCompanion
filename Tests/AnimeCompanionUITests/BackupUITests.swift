@@ -60,6 +60,7 @@ final class BackupUITests: XCTestCase {
                                "--ui-classic-explore", "--ui-redesign-preview", "--ui-tour-preview", "--ui-backup-picker"]
         app.launch()
         XCTAssertTrue(app.buttons["home-customize"].waitForExistence(timeout: 30), app.debugDescription)
+        app.appTab("My Library").tap()
         app.openLibrarySettings()
         app.revealSettingsDestination("settings-device-sync")
         app.buttons["settings-device-sync"].tap()
