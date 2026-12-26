@@ -3,8 +3,9 @@
 Everything in builds 227 to 247, plus the changes below. Not on main until it's
 approved.
 
-IPA: building
-UI tests: not run yet
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51885186537/artifacts/17888631061
+(expires 2027-01-25)
+UI tests: running
 
 - **iPad navigation**: at the top again, as it was. Settings has a choice for the left
   side. Everyone starts at the top once; side-by-side pages stay on if they were on.
@@ -44,7 +45,7 @@ approved. iPad's pages look the same.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51878328217/artifacts/17885461122
 (expires 2027-01-25)
-UI tests: not run yet
+UI tests: stopped partway (41 passed, 4 failed: 2 test mistakes, 2 too slow); run again on 248
 
 - **Anime search (iPhone)**: a search field, one Filters button and plain covers, three
   across. The same page is behind every "See all" on Anime.
