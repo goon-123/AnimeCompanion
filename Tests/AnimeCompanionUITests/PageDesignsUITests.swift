@@ -101,6 +101,35 @@ final class PageDesignsUITests: XCTestCase {
         }
     }
 
+    /// The covers of linked titles come from MangaBaka, and so does the page they open.
+    @MainActor
+    func testLinkedMangaOnHomeOpensItsMangaBakaPageAndLeavesNoGap() {
+        let app = launchTour(["--ui-webtoon-preview", "--ui-tracking-preview", "--ui-webtoon-session", UUID().uuidString])
+        // A picture for a show and one beside the text for a book share one height.
+        if XCUIApplication.isPhone {
+            app.buttons["home-actions"].tap()
+            app.tapMenuItem("Manga on the picture"); app.tapMenuItem("Cover beside the text"); settle()
+        }
+        // The last title read is linked; the ones only followed on MangaBaka have its name in their id.
+        let linked = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'home-series-' AND NOT identifier BEGINSWITH 'home-series-mangabaka-'")).firstMatch
+        let covers = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'home-picture-cover-'"))
+        var strips = Set<Int>()
+        for index in 0..<covers.count where !(linked.exists && linked.isHittable) {
+            let cover = covers.element(boundBy: index)
+            if cover.isHittable { cover.tap(); settle(); strips.insert(Int(cover.frame.maxY)) }
+        }
+        XCTAssertLessThanOrEqual(strips.count, 1, "The covers under the picture must stay where they are: \(strips)")
+        XCTAssertTrue(linked.isHittable, app.debugDescription)
+        capture("Home-Linked-Manga")
+        if XCUIApplication.isPhone {
+            // The cover is part of the title's button, and starts just under the header.
+            XCTAssertLessThan(linked.frame.minY - app.buttons["home-actions"].frame.maxY, 60)
+        }
+        linked.tap()
+        XCTAssertTrue(app.buttons["mangabaka-series-cover"].waitForExistence(timeout: 15), app.debugDescription)
+        capture("Home-Linked-Manga-Page")
+    }
+
     @MainActor
     func testSettingsHasEveryDesignOnOnePage() {
         let app = launchTour()
@@ -139,9 +168,9 @@ final class PageDesignsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["manga-title-0"].waitForExistence(timeout: 20), app.debugDescription)
         return app
     }
-    @MainActor private func launchTour() -> XCUIApplication {
+    @MainActor private func launchTour(_ extra: [String] = []) -> XCUIApplication {
         let app = start(["--ui-reset-content-preferences", "--ui-phase2-preview", "--ui-customization-preview", "--ui-unified-preview", "--ui-classic-explore",
-                         "--ui-redesign-preview", "--ui-tour-preview", "--ui-redesign-dark"])
+                         "--ui-redesign-preview", "--ui-tour-preview", "--ui-redesign-dark"] + extra)
         XCTAssertTrue(app.buttons["home-customize"].waitForExistence(timeout: 30), app.debugDescription)
         return app
     }

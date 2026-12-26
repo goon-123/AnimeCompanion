@@ -1,3 +1,37 @@
+## One Explore, and linked manga on Home from MangaBaka (0.62.98, build 253)
+
+Everything in builds 227 to 252, plus the changes below. Not on main until it's
+approved.
+
+IPA: building
+UI tests: not run yet
+
+- **One Explore**: the "Explore design" choice is gone on iPhone and iPad, with its
+  Discovery shelves and Mixed poster grid. Spotlight is the design. The iPhone and iPad
+  page styles for Manga & Novels are still there.
+- **Linked manga on Home**: the picture on top, Continue reading and New chapters show
+  MangaBaka's cover as soon as a title is linked, and tapping it opens its MangaBaka page.
+  Resume still opens the chapter. In Continue reading, hold a linked title for that. The
+  covers are kept on the device, so they are there at launch and offline.
+- **Home on iPhone, "Cover beside the text"**: the cover is larger and the picture is only
+  as tall as it needs, so the empty color above the cover is gone. Anime and manga share
+  one height, so swiping moves nothing else. Longer titles show in full.
+- **Home's header** could keep its solid strip over the picture. It is clear again until
+  the page is scrolled.
+
+### Checklist
+
+1. Explore, "…", and Settings, Discovery & Home, Explore settings: no "Explore design".
+2. Link a Local title you have read to MangaBaka, go to Home: its cover changes.
+3. Tap it in the picture, in Continue reading and in New chapters: the MangaBaka page opens.
+   Resume opens the chapter. A title that isn't linked still opens its source page.
+4. Close AniNext, open it again, also without internet: the MangaBaka covers are still there.
+5. iPhone Home, "Cover beside the text": no empty band above the cover; swipe between anime
+   and manga: both look as before and the page under them stays still.
+6. The same on iPad for 1 to 4.
+
+---
+
 ## Every source syncs, and iPad's Explore, search and source pages (0.62.97, build 252)
 
 Everything in builds 227 to 251, plus the changes below. Not on main until it's

@@ -27,8 +27,8 @@ final class MangaExploreMigrationTests: XCTestCase {
         XCTAssertEqual(reopened, layout)
         XCTAssertFalse(reopened.visible.contains(.catalog(.yourReading)))
     }
-    func testReadingAccessRemainsAvailableInAlternateExploreDesignsOnlyOnce() {
-        for surface in [ExploreSurface.reading, .discovery, .grid] {
+    func testReadingAccessIsOnBothMangaPagesOnlyOnce() {
+        for surface in [ExploreSurface.reading, .phoneReading] {
             let layout = ExplorePreferences(surface: surface)
             XCTAssertEqual(layout.visible.filter { $0 == .catalog(.yourReading) }.count, 1)
         }
@@ -43,7 +43,7 @@ final class MangaExploreMigrationTests: XCTestCase {
         XCTAssertTrue(layout.hidden.contains(.catalog(.genres)))
         XCTAssertEqual(ExplorePreferences(surface: .reading, saved: layout.saved), layout)
         XCTAssertEqual(ExplorePreferences(surface: .reading).visible.filter { $0 == .catalog(.stacks) }.count, 1)
-        for surface in [ExploreSurface.anime, .discovery, .grid] {
+        for surface in [ExploreSurface.anime, .phoneAnime] {
             XCTAssertFalse(ExplorePreferences(surface: surface).order.contains(.catalog(.stacks)))
         }
     }

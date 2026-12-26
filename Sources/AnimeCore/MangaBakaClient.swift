@@ -293,6 +293,18 @@ public actor MangaBakaClient {
         let bytes = try await recommendationDetails(ids: ids)
         return try decode(MBEnvelope<[MangaBakaSeries]>.self, bytes).data
     }
+    /// The same records as MangaBaka sent them, for a copy kept on the device.
+    public func detailRecords(ids: [Int]) async throws -> [Int: Data] {
+        Self.splitRecords(try await recommendationDetails(ids: ids))
+    }
+    static func splitRecords(_ bytes: Data) -> [Int: Data] {
+        let values = (try? JSONSerialization.jsonObject(with: bytes) as? [String: Any])?["data"] as? [[String: Any]] ?? []
+        return values.reduce(into: [:]) { result, value in
+            guard let data = try? JSONSerialization.data(withJSONObject: value), let series = series(from: data) else { return }
+            result[series.id] = data
+        }
+    }
+    public static func series(from record: Data) -> MangaBakaSeries? { try? JSONDecoder().decode(MangaBakaSeries.self, from: record) }
     private func recommendationDetails(ids: [Int]) async throws -> Data {
         let wanted = Set(ids.filter { $0 > 0 }.prefix(24))
         guard !wanted.isEmpty else { return Data(#"{"data":[]}"#.utf8) }

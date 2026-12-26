@@ -1,12 +1,11 @@
 import Foundation
 
 public enum ExploreSurface: String, CaseIterable, Sendable {
-    case anime, discovery, grid, reading
+    case anime, reading
     /// The iPhone's two pages. iPad keeps `anime` and `reading`, and the pins of feeds.
     case phoneAnime, phoneReading
     public var storageKey: String { "explore.layout.\(rawValue).v1" }
-    /// Manga Explore and the layouts that show manga next to anime.
-    public var acceptsFeeds: Bool { self != .anime && !isPhone }
+    public var acceptsFeeds: Bool { self == .reading }
     public var isPhone: Bool { self == .phoneAnime || self == .phoneReading }
     /// Feeds are names inside For you here, not rows of their own.
     public var feedsInForYou: Bool { self == .reading || self == .phoneReading }
@@ -14,12 +13,9 @@ public enum ExploreSurface: String, CaseIterable, Sendable {
     public var shared: ExploreSurface {
         switch self { case .phoneAnime: return .anime; case .phoneReading: return .reading; default: return self }
     }
-    public static let feedSurfaces: [ExploreSurface] = allCases.filter(\.acceptsFeeds)
     public var catalog: [ExploreCatalogRow] {
         switch self {
         case .anime: return [.spotlight, .trending, .topTen, .studios, .animeGenres, .seasonal, .previousSeason, .topAnime, .upcoming]
-        case .discovery: return [.directory, .spotlight, .yourReading, .trending, .topTen, .studios, .animeGenres, .seasonal, .previousSeason, .topAnime, .novels, .manga, .personal, .gems, .upcoming]
-        case .grid: return [.directory, .posterWall, .yourReading, .trending, .topTen, .studios, .animeGenres, .seasonal, .previousSeason, .topAnime]
         case .reading: return [.spotlight, .yourReading, .stacks, .personal, .formats, .genres, .readingTrending, .rising, .gems, .popular, .topReading, .newReleases, .recentlyAdded]
         case .phoneAnime: return [.spotlight, .animeFormats, .topTen, .seasonal, .upcoming, .topAnime, .trending, .previousSeason, .animeGenres, .studios]
         case .phoneReading: return [.formats, .stacks, .yourReading, .personal, .readingTrending, .newReleases, .popular, .topReading, .rising, .recentlyAdded, .gems, .genres]
@@ -44,7 +40,7 @@ public enum ExploreSurface: String, CaseIterable, Sendable {
             var rows = catalog.map(ExploreRow.catalog)
             rows.insert(.widget(.seasonCountdown), at: 4)
             return rows
-        case .discovery, .grid, .phoneReading: return catalog.map(ExploreRow.catalog)
+        case .phoneReading: return catalog.map(ExploreRow.catalog)
         }
     }
     /// Trending stays off until it is asked for: the picture and the Top 10 show
@@ -53,7 +49,7 @@ public enum ExploreSurface: String, CaseIterable, Sendable {
         switch self {
         case .anime: return [.catalog(.trending)]
         case .phoneAnime: return [.catalog(.trending), .catalog(.previousSeason)]
-        case .discovery, .grid, .reading, .phoneReading: return []
+        case .reading, .phoneReading: return []
         }
     }
     public var defaultRows: [ExploreRow] { defaultOrder.filter { !defaultHidden.contains($0) } }
@@ -74,14 +70,14 @@ public enum ExploreSurface: String, CaseIterable, Sendable {
                              "widget.seasonCountdown", "catalog.upcoming", "catalog.studios", "catalog.animeGenres"]
                 && hidden == ["catalog.topTen", "catalog.studios", "catalog.animeGenres"]
         case .reading: return hidden.isEmpty && order == catalog.map { ExploreRow.catalog($0).id }
-        case .discovery, .grid, .phoneAnime, .phoneReading: return false
+        case .phoneAnime, .phoneReading: return false
         }
     }
 }
 
 public enum ExploreCatalogRow: String, CaseIterable, Sendable {
-    case spotlight, directory, trending, seasonal, previousSeason, topAnime, upcoming
-    case novels, manga, personal, gems, posterWall, formats, genres
+    case spotlight, trending, seasonal, previousSeason, topAnime, upcoming
+    case personal, gems, formats, genres
     case readingTrending, rising, popular, topReading, newReleases, recentlyAdded
     case studios, animeGenres, topTen, yourReading, stacks, animeFormats
     public var title: String {
@@ -89,18 +85,14 @@ public enum ExploreCatalogRow: String, CaseIterable, Sendable {
         case .spotlight: return "Picture on top"
         case .yourReading: return "Your sources"
         case .stacks: return "Stacks"
-        case .directory: return "Browse by format"
         case .trending: return "Trending anime"
         case .topTen: return "Top 10 this week"
         case .seasonal: return "This season"
         case .previousSeason: return "Last season"
         case .topAnime: return "Top anime of all time"
         case .upcoming: return "Coming soon"
-        case .novels: return "Novels"
-        case .manga: return "Manga & manhwa"
         case .personal: return "For your next read"
         case .gems: return "Hidden gems"
-        case .posterWall: return "A world of stories"
         case .formats: return "Reading formats"
         case .genres: return "Genres & tags"
         case .readingTrending: return "Trending reads"
@@ -229,8 +221,7 @@ public struct ExplorePreferences: Equatable, Sendable {
         // Add the two reading shortcuts beneath the banner without resetting
         // existing row order, hidden rows, card sizes or widget preferences.
         if surface.catalog.contains(.yourReading), !seen.contains(.catalog(.yourReading)) {
-            let anchor: ExploreRow = surface == .grid ? .catalog(.posterWall) : .catalog(.spotlight)
-            let index = order.firstIndex(of: anchor).map { $0 + 1 } ?? 0
+            let index = order.firstIndex(of: .catalog(.spotlight)).map { $0 + 1 } ?? 0
             order.insert(.catalog(.yourReading), at: index)
             seen.insert(.catalog(.yourReading))
         }
@@ -320,7 +311,7 @@ public struct ExplorePreferences: Equatable, Sendable {
         let row = ExploreRow.feed(id)
         hidden.remove(row)
         guard !order.contains(row) else { return }
-        let anchors: [ExploreRow] = [.catalog(.yourReading), .catalog(.spotlight), .catalog(.posterWall), .catalog(.directory)]
+        let anchors: [ExploreRow] = [.catalog(.yourReading), .catalog(.spotlight)]
         let current = order
         let index = anchors.compactMap { current.firstIndex(of: $0) }.first.map { $0 + 1 } ?? 0
         // After any feeds already pinned there, so a new feed doesn't jump ahead of older ones.

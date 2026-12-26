@@ -133,7 +133,7 @@ public enum SettingsIndex {
         .init("Home sections", "Choose and reorder what Home shows", "widgets dashboard rows start page customize feeds edit size style shortcuts quick access", .homeSections),
         .init("Home columns", "Widgets side by side on wide screens, or one column", "single column two columns ipad grid landscape home layout", .homeSections, .homeColumns, tabletOnly: true),
         .init("Color from the picture", "Home and Explore take the color of the picture on top", "home explore header artwork background gradient colour dynamic banner tint page", .homeSections, .homeHeader),
-        .init("Explore settings", "Explore's design, rows and filters", "discover browse shelves spotlight featured poster rows layout dub filter season", .explore),
+        .init("Explore settings", "Explore's rows and filters", "discover browse shelves spotlight featured poster rows layout dub filter season", .explore),
         .init("Adult anime (18+)", "Show or hide adult anime", "nsfw explicit mature hentai filter content", .content, .adultAnime),
         .init("Manga & novel ratings", "Which content ratings are shown", "nsfw explicit mature erotica pornographic suggestive safe adult filter content", .content, .mangaRatings),
         .init("Show unrated titles", "Titles without a content rating", "unknown rating filter content", .content, .unrated),

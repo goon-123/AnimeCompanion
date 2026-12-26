@@ -1,16 +1,11 @@
 import XCTest
 @testable import AnimeCore
 
-final class ExploreDesignTests: XCTestCase {
+final class ExploreStoryTests: XCTestCase {
     private func book(_ id: Int, format: String = "manga", rating: String? = "safe") throws -> MangaBakaSeries {
         var value: [String: Any] = ["id": id, "title": "Story \(id)", "type": format]
         if let rating { value["content_rating"] = rating }
         return try JSONDecoder().decode(MangaBakaSeries.self, from: JSONSerialization.data(withJSONObject: value))
-    }
-    func testNewAndInvalidPreferencesUseCombinedDiscoveryAndAllChoicesRoundTrip() {
-        XCTAssertEqual(ExploreDesign(preference: nil), .classic)
-        XCTAssertEqual(ExploreDesign(preference: "unknown"), .classic)
-        for design in ExploreDesign.allCases { XCTAssertEqual(ExploreDesign(preference: design.rawValue), design) }
     }
     func testMixedDiscoveryIncludesEachFormatEarlyAndKeepsAdaptationsDistinct() throws {
         let items = ExploreStory.mix(anime: [Anime(id: 1, title: "Adaptation"), Anime(id: 2, title: "Other anime")],

@@ -134,6 +134,10 @@ struct LibraryCustomizationTransport: HTTPTransport {
                 "pagination": ["page": page, "count": MangaTrackingPreview.active ? data.count : all.count, "next": paginated && page == 1 ? "/owned-page-2" as Any : NSNull()]]
         } else if url.path.hasPrefix("/v1/my/library/") { payload = ["data": NSNull()] }
         else if url.path.hasSuffix("/recommendations") { payload = ["results": []] }
+        else if MangaTrackingPreview.active, url.path == "/v1/series/batch" {
+            let ids = (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).compactMap { $0.value.flatMap { Int($0) } }
+            payload = ["data": ids.map(LibraryCustomizationPreview.series)]
+        }
         else if url.path.hasSuffix("/status") { payload = ["cold_start": true, "library_count": 3] }
         else if MangaReaderPreview.detailsActive, url.path.hasSuffix("/series/search") {
             // Finds the entry by its clean name only, like a real catalog.

@@ -377,10 +377,15 @@ struct SpotlightHero<Open: View, Info: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(SeriesArtworkPreferences.bannerKey) private var bannerFallback = false
     @AppStorage(SeriesArtworkPreferences.posterKey) private var posterFallback = false
-    @State private var textHeight: CGFloat = 230
+    /// Of every title's text, so the one swiped to is right from the start.
+    @State private var textHeights: [String: CGFloat] = [:]
+    /// The text is under the header now. The page's own copy can be left wrong
+    /// by a placeholder that was going away while this appeared.
+    @State private var under = false
 
     private var current: SpotlightTitle? { titles.first { $0.id == selection } ?? titles.first }
     private var hasStrip: Bool { titles.count > 1 }
+    private var textHeight: CGFloat { current.flatMap { textHeights[$0.id] } ?? 230 }
     /// From the last button to the picture's lower edge.
     private var below: CGFloat { dots ? 10 : (hasStrip ? 54 : 20) }
     private var change: Animation { Spotlight.change(reduceMotion) }
@@ -413,8 +418,10 @@ struct SpotlightHero<Open: View, Info: View>: View {
         .onGeometryChange(for: Bool.self) { [limit = Spotlight.header + 2 * viewport.top - height + below + textHeight] proxy in
             proxy.frame(in: .global).minY < limit
         } action: { value in
+            under = value
             if passed != value { withAnimation(.easeOut(duration: 0.2)) { passed = value } }
         }
+        .onChange(of: passed) { _, value in if value != under { passed = under } }
         .accessibilityElement(children: .contain).accessibilityIdentifier(identifier)
         // Whatever was watched or read last comes first, and is what shows until
         // another title is chosen.
@@ -431,7 +438,7 @@ struct SpotlightHero<Open: View, Info: View>: View {
                         open(title).frame(maxWidth: .infinity, maxHeight: .infinity)
                         info(title).frame(maxWidth: viewport.isWide && !dots ? (stands(title) ? textWidth : 520) : .infinity, alignment: dots ? .center : .leading)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { value in
-                                if title.id == self.current?.id, abs(value - textHeight) > 1 { withAnimation(change) { textHeight = value } }
+                                if abs(value - (textHeights[title.id] ?? 0)) > 1 { textHeights[title.id] = value }
                             }
                             .padding(.horizontal, viewport.inset)
                     }
@@ -500,7 +507,7 @@ struct SpotlightHero<Open: View, Info: View>: View {
         }
         .frame(width: max(1, viewport.width), height: height, alignment: .top)
         .animation(change, value: current?.id)
-        .overlay { fade }
+        .overlay { fade.animation(change, value: textHeight) }
         .overlay {
             ZStack { if let current, stands(current) { standingCover(current).id(current.id).transition(.opacity) } }.animation(change, value: current?.id)
         }
@@ -653,12 +660,13 @@ struct SpotlightText: View {
     let kicker: String?
     let title: String
     var centered = false
+    var lines = 3
     /// Long titles take a smaller size, so three lines are enough.
     private var size: CGFloat { title.count <= 16 ? 38 : (title.count <= 34 ? 32 : 26) }
     var body: some View {
         VStack(alignment: centered ? .center : .leading, spacing: 5) {
             if let kicker { SpotlightKicker(text: kicker) }
-            Text(title).wideText(size, weight: .black, relativeTo: .largeTitle).lineLimit(3).minimumScaleFactor(0.7)
+            Text(title).wideText(size, weight: .black, relativeTo: .largeTitle).lineLimit(lines).minimumScaleFactor(0.7)
                 .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(centered ? .center : .leading)
         }.dynamicTypeSize(...DynamicTypeSize.accessibility2).frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
     }

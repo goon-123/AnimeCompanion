@@ -156,7 +156,7 @@ private struct DiscoverySettingsView: View {
                     SettingsCategoryLabel(title: "Home sections", detail: "What Home shows, and in what order", symbol: "house", tint: Theme.accent)
                 }.accessibilityIdentifier("settings-home-sections")
                 NavigationLink(value: SettingsRoute(page: .explore)) {
-                    SettingsCategoryLabel(title: "Explore settings", detail: "Design, rows and filters", symbol: "safari", tint: Theme.accent)
+                    SettingsCategoryLabel(title: "Explore settings", detail: "Rows and filters", symbol: "safari", tint: Theme.accent)
                 }.accessibilityIdentifier("settings-explore-design")
             }
             Section {

@@ -79,10 +79,6 @@ final class AppStore: ObservableObject {
         news = NewsPreview.active ? NewsClient(transport: NewsPreviewTransport(), directory: nil) : NewsClient()
         let discoveryPreview = ProcessInfo.processInfo.arguments.contains("--ui-discovery-preview")
         let phaseTwoPreview = ProcessInfo.processInfo.arguments.contains("--ui-phase2-preview")
-        // Older native journeys intentionally exercise the retained Classic UI.
-        if !UnifiedExplorePreview.active && (discoveryPreview || phaseTwoPreview || ProcessInfo.processInfo.arguments.contains("--ui-library-preview")) {
-            UserDefaults.standard.set(ExploreDesign.classic.rawValue, forKey: ExploreDesign.storageKey)
-        }
         if ProcessInfo.processInfo.arguments.contains("--ui-reset-content-preferences"),
            !ProcessInfo.processInfo.arguments.contains("--ui-keep-ipad-layout") {
             UserDefaults.standard.set(TabletLayout.fullWidth.rawValue, forKey: TabletLayout.preferenceKey)
@@ -124,9 +120,6 @@ final class AppStore: ObservableObject {
                     UserDefaults.standard.removeObject(forKey: "\(scope).poster.list.fullHeight.v1")
                 }
             }
-            // `--ui-classic-explore` keeps the classic design with the unified fixtures.
-            let classic = ProcessInfo.processInfo.arguments.contains("--ui-tab-performance") || ProcessInfo.processInfo.arguments.contains("--ui-classic-explore")
-            UserDefaults.standard.set((UnifiedExplorePreview.active && !classic ? ExploreDesign.discover : .classic).rawValue, forKey: ExploreDesign.storageKey)
             UserDefaults.standard.set("list", forKey: "schedule.airing.layout")
             includeAdult = false; automaticallyComplete = true
             mangaBakaContent = .init()

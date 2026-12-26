@@ -3,10 +3,10 @@ import XCTest
 
 final class ExploreLayoutTests: XCTestCase {
     func testPlainAndRankedTrendingKeepIndependentVisibilityOnExploreAndHome() {
-        for surface in [ExploreSurface.anime, .discovery, .grid] {
+        for surface in [ExploreSurface.anime, .phoneAnime] {
             var value = ExplorePreferences(surface: surface)
             // Anime shows the Top 10 and leaves the plain list out until it is asked for.
-            XCTAssertEqual(value.visible.contains(.catalog(.trending)), surface != .anime)
+            XCTAssertFalse(value.visible.contains(.catalog(.trending)))
             XCTAssertTrue(value.visible.contains(.catalog(.topTen)))
             value.setVisible(.catalog(.trending), true)
             value.setVisible(.catalog(.topTen), false)
@@ -22,7 +22,7 @@ final class ExploreLayoutTests: XCTestCase {
         XCTAssertFalse(HomePreferences(saved: home.saved).visible.contains(.trendingAnime))
     }
 
-    func testCollectionSizesPersistIndependentlyAcrossRowsAndExploreDesigns() {
+    func testCollectionSizesPersistIndependentlyAcrossRowsAndPages() {
         var value = ExplorePreferences(surface: .anime)
         XCTAssertEqual(value.cardSize(for: .studios), .small)
         XCTAssertEqual(value.cardSize(for: .animeGenres), .small)
@@ -33,7 +33,7 @@ final class ExploreLayoutTests: XCTestCase {
         XCTAssertEqual(restored.cardSize(for: .studios), .large)
         XCTAssertEqual(restored.cardSize(for: .animeGenres), .medium)
         XCTAssertEqual(restored.cardSize(for: .trending), .small)
-        XCTAssertEqual(ExplorePreferences(surface: .discovery).cardSize(for: .studios), .small)
+        XCTAssertEqual(ExplorePreferences(surface: .phoneAnime).cardSize(for: .studios), .small)
         let malformed = #"{"order":[],"hidden":[],"cardSizes":{"studios":"future","animeGenres":"large","trending":"large"}}"#
         let bounded = ExplorePreferences(surface: .anime, saved: malformed)
         XCTAssertEqual(bounded.cardSize(for: .studios), .small)
@@ -73,17 +73,17 @@ final class ExploreLayoutTests: XCTestCase {
         XCTAssertFalse(restored.visible.contains(.catalog(.trending)))
         XCTAssertEqual(restored, explore)
         XCTAssertEqual(home.saved, homeSaved)
-        XCTAssertFalse(ExplorePreferences(surface: .discovery).hasWidgets)
-        XCTAssertEqual(Set(ExploreSurface.allCases.map(\.storageKey)).count, 6)
+        XCTAssertFalse(ExplorePreferences(surface: .reading).hasWidgets)
+        XCTAssertEqual(Set(ExploreSurface.allCases.map(\.storageKey)).count, 4)
         XCTAssertFalse(ExploreSurface.allCases.map(\.storageKey).contains(HomePreferences.storageKey))
     }
     func testHideAllRetainsAddedWidgetsAndUnhidingDoesNotMoveThemOrOverwriteOptions() {
-        var explore = ExplorePreferences(surface: .discovery)
+        var explore = ExplorePreferences(surface: .phoneReading)
         explore.addWidget(.weekly, copying: HomePreferences())
         explore.move(.widget(.weekly), by: -1)
         let order = explore.order
         explore.setAllVisible(false)
-        var restored = ExplorePreferences(surface: .discovery, saved: explore.saved)
+        var restored = ExplorePreferences(surface: .phoneReading, saved: explore.saved)
         XCTAssertTrue(restored.visible.isEmpty)
         restored.addWidget(.weekly, copying: HomePreferences())
         XCTAssertEqual(restored.order, order)
@@ -119,7 +119,7 @@ final class ExploreLayoutTests: XCTestCase {
     func testHomeShortcutChoicesAreCopiedAndThenStayIndependent() {
         var home = HomePreferences()
         home.setShortcuts([.community, .news])
-        var explore = ExplorePreferences(surface: .grid)
+        var explore = ExplorePreferences(surface: .reading)
         explore.addWidget(.featureLinks, copying: home)
         XCTAssertEqual(explore.widgetOptions.shortcuts, home.shortcuts)
         explore.widgetOptions.setShortcuts([.library, .news])

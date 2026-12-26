@@ -470,8 +470,7 @@ extension XCUIApplication {
             if buttons[id].exists && buttons[id].isHittable { buttons[id].tap(); return }
         }
         options.tap()
-        let labels = ["explore-display-options": "Display options", "explore-dub-filter-toolbar": "Dub filters", "explore-settings": "Settings", "explore-season": "Browse seasons",
-                      "explore-designs": "Explore design"]
+        let labels = ["explore-display-options": "Display options", "explore-dub-filter-toolbar": "Dub filters", "explore-settings": "Settings", "explore-season": "Browse seasons"]
         tapMenuItem(labels[id] ?? id)
     }
     /// A button on iPad's Manga & Novels page; in the "…" menu on iPhone.

@@ -88,7 +88,8 @@ private struct HomeDashboardView: View {
             .task {
                 async let records: Void = reading.load()
                 async let links: Void = sourceLinks.load()
-                _ = await (records, links)
+                async let covers: Void = LinkedSeriesRecords.shared.load()
+                _ = await (records, links, covers)
                 // Look for newer versions of installed sources on launch.
                 await extensions.checkForUpdates()
             }

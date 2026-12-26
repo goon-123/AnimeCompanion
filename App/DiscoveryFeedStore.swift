@@ -30,14 +30,12 @@ enum DiscoveryFeedPins {
         if pinned { value.pinFeed(id) } else { value.unpinFeed(id) }
         defaults.set(value.saved, forKey: HomePreferences.storageKey)
     }
-    /// Manga Explore and both mixed Explore layouts, so the pin follows any design.
     static func setExplore(_ id: UUID, _ pinned: Bool) {
         let defaults = UserDefaults.standard
-        for surface in ExploreSurface.feedSurfaces {
-            var value = ExplorePreferences(surface: surface, saved: defaults.string(forKey: surface.storageKey) ?? "")
-            if pinned { value.pinFeed(id) } else { value.unpinFeed(id) }
-            defaults.set(value.saved, forKey: surface.storageKey)
-        }
+        let key = ExploreSurface.reading.storageKey
+        var value = ExplorePreferences(surface: .reading, saved: defaults.string(forKey: key) ?? "")
+        if pinned { value.pinFeed(id) } else { value.unpinFeed(id) }
+        defaults.set(value.saved, forKey: key)
     }
 }
 

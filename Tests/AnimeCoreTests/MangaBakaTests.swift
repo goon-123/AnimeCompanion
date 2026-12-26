@@ -531,6 +531,17 @@ final class MangaBakaTests: XCTestCase {
         XCTAssertNil(requests[1].value(forHTTPHeaderField: "Authorization")); XCTAssertNil(requests[1].value(forHTTPHeaderField: "X-API-Key"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("catalog.json").path), "Private recommendations and their grouped lookup must stay memory-only")
     }
+    func testRecordsForTheDeviceKeepWhatMangaBakaSentAndReadBack() async throws {
+        let details = #"{"data":[{"id":82,"title":"Second story","content_rating":"safe","cover":{"raw":{"url":"https://covers.example.com/82.jpg"}}},{"title":"No number"},{"id":81,"title":"First story","content_rating":"safe"}]}"#
+        let bytes = Data(details.utf8), found = MangaBakaClient.splitRecords(bytes)
+        XCTAssertEqual(Set(found.keys), [81, 82])
+        // As it is kept: through the snapshot's own coding.
+        let saved = try JSONEncoder().encode(HomeContentSnapshot(found))
+        let back = try JSONDecoder().decode(HomeContentSnapshot<[Int: Data]>.self, from: saved)
+        let series = try XCTUnwrap(back.value[82].flatMap { MangaBakaClient.series(from: $0) })
+        XCTAssertEqual(series.displayTitle, "Second story"); XCTAssertEqual(series.coverURL?.lastPathComponent, "82.jpg")
+        XCTAssertTrue(MangaBakaClient.splitRecords(Data("[]".utf8)).isEmpty)
+    }
     func testLeanRecommendationsFillStatusAndScoreFromTheCatalog() async throws {
         let lean = #"{"results":[{"series_id":81,"title":"First story","content_rating":"safe"}]}"#
         let details = #"{"data":[{"id":81,"title":"First story","content_rating":"safe","status":"hiatus","rating":71.4}]}"#

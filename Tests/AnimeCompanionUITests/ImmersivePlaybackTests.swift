@@ -7,7 +7,6 @@ final class ImmersivePlaybackTests: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
-        // Another test may have left a different Explore design.
         app.launchArguments = ["--ui-reset-content-preferences"]; app.launch()
         XCTAssertTrue(app.waitForExplore(timeout: 20))
         app.openExploreControl("explore-display-options")

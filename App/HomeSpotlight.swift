@@ -18,7 +18,7 @@ enum HomePictureItem: Identifiable {
     var date: Date {
         switch self {
         case .show(let item, _): return item.resume?.updatedAt ?? Date(timeIntervalSince1970: Double(item.entry.updatedAt ?? 0))
-        case .book(.record(let record)): return record.lastReadAt ?? .distantPast
+        case .book(.record(let record, _)): return record.lastReadAt ?? .distantPast
         // Followed on MangaBaka but not read here: after what was opened on this device.
         case .book(.tracked): return .distantPast
         }
@@ -42,6 +42,7 @@ struct HomeSpotlight: View {
     @EnvironmentObject private var links: MangaSourceLinkStore
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var navigation: AppNavigationStore
+    @ObservedObject private var records = LinkedSeriesRecords.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(HomePageColor.rememberedKey) private var remembered = ""
     @AppStorage(HomeReadingWidget.sourceKey) private var showsSource = true
@@ -63,7 +64,7 @@ struct HomeSpotlight: View {
         ContinueWatchingItem.items(entries: anime.watching, playback: playback.progress).prefix(limit).compactMap { item in item.entry.media.map { .show(item, $0) } }
     }
     private func reads(_ limit: Int) -> [HomePictureItem] {
-        HomeReadingItem.items(reading: reading, books: books, links: links, extensions: extensions, anime: anime, limit: limit).map { .book($0) }
+        HomeReadingItem.items(reading: reading, books: books, links: links, extensions: extensions, anime: anime, records: records, limit: limit).map { .book($0) }
     }
     private var items: [HomePictureItem] {
         let shows = preferences.pictures.contains(.watching) ? self.shows(preferences.count(for: .watching)) : []
@@ -76,18 +77,23 @@ struct HomeSpotlight: View {
         let look = HomePictureLook(saved: savedLook)
         return look == .beside && (viewport.isWide || textSize.isAccessibilitySize) ? .cover : look
     }
-    private static let besideWidth: CGFloat = 150
-    /// Lower where covers stand beside the text, so there is no empty color above them.
+    /// As large as leaves the text its half of the page. Covers are drawn from a
+    /// file at least this wide, so they stay sharp.
+    private var besideWidth: CGFloat { min(196, max(150, viewport.width * 0.44)) }
+    /// Only as tall as a cover beside the text needs, so there is no empty color
+    /// above it. One height for shows and books: swiping between them moves
+    /// nothing else on the page.
     private func height(_ items: [HomePictureItem]) -> CGFloat {
         let full = viewport.picture(0.74)
         if viewport.isWide {
             let covers = items.isEmpty ? preferences.pictures.contains(.reading) : items.contains { !$0.artwork.isAnime }
             return covers ? viewport.fittingCover(full) : full
         }
-        guard look == .beside, !items.isEmpty, items.allSatisfy({ !$0.artwork.isAnime }) else { return full }
-        return min(full, viewport.top + Spotlight.header + Self.besideWidth * 1.45 + 172)
+        guard look == .beside, items.contains(where: { !$0.artwork.isAnime }) else { return full }
+        // Under the cover: the progress bar, the buttons and the small covers.
+        return min(full, viewport.top + Spotlight.header + 18 + besideWidth * 1.45 + 84 + (items.count > 1 ? 54 : 20))
     }
-    private var loading: Bool { anime.restoring || books.restoring || reading.loading || extensions.loading }
+    private var loading: Bool { anime.restoring || books.restoring || reading.loading || extensions.loading || links.loading || !records.ready }
 
     var body: some View {
         let items = self.items
@@ -120,6 +126,7 @@ struct HomeSpotlight: View {
         .onChange(of: !items.isEmpty || waits, initial: true) { _, value in hasPicture = value }
         .task(id: colored?.artwork.key) { if let colored { await color(colored, remember: items.first.map { $0.id == colored.id } ?? true) } }
         .task(id: "\(reading.state.revision)-\(items.map(\.id))") { await countNew(items) }
+        .linkedSeriesRecords(items.compactMap { item in if case .book(let book) = item { return book.link?.library.seriesID }; return nil }, api: books.api)
         .task(id: marked?.id) {
             guard marked != nil else { return }
             do { try await Task.sleep(for: .seconds(8)) } catch { return }
@@ -135,17 +142,17 @@ struct HomeSpotlight: View {
     }
     /// Chapter lists can be long, so they are compared off the main thread.
     private func countNew(_ items: [HomePictureItem]) async {
-        let records = items.compactMap { item -> MangaReadingRecord? in if case .book(.record(let record)) = item { return record }; return nil }
+        let records = items.compactMap { item -> MangaReadingRecord? in if case .book(.record(let record, _)) = item { return record }; return nil }
         let counts = await HomeReadingItem.newCounts(records)
         if !Task.isCancelled, counts != fresh { fresh = counts }
     }
 
     // MARK: One title
 
-    @ViewBuilder private func seriesLink<Label: View>(_ item: HomePictureItem, @ViewBuilder label: () -> Label) -> some View {
+    @ViewBuilder private func seriesLink<Label: View>(_ item: HomePictureItem, @ViewBuilder label: @escaping () -> Label) -> some View {
         switch item {
         case .show(_, let show): AnimeLink(id: show.id, preview: show, label: label).buttonStyle(.plain)
-        case .book(.record(let record)): NavigationLink(value: MangaTitleRoute(title: record.title), label: label).buttonStyle(.plain)
+        case .book(.record(let record, let linked)): SavedSeriesLink(title: record.title, link: linked?.link, label: label).buttonStyle(.plain)
         case .book(.tracked(_, let series)): NavigationLink(value: MangaBakaSeriesRoute(series: series), label: label).buttonStyle(.plain)
         }
     }
@@ -154,12 +161,13 @@ struct HomeSpotlight: View {
             seriesLink(item) {
                 HStack(alignment: .bottom, spacing: 18) {
                     if look == .beside && !item.artwork.isAnime {
-                        HomeCover(artwork: item.artwork, width: Self.besideWidth, cornerRadius: 14, sharp: true).shadow(color: .black.opacity(0.4), radius: 17, y: 8)
+                        HomeCover(artwork: item.artwork, width: besideWidth, cornerRadius: 14, sharp: true).shadow(color: .black.opacity(0.4), radius: 17, y: 8)
                             .accessibilityHidden(true)
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        SpotlightText(kicker: kicker(item), title: item.title)
+                        SpotlightText(kicker: kicker(item), title: item.title, lines: look == .beside && !item.artwork.isAnime ? 5 : 3)
                         Text(facts(item)).font(.subheadline.monospacedDigit()).foregroundStyle(.primary.opacity(0.88)).lineLimit(look == .beside ? 3 : 2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }.contentShape(Rectangle())
             }.accessibilityElement(children: .combine).accessibilityHint("Opens the series")
@@ -216,8 +224,8 @@ struct HomeSpotlight: View {
                 .buttonStyle(.plain).disabled(show.status == "NOT_YET_RELEASED")
                 .accessibilityLabel(movie ? "Watch \(show.displayTitle)" : "Continue \(show.displayTitle), episode \(value.episode)")
                 .accessibilityHint("Choose a stream and open it in your video player").accessibilityIdentifier("home-watch-\(show.id)")
-        case .book(.record(let record)):
-            let book = HomeReadingItem.record(record)
+        case .book(.record(let record, let linked)):
+            let book = HomeReadingItem.record(record, linked)
             NavigationLink(value: MangaTitleRoute(title: record.title, resume: true)) {
                 SpotlightPill(title: book.finished ? "Read next" : (book.started ? "Resume" : "Start reading"), symbol: "book.fill")
             }.buttonStyle(.plain).accessibilityLabel("Read \(record.title.manga.title)").accessibilityIdentifier("home-read-" + record.id)
@@ -230,8 +238,8 @@ struct HomeSpotlight: View {
         switch item {
         case .show(let value, let show):
             if anime.isSignedIn { checkButton(item, show.format == "MOVIE" ? "Mark watched" : "Mark episode \(value.episode) watched") }
-        case .book(.record(let record)):
-            let book = HomeReadingItem.record(record)
+        case .book(.record(let record, let linked)):
+            let book = HomeReadingItem.record(record, linked)
             if book.started && !book.finished { checkButton(item, "Mark \(book.chapter) read") }
         case .book(.tracked): EmptyView()
         }
@@ -256,7 +264,7 @@ struct HomeSpotlight: View {
                         catch { marked = Marked(text: error.localizedDescription, undo: nil) }
                     }
                 } catch { marked = Marked(text: error.localizedDescription, undo: nil) }
-            case .book(.record(let record)):
+            case .book(.record(let record, _)):
                 guard let url = record.lastChapterURL, let place = record.position(for: url) else { return }
                 let chapter = SourceMangaChapter(url: url, name: place.chapterName)
                 await reading.mark(record.title, chapter: chapter, read: true)

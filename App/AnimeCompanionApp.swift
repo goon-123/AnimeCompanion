@@ -452,7 +452,6 @@ struct AppTabs: View {
     @StateObject private var dock = CompanionDockPresentation()
     @State private var loadedLayout = false
     @AppStorage("app.mediaSection") private var mediaSection = "anime"
-    @AppStorage(ExploreDesign.storageKey) private var exploreDesign = ExploreDesign.classic.rawValue
     @AppStorage("library.mediaSection") private var librarySection = "all"
     @State private var sidebarSettings = false
     /// Folded, the sidebar keeps its icons, so every area stays one tap away.
@@ -610,7 +609,7 @@ struct AppTabs: View {
     }
     private func paneLayout(_ tab: AppTab) -> TabletLayout {
         switch tab {
-        case .explore: return ExploreDesign(preference: exploreDesign) == .classic && mediaSection != "written" ? navigation.tabletLayout : .fullWidth
+        case .explore: return mediaSection != "written" ? navigation.tabletLayout : .fullWidth
         case .library: return librarySection == "anime" ? navigation.tabletLayout : .fullWidth
         case .schedule: return navigation.tabletLayout
         default: return .fullWidth

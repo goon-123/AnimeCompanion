@@ -1,15 +1,18 @@
 import SwiftUI
 import AnimeCore
 
-/// A series to go back to: one read here, or one only tracked on MangaBaka.
+/// A series to go back to: one read here, with its MangaBaka series when it is
+/// linked, or one only tracked on MangaBaka.
 enum HomeReadingItem: Identifiable {
-    case record(MangaReadingRecord), tracked(MangaBakaLibraryEntry, MangaBakaSeries)
-    var id: String { switch self { case .record(let record): return record.id; case .tracked(let entry, _): return "mangabaka-\(entry.id)" } }
-    var artwork: HomeArtwork { switch self { case .record(let record): return .source(record.title); case .tracked(_, let series): return .series(series) } }
-    var title: String { switch self { case .record(let record): return record.title.manga.title; case .tracked(_, let series): return series.displayTitle } }
-    var source: String { switch self { case .record(let record): return record.title.source.name; case .tracked: return "MangaBaka" } }
+    case record(MangaReadingRecord, HomeBookLink?), tracked(MangaBakaLibraryEntry, MangaBakaSeries)
+    var id: String { switch self { case .record(let record, _): return record.id; case .tracked(let entry, _): return "mangabaka-\(entry.id)" } }
+    var artwork: HomeArtwork { switch self { case .record(let record, let linked): return linked?.series.map(HomeArtwork.series) ?? .source(record.title); case .tracked(_, let series): return .series(series) } }
+    var title: String { switch self { case .record(let record, _): return record.title.manga.title; case .tracked(_, let series): return series.displayTitle } }
+    var source: String { switch self { case .record(let record, _): return record.title.source.name; case .tracked: return "MangaBaka" } }
+    /// Set for a source title whose MangaBaka page opens instead of the source's.
+    var link: MangaSourceLink? { if case .record(_, let linked) = self { return linked?.link }; return nil }
     private var position: MangaReadingPosition? {
-        guard case .record(let record) = self else { return nil }
+        guard case .record(let record, _) = self else { return nil }
         return record.lastChapterURL.flatMap { record.position(for: $0) }
     }
     var chapter: String {
@@ -30,16 +33,20 @@ enum HomeReadingItem: Identifiable {
 
     /// What was read here, latest first, then what is only followed on MangaBaka.
     @MainActor static func items(reading: MangaReadingStore, books: MangaBakaStore, links: MangaSourceLinkStore, extensions: MangaExtensionStore,
-                                 anime: AppStore, limit: Int) -> [HomeReadingItem] {
+                                 anime: AppStore, records: LinkedSeriesRecords, limit: Int) -> [HomeReadingItem] {
+        // Their covers and links together, so none changes a moment after it appears.
+        guard !links.loading, !books.restoring, records.ready else { return [] }
         let recent = HomeRecentReading.records(reading: reading, extensions: extensions, preferences: anime, limit: limit)
-        let resumed = Set(recent.map { $0.title.id })
+        let linked = HomeBookLinks(reading: reading, books: books, links: links, filter: anime.mangaBakaContent, records: records.records)
+        let items = recent.map { HomeReadingItem.record($0, linked.link($0.title)) }
+        let resumed = Set(recent.map { $0.title.id }), opened = Set(items.compactMap { $0.link?.library.seriesID })
         let tracked = books.library.map { books.entries[$0.id] ?? $0 }.lazy.compactMap { entry -> HomeReadingItem? in
             guard ["reading", "rereading"].contains(entry.state), let series = entry.series,
-                  series.isVisible(contentFilter: anime.mangaBakaContent) else { return nil }
+                  series.isVisible(contentFilter: anime.mangaBakaContent), !opened.contains(series.id) else { return nil }
             if let target = books.sourceLinkTarget(for: series), let link = links.link(for: target), resumed.contains(link.title.id) { return nil }
             return .tracked(entry, series)
         }.prefix(max(0, limit - recent.count))
-        return recent.map(HomeReadingItem.record) + Array(tracked)
+        return items + Array(tracked)
     }
     /// Chapters after the last one read, by record. Chapter lists can be long,
     /// so they are compared off the main thread.
@@ -52,7 +59,8 @@ enum HomeReadingItem: Identifiable {
     }
 }
 
-/// Continue reading: opens the chapter and page each series was left on.
+/// Continue reading: opens the chapter and page each series was left on, or the
+/// MangaBaka page of a linked one, which has its chapters and place.
 struct HomeReadingWidget: View {
     static let sourceKey = "home.reading.showsSource.v1"
     @EnvironmentObject private var anime: AppStore
@@ -67,11 +75,12 @@ struct HomeReadingWidget: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(HomeReadingWidget.sourceKey) private var showsSource = true
+    @ObservedObject private var records = LinkedSeriesRecords.shared
     let limit: Int
     @State private var fresh: [String: Int] = [:]
 
     private var items: [HomeReadingItem] {
-        HomeReadingItem.items(reading: reading, books: books, links: sourceLinks, extensions: extensions, anime: anime, limit: limit)
+        HomeReadingItem.items(reading: reading, books: books, links: sourceLinks, extensions: extensions, anime: anime, records: records, limit: limit)
     }
     var body: some View {
         let items = self.items
@@ -81,7 +90,7 @@ struct HomeReadingWidget: View {
                     .accessibilityIdentifier("home-reading-see-history")
             }
             if items.isEmpty {
-                if reading.loading || books.restoring || books.loadingLibrary || (!reading.state.records.isEmpty && extensions.loading) {
+                if reading.loading || sourceLinks.loading || !records.ready || books.restoring || books.loadingLibrary || (!reading.state.records.isEmpty && extensions.loading) {
                     HomeRowPlaceholder(height: visuals.value(104, 144))
                 } else {
                     HomeWidgetEmpty(symbol: "book", title: "Your next chapter is waiting.", detail: "Read from a source to see your saved place here.")
@@ -102,12 +111,19 @@ struct HomeReadingWidget: View {
             }
         }.animation(AppMotion.content(reduceMotion), value: items.map(\.id))
             .task(id: "\(reading.state.revision)-\(items.map(\.id))") { await countNew(items) }
+            .linkedSeriesRecords(items.compactMap { $0.link?.library.seriesID }, api: books.api)
     }
     private func link<Label: View>(_ item: HomeReadingItem, @ViewBuilder label: () -> Label) -> some View {
         Group {
             switch item {
-            case .record(let record):
-                NavigationLink(value: MangaTitleRoute(title: record.title, resume: true), label: label).accessibilityIdentifier("home-read-" + record.id)
+            case .record(let record, let linked):
+                if let linked {
+                    NavigationLink(value: LinkedSeriesRoute(link: linked.link), label: label)
+                        .contextMenu { NavigationLink(value: MangaTitleRoute(title: record.title, resume: true)) { SwiftUI.Label("Continue reading", systemImage: "book.fill") } }
+                        .accessibilityIdentifier("home-read-" + record.id)
+                } else {
+                    NavigationLink(value: MangaTitleRoute(title: record.title, resume: true), label: label).accessibilityIdentifier("home-read-" + record.id)
+                }
             case .tracked(let entry, let series):
                 NavigationLink(value: MangaBakaSeriesRoute(series: series), label: label).accessibilityIdentifier("home-reading-library-\(entry.id)")
             }
@@ -130,7 +146,7 @@ struct HomeReadingWidget: View {
         }
     }
     private func countNew(_ items: [HomeReadingItem]) async {
-        let counts = await HomeReadingItem.newCounts(items.compactMap { item in if case .record(let record) = item { return record }; return nil })
+        let counts = await HomeReadingItem.newCounts(items.compactMap { item in if case .record(let record, _) = item { return record }; return nil })
         if !Task.isCancelled, counts != fresh { fresh = counts }
     }
 }
@@ -178,9 +194,9 @@ private struct HomeReadingFeature: View {
             .background(.black)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)).contentShape(Rectangle())
             .accessibilityElement(children: .combine)
-            .task(id: item.id) {
-                guard case .record(let record) = item else { return }
-                accent = await CoverPalette.shared.color(for: record.title, extensions: extensions)
+            .task(id: item.artwork.key) {
+                guard case .record = item else { return }
+                accent = await SpotlightColor.find(item.artwork, extensions: extensions)
             }
     }
 }
@@ -188,6 +204,9 @@ private struct HomeReadingFeature: View {
 /// Saved series with chapters after the last one read, from lists already on the device.
 struct HomeNewChaptersWidget: View {
     @EnvironmentObject private var anime: AppStore
+    @EnvironmentObject private var books: MangaBakaStore
+    @EnvironmentObject private var sourceLinks: MangaSourceLinkStore
+    @ObservedObject private var records = LinkedSeriesRecords.shared
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var navigation: AppNavigationStore
@@ -205,6 +224,8 @@ struct HomeNewChaptersWidget: View {
     var body: some View {
         let shown = self.shown
         let total = shown.reduce(0) { $0 + $1.count }
+        let links = HomeBookLinks(reading: reading, books: books, links: sourceLinks, filter: anime.mangaBakaContent, records: records.records)
+        let linked = Dictionary(shown.compactMap { item in links.link(item.record.title).map { (item.id, $0) } }, uniquingKeysWith: { first, _ in first })
         VStack(alignment: .leading, spacing: 14) {
             HomeWidgetHeader(title: HomeSection.newChapters.title, detail: total > 0 ? "\(total) to read in your saved series" : nil) {
                 HomeMoreButton(label: "New chapters, see saved series") { navigation.openSavedSeries() }
@@ -214,16 +235,16 @@ struct HomeNewChaptersWidget: View {
                 else { HomeWidgetEmpty(symbol: "checkmark.circle", title: "You're up to date.", detail: "New chapters of saved series you've started appear here after a refresh.") }
             } else if style == .list || textSize.isAccessibilitySize {
                 HomeRows(items: shown) { item in
-                    link(item) {
-                        HomeCompactRow(artwork: .source(item.record.title), title: item.record.title.manga.title, detail: item.record.chapterDigest?.latestName ?? "", note: age(item)) {
+                    link(item, linked[item.id]) {
+                        HomeCompactRow(artwork: artwork(item, linked[item.id]), title: item.record.title.manga.title, detail: item.record.chapterDigest?.latestName ?? "", note: age(item)) {
                             HomePill(text: "\(item.count) new", color: .blue, onArtwork: false)
                         }
                     }
                 }
             } else if style == .grid {
-                LazyVGrid(columns: homeGridColumns(visuals, layout), spacing: 14) { ForEach(shown) { item in link(item) { tile(item, width: nil) } } }
+                LazyVGrid(columns: homeGridColumns(visuals, layout), spacing: 14) { ForEach(shown) { item in link(item, linked[item.id]) { tile(item, linked[item.id], width: nil) } } }
             } else {
-                HomeShelf { ForEach(shown) { item in link(item) { tile(item, width: visuals.poster(layout)) } } }
+                HomeShelf { ForEach(shown) { item in link(item, linked[item.id]) { tile(item, linked[item.id], width: visuals.poster(layout)) } } }
             }
         }.task(id: "\(reading.state.revision)-\(reading.loading)") {
             guard !reading.loading else { return }
@@ -231,15 +252,17 @@ struct HomeNewChaptersWidget: View {
             let found = await Task.detached(priority: .utility) { HomeReadingContent.newChapters(records) }.value
             if !Task.isCancelled { items = found; ready = true }
         }
+        .linkedSeriesRecords(shown.compactMap { linked[$0.id]?.link.library.seriesID }, api: books.api)
     }
     /// "Ch. 41": the count comes first, and a cover is narrow.
     private func shortChapter(_ name: String) -> String { name.hasPrefix("Chapter ") ? "Ch. " + name.dropFirst(8) : name }
     private func age(_ item: HomeNewChapters) -> String? { item.date.map { $0.formatted(.relative(presentation: .named)) } }
-    private func tile(_ item: HomeNewChapters, width: CGFloat?) -> some View {
-        HomePosterTile(artwork: .source(item.record.title), title: item.record.title.manga.title,
+    private func artwork(_ item: HomeNewChapters, _ linked: HomeBookLink?) -> HomeArtwork { linked?.series.map(HomeArtwork.series) ?? .source(item.record.title) }
+    private func tile(_ item: HomeNewChapters, _ linked: HomeBookLink?, width: CGFloat?) -> some View {
+        HomePosterTile(artwork: artwork(item, linked), title: item.record.title.manga.title,
                        detail: ["\(item.count) new", (item.record.chapterDigest?.latestName).map(shortChapter)].compactMap { $0 }.joined(separator: " · "), note: age(item), width: width)
     }
-    private func link<Label: View>(_ item: HomeNewChapters, @ViewBuilder label: () -> Label) -> some View {
-        NavigationLink(value: MangaTitleRoute(title: item.record.title), label: label).buttonStyle(.plain).accessibilityIdentifier("home-new-chapters-" + item.id)
+    private func link<Label: View>(_ item: HomeNewChapters, _ linked: HomeBookLink?, @ViewBuilder label: @escaping () -> Label) -> some View {
+        SavedSeriesLink(title: item.record.title, link: linked?.link, label: label).buttonStyle(.plain).accessibilityIdentifier("home-new-chapters-" + item.id)
     }
 }

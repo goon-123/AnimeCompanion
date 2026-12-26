@@ -25,25 +25,6 @@ struct MangaBakaExploreView: View {
     }
 }
 
-/// The same page opened from another Explore design, under a navigation bar.
-struct MangaBakaExplorePage: View {
-    @State private var page = ExplorePageState()
-    @State private var customizing = false
-    var body: some View {
-        GeometryReader { geometry in
-            MangaBakaExploreView(viewport: SpotlightViewport(geometry), page: $page) { customizing = true }
-        }
-        .toolbar(.visible, for: .navigationBar)
-        .toolbarBackground(page.hasPicture && !page.passed ? .hidden : .automatic, for: .navigationBar)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Customize", systemImage: "slider.horizontal.3") { customizing = true } } }
-        .sheet(isPresented: $customizing) {
-            AppNavigationStack {
-                ExploreCustomizationView(surface: .readingPage).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { customizing = false } } }
-            }
-        }
-    }
-}
-
 private struct MangaBakaExploreContent: View {
     let viewport: SpotlightViewport
     @Binding var page: ExplorePageState
@@ -373,67 +354,6 @@ struct ReadingShelfTabs: View {
                 }
             }.contentMargins(.horizontal, Spotlight.margin, for: .scrollContent).padding(.horizontal, -Spotlight.margin).padding(.vertical, -6)
         }
-    }
-}
-
-// MARK: Picked for you
-
-/// MangaBaka's picks for the connected account, new every week.
-struct MangaBakaPersonalShelf: View {
-    var width: CGFloat = 188
-    @EnvironmentObject private var account: MangaBakaStore
-    @ObservedObject private var details = MangaBakaCatalogDetails.shared
-    @EnvironmentObject private var preferences: AppStore
-    var body: some View {
-        let state = account.recommendationState
-        let items = state.items.map(details.complete).filter { $0.isVisible(contentFilter: preferences.mangaBakaContent) }
-        VStack(alignment: .leading, spacing: 14) {
-            HomeWidgetHeader(title: "For your next read", detail: "Picked for you by MangaBaka. New every week.") {
-                HStack(spacing: 0) {
-                    if state.loading { ProgressView().frame(width: 44, height: 44) }
-                    else {
-                        Button(action: refresh) {
-                            Image(systemName: "arrow.clockwise").font(.body.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 44, height: 44).contentShape(Rectangle())
-                        }.buttonStyle(.plain).accessibilityLabel("Refresh manga recommendations").accessibilityIdentifier("explore-personal-refresh")
-                    }
-                    NavigationLink(value: MangaBakaBrowseRoute(query: .init(shelf: .recommended))) { SpotlightLink(title: "See all") }.buttonStyle(.plain)
-                        .accessibilityLabel("See all picks for you").accessibilityIdentifier("explore-personal-see-all")
-                }
-            }
-            if !items.isEmpty {
-                HomeShelf(spacing: 14) { ForEach(items) { PersonalPick(series: $0, width: width) } }
-            } else if state.loading {
-                HomeShelf(spacing: 14) {
-                    ForEach(0..<4, id: \.self) { _ in RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Spotlight.panel).frame(width: width, height: width * 1.45) }
-                }.allowsHitTesting(false).accessibilityElement(children: .ignore).accessibilityLabel("Loading picks for you")
-            } else if state.error == nil {
-                Text(state.emptyMessage).font(.subheadline).foregroundStyle(.secondary)
-                Link("View recommendations on MangaBaka", destination: URL(string: "https://mangabaka.org/my/recommendations")!).font(.subheadline)
-            }
-            if let error = state.error { NoticeView(message: error, action: refresh) }
-            if let notice = account.recommendationCacheNotice { Text(notice).font(.footnote).foregroundStyle(.orange) }
-        }
-        // Slim picks hidden for an unknown content rating are looked up too.
-        .task(id: state.items.map(\.id)) { account.needDetails(state.items) }
-        .accessibilityElement(children: .contain).accessibilityIdentifier("explore-personal")
-    }
-    private func refresh() { Task { await account.loadRecommendations(contentFilter: preferences.mangaBakaContent, refresh: true) } }
-}
-private struct PersonalPick: View {
-    let series: MangaBakaSeries
-    let width: CGFloat
-    @EnvironmentObject private var account: MangaBakaStore
-    var body: some View {
-        NavigationLink(value: MangaBakaSeriesRoute(series: series)) {
-            VStack(alignment: .leading, spacing: 5) {
-                HomeCover(artwork: .series(series), width: width, cornerRadius: 18)
-                    .overlay(alignment: .topTrailing) { if account.entries[series.id] != nil { SpotlightLibraryMark().padding(9) } }.padding(.bottom, 6)
-                Text(series.displayTitle).font(.callout.weight(.bold)).lineLimit(2)
-                SeriesFacts(series: series)
-                if !series.genres.isEmpty { Text(series.genres.prefix(3).map(\.label).joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
-            }.multilineTextAlignment(.leading).frame(width: width, alignment: .topLeading).foregroundStyle(.primary).contentShape(Rectangle())
-        }.buttonStyle(.plain).contextMenu { SeriesMenu(series: series) }.accessibilityIdentifier("explore-personal-\(series.id)")
-            .onAppear { account.needDetails(series) }
     }
 }
 

@@ -1,3 +1,21 @@
+## One Explore, and linked manga on Home from MangaBaka (0.62.98, build 253)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- `ExploreDesign`, `UnifiedExploreView` and the `.discovery` and `.grid` surfaces are gone.
+  `ExploreStory` and its cards stay for the search through every catalog. The old settings
+  keys are ignored in backups and sync.
+- `HomeReadingItem.record` carries a `HomeBookLink` (`App/LinkedSeriesRecords.swift`). Its
+  series is nil until MangaBaka's record is known, and the source's cover shows until then.
+  A linked title the content settings hide keeps its source page.
+- `LinkedSeriesRecords` keeps up to 60 records in `HomeContentCache` and asks again after a
+  day. Home waits for it, the links and the account before it shows books.
+- `HomeSpotlight.height`: one height for every title whenever a cover stands beside the text.
+- `SpotlightHero` keeps each title's text height, and is the one that knows whether the
+  text is under the header (`under`); the page's `passed` follows it.
+
+---
+
 ## Every source syncs, and iPad's Explore, search and source pages (0.62.97, build 252)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

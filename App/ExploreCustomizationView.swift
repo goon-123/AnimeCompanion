@@ -186,24 +186,22 @@ private struct ExploreWidgetPicker: View {
 
 /// Catalog rows, Home widgets and pinned feeds in the one saved order of a page.
 /// On the anime and the manga page the picture stands above them, and lists next
-/// to each other share one place; the other two designs show every row by itself.
+/// to each other share one place.
 struct ExploreRows<Controls: View, Content: View>: View {
     let surface: ExploreSurface
     @AppStorage private var saved: String
     @Environment(\.exploreWidgetActivation) private var activationID
     let refreshID: Int
     let widgetInset: CGFloat
-    /// Rows with nothing to show right now: they take no space.
-    let unavailable: Set<ExploreCatalogRow>
     let controls: () -> Controls
     let content: ([ExploreCatalogRow]) -> Content
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
     @State private var editor: DiscoveryFeedEditorRequest?
     @State private var width: CGFloat = 0
     /// `controls` stand right under the picture, after a season countdown that is one line there.
-    init(surface: ExploreSurface, refreshID: Int, widgetInset: CGFloat = 0, unavailable: Set<ExploreCatalogRow> = [],
+    init(surface: ExploreSurface, refreshID: Int, widgetInset: CGFloat = 0,
          @ViewBuilder controls: @escaping () -> Controls, @ViewBuilder content: @escaping ([ExploreCatalogRow]) -> Content) {
-        self.surface = surface; self.refreshID = refreshID; self.widgetInset = widgetInset; self.unavailable = unavailable
+        self.surface = surface; self.refreshID = refreshID; self.widgetInset = widgetInset
         self.controls = controls; self.content = content
         _saved = AppStorage(wrappedValue: "", surface.storageKey)
     }
@@ -215,8 +213,7 @@ struct ExploreRows<Controls: View, Content: View>: View {
     private func known(_ feeds: DiscoveryFeeds) -> Set<UUID> { surface.feedsInForYou ? [] : Set(feeds.items.map(\.id)) }
     private func blocks(_ preferences: ExplorePreferences, _ feeds: DiscoveryFeeds) -> [ExploreBlock] {
         let known = self.known(feeds)
-        let blocks = surface.groupsLists ? preferences.blocks(feeds: known) : preferences.visible(feeds: known).filter { !(surface.offersPicture && $0 == .catalog(.spotlight)) }.map { ExploreBlock([$0]) }
-        return unavailable.isEmpty ? blocks : blocks.filter { !$0.rows.allSatisfy { row in if case .catalog(let value) = row { return unavailable.contains(value) }; return false } }
+        return surface.groupsLists ? preferences.blocks(feeds: known) : preferences.visible(feeds: known).filter { !(surface.offersPicture && $0 == .catalog(.spotlight)) }.map { ExploreBlock([$0]) }
     }
     var body: some View {
         let feeds = DiscoveryFeeds(saved: savedFeeds), preferences = self.preferences
@@ -255,7 +252,6 @@ struct ExploreRows<Controls: View, Content: View>: View {
             Button("Move up", systemImage: "arrow.up") { move(block, by: -1) }.disabled(blocks.first == block)
             Button("Move down", systemImage: "arrow.down") { move(block, by: 1) }.disabled(blocks.last == block)
             if let feedID {
-                // A feed is unpinned from every Explore layout at once.
                 Button("Unpin feed", systemImage: "pin.slash") { DiscoveryFeedPins.setExplore(feedID, false) }
             } else if block.rows.count > 1 {
                 Menu("Hide", systemImage: "eye.slash") {

@@ -12,7 +12,6 @@ struct MediaExploreView: View {
     @EnvironmentObject private var reading: MangaBakaStore
     @EnvironmentObject private var navigation: AppNavigationStore
     @AppStorage("app.mediaSection") private var mode = "anime"
-    @AppStorage(ExploreDesign.storageKey) private var designValue = ExploreDesign.classic.rawValue
     @AppStorage(ExplorePageColor.anime) private var animeColor = ""
     @AppStorage(ExplorePageColor.reading) private var readingColor = ""
     @AppStorage(HomePageColor.storageKey) private var takesColor = true
@@ -21,29 +20,20 @@ struct MediaExploreView: View {
     @State private var visitedCatalogs = Set<String>()
     @State private var animePage = ExplorePageState()
     @State private var readingPage = ExplorePageState()
-    @State private var designs = false
     @State private var customizing = false
     @State private var settings = false
     @State private var ratings = false
     @State private var seasons = false
     @State private var filters = false
     @State private var display = false
-    private var design: ExploreDesign { ExploreDesign(preference: designValue) }
     private var written: Bool { mode == "written" }
     private var phoneReading: Bool { PhoneDesign.phoneReading(readingLook) }
 
     var body: some View {
-        Group {
-            if design == .classic { catalogs }
-            else {
-                UnifiedExploreView(design: design, designs: $designs).id(design.rawValue)
-                    .overlay(alignment: .bottomTrailing) { floatingSearch.padding(.trailing, 18).padding(.bottom, 16) }
-            }
-        }
+        catalogs
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background.ignoresSafeArea())
-        .task(id: "\(design.rawValue)-\(preferences.mangaBakaContent.saved)", priority: .utility) {
-            guard design == .classic else { return }
+        .task(id: preferences.mangaBakaContent.saved, priority: .utility) {
             do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
             await preferences.readingExplore.load(api: reading.api, contentFilter: preferences.mangaBakaContent)
         }
@@ -55,9 +45,6 @@ struct MediaExploreView: View {
         }
         .sheet(isPresented: $ratings) {
             AppNavigationStack { MangaBakaContentSettingsView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { ratings = false } } } }
-        }
-        .sheet(isPresented: $designs) {
-            AppNavigationStack { ExploreDesignSettingsView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { designs = false } } } }
         }
     }
 
@@ -129,15 +116,8 @@ struct MediaExploreView: View {
             }
             Divider()
             Button("Customize Explore", systemImage: "slider.horizontal.3") { customizing = true }
-            Button("Explore design", systemImage: "rectangle.3.group") { designs = true }.accessibilityIdentifier("explore-designs")
             Button("Settings", systemImage: "gearshape") { settings = true }
         } label: { SpotlightHeaderIcon(symbol: "ellipsis") }.menuStyle(.button).buttonStyle(.plain).accessibilityLabel("Explore options").accessibilityIdentifier("explore-customize")
-    }
-    private var floatingSearch: some View {
-        NavigationLink(value: ExploreSearchRoute(scope: .catalogs)) {
-            Image(systemName: "magnifyingglass").font(.system(size: 21, weight: .semibold)).frame(width: 48, height: 48)
-                .contentShape(Circle()).floatingHeaderGlass(in: Circle())
-        }.buttonStyle(.plain).accessibilityLabel("Search").accessibilityIdentifier("unified-explore-search")
     }
     private func switchMedia() {
         var transaction = Transaction(animation: nil); transaction.disablesAnimations = true

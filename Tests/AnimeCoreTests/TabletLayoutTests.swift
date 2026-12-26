@@ -62,7 +62,7 @@ final class TabletLayoutTests: XCTestCase {
         page.gatherFeeds([]); XCTAssertFalse(page.visible.contains(.catalog(.personal)))
         page.gatherFeeds([first, second])
         XCTAssertEqual(page.feeds, [first, second]); XCTAssertTrue(page.visible.contains(.catalog(.personal)))
-        XCTAssertTrue(ExploreSurface.reading.feedsInForYou); XCTAssertFalse(ExploreSurface.discovery.feedsInForYou)
+        XCTAssertTrue(ExploreSurface.reading.feedsInForYou); XCTAssertFalse(ExploreSurface.anime.feedsInForYou)
         XCTAssertEqual(ExploreSurface.reading.title(.catalog(.personal)), "For you and feeds")
     }
 }

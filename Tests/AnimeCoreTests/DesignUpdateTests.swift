@@ -11,11 +11,9 @@ final class DesignUpdateTests: XCTestCase {
 
     func testAnEarlierInstallOpensWithTheNewLookOnce() {
         let defaults = defaults()
-        defaults.set(ExploreDesign.posterGrid.rawValue, forKey: ExploreDesign.storageKey)
         defaults.set(SeriesLayoutMode.list.rawValue, forKey: SeriesCollection.libraryAnime.layoutKey)
         defaults.set(SeriesLayoutMode.list.rawValue, forKey: SeriesCollection.sources.layoutKey)
         DesignUpdate.apply(defaults)
-        XCTAssertEqual(ExploreDesign(preference: defaults.string(forKey: ExploreDesign.storageKey)), .classic)
         for collection in SeriesCollection.allCases where collection.isLibrary {
             XCTAssertEqual(defaults.string(forKey: collection.layoutKey), "grid", collection.rawValue)
         }
@@ -25,10 +23,8 @@ final class DesignUpdateTests: XCTestCase {
     func testWhatIsChosenAfterwardsStays() {
         let defaults = defaults()
         DesignUpdate.apply(defaults)
-        defaults.set(ExploreDesign.discover.rawValue, forKey: ExploreDesign.storageKey)
         defaults.set(SeriesLayoutMode.list.rawValue, forKey: SeriesCollection.saved.layoutKey)
         DesignUpdate.apply(defaults)
-        XCTAssertEqual(defaults.string(forKey: ExploreDesign.storageKey), "discover")
         XCTAssertEqual(defaults.string(forKey: SeriesCollection.saved.layoutKey), "list")
     }
 

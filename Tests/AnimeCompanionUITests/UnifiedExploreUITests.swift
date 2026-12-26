@@ -4,7 +4,7 @@ import UIKit
 final class UnifiedExploreUITests: XCTestCase {
     @MainActor func testRelatedMangaAndNovelOpenMangaBakaAndBackReturnsToAnime() {
         let app = launch()
-        app.buttons["unified-explore-search"].tap()
+        app.openStorySearch()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText("harbor\n")
         tap(app.buttons["explore-story-anilist:1"], app)
@@ -24,7 +24,7 @@ final class UnifiedExploreUITests: XCTestCase {
     }
     @MainActor func testUnlinkedAdaptationOffersMangaBakaSearch() {
         let app = launch(extra: ["--ui-related-mangabaka-missing"])
-        app.buttons["unified-explore-search"].tap()
+        app.openStorySearch()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText("harbor\n")
         tap(app.buttons["explore-story-anilist:1"], app)
@@ -63,19 +63,9 @@ final class UnifiedExploreUITests: XCTestCase {
     @MainActor private func tap(_ item: XCUIElement, _ app: XCUIApplication) {
         app.revealInContent(item); XCTAssertTrue(item.isEnabled); item.tap()
     }
-    @MainActor private func chooseDesign(_ value: String, _ app: XCUIApplication) {
-        app.openExploreControl("explore-designs")
-        XCTAssertTrue(app.buttons["explore-design-" + value].waitForExistence(timeout: 10))
-        app.buttons["explore-design-" + value].tap()
-        app.navigationBars["Explore design"].buttons["Done"].tap()
-    }
     @MainActor func testCombinedSearchOpensBothProvidersAndPaginatesIndependently() {
         let app = launch()
-        XCTAssertFalse(app.buttons["explore-media-anime"].exists)
-        let spotlight = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'unified-spotlight' OR label BEGINSWITH 'SPOTLIGHT'")).firstMatch
-        XCTAssertTrue(spotlight.waitForExistence(timeout: 15), app.debugDescription)
-        capture("Unified-Discovery-Home", app)
-        app.buttons["unified-explore-search"].tap()
+        app.openStorySearch()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText("harbor\n")
         XCTAssertTrue(app.buttons["explore-story-anilist:1"].waitForExistence(timeout: 15))
@@ -103,11 +93,8 @@ final class UnifiedExploreUITests: XCTestCase {
             XCUIDevice.shared.orientation = .portrait
         }
     }
-    @MainActor func testAllDesignsAndAiringGridPersistAcrossRelaunch() {
+    @MainActor func testAiringGridPersistsAcrossRelaunch() {
         let app = launch()
-        chooseDesign("posterGrid", app)
-        XCTAssertTrue(app.scrollViews["unified-explore-posterGrid"].waitForExistence(timeout: 10))
-        capture("Unified-Mixed-Poster-Grid", app)
         app.appTab("Airing Now").tap()
         let layout = app.buttons["schedule-airing-layout"]
         app.chooseAiringLayout("Grid")
@@ -127,27 +114,15 @@ final class UnifiedExploreUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["library-airing-status-990102"].exists)
         XCTAssertEqual(app.buttons["schedule-behind-filter"].value as? String, "Behind only")
         app.terminate(); app.launchArguments.removeAll { $0 == "--ui-reset-content-preferences" }; app.launch()
-        XCTAssertTrue(app.scrollViews["unified-explore-posterGrid"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["unified-explore-search"].waitForExistence(timeout: 20))
         app.appTab("Airing Now").tap()
         XCTAssertTrue(layout.waitForExistence(timeout: 15)); XCTAssertEqual(layout.value as? String, "Grid")
         app.chooseAiringLayout("List")
         app.revealInContent(behind); XCTAssertEqual(behind.label, "2 episodes behind")
-        app.appTab("Explore").tap()
-        app.contentSurface.swipeDown()
-        chooseDesign("classic", app)
-        XCTAssertTrue(app.buttons["explore-media-anime"].waitForExistence(timeout: 10))
-        app.buttons["explore-media-written"].tap()
-        XCTAssertTrue(app.buttons[XCUIApplication.isPhone ? "explore-new-feed" : "mangabaka-search"].waitForExistence(timeout: 15))
-        capture("Classic-Explore-Restored", app)
-        app.terminate(); app.launch()
-        XCTAssertTrue(app.buttons["explore-media-written"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.buttons["explore-media-written"].isSelected)
-        chooseDesign("discover", app)
-        XCTAssertTrue(app.buttons["unified-explore-search"].waitForExistence(timeout: 10))
     }
     @MainActor func testReadingOutageKeepsAnimeHomeAndSearchUsable() {
         let app = launch(failedReading: true)
-        app.buttons["unified-explore-search"].tap()
+        app.openStorySearch()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText("harbor\n")
         XCTAssertTrue(app.buttons["explore-story-anilist:1"].waitForExistence(timeout: 15))
@@ -159,7 +134,7 @@ final class UnifiedExploreUITests: XCTestCase {
     }
     @MainActor func testReplacingASearchRejectsLateResultsFromTheOldQuery() {
         let app = launch()
-        app.buttons["unified-explore-search"].tap()
+        app.openStorySearch()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText("slow\n")
         XCTAssertTrue(app.staticTexts["Searching catalogs…"].waitForExistence(timeout: 10))

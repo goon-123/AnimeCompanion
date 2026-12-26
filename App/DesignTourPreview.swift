@@ -276,6 +276,10 @@ struct DesignTourReadingTransport: HTTPTransport {
             return try DesignTourPreview.answer(["results": results], for: request)
         }
         if url.path.contains("/series/search") || url.path.contains("/discover/") { return try DesignTourPreview.answer(DesignTourPreview.discovery(url), for: request) }
+        if url.path == "/v1/series/batch" {
+            let ids = (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).compactMap { $0.value.flatMap { Int($0) } }
+            return try DesignTourPreview.answer(["data": ids.map(DesignTourPreview.series)], for: request)
+        }
         if url.path.hasPrefix("/v1/series/"), let id = Int(url.lastPathComponent) { return try DesignTourPreview.answer(["data": DesignTourPreview.series(id)], for: request) }
         return try await UnifiedReadingPreviewTransport().data(for: request)
     }
