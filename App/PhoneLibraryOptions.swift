@@ -6,6 +6,8 @@ import AnimeCore
 struct PhoneLibraryOptions: View {
     @ObservedObject var page: LibraryPageState
     let section: LibrarySection
+    /// The library has an iPad's width.
+    var regular = false
     @EnvironmentObject private var anime: AppStore
     @EnvironmentObject private var books: MangaBakaStore
     @EnvironmentObject private var extensions: MangaExtensionStore
@@ -14,7 +16,7 @@ struct PhoneLibraryOptions: View {
     var body: some View {
         AppNavigationStack {
             List {
-                PhoneLookOptions(collection: section.collection, page: page).listRowBackground(Theme.surface)
+                PhoneLookOptions(collection: section.collection, page: page, regular: regular).listRowBackground(Theme.surface)
                 Section("Order") { order }.listRowBackground(Theme.surface)
                 if section == .saved { PhoneLocalOptions(page: page).listRowBackground(Theme.surface) }
                 else { Section("Lists") { lists }.listRowBackground(Theme.surface) }
@@ -130,9 +132,9 @@ private struct PhoneLookOptions: View {
     private var posters = PosterPreferences(.library)
     @AppStorage private var saved: String
     @ObservedObject private var widths = SeriesGridWidths.shared
-    init(collection: SeriesCollection, page: LibraryPageState) {
+    init(collection: SeriesCollection, page: LibraryPageState, regular: Bool) {
         self.collection = collection; self.page = page
-        layout = SeriesLayoutChoice(collection); density = SeriesGridDensity(collection, regular: false)
+        layout = SeriesLayoutChoice(collection); density = SeriesGridDensity(collection, regular: regular)
         _saved = AppStorage(wrappedValue: "", CoverDetails.key(collection))
     }
     private var details: CoverDetails { CoverDetails(collection, saved: saved) }
@@ -145,6 +147,10 @@ private struct PhoneLookOptions: View {
     }
     var body: some View {
         Section {
+            Picker("Layout", selection: page.shelves) {
+                Text("Shelves (iPhone)").tag(true)
+                Text("Wall of covers (iPad)").tag(false)
+            }.accessibilityIdentifier("library-look")
             Picker("Show as", selection: layout.binding) {
                 Text("Covers").tag(SeriesLayoutMode.grid)
                 Text("List").tag(SeriesLayoutMode.list)

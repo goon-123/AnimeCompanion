@@ -1,3 +1,23 @@
+## iPhone or iPad view on either device, and iPad's navigation back at the top (0.62.93, build 248)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- Ask `PhoneDesign`, not `UIDevice`, which design to show: `isOn` is the iPhone's, `wide` is
+  iPad's design on an iPad (sidebar, split view, regular columns), `enlarged` is the
+  iPhone's design on an iPad, which runs in a compact width. `isOn` only changes in
+  `refresh()`, from `applyLayoutPreference` when Settings closes; `viewChanges` then builds
+  every page anew.
+- `DeviceView` and `LibraryLook` (Core) aren't synced on purpose.
+- `TabletLayout`'s key is `display.ipad.layout.v2` and its default is `.fullWidth`. An
+  earlier "sidebar" isn't carried over, because it used to be the default.
+- My Library follows `libraryStyle` in the environment, or `PhoneDesign.libraryShelves`.
+- `SpotlightHero` stands a manga or novel cover in front of its color (`stands`) on wide
+  pages, and on narrow ones with `covers`.
+- `ExploreSurface.feedsInForYou`: pinned feeds are still in the saved order, but have no
+  row of their own there.
+
+---
+
 ## Anime search with one Filters page, and a search for each part (0.62.92, build 247)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

@@ -298,7 +298,7 @@ public struct MangaBakaSeries: Decodable, Hashable, Identifiable, Sendable {
     public var coverURL: URL? { [cover?.x350?.value, cover?.x250?.value, cover?.x150?.value, cover?.raw?.value, coverImage].compactMap { $0 }.compactMap(Self.publicURL).first }
     /// Sharp at up to 350 points wide, without the size of the original.
     public var sharpCoverURL: URL? { [cover?.x350?.large, cover?.raw?.value].compactMap { $0 }.compactMap(Self.publicURL).first ?? coverURL }
-    public var fullCoverURL: URL? { [cover?.raw?.value, cover?.x350?.value, cover?.x250?.value, coverImage].compactMap { $0 }.compactMap(Self.publicURL).first }
+    public var fullCoverURL: URL? { [cover?.raw?.value, cover?.x350?.large, cover?.x350?.value, cover?.x250?.value, coverImage].compactMap { $0 }.compactMap(Self.publicURL).first }
     public var searchTitles: [String] {
         var seen = Set<String>()
         return Array(([displayTitle, title, nativeTitle ?? ""] + titles.map(\.title)).filter {

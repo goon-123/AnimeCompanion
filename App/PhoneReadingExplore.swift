@@ -106,6 +106,9 @@ struct PhoneReadingExplore: View {
 
 /// Every source as its icon, the ones read from most first.
 struct PhoneSourcesShelf: View {
+    /// iPad's page also has the search of every source and what was saved from them.
+    var searches = false
+    @EnvironmentObject private var navigation: AppNavigationStore
     @EnvironmentObject private var extensions: MangaExtensionStore
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var preferences: AppStore
@@ -149,6 +152,14 @@ struct PhoneSourcesShelf: View {
                         .background(Spotlight.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }.buttonStyle(.plain).accessibilityIdentifier("explore-add-first-source")
             }
+            if searches {
+                HStack(spacing: 8) {
+                    NavigationLink(value: MangaSearchRoute(titles: [])) { SpotlightChip(title: "Search all sources", symbol: "magnifyingglass") }
+                        .accessibilityHint("Finds a title in every source you installed").accessibilityIdentifier("explore-reading-search")
+                    Button { navigation.openSavedSeries() } label: { SpotlightChip(title: "Saved series", symbol: "bookmark") }
+                        .accessibilityHint("Opens Local in My Library").accessibilityIdentifier("explore-open-saved-library")
+                }.buttonStyle(.plain)
+            }
         }.padding(.horizontal, Spotlight.margin)
             .accessibilityElement(children: .contain).accessibilityIdentifier("explore-your-reading")
             .task {
@@ -174,6 +185,7 @@ struct PhoneForYou: View {
     @State private var chosen: UUID?
     /// "For you" was tapped, although there are no picks without an account.
     @State private var wantsPicks = false
+    var coverWidth: CGFloat = 150
     @Binding var editor: DiscoveryFeedEditorRequest?
     @State private var deleting: DiscoveryFeed?
     private var feeds: [DiscoveryFeed] {
@@ -195,7 +207,7 @@ struct PhoneForYou: View {
             }.padding(.horizontal, Spotlight.margin)
             names(feeds, current: current)
             Group {
-                if let current { PhoneFeedCovers(feed: current).id(current.id) } else { PhonePicks() }
+                if let current { PhoneFeedCovers(feed: current, width: coverWidth).id(current.id) } else { PhonePicks(width: coverWidth) }
             }.padding(.horizontal, Spotlight.margin).padding(.top, 2)
         }
         .onChange(of: feeds.map(\.id)) { old, new in
@@ -260,19 +272,20 @@ struct PhoneForYou: View {
 
 /// The large covers under For you.
 private struct PhoneLargeCovers: View {
-    static let width: CGFloat = 150
+    let width: CGFloat
     let items: [MangaBakaSeries]
     let loading: Bool
     let empty: String
     var body: some View {
-        if !items.isEmpty { HomeShelf { ForEach(items) { SeriesTile(series: $0, large: Self.width).frame(width: Self.width) } } }
-        else if loading { SpotlightShelfPlaceholder(width: Self.width) }
+        if !items.isEmpty { HomeShelf { ForEach(items) { SeriesTile(series: $0, large: width).frame(width: width) } } }
+        else if loading { SpotlightShelfPlaceholder(width: width) }
         else if !empty.isEmpty { Text(empty).font(.subheadline).foregroundStyle(.secondary) }
     }
 }
 
 /// MangaBaka's picks for the connected account, new every week.
 private struct PhonePicks: View {
+    let width: CGFloat
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var preferences: AppStore
     @ObservedObject private var details = MangaBakaCatalogDetails.shared
@@ -281,7 +294,7 @@ private struct PhonePicks: View {
         let state = account.recommendationState
         VStack(alignment: .leading, spacing: 12) {
             if account.connected {
-                PhoneLargeCovers(items: state.items.map(details.complete).filter { $0.isVisible(contentFilter: preferences.mangaBakaContent) },
+                PhoneLargeCovers(width: width, items: state.items.map(details.complete).filter { $0.isVisible(contentFilter: preferences.mangaBakaContent) },
                                  loading: state.loading, empty: state.error == nil ? state.emptyMessage : "")
                 if let error = state.error {
                     NoticeView(message: error) { Task { await account.loadRecommendations(contentFilter: preferences.mangaBakaContent, refresh: true) } }
@@ -304,19 +317,20 @@ private struct PhonePicks: View {
 /// One feed's series.
 private struct PhoneFeedCovers: View {
     let feed: DiscoveryFeed
+    let width: CGFloat
     @EnvironmentObject private var account: MangaBakaStore
     @EnvironmentObject private var preferences: AppStore
     @EnvironmentObject private var reading: MangaReadingStore
     @EnvironmentObject private var links: MangaSourceLinkStore
     @ObservedObject private var details = MangaBakaCatalogDetails.shared
     @ObservedObject private var slot: DiscoveryFeedLoader.Slot
-    init(feed: DiscoveryFeed) { self.feed = feed; _slot = ObservedObject(wrappedValue: DiscoveryFeedLoader.shared.slot(feed.id)) }
+    init(feed: DiscoveryFeed, width: CGFloat) { self.feed = feed; self.width = width; _slot = ObservedObject(wrappedValue: DiscoveryFeedLoader.shared.slot(feed.id)) }
     var body: some View {
         let filter = preferences.mangaBakaContent, state = slot.state
         let library = feed.excludeLibrary ? DiscoveryFeedLibrary.make(account: account, reading: reading, links: links) : DiscoveryLibrary()
         let items = DiscoveryFeedResults.visible((state?.items ?? []).map(details.complete), feed: feed, contentFilter: filter, library: library)
         VStack(alignment: .leading, spacing: 12) {
-            PhoneLargeCovers(items: items, loading: state == nil || state?.loading == true || (state?.updated == nil && state?.error == nil),
+            PhoneLargeCovers(width: width, items: items, loading: state == nil || state?.loading == true || (state?.updated == nil && state?.error == nil),
                              empty: state?.error == nil ? "No series match this feed yet. It fills in as series are added." : "")
             if let error = state?.error {
                 NoticeView(message: error) { Task { await DiscoveryFeedLoader.shared.load(feed, api: account.api, contentFilter: filter, refresh: true) } }

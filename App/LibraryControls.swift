@@ -30,6 +30,12 @@ struct LibraryControls: View {
                     order
                     if section == .saved { SavedFilterControl() }
                     LibraryCoverControl(collection: section.collection)
+                    ControlsGroup(title: "Layout") {
+                        MangaBakaFlowLayout(spacing: 8) {
+                            ControlsChip(title: "Wall of covers (iPad)", selected: true) {}.accessibilityIdentifier("library-look-wall")
+                            ControlsChip(title: "Shelves (iPhone)", selected: false) { page.shelves.wrappedValue = true }.accessibilityIdentifier("library-look-shelves")
+                        }
+                    }
                     LibraryMoreControls(section: section, page: page)
                 }.id(section).padding(.horizontal, Spotlight.margin).padding(.top, 22).padding(.bottom, 34)
                     .frame(maxWidth: 700).frame(maxWidth: .infinity)

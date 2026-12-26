@@ -3,8 +3,8 @@ import XCTest
 
 final class TabletLayoutTests: XCTestCase {
     func testSidebarDefaultRetainsEveryExplicitLegacyLayout() {
-        XCTAssertEqual(TabletLayout(preference: nil), .sidebar)
-        XCTAssertEqual(TabletLayout(preference: "old-or-invalid"), .sidebar)
+        XCTAssertEqual(TabletLayout(preference: nil), .fullWidth)
+        XCTAssertEqual(TabletLayout(preference: "old-or-invalid"), .fullWidth)
         for layout in TabletLayout.allCases { XCTAssertEqual(TabletLayout(preference: layout.rawValue), layout) }
     }
     func testSplitBrowsingGetsMostOfTheWindowWithSensibleBounds() {
@@ -27,5 +27,40 @@ final class TabletLayoutTests: XCTestCase {
         XCTAssertEqual(PosterLayout.columns(requested: 4, availableWidth: 448, minimumWidth: 160), 2)
         XCTAssertEqual(PosterLayout.columns(requested: 4, availableWidth: 680, minimumWidth: 160), 4)
         XCTAssertEqual(PosterLayout.columns(requested: 4, availableWidth: 800), 4)
+    }
+
+    func testNavigationStartsAtTheTopAndOnlySideBySideCarriesOver() throws {
+        let name = "tablet-layout-tests", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.removePersistentDomain(forName: name)
+        XCTAssertEqual(TabletLayout.current(defaults), .fullWidth)
+        defaults.set("sidebar", forKey: "display.ipad.layout")
+        XCTAssertEqual(TabletLayout.current(defaults), .fullWidth)
+        defaults.set("sideBySide", forKey: "display.ipad.layout")
+        XCTAssertEqual(TabletLayout.current(defaults), .sideBySide)
+        defaults.set("sidebar", forKey: TabletLayout.preferenceKey)
+        XCTAssertEqual(TabletLayout.current(defaults), .sidebar)
+    }
+
+    func testEachDeviceStartsWithItsOwnViewAndCanUseTheOther() {
+        XCTAssertEqual(DeviceView(saved: nil, isTablet: true), .tablet)
+        XCTAssertEqual(DeviceView(saved: "junk", isTablet: false), .phone)
+        XCTAssertEqual(DeviceView(saved: "phone", isTablet: true), .phone)
+        XCTAssertEqual(DeviceView(saved: "tablet", isTablet: false), .tablet)
+        XCTAssertTrue(LibraryLook(saved: nil).usesShelves(in: .phone)); XCTAssertFalse(LibraryLook(saved: nil).usesShelves(in: .tablet))
+        XCTAssertTrue(LibraryLook(saved: "shelves").usesShelves(in: .tablet)); XCTAssertFalse(LibraryLook(saved: "wall").usesShelves(in: .phone))
+        for key in [DeviceView.storageKey, LibraryLook.storageKey] { XCTAssertFalse(DeviceSyncPreferences.keys.contains(key), key) }
+        XCTAssertTrue(DeviceSyncPreferences.keys.contains(TabletLayout.preferenceKey))
+    }
+
+    func testFeedsGatherInForYouOnTheIPadsMangaPage() {
+        let first = UUID(), second = UUID()
+        var page = ExplorePreferences(surface: .reading)
+        page.setVisible(.catalog(.personal), false)
+        page.gatherFeeds([]); XCTAssertFalse(page.visible.contains(.catalog(.personal)))
+        page.gatherFeeds([first, second])
+        XCTAssertEqual(page.feeds, [first, second]); XCTAssertTrue(page.visible.contains(.catalog(.personal)))
+        XCTAssertTrue(ExploreSurface.reading.feedsInForYou); XCTAssertFalse(ExploreSurface.discovery.feedsInForYou)
+        XCTAssertEqual(ExploreSurface.reading.title(.catalog(.personal)), "For you and feeds")
     }
 }

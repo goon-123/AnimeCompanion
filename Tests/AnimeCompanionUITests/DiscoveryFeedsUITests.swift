@@ -39,11 +39,11 @@ final class DiscoveryFeedsUITests: XCTestCase {
         let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: name)
         XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 10), .completed)
 
-        // Pinned to Manga Explore, with a shortcut at the top.
+        // Pinned to Manga Explore, as a name inside For you.
         goBack(from: "Most popular", app) // Discovery's title is its sort.
         let shortcut = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Harbor Picks")).firstMatch
-        XCTAssertTrue(shortcut.waitForExistence(timeout: 10), "The feed has a shortcut on Manga Explore\n" + app.debugDescription)
-        if XCUIApplication.isPhone { app.revealInContent(shortcut); shortcut.tap() }
+        XCTAssertTrue(shortcut.waitForExistence(timeout: 10), "The feed is on Manga Explore\n" + app.debugDescription)
+        app.revealInContent(shortcut); shortcut.tap()
         let onExplore = element(app, "discovery-feed-Harbor Picks")
         scroll(app.scrollViews["manga-explore-scroll"], to: onExplore, app)
         capture("Explore", app)

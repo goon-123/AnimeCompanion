@@ -21,7 +21,7 @@ struct PosterPreferences: DynamicProperty {
 
     init(_ scope: DisplayScope) {
         self.scope = scope
-        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        let pad = !PhoneDesign.isOn
         let listKey = "\(scope.rawValue).poster.list"
         let listDefault = PosterLayout.defaultListWidth(isTablet: pad)
         let migrationKey = listKey + ".fullHeight.v1"
@@ -51,7 +51,7 @@ struct PosterPreferences: DynamicProperty {
         PosterLayout.columns(requested: preferredColumns, availableWidth: Double(width), minimumWidth: accessible || split ? 160 : 80)
     }
     func reset() {
-        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        let pad = !PhoneDesign.isOn
         listWidth = PosterLayout.defaultListWidth(isTablet: pad)
         gridWidth = pad ? 360 : 280; shelfWidth = pad ? 150 : 110
         columns = pad ? 4 : 2
@@ -80,7 +80,7 @@ struct DisplayOptionsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section {
-                    LibraryGridSettings(regular: UIDevice.current.userInterfaceIdiom == .pad,
+                    LibraryGridSettings(regular: PhoneDesign.wide,
                                         collections: SeriesCollection.allCases.filter { $0.isLibrary == (preferences.scope == .library) })
                 } header: {
                     Text("Titles per row")

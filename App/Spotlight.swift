@@ -276,6 +276,8 @@ struct SpotlightTitle: Identifiable {
 private struct SpotlightPicture: View {
     let artwork: HomeArtwork
     let size: CGSize
+    /// Only the title's color: its cover stands in front.
+    var plain = false
     @EnvironmentObject private var store: AppStore
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -297,11 +299,10 @@ private struct SpotlightPicture: View {
             (SpotlightColor.remembered(artwork) ?? .fallback).backdrop.color
             if let shown {
                 fill(shown).transition(.opacity)
-            } else if checked || !isAnime { cover.transition(.opacity) }
+            } else if !plain, checked || !artwork.isAnime { cover.transition(.opacity) }
         }.frame(width: size.width, height: size.height, alignment: .top).clipped()
             .task(id: "\(artwork.key)-\(wide)-\(bannerFallback)-\(posterFallback)") { await load() }
     }
-    private var isAnime: Bool { if case .anime = artwork { return true }; return false }
     @ViewBuilder private func fill(_ image: CGImage) -> some View {
         if wide && image.height > image.width { beside }
         else {
@@ -356,6 +357,9 @@ struct SpotlightHero<Open: View, Info: View>: View {
     var more: SpotlightMore? = nil
     /// Dots under a centered text instead of the small covers.
     var dots = false
+    /// Manga and novels only have a cover, which would be soft across the whole
+    /// screen: it stands in the picture at its own size. Wide pages always do this.
+    var covers = false
     /// The empty part of the picture, which opens the title.
     @ViewBuilder let open: (SpotlightTitle) -> Open
     @ViewBuilder let info: (SpotlightTitle) -> Info
@@ -371,6 +375,25 @@ struct SpotlightHero<Open: View, Info: View>: View {
     /// From the last button to the picture's lower edge.
     private var below: CGFloat { dots ? 10 : (hasStrip ? 54 : 20) }
     private var change: Animation { Spotlight.change(reduceMotion) }
+
+    // MARK: A cover in place of a picture
+
+    static func coverWidth(_ viewport: SpotlightViewport) -> CGFloat { min(300, viewport.width * 0.36) }
+    private func stands(_ title: SpotlightTitle) -> Bool { !dots && (covers || viewport.isWide) && !title.artwork.isAnime }
+    /// Beside the text where there is room, otherwise above it.
+    private var coverWidth: CGFloat {
+        let top = viewport.top + Spotlight.header
+        guard viewport.isWide else { return min(viewport.width * 0.6, max(130, (height - top - below - textHeight - 38) / 1.45)) }
+        return min(Self.coverWidth(viewport), max(130, (height - top - below - 16) / 1.45))
+    }
+    private var textWidth: CGFloat { min(520, viewport.width - 2 * viewport.inset - coverWidth - 30) }
+    private func standingCover(_ title: SpotlightTitle) -> some View {
+        let wide = viewport.isWide
+        return HomeCover(artwork: title.artwork, width: coverWidth, cornerRadius: 18, sharp: true)
+            .shadow(color: .black.opacity(0.4), radius: 22, y: 10)
+            .padding(.trailing, wide ? viewport.inset : 0).padding(.bottom, wide ? below : below + textHeight + 22)
+            .frame(width: max(1, viewport.width), height: height, alignment: wide ? .bottomTrailing : .bottom)
+    }
 
     var body: some View {
         let current = self.current
@@ -398,7 +421,7 @@ struct SpotlightHero<Open: View, Info: View>: View {
                     let space = max(200, height - viewport.top - below)
                     VStack(alignment: .leading, spacing: 0) {
                         open(title).frame(maxWidth: .infinity, maxHeight: .infinity)
-                        info(title).frame(maxWidth: viewport.isWide && !dots ? 520 : .infinity, alignment: dots ? .center : .leading)
+                        info(title).frame(maxWidth: viewport.isWide && !dots ? (stands(title) ? textWidth : 520) : .infinity, alignment: dots ? .center : .leading)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { value in
                                 if title.id == self.current?.id, abs(value - textHeight) > 1 { withAnimation(change) { textHeight = value } }
                             }
@@ -406,6 +429,9 @@ struct SpotlightHero<Open: View, Info: View>: View {
                     }
                     .frame(width: max(1, viewport.width), alignment: .leading)
                     .frame(minHeight: space, idealHeight: space, alignment: .bottomLeading)
+                    .overlay(alignment: .bottomTrailing) {
+                        if stands(title), viewport.isWide { open(title).frame(width: coverWidth, height: coverWidth * 1.45).padding(.trailing, viewport.inset) }
+                    }
                     .accessibilityHidden(title.id != current?.id)
                 }
             }.scrollTargetLayout()
@@ -460,13 +486,16 @@ struct SpotlightHero<Open: View, Info: View>: View {
         ZStack(alignment: .top) {
             fill
             if let current {
-                SpotlightPicture(artwork: current.artwork, size: CGSize(width: max(1, viewport.width), height: height))
+                SpotlightPicture(artwork: current.artwork, size: CGSize(width: max(1, viewport.width), height: height), plain: stands(current))
                     .id(current.id).transition(.opacity)
             }
         }
         .frame(width: max(1, viewport.width), height: height, alignment: .top)
         .animation(change, value: current?.id)
         .overlay { fade }
+        .overlay {
+            ZStack { if let current, stands(current) { standingCover(current).id(current.id).transition(.opacity) } }.animation(change, value: current?.id)
+        }
         // Pulling the page down stretches the picture instead of uncovering what is behind it.
         .visualEffect { content, proxy in
             content.scaleEffect(1 + max(0, proxy.frame(in: .global).minY) / max(1, proxy.size.height), anchor: .bottom)

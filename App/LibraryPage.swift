@@ -19,6 +19,8 @@ enum LibraryRequest: Equatable {
     var pending: LibraryRequest?
     /// The part chosen in the controls where switching has to wait for them to close.
     var nextSection: LibrarySection?
+    /// Shelves or the wall of covers, chosen in the controls, which belong to one of them.
+    var nextLook: LibraryLook?
     @Published var query = ""
     @Published var searching = false
     @Published var anime = LibraryStatus(rawValue: LibraryScope.anime.openingStatus())
@@ -44,6 +46,13 @@ enum LibraryRequest: Equatable {
     func endSearch() {
         if !query.isEmpty { query = "" }
         if searching { searching = false }
+    }
+    /// What the library is laid out as. Choosing closes the controls and shows it.
+    var shelves: Binding<Bool> {
+        Binding { PhoneDesign.libraryShelves } set: { shelves in
+            guard shelves != PhoneDesign.libraryShelves else { return }
+            self.nextLook = shelves ? .shelves : .wall; self.controls = false
+        }
     }
     func ask(_ request: LibraryRequest) { pending = request; controls = false }
 }

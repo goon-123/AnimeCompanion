@@ -32,7 +32,7 @@ struct HomeCustomizationView: View {
         guard done != nil, takesColor, let color = PosterAccent(hex: remembered) else { return Theme.background }
         return color.pageTint(dark: scheme == .dark).color
     }
-    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    private var isPad: Bool { !PhoneDesign.isOn }
 
     var body: some View {
         let preferences = self.preferences, feeds = DiscoveryFeeds(saved: savedFeeds)

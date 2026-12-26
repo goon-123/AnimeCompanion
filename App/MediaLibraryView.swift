@@ -16,7 +16,8 @@ enum LibrarySection: String, CaseIterable, Identifiable {
 
 struct MediaLibraryView: View {
     @EnvironmentObject private var navigation: AppNavigationStore
-    var body: some View { LibrarySections(page: navigation.libraryPage).environment(\.libraryStyle, PhoneDesign.isOn ? .shelves : .wall) }
+    @AppStorage(LibraryLook.storageKey) private var look = ""
+    var body: some View { LibrarySections(page: navigation.libraryPage).environment(\.libraryStyle, PhoneDesign.shelves(look) ? .shelves : .wall) }
 }
 
 /// The part being shown, its controls, and what they open.
@@ -31,6 +32,7 @@ struct LibrarySections: View {
     @AppStorage(LibraryScope.combined.defaultStatusKey) private var combinedDefault = LibraryScope.combined.initialStatus
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.stackNavigator) private var navigator
+    @Environment(\.libraryStyle) private var style
     @State private var settings = false
     @State private var sheet: Sheet?
     private enum Sheet: String, Identifiable {
@@ -51,7 +53,7 @@ struct LibrarySections: View {
         .background(Theme.background.ignoresSafeArea())
         .appSettingsSheet(isPresented: $settings)
         .sheet(isPresented: $page.controls, onDismiss: controlsClosed) {
-            if PhoneDesign.isOn { PhoneLibraryOptions(page: page, section: section) }
+            if style != .wall { PhoneLibraryOptions(page: page, section: section, regular: sizeClass == .regular) }
             else { LibraryControls(page: page, section: section, regular: sizeClass == .regular, switchesLater: rebuildsPane) }
         }
         .sheet(item: $sheet) { sheet in
@@ -80,8 +82,12 @@ struct LibrarySections: View {
         .onChange(of: combinedDefault) { _, _ in if fixed == nil { page.combined = CombinedLibraryStatus(rawValue: LibraryScope.combined.openingStatus()) ?? .active } }
     }
     /// Beside a detail pane only Anime keeps two columns, so changing parts builds this page anew.
-    private var rebuildsPane: Bool { UIDevice.current.userInterfaceIdiom == .pad && navigation.tabletLayout == .sideBySide }
+    private var rebuildsPane: Bool { PhoneDesign.wide && navigation.tabletLayout == .sideBySide }
     private func controlsClosed() {
+        if let look = page.nextLook {
+            page.nextLook = nil; page.endSearch()
+            UserDefaults.standard.set(look.rawValue, forKey: LibraryLook.storageKey)
+        }
         if let next = page.nextSection { page.nextSection = nil; mode = next.rawValue }
         if let pending = page.pending { page.pending = nil; page.request = pending }
         if let opens = page.opens {

@@ -26,7 +26,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
         case .gridDensity: return "Grid density"
         case .seriesAppearance: return "Anime series appearance"
         case .navigation: return "Navigation"
-        case .tabletLayout: return "iPad layout"
+        case .tabletLayout: return "iPhone & iPad view"
         case .libraryDefaults: return "Library defaults"
         case .watchTracking: return "Watch tracking"
         case .homeSections: return "Home sections"
@@ -106,7 +106,9 @@ public enum SettingsIndex {
         .init("Background & cards", "The app's background style", "canvas black oled amoled surface theme color colour", .appearance, .theme),
         .init("Grid density", "Titles per row and cover size", "columns grid per row card cover size poster width layout compact density library explore pinch", .gridDensity),
         .init("Navigation", "Choose and reorder the tabs in the dock", "dock tab tabs bar bottom hide reorder order", .navigation),
-        .init("iPad layout", "Sidebar or side-by-side pages", "tablet sidebar split view columns", .tabletLayout, tabletOnly: true),
+        .init("iPhone or iPad view", "Use either device's pages on this one", "switch phone tablet layout design style mode", .tabletLayout),
+        .init("My Library layout", "Shelves or a wall of covers", "iphone ipad style design switch phone tablet", .tabletLayout),
+        .init("iPad navigation", "At the top or on the left, and side-by-side pages", "tablet sidebar left top split view columns tabs layout", .tabletLayout, tabletOnly: true),
         .init("Anime series appearance", "How anime pages look", "details hero poster banner spotlight artwork layout page", .seriesAppearance),
         // Reader
         .init("Page background", "Black, charcoal or paper", "reader colour color white dark theme webtoon manga", .reader, .readerDisplay),

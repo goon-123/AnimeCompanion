@@ -8,6 +8,8 @@ public enum ExploreSurface: String, CaseIterable, Sendable {
     /// Manga Explore and the layouts that show manga next to anime.
     public var acceptsFeeds: Bool { self != .anime && !isPhone }
     public var isPhone: Bool { self == .phoneAnime || self == .phoneReading }
+    /// Feeds are names inside For you here, not rows of their own.
+    public var feedsInForYou: Bool { self == .reading || self == .phoneReading }
     /// The page this one was arranged as before the iPhone had its own.
     public var shared: ExploreSurface {
         switch self { case .phoneAnime: return .anime; case .phoneReading: return .reading; default: return self }
@@ -56,6 +58,7 @@ public enum ExploreSurface: String, CaseIterable, Sendable {
     public var defaultRows: [ExploreRow] { defaultOrder.filter { !defaultHidden.contains($0) } }
     /// What a row is called on this page. The iPhone names its lists like their headings.
     public func title(_ row: ExploreRow) -> String {
+        if self == .reading, row == .catalog(.personal) { return "For you and feeds" }
         guard isPhone, case .catalog(let catalog) = row else { return row.title }
         if let shelf = catalog.readingShelf { return shelf.label }
         return catalog == .personal ? "For you and feeds" : (catalog == .trending ? "Trending this week" : row.title)
@@ -311,6 +314,11 @@ public struct ExplorePreferences: Equatable, Sendable {
         var position = index
         while position < order.count, order[position].feedID != nil { position += 1 }
         order.insert(row, at: position)
+    }
+    /// Puts every feed inside For you, which then has to be on the page.
+    public mutating func gatherFeeds(_ ids: [UUID]) {
+        ids.forEach { pinFeed($0) }
+        if !feeds.isEmpty, surface.feedsInForYou { setVisible(.catalog(.personal), true) }
     }
     public mutating func unpinFeed(_ id: UUID) { order.removeAll { $0 == .feed(id) }; hidden.remove(.feed(id)) }
     /// Whether one large title opens the page.

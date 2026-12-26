@@ -3,9 +3,34 @@ import UIKit
 import AnimeCore
 
 /// The iPhone has calmer pages of its own for Explore, My Library and Sources.
-/// iPad keeps the ones with room for more.
+/// iPad has the ones with room for more. Settings can turn either on for either device.
 enum PhoneDesign {
-    @MainActor static let isOn = UIDevice.current.userInterfaceIdiom == .phone
+    static let onTablet: Bool = { UIDevice.current.userInterfaceIdiom == .pad }()
+    /// Changes only in `refresh`, so a page never mixes the two.
+    private(set) static var isOn = saved == .phone
+    private static var saved: DeviceView { DeviceView(saved: UserDefaults.standard.string(forKey: DeviceView.storageKey), isTablet: onTablet) }
+    /// iPad's pages on an iPad, with room for a sidebar and side-by-side pages.
+    static var wide: Bool { onTablet && !isOn }
+    /// The iPhone's pages on an iPad, which then lays out like one large iPhone.
+    static var enlarged: Bool { onTablet && isOn }
+    /// Takes up the view chosen in Settings. True when it changed.
+    @MainActor static func refresh() -> Bool {
+        let next = saved == .phone
+        guard next != isOn else { return false }
+        isOn = next; return true
+    }
+    /// My Library has its own choice.
+    static var libraryShelves: Bool { shelves(UserDefaults.standard.string(forKey: LibraryLook.storageKey)) }
+    static func shelves(_ look: String?) -> Bool { LibraryLook(saved: look).usesShelves(in: isOn ? .phone : .tablet) }
+}
+private struct EnlargedPhoneView: ViewModifier {
+    func body(content: Content) -> some View {
+        if PhoneDesign.enlarged { content.environment(\.horizontalSizeClass, .compact) } else { content }
+    }
+}
+extension View {
+    /// iPad then puts its tabs at the bottom and uses the iPhone's sizes.
+    func enlargedPhoneView() -> some View { modifier(EnlargedPhoneView()) }
 }
 extension ExploreSurface {
     /// Where Explore's anime page and its manga page keep their rows on this device.
@@ -13,9 +38,19 @@ extension ExploreSurface {
     @MainActor static var readingPage: Self { PhoneDesign.isOn ? .phoneReading : .reading }
     /// The iPhone's pages used to share iPad's arrangement: what was added or
     /// hidden there comes along once.
-    @MainActor static func startPhonePages() {
-        guard PhoneDesign.isOn else { return }
+    @MainActor static func startPages() {
         let defaults = UserDefaults.standard
+        guard PhoneDesign.isOn else {
+            // iPad's manga page had its feeds in a row of links and as rows. They
+            // are inside For you since build 248; the ones made before go there once.
+            let flag = "explore.reading.feedsInForYou.v1"
+            let feeds = DiscoveryFeeds(saved: defaults.string(forKey: DiscoveryFeeds.storageKey) ?? "").arranged.map(\.id)
+            guard !defaults.bool(forKey: flag), !feeds.isEmpty else { return }
+            var value = ExplorePreferences(surface: .reading, saved: defaults.string(forKey: Self.reading.storageKey) ?? "")
+            value.gatherFeeds(feeds)
+            defaults.set(value.saved, forKey: Self.reading.storageKey); defaults.set(true, forKey: flag)
+            return
+        }
         for surface in [Self.phoneAnime, .phoneReading] where defaults.string(forKey: surface.storageKey) == nil {
             guard let saved = defaults.string(forKey: surface.shared.storageKey), !saved.isEmpty else { continue }
             if let value = ExplorePreferences.phone(surface, from: ExplorePreferences(surface: surface.shared, saved: saved)) { defaults.set(value.saved, forKey: surface.storageKey) }

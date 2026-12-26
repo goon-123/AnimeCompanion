@@ -23,7 +23,7 @@ struct ExploreCustomizationView: View {
     /// The picture has its own place, always on top.
     private var rows: [ExploreRow] {
         let feeds = DiscoveryFeeds(saved: savedFeeds)
-        return preferences.order.filter { row in row.feedID.map { feeds[$0] != nil } ?? !(surface.offersPicture && row == .catalog(.spotlight)) }
+        return preferences.order.filter { row in row.feedID.map { !surface.feedsInForYou && feeds[$0] != nil } ?? !(surface.offersPicture && row == .catalog(.spotlight)) }
     }
     var body: some View {
         List {
@@ -47,7 +47,7 @@ struct ExploreCustomizationView: View {
                     .accessibilityHint("Open the Home widget picker")
             } footer: {
                 Text("Add any Home widget here. Explore keeps its own order, visibility, layouts and preview sizes."
-                     + (surface == .phoneReading ? " Your feeds are inside For you: hold one to edit, copy or hide it." : ""))
+                     + (surface.feedsInForYou ? " Your feeds are inside For you: hold one to edit, copy or hide it." : ""))
             }
             if surface.acceptsFeeds {
                 Section {
@@ -58,7 +58,7 @@ struct ExploreCustomizationView: View {
                             Image(systemName: "chevron.right").font(.caption.weight(.semibold))
                         }.foregroundStyle(Theme.accent).frame(minHeight: 44).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityIdentifier("explore-add-feeds")
-                } footer: { Text("Pinned feeds sit among your rows. Turning one off here unpins it from Explore.") }
+                } footer: { Text(surface.feedsInForYou ? "Choose which feeds are inside For you." : "Pinned feeds sit among your rows. Turning one off here unpins it from Explore.") }
             }
             Section {
                 ForEach(rows) { row in
@@ -211,8 +211,10 @@ struct ExploreRows<Controls: View, Content: View>: View {
     private var widgetOptions: Binding<String> {
         Binding(get: { preferences.widgetOptions.saved }, set: { json in update { $0.widgetOptions = HomePreferences(saved: json) } })
     }
+    /// Feeds with a row of their own.
+    private func known(_ feeds: DiscoveryFeeds) -> Set<UUID> { surface.feedsInForYou ? [] : Set(feeds.items.map(\.id)) }
     private func blocks(_ preferences: ExplorePreferences, _ feeds: DiscoveryFeeds) -> [ExploreBlock] {
-        let known = Set(feeds.items.map(\.id))
+        let known = self.known(feeds)
         let blocks = surface.hasPicture ? preferences.blocks(feeds: known) : preferences.visible(feeds: known).filter { !(surface.offersPicture && $0 == .catalog(.spotlight)) }.map { ExploreBlock([$0]) }
         return unavailable.isEmpty ? blocks : blocks.filter { !$0.rows.allSatisfy { row in if case .catalog(let value) = row { return unavailable.contains(value) }; return false } }
     }
@@ -281,7 +283,7 @@ struct ExploreRows<Controls: View, Content: View>: View {
         }
     }
     private func move(_ block: ExploreBlock, by offset: Int) {
-        let known = Set(DiscoveryFeeds(saved: savedFeeds).items.map(\.id)), paged = surface.hasPicture
+        let known = self.known(DiscoveryFeeds(saved: savedFeeds)), paged = surface.hasPicture
         update { value in
             if paged { value.move(block, by: offset, feeds: known) } else if let row = block.rows.first { value.move(row, by: offset) }
         }
@@ -326,7 +328,7 @@ struct ExploreWidgetSupport: ViewModifier {
     init(surface: ExploreSurface, refreshID: Int) { self.surface = surface; self.refreshID = refreshID; _saved = AppStorage(wrappedValue: "", surface.storageKey) }
     private var hasWidgets: Bool { ExplorePreferences(surface: surface, saved: saved).hasWidgets }
     func body(content: Content) -> some View {
-        content.environment(\.homeVisuals, HomeVisualMetrics(isPad: UIDevice.current.userInterfaceIdiom == .pad,
+        content.environment(\.homeVisuals, HomeVisualMetrics(isPad: !PhoneDesign.isOn,
                     availableWidth: max(0, min(width, 1180) - 40), artworkSize: HomeArtworkSize(rawValue: artworkSize) ?? .large))
             .environment(\.exploreWidgetActivation, activation)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }

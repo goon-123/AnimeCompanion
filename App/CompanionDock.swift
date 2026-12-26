@@ -226,6 +226,8 @@ struct CompanionNativeTabs<Content: View>: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UITabBarController {
         let controller = UITabBarController()
         controller.mode = .tabBar
+        // Tabs at the bottom, as on iPhone, when an iPad shows the iPhone's pages.
+        if PhoneDesign.enlarged { controller.traitOverrides.horizontalSizeClass = .compact }
         controller.delegate = context.coordinator
         controller.view.backgroundColor = UIColor(Theme.background)
         controller.view.tintColor = UIColor(Theme.accent)

@@ -619,7 +619,7 @@ extension XCUIApplication {
         if navigationBars.matching(NSPredicate(format: "identifier IN %@", sheets)).firstMatch.exists {
             return self
         }
-        if navigationBars["iPad layout"].exists { return self }
+        if navigationBars["iPhone & iPad view"].exists { return self }
         let detail = scrollViews["anime-detail-scroll"]
         return detail.exists ? detail : browseSurface
     }

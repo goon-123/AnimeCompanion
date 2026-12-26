@@ -161,13 +161,15 @@ struct DiscoveryFeedManagerView: View {
 struct DiscoveryFeedShortcuts: View {
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
     var inset: CGFloat = 20
+    /// The feeds themselves, where they aren't further down the page.
+    var names = true
     var body: some View {
         let feeds = DiscoveryFeeds(saved: savedFeeds).arranged
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 NavigationLink(value: MangaBakaBrowseRoute(query: .init())) { SpotlightChip(title: "Filters", symbol: "slider.horizontal.3") }
                     .accessibilityLabel("Search MangaBaka with filters").accessibilityIdentifier("mangabaka-search")
-                ForEach(feeds) { feed in
+                ForEach(names ? feeds : []) { feed in
                     NavigationLink(value: DiscoveryFeedRoute(id: feed.id)) { SpotlightChip(title: feed.name, symbol: feed.symbol, tint: feed.accent.color) }
                 }
                 NavigationLink(value: DiscoveryFeedManagerRoute()) {

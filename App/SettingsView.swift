@@ -249,22 +249,45 @@ extension View {
     }
 }
 
+/// Which device's pages the app shows here, how My Library looks, and where
+/// an iPad's navigation stands.
 struct TabletLayoutSettingsView: View {
-    @AppStorage(TabletLayout.preferenceKey) private var layoutValue = TabletLayout.sidebar.rawValue
+    @AppStorage(TabletLayout.preferenceKey) private var layoutValue = TabletLayout.fullWidth.rawValue
+    @AppStorage(DeviceView.storageKey) private var view = ""
+    @AppStorage(LibraryLook.storageKey) private var look = LibraryLook.matching.rawValue
+    private var layout: TabletLayout { TabletLayout(preference: layoutValue) }
+    private var shown: DeviceView { DeviceView(saved: view, isTablet: PhoneDesign.onTablet) }
+    private var device: String { PhoneDesign.onTablet ? "iPad" : "iPhone" }
     var body: some View {
         Form {
             Section {
-                Toggle("Sidebar navigation", isOn: Binding(get: { TabletLayout(preference: layoutValue) == .sidebar },
-                    set: { layoutValue = ($0 ? TabletLayout.sidebar : .fullWidth).rawValue }))
-                    .accessibilityIdentifier("settings-ipad-sidebar")
-                Toggle("Side-by-side browsing", isOn: Binding(get: {
-                    TabletLayout(preference: layoutValue) == .sideBySide
-                }, set: { layoutValue = ($0 ? TabletLayout.sideBySide : .fullWidth).rawValue }))
-                    .accessibilityIdentifier("settings-ipad-split-view")
-            } header: { Text("iPad layout") } footer: {
-                Text("Choose sidebar navigation for quick access to every area. Side-by-side browsing keeps anime results beside details. Turn both off for single-column pages. Compact windows adapt automatically. Changes apply when Settings closes.")
+                Picker("View", selection: Binding(get: { shown }, set: { view = $0.rawValue })) {
+                    Text("iPhone").tag(DeviceView.phone); Text("iPad").tag(DeviceView.tablet)
+                }.pickerStyle(.segmented).accessibilityIdentifier("settings-device-view")
+            } header: { Text("View") } footer: {
+                Text("Home, Explore, My Library, Sources and Anime search look the way they do on that device. Only this \(device) changes, once Settings closes.")
             }
-        }.navigationTitle("iPad layout").navigationBarTitleDisplayMode(.inline)
+            Section {
+                Picker("Layout", selection: Binding(get: { LibraryLook(saved: look) }, set: { look = $0.rawValue })) {
+                    Text("Same as the view").tag(LibraryLook.matching)
+                    Text("Shelves (iPhone)").tag(LibraryLook.shelves)
+                    Text("Wall of covers (iPad)").tag(LibraryLook.wall)
+                }.accessibilityIdentifier("settings-library-look")
+            } header: { Text("My Library") } footer: { Text("Also in My Library's own options.") }
+            if PhoneDesign.onTablet && shown == .tablet {
+                Section {
+                    Picker("Navigation", selection: Binding(get: { layout == .sidebar }, set: { left in
+                        if left != (layout == .sidebar) { layoutValue = (left ? TabletLayout.sidebar : .fullWidth).rawValue }
+                    })) {
+                        Text("Top").tag(false); Text("Left side").tag(true)
+                    }.pickerStyle(.segmented).accessibilityIdentifier("settings-ipad-navigation")
+                    Toggle("Side-by-side browsing", isOn: Binding(get: { layout == .sideBySide }, set: { layoutValue = ($0 ? TabletLayout.sideBySide : .fullWidth).rawValue }))
+                        .accessibilityIdentifier("settings-ipad-split-view")
+                } header: { Text("Navigation") } footer: {
+                    Text("Side-by-side browsing keeps anime results beside details, with the navigation at the top. Narrow windows adapt by themselves. Changes apply when Settings closes.")
+                }
+            }
+        }.navigationTitle(SettingsPage.tabletLayout.title).navigationBarTitleDisplayMode(.inline)
     }
 }
 

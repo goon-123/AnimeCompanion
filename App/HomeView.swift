@@ -9,7 +9,7 @@ struct HomeView: View {
     var body: some View {
         GeometryReader { geometry in
             HomeDashboardView(viewport: SpotlightViewport(geometry))
-                .environment(\.homeVisuals, HomeVisualMetrics(isPad: UIDevice.current.userInterfaceIdiom == .pad,
+                .environment(\.homeVisuals, HomeVisualMetrics(isPad: !PhoneDesign.isOn,
                     availableWidth: max(0, min(geometry.size.width, Self.maximumWidth) - Self.margin * 2),
                     artworkSize: HomeArtworkSize(rawValue: artworkSize) ?? .large))
                 .environment(\.panelFill, Spotlight.panel)
@@ -58,7 +58,7 @@ private struct HomeDashboardView: View {
         !HomeRecentReading.records(reading: reading, extensions: extensions, preferences: anime, limit: 1).isEmpty
     }
     private var columnCount: Int {
-        textSize.isAccessibilitySize || UIDevice.current.userInterfaceIdiom != .pad ? 1 : (HomeColumns(rawValue: columns) ?? .automatic).count(width: Double(visuals.width))
+        textSize.isAccessibilitySize || PhoneDesign.isOn ? 1 : (HomeColumns(rawValue: columns) ?? .automatic).count(width: Double(visuals.width))
     }
     private var fill: Color {
         guard takesColor, let color = accent ?? PosterAccent(hex: remembered) else { return Theme.background }

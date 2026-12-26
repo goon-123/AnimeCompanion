@@ -106,7 +106,7 @@ private struct SeriesPosterSizing: ViewModifier {
         GeometryReader { geometry in
             content.environment(\.seriesPosterWidth, CGFloat(SeriesDetailSizing.posterWidth(
                 availableWidth: Double(max(0, min(geometry.size.width, 940) - 32)),
-                isTablet: UIDevice.current.userInterfaceIdiom == .pad)))
+                isTablet: !PhoneDesign.isOn)))
         }
     }
 }

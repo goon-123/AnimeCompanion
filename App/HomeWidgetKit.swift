@@ -22,6 +22,7 @@ extension EnvironmentValues {
 /// Artwork a widget can show, whichever catalog the title comes from.
 enum HomeArtwork {
     case anime(Anime), source(MangaTitleReference), series(MangaBakaSeries)
+    var isAnime: Bool { if case .anime = self { return true }; return false }
     /// The colour this title is known by, when it is already on the device.
     @MainActor var accent: PosterAccent? {
         switch self {
@@ -38,12 +39,14 @@ struct HomeCover: View {
     var cornerRadius: CGFloat = 12
     /// Large enough on the screen to need the original of a MangaBaka cover.
     var full = false
+    /// Large enough for a MangaBaka cover's small file to look soft.
+    var sharp = false
     var body: some View {
         Group {
             switch artwork {
             case .anime(let anime): AnimeCover(anime: anime, width: width, cornerRadius: 0, identifierPrefix: "home", badgeStyle: .none)
             case .source(let title): MangaCover(title: title, width: width)
-            case .series(let series): MangaBakaCover(series: series, width: width, cornerRadius: 0, full: full)
+            case .series(let series): MangaBakaCover(series: series, width: width, cornerRadius: 0, full: full, sharp: sharp)
             }
         }.frame(width: width, height: width * 1.45).clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }

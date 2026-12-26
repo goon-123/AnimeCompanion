@@ -9,7 +9,7 @@ import AnimeCore
 
 /// Copies older layout settings into each collection's own keys, once per launch.
 enum SeriesLayoutDefaults {
-    static let phone: Bool = { UIDevice.current.userInterfaceIdiom == .phone }()
+    static var phone: Bool { PhoneDesign.isOn }
     /// iPhone's anime lists are covers unless the person picks the list there.
     /// Its choice stays on the phone: the other one is shared with iPad.
     static let phoneAnimeKey = "phone.animeBrowse.layout.v1"

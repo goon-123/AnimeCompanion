@@ -64,9 +64,7 @@ struct AppearanceSettingsView: View {
             Section("Layout") {
                 row(.gridDensity, "Titles per row and cover size", id: "settings-grid-density")
                 row(.navigation, "Tabs in the dock and their order", id: "settings-bottom-tabs")
-                if UIDevice.current.userInterfaceIdiom == .pad {
-                    row(.tabletLayout, "Sidebar or side-by-side pages", id: "settings-ipad-layout")
-                }
+                row(.tabletLayout, PhoneDesign.onTablet ? "iPhone or iPad pages, and navigation" : "iPhone or iPad pages", id: "settings-ipad-layout")
                 row(.seriesAppearance, "How anime pages look", id: "settings-series-appearance")
             }
             Section("Theme & colors") { ThemeSettingsControls().settingsAnchor(.theme) }

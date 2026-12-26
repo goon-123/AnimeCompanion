@@ -66,7 +66,7 @@ struct SettingsHighlighter<Page: View>: View {
 struct SettingsSearchResults: View {
     let query: String
     var body: some View {
-        let found = SettingsIndex.search(query, tablet: UIDevice.current.userInterfaceIdiom == .pad)
+        let found = SettingsIndex.search(query, tablet: PhoneDesign.wide)
         List {
             ForEach(found) { item in
                 NavigationLink(value: SettingsRoute(page: item.page, anchor: item.anchor)) {
@@ -108,7 +108,7 @@ extension SettingsPage {
         case .gridDensity: return "square.grid.3x3"
         case .seriesAppearance: return "rectangle.on.rectangle"
         case .navigation: return "rectangle.bottomthird.inset.filled"
-        case .tabletLayout: return "sidebar.left"
+        case .tabletLayout: return "ipad.and.iphone"
         case .libraryDefaults: return "list.bullet.rectangle"
         case .watchTracking: return "checkmark.circle"
         case .homeSections: return "house"
@@ -151,7 +151,7 @@ struct GridDensitySettingsView: View {
                 }.padding(.vertical, 5)
             } header: { Text("Automatic grids") } footer: { Text("Grids set to Automatic fit as many covers of this size as they can.") }
             Section {
-                LibraryGridSettings(regular: UIDevice.current.userInterfaceIdiom == .pad)
+                LibraryGridSettings(regular: PhoneDesign.wide)
             } header: { Text("Titles per row") } footer: { Text("Each page keeps its own choice. You can also pinch any grid.") }
         }.navigationTitle(SettingsPage.gridDensity.title).navigationBarTitleDisplayMode(.inline)
     }

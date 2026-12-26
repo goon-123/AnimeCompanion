@@ -41,7 +41,7 @@ struct ScheduleView: View {
     private var selectedReleases: ScheduleDayReleases { ScheduleDayReleases(on: selectedDate, events: visible, now: now) }
     private var dayColumns: [GridItem] {
         if textSize.isAccessibilitySize { return [GridItem(.adaptive(minimum: 220), spacing: 12, alignment: .top)] }
-        if UIDevice.current.userInterfaceIdiom == .pad { return [GridItem(.adaptive(minimum: 140), spacing: 12, alignment: .top)] }
+        if !PhoneDesign.isOn { return [GridItem(.adaptive(minimum: 140), spacing: 12, alignment: .top)] }
         return Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 3)
     }
     private var dubPresentationKey: String { "\(window.start.timeIntervalSince1970)-\(dubs.revision)" }

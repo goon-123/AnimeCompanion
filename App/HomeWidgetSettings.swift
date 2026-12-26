@@ -26,7 +26,7 @@ struct HomeWidgetOptions: View {
                     Button("Edit feed", systemImage: "slider.horizontal.3") { editor = .edit(feed) }
                 } footer: { Text("Change its name, icon, color, filters and sorting.") }
             }
-            if offersWidth && UIDevice.current.userInterfaceIdiom == .pad {
+            if offersWidth && !PhoneDesign.isOn {
                 Section {
                     Picker("Width", selection: Binding(get: { preferences.width(for: slot) }, set: { value in update { $0.setWidth(value, for: slot) } })) {
                         ForEach(HomeWidgetWidth.allCases) { Text($0.title).tag($0) }

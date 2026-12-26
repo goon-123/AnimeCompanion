@@ -1,3 +1,42 @@
+## iPhone or iPad view on either device, and iPad's navigation back at the top (0.62.93, build 248)
+
+Everything in builds 227 to 247, plus the changes below. Not on main until it's
+approved.
+
+IPA: building
+UI tests: not run yet
+
+- **iPad navigation**: at the top again, as it was. Settings has a choice for the left
+  side. Everyone starts at the top once; side-by-side pages stay on if they were on.
+- **iPhone or iPad view**: Settings, Appearance & layout, "iPhone & iPad view" shows the
+  other device's pages. iPhone view on an iPad has its tabs at the bottom. Each device
+  keeps its own choice.
+- **My Library's layout**: shelves (iPhone) or a wall of covers (iPad), in the library's
+  own options and in Settings, whichever view the rest of the app uses.
+- **Manga & Novels picture (iPad view)**: the cover stands beside the title at its own
+  size, instead of being stretched across the page. The same for manga in Home's picture.
+- **For you and feeds (iPad)**: feeds are names beside For you, with + to make one, as on
+  iPhone. Feeds made before are put there once.
+- **Your sources (iPad)**: icons, the most used first. The search of all sources and
+  Saved series are under them.
+
+### Checklist
+
+1. iPad: the tabs are at the top. Settings, Appearance & layout, iPhone & iPad view,
+   Navigation: choose Left side, close Settings, then choose Top again.
+2. iPad: choose the iPhone view and close Settings. Tabs at the bottom, and Explore, My
+   Library and Anime search look like the iPhone's. Turn the iPad sideways too.
+3. iPhone: choose the iPad view and close Settings. Look at Home, Explore and My Library,
+   then go back to the iPhone view.
+4. iPad, My Library, options: choose Shelves. Only My Library changes. Choose the wall of
+   covers again.
+5. iPad, Manga & Novels: the cover in the picture is sharp. Swipe through all of them.
+6. iPad, Home: a manga in the picture on top has a sharp cover too.
+7. iPad, For you: tap a feed's name, make a new feed with +, hold a name to edit or hide it.
+8. iPad, Your sources: tap an icon, hold one, Manage, Search all sources, Saved series.
+
+---
+
 ## Anime search with one Filters page, and a search for each part (0.62.92, build 247)
 
 Everything in builds 227 to 246, plus the changes below. Not on main until it's

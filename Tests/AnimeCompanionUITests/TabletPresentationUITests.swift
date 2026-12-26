@@ -117,7 +117,7 @@ final class TabletPresentationUITests: XCTestCase {
         let result = XCTWaiter.wait(for: [changed], timeout: 5)
         capture(enabled ? "Enable-Side-By-Side" : "Disable-Side-By-Side")
         XCTAssertEqual(result, .completed)
-        app.navigationBars["iPad layout"].buttons["Appearance & layout"].tap()
+        app.navigationBars["iPhone & iPad view"].buttons["Appearance & layout"].tap()
         app.navigationBars["Appearance & layout"].buttons["Settings"].tap()
         app.navigationBars["Settings"].buttons["Done"].tap()
         let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.navigationBars["Settings"])

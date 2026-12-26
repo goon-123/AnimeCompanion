@@ -54,6 +54,7 @@ private struct MangaBakaExploreContent: View {
     @AppStorage(HomePageColor.storageKey) private var takesColor = true
     @State private var selection: String?
     @State private var widgetRefreshID = 0
+    @State private var editor: DiscoveryFeedEditorRequest?
     private var posters = PosterPreferences(.explore)
 
     init(viewport: SpotlightViewport, page: Binding<ExplorePageState>, customize: @escaping () -> Void, model: MangaBakaHomeModel) {
@@ -78,7 +79,7 @@ private struct MangaBakaExploreContent: View {
             VStack(alignment: .leading, spacing: 0) {
                 top(Array(featured), waits: layout.showsPicture && !model.loading.isEmpty && model.items[.trending] == nil, fill: fill)
                 ExploreRows(surface: .reading, refreshID: widgetRefreshID, widgetInset: Spotlight.margin,
-                            unavailable: account.connected ? [] : [.personal], controls: { DiscoveryFeedShortcuts(inset: Spotlight.margin) }) { rows in block(rows) }
+                            controls: { DiscoveryFeedShortcuts(inset: Spotlight.margin, names: false) }) { rows in block(rows) }
                     .padding(.top, 26).frame(maxWidth: HomeView.maximumWidth).frame(maxWidth: .infinity)
                 foot.padding(.horizontal, Spotlight.margin).padding(.top, Spotlight.gap).padding(.bottom, 32)
                     .frame(maxWidth: HomeView.maximumWidth).frame(maxWidth: .infinity)
@@ -87,7 +88,7 @@ private struct MangaBakaExploreContent: View {
         .background { fill.ignoresSafeArea() }
         .accessibilityIdentifier("manga-explore-scroll")
         .environment(\.panelFill, Spotlight.panel).environment(\.homeShelfInset, Spotlight.margin)
-        .readingActionSheets()
+        .readingActionSheets().discoveryFeedEditor($editor)
         .modifier(ExploreWidgetSupport(surface: .reading, refreshID: widgetRefreshID))
         .task(id: preferences.mangaBakaContent) { await model.load(api: account.api, contentFilter: preferences.mangaBakaContent) }
         .task(id: "\(account.connected)-\(account.connectionID)-\(preferences.mangaBakaContent)") {
@@ -109,13 +110,19 @@ private struct MangaBakaExploreContent: View {
 
     // MARK: The picture
 
+    /// On a wide page no taller than the cover in it needs.
+    private var pictureHeight: CGFloat {
+        let height = PosterLayout.spotlightHeight(viewport, posters)
+        guard viewport.isWide else { return height }
+        return min(height, viewport.top + Spotlight.header + SpotlightHero<EmptyView, EmptyView>.coverWidth(viewport) * 1.45 + 78)
+    }
     @ViewBuilder private func top(_ featured: [MangaBakaSeries], waits: Bool, fill: Color) -> some View {
-        let height = PosterLayout.spotlightHeight(viewport, posters), known = Dictionary(featured.map { ("\($0.id)", $0) }, uniquingKeysWith: { first, _ in first })
+        let height = pictureHeight, known = Dictionary(featured.map { ("\($0.id)", $0) }, uniquingKeysWith: { first, _ in first })
         let current = selection.flatMap { known[$0] } ?? featured.first
         Group {
             if !featured.isEmpty {
                 SpotlightHero(titles: featured.map { SpotlightTitle(id: "\($0.id)", artwork: .series($0), title: $0.displayTitle) }, viewport: viewport, height: height,
-                              fill: fill, identifier: "reading-spotlight", selection: $selection, passed: $page.passed) { title in
+                              fill: fill, identifier: "reading-spotlight", selection: $selection, passed: $page.passed, covers: true) { title in
                     if let series = known[title.id] {
                         NavigationLink(value: MangaBakaSeriesRoute(series: series)) { Color.clear.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHidden(true)
                     }
@@ -164,20 +171,21 @@ private struct MangaBakaExploreContent: View {
 
     @ViewBuilder private func block(_ rows: [ExploreCatalogRow]) -> some View {
         let shelves = rows.compactMap(\.readingShelf)
-        Group {
+        // These two bring their own margins: their rows run to the page's edges.
+        if rows.first == .yourReading { PhoneSourcesShelf(searches: true) }
+        else if rows.first == .personal { PhoneForYou(coverWidth: min(220, (viewport.width - 2 * Spotlight.margin - 14) / 2), editor: $editor) }
+        else { Group {
             if !shelves.isEmpty {
                 ReadingShelfTabs(shelves: shelves, columns: viewport.isWide ? 6 : 3, model: model, values: values, retry: reload)
             } else if rows.contains(.formats) || rows.contains(.genres) {
                 ReadingFormatsAndGenres(formats: rows.contains(.formats), genres: rows.contains(.genres))
             } else {
                 switch rows.first {
-                case .yourReading?: MangaReadingTiles()
                 case .stacks?: MangaBakaStacksShelf()
-                case .personal?: MangaBakaPersonalShelf(width: min(220, (viewport.width - 2 * Spotlight.margin - 14) / 2))
                 default: EmptyView()
                 }
             }
-        }.padding(.horizontal, Spotlight.margin)
+        }.padding(.horizontal, Spotlight.margin) }
     }
 
     // MARK: The end of the page

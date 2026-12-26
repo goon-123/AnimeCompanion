@@ -374,7 +374,9 @@ final class AppNavigationStore: ObservableObject {
         home.path.append(destination)
         selectedTab = .home
     }
-    @Published private(set) var tabletLayout = TabletLayout(preference: UserDefaults.standard.string(forKey: TabletLayout.preferenceKey))
+    @Published private(set) var tabletLayout = TabletLayout.current(.standard)
+    /// Goes up when the other device's view was chosen: every page is built anew.
+    @Published private(set) var viewChanges = 0
     let explore = TabNavigationState()
     let home = TabNavigationState()
     let schedule = TabNavigationState()
@@ -407,13 +409,14 @@ final class AppNavigationStore: ObservableObject {
     /// Apply on settings dismissal so changing topology cannot tear down its
     /// presenting sheet while the user is still editing preferences.
     func applyLayoutPreference() {
-        let value = TabletLayout(preference: UserDefaults.standard.string(forKey: TabletLayout.preferenceKey))
-        guard value != tabletLayout else { return }
+        let value = TabletLayout.current(.standard), otherView = PhoneDesign.refresh()
+        guard value != tabletLayout || otherView else { return }
         for state in [home, explore, schedule, library, news, downloads] {
             state.path = NavigationPath(); state.detailPath = NavigationPath()
             state.animeID = nil; state.column = .sidebar; state.visibility = .all
         }
         tabletLayout = value
+        if otherView { ExploreSurface.startPages(); libraryPage.endSearch(); viewChanges += 1 }
     }
 
     func state(for tab: AppTab) -> TabNavigationState {
@@ -491,8 +494,7 @@ struct AppTabs: View {
                 UserDefaults.standard.set(LibrarySection.anime.rawValue, forKey: LibrarySection.storageKey)
             }
             #endif
-            ExploreSurface.startPhonePages()
-            navigation.applyLayoutPreference(); navigation.applyTabPreferences()
+            navigation.applyLayoutPreference(); ExploreSurface.startPages(); navigation.applyTabPreferences()
         }
     }
     private var tabs: some View {
@@ -523,16 +525,16 @@ struct AppTabs: View {
         // those containers so their transitions cannot change Spotlight's height.
         GeometryReader { viewport in
             Group {
-                if UIDevice.current.userInterfaceIdiom == .pad && navigation.tabletLayout == .sidebar && sizeClass != .compact { sidebar }
-                else { destinationTabs(showDock: true) }
-            }.environment(\.animeBrowseViewportHeight, viewport.size.height + viewport.safeAreaInsets.top)
+                if PhoneDesign.wide && navigation.tabletLayout == .sidebar && sizeClass != .compact { sidebar }
+                else { destinationTabs(showDock: true).enlargedPhoneView() }
+            }.id(navigation.viewChanges).environment(\.animeBrowseViewportHeight, viewport.size.height + viewport.safeAreaInsets.top)
         }
     }
     @ViewBuilder private func destinationTabs(showDock: Bool) -> some View {
         if #available(iOS 26.0, *), showDock {
             CompanionNativeTabs(presentation: dock, tabs: navigation.tabPreferences.visible,
                                 selection: $navigation.selectedTab, reduceMotion: reduceMotion,
-                                contentKey: { UIDevice.current.userInterfaceIdiom == .pad ? paneLayout($0).rawValue : "phone" }) { tab in
+                                contentKey: { PhoneDesign.wide ? paneLayout($0).rawValue : "phone" }) { tab in
                 pane(tab)
             }.ignoresSafeArea()
         } else {
@@ -672,7 +674,7 @@ private struct AnimeTabPane<Content: View>: View {
     init(state: TabNavigationState, layout: TabletLayout, @ViewBuilder content: () -> Content) {
         self.state = state; self.layout = layout; self.content = content()
     }
-    private var usesSplit: Bool { UIDevice.current.userInterfaceIdiom == .pad && layout == .sideBySide }
+    private var usesSplit: Bool { PhoneDesign.wide && layout == .sideBySide }
     @ViewBuilder
     var body: some View {
         if usesSplit {
