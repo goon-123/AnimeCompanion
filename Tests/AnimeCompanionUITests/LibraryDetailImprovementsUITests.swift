@@ -79,7 +79,8 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
         app.buttons["Done"].tap()
         if UIDevice.current.userInterfaceIdiom == .pad {
             XCUIDevice.shared.orientation = .landscapeLeft
-            XCTAssertTrue(options.isHittable)
+            // Not `isHittable`: it says no while the page is scrolled (see above).
+            XCTAssertTrue(options.waitForExistence(timeout: 10))
             capture("Detail-Inline-Tracking-Landscape")
             XCUIDevice.shared.orientation = .portrait
             app.returnToBrowsing()
