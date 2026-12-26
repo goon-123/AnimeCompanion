@@ -119,14 +119,18 @@ final class ExplorePresentationUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         let app = launchPreview()
         let header = app.buttons["explore-dub-filter-toolbar"]
-        XCTAssertTrue(header.waitForExistence(timeout: 10))
-        XCTAssertEqual(header.value as? String, "All anime")
+        // iPhone keeps the filter in its "…" menu; the line under the header is the same.
+        if !XCUIApplication.isPhone {
+            XCTAssertTrue(header.waitForExistence(timeout: 10))
+            XCTAssertEqual(header.value as? String, "All anime")
+        }
         XCTAssertFalse(app.buttons["explore-active-dub-filters"].exists)
         let rated = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "explore-shelf-entry-", "Rated ")).firstMatch
         reveal(rated, in: app)
         capture("Explore-Shelf-Ratings")
 
-        reveal(header, in: app, upward: false); header.tap()
+        if XCUIApplication.isPhone { app.openExploreControl("explore-dub-filter-toolbar") }
+        else { reveal(header, in: app, upward: false); header.tap() }
         XCTAssertTrue(app.buttons["dub-filter-available"].waitForExistence(timeout: 10))
         app.buttons["dub-filter-available"].tap()
         app.buttons["Done"].tap()
@@ -138,8 +142,10 @@ final class ExplorePresentationUITests: XCTestCase {
         app.buttons["explore-clear-dub-filters"].tap()
         let cleared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: active)
         XCTAssertEqual(XCTWaiter.wait(for: [cleared], timeout: 10), .completed)
-        XCTAssertTrue(header.waitForExistence(timeout: 5))
-        XCTAssertEqual(header.value as? String, "All anime")
+        if !XCUIApplication.isPhone {
+            XCTAssertTrue(header.waitForExistence(timeout: 5))
+            XCTAssertEqual(header.value as? String, "All anime")
+        }
     }
 
     @MainActor private func launchPreview() -> XCUIApplication {

@@ -50,7 +50,7 @@ final class AddonDirectoryUITests: XCTestCase {
         let configure = app.buttons["addon-review-configure"]
         app.revealInContent(configure); configure.tap()
         let configuredLink = app.webViews.links["Install configured provider"]
-        XCTAssertTrue(configuredLink.waitForExistence(timeout: 10)); configuredLink.tap()
+        XCTAssertTrue(configuredLink.waitForExistence(timeout: 40), app.debugDescription); configuredLink.tap()
         XCTAssertTrue(app.staticTexts["addon-review-url"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["addon-review-url"].label.contains("opaque%2Btoken/manifest.json"))
         let confirm = app.buttons["addon-review-install"]

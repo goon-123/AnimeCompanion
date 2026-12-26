@@ -113,13 +113,15 @@ final class ExploreUpgradeTests: XCTestCase {
         try XCTSkipUnless(XCUIApplication.isPhone, "iPad keeps its row of menus")
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
-        let app = XCUIApplication(); app.launchArguments = ["--ui-discovery-preview", "--ui-reset-content-preferences"]; app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["--ui-reset-content-preferences", "--ui-phase2-preview", "--ui-unified-preview", "--ui-classic-explore", "--ui-tour-preview"]; app.launch()
+        let explore = app.appTab("Explore")
+        XCTAssertTrue(explore.waitForExistence(timeout: 30)); explore.tap()
         XCTAssertTrue(app.waitForExplore(timeout: 20))
         app.openAnimeCatalogSearch()
-        let entry = app.buttons["discovery-entry-1"]
+        let entry = app.buttons["discovery-entry-104"]
         XCTAssertTrue(entry.waitForExistence(timeout: 20))
         XCTAssertTrue(app.showsLayout("Grid"))
-        XCTAssertEqual(app.buttons["discovery-entry-3"].frame.minY, entry.frame.minY, accuracy: 3, "Three covers go across")
+        XCTAssertEqual(app.buttons["discovery-entry-106"].frame.minY, entry.frame.minY, accuracy: 3, "Three covers go across")
         XCTAssertEqual(app.buttons["anime-filters"].value as? String, "None")
         capture("Phone-Anime-Search")
 
