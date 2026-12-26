@@ -91,11 +91,32 @@ private final class BackSwipeController: UIViewController, UIGestureRecognizerDe
         if let native = (target as? UINavigationController)?.interactivePopGestureRecognizer {
             // A normal push continues to use the native interactive transition.
             edge.require(toFail: native)
+            #if DEBUG
+            if SwipeRecorder.isOn { native.addTarget(self, action: #selector(nativeMoved(_:))) }
+            #endif
         }
     }
+    #if DEBUG
+    @objc private func nativeMoved(_ gesture: UIGestureRecognizer) {
+        guard gesture.state != .changed, let navigation = host as? UINavigationController else { return }
+        SwipeRecorder.note("iOS \(SwipeRecorder.name(gesture.state)) at \(Int(gesture.location(in: navigation.view).x))", in: navigation.view)
+        guard gesture.state == .began else { return }
+        let count = navigation.viewControllers.count
+        SwipeRecorder.note("pages \(count), moving \(navigation.transitionCoordinator != nil)", in: navigation.view)
+        navigation.transitionCoordinator?.notifyWhenInteractionChanges { [weak navigation] context in
+            SwipeRecorder.note("let go, \(context.isCancelled ? "stays" : "goes back") from \(Int(context.percentComplete * 100))%", in: navigation?.view)
+        }
+    }
+    #endif
     func detach() { edge.view?.removeGestureRecognizer(edge); host = nil; pendingBack = nil }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        #if DEBUG
+        if SwipeRecorder.isOn, let host {
+            let native = (host as? UINavigationController)?.interactivePopGestureRecognizer
+            SwipeRecorder.note("touch at \(Int(touch.location(in: nil).x)), iOS's gesture \(native?.isEnabled == true ? "on" : "off")", in: host.view)
+        }
+        #endif
         // Embedded source/add-on browsers retain their own page-back history.
         var touched = touch.view
         while let view = touched {
@@ -146,6 +167,9 @@ private final class BackSwipeController: UIViewController, UIGestureRecognizerDe
     }
 
     @objc private func swiped(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        #if DEBUG
+        if SwipeRecorder.isOn, gesture.state != .changed { SwipeRecorder.note("AniNext \(SwipeRecorder.name(gesture.state))", in: gesture.view) }
+        #endif
         switch gesture.state {
         case .ended:
             let distance = gesture.translation(in: gesture.view).x
@@ -158,3 +182,32 @@ private final class BackSwipeController: UIViewController, UIGestureRecognizerDe
         }
     }
 }
+
+#if DEBUG
+/// What became of each swipe from the edge, for the UI tests that ask with
+/// `--ui-swipe-recorder`. They read it from a label too small to see.
+@MainActor private enum SwipeRecorder {
+    static let isOn = CommandLine.arguments.contains("--ui-swipe-recorder")
+    private static let label: UILabel = {
+        let label = UILabel(frame: CGRect(x: 0, y: 0, width: 2, height: 2))
+        label.font = .systemFont(ofSize: 1); label.alpha = 0.02
+        label.isAccessibilityElement = true; label.accessibilityIdentifier = "swipe-recorder"
+        return label
+    }()
+    static func note(_ text: String, in view: UIView?) {
+        guard isOn, let window = view?.window else { return }
+        if label.window !== window { window.addSubview(label) }
+        label.accessibilityLabel = String(((label.accessibilityLabel ?? "") + " | " + text).suffix(900))
+    }
+    static func name(_ state: UIGestureRecognizer.State) -> String {
+        switch state {
+        case .began: "began"
+        case .ended: "ended"
+        case .cancelled: "cancelled"
+        case .failed: "failed"
+        case .changed: "moved"
+        default: "waiting"
+        }
+    }
+}
+#endif

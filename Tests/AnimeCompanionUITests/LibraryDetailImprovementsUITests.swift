@@ -31,8 +31,9 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
     }
 
     // Each says on its own whether the swipe still works after one thing.
-    @MainActor func testSwipeBackFromAPageJustOpened() throws { try swipesBack { _ in } }
-    @MainActor func testSwipeBackAfterScrolling() throws { try swipesBack { $0.openAnimeInfo(); $0.swipeUp() } }
+    @MainActor func testSwipeBackFromAPageJustOpened() throws { try swipesBack(rounds: 6) { _ in } }
+    @MainActor func testSwipeBackFromMoreInfo() throws { try swipesBack(rounds: 4) { $0.openAnimeInfo() } }
+    @MainActor func testSwipeBackAfterScrolling() throws { try swipesBack(rounds: 4) { $0.openAnimeInfo(); $0.swipeUp() } }
     @MainActor func testSwipeBackAfterTheEntryEditor() throws {
         try swipesBack { app in
             app.openAnimeActions(); app.buttons["detail-edit-entry"].tap()
@@ -49,17 +50,24 @@ final class LibraryDetailImprovementsUITests: XCTestCase {
             XCTAssertTrue(field.waitForNonExistence(timeout: 10))
         }
     }
-    @MainActor private func swipesBack(after steps: (XCUIApplication) -> Void) throws {
+    /// Every round is tried, and the log says what iOS did with each swipe.
+    @MainActor private func swipesBack(rounds: Int = 1, after steps: (XCUIApplication) -> Void) throws {
         guard XCUIApplication.isPhone else { throw XCTSkip("iPad's page has its own way back") }
-        let app = launch(), entry = app.buttons["library-entry-1"]
-        app.revealInContent(entry); entry.tap()
-        XCTAssertTrue(app.buttons["detail-options"].waitForExistence(timeout: 15))
-        steps(app)
-        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "Settle")], timeout: 2)
-        swipeFromTheEdge(app)
-        let back = app.buttons["library-controls"].waitForExistence(timeout: 10)
-        capture(back ? "Swipe-Back" : "Swipe-Back-Missed")
-        XCTAssertTrue(back, "The left edge swipe goes back\n" + app.debugDescription)
+        let app = launch(extra: ["--ui-swipe-recorder"]), entry = app.buttons["library-entry-1"]
+        let recorder = app.descendants(matching: .any).matching(identifier: "swipe-recorder").firstMatch
+        var missed: [Int] = []
+        for round in 1...rounds {
+            app.revealInContent(entry); entry.tap()
+            XCTAssertTrue(app.buttons["detail-options"].waitForExistence(timeout: 15))
+            steps(app)
+            _ = XCTWaiter.wait(for: [XCTestExpectation(description: "Settle")], timeout: 2)
+            swipeFromTheEdge(app)
+            let back = app.buttons["library-controls"].waitForExistence(timeout: 8)
+            print("Swipe \(round) \(back ? "went back" : "MISSED"): \(recorder.exists ? recorder.label : "nothing recorded")")
+            if !back { missed.append(round); capture("Swipe-Back-Missed-\(round)"); app.returnToBrowsing() }
+            XCTAssertTrue(app.buttons["library-controls"].waitForExistence(timeout: 15))
+        }
+        XCTAssertEqual(missed, [], "The left edge swipe goes back every time")
     }
     /// From the very edge and slowly, like a thumb: a fast drag that starts further in isn't an edge swipe.
     @MainActor private func swipeFromTheEdge(_ app: XCUIApplication) {
