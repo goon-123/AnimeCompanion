@@ -3,8 +3,9 @@
 Everything in builds 227 to 253, plus the changes below. Not on main until it's
 approved.
 
-IPA: building
-UI tests: running
+IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51939505800/artifacts/17911421829
+(expires 2027-01-25)
+UI tests: running (the two freezes, iPhone and iPad)
 
 - **Freezes**: opening Dub filters from Explore on iPad could freeze AniNext, because the
   big picture on top measured its text and drew itself again without end while the sheet
@@ -28,7 +29,9 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51922746408/artifacts/17903834444
 (expires 2027-01-25)
-UI tests: running
+UI tests: ran together with 252's. Linked manga on Home, Home's cover designs, source pages
+and feeds pass. iPad: Dub filters froze (fixed in 254) and "Covers across" in a list's "…"
+closed by itself (fixed for the next build). The other failures were outdated tests or slow Macs.
 
 - **One Explore**: the "Explore design" choice is gone on iPhone and iPad, with its
   Discovery shelves and Mixed poster grid. Spotlight is the design. The iPhone and iPad
@@ -63,7 +66,7 @@ approved.
 
 IPA: https://github.com/goon-123/AnimeCompanion/actions/runs/51920711421/artifacts/17902797307
 (expires 2027-01-25)
-UI tests: running with build 253
+UI tests: see build 253
 
 - **All sources reach the other device**: a sync only tried three, the same three every
   time, so three that couldn't be downloaded kept the rest out. Now each one gets its turn,
