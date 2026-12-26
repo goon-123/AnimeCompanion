@@ -50,7 +50,7 @@ final class DeviceViewUITests: XCTestCase {
         style(phone ? "iPad" : "iPhone", app)
         XCTAssertTrue((phone ? picture : formats).waitForExistence(timeout: 20), app.debugDescription)
         settle(); capture("Manga-Style-Other")
-        app.revealInContent(element(app, "explore-lists")); capture("Manga-Style-Other-Lists")
+        app.revealInContent(app.buttons["explore-list-rising"]); capture("Manga-Style-Other-Lists")
         // My Library still belongs to this device.
         app.appTab("My Library").tap()
         XCTAssertEqual(element(app, "library-shelves").waitForExistence(timeout: 10), phone)

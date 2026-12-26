@@ -153,9 +153,10 @@ extension XCUIApplication {
     /// A button inside the controls, scrolled into view.
     @MainActor @discardableResult func revealLibraryControl(_ id: String) -> XCUIElement {
         openLibraryControls()
-        // iPhone's options are a list, whose menu rows aren't always buttons.
-        let control = Self.isPhone ? descendants(matching: .any).matching(identifier: id).firstMatch : buttons[id].firstMatch
-        let page = Self.isPhone ? collectionViews["library-controls-page"] : scrollViews["library-controls-page"]
+        // iPhone's options are a list, whose menu rows aren't always buttons. Either device can show them.
+        let list = collectionViews["library-controls-page"], phone = list.exists
+        let control = phone ? descendants(matching: .any).matching(identifier: id).firstMatch : buttons[id].firstMatch
+        let page = phone ? list : scrollViews["library-controls-page"]
         // Its middle has to be inside the page, or a tap lands beside the sheet.
         for _ in 0..<8 where !(control.exists && control.isHittable && control.frame.midY < page.frame.maxY - 12) {
             let start = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)), end = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.24))

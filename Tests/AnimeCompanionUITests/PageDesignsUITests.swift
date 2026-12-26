@@ -76,6 +76,7 @@ final class PageDesignsUITests: XCTestCase {
         let page = app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH 'Winter'")).firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 15), app.debugDescription)
         page.buttons.firstMatch.tap()
+        XCTAssertTrue(page.waitForNonExistence(timeout: 10)); settle()
         chooseSeasons("No season tiles", app)
         app.revealInContent(app.buttons["explore-kind-tv"])
         XCTAssertFalse(seasons.exists); XCTAssertFalse(winter.exists)

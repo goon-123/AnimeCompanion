@@ -151,7 +151,11 @@ struct PhoneSearchPlaceMenu: View {
 }
 
 /// How the covers look: how many go across, and where their titles are.
-struct PhoneAnimeSearchOptions: View {
+///
+/// The list under it draws itself again while covers and dub counts arrive. That
+/// must not rebuild this menu, or iPad closes it as soon as a submenu is opened.
+struct PhoneAnimeSearchOptions: View, Equatable {
+    nonisolated static func == (one: Self, other: Self) -> Bool { one.grid == other.grid }
     private var density = SeriesGridDensity(.animeBrowse)
     private var titles = SeriesTitleStyle()
     private let grid: Bool
