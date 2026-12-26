@@ -178,13 +178,13 @@ struct AppSessionView: View {
         _ = try? await store.homeCommunity.feed(mediaIDs: season.value.filter { store.isVisible($0) }.map(\.id), includeAdult: store.includeAdult)
     }
     @MainActor private func warmExploreContent() async {
-        let preferences = ExplorePreferences(surface: .anime, saved: UserDefaults.standard.string(forKey: ExploreSurface.anime.storageKey) ?? "")
+        let preferences = ExplorePreferences(surface: .animePage, saved: UserDefaults.standard.string(forKey: ExploreSurface.animePage.storageKey) ?? "")
         let selection = SeasonSelection.current(), adult = store.includeAdult
         // Read the saved catalogs while the logo shows: Anime Explore draws its
         // remembered catalog on its first frame, and Manga Explore its saved rows.
         let saved = await store.exploreCache.load(selection, includeAdult: adult)
         await store.readingExplore.restoreCached(api: mangaBaka.api, contentFilter: store.mangaBakaContent)
-        guard !PhoneDesign.isOn, preferences.visible.contains(.catalog(.spotlight)) else { return }
+        guard preferences.visible.contains(.catalog(.spotlight)) else { return }
         let response: ExploreResponse
         if let saved { response = saved.response }
         else {
@@ -279,6 +279,8 @@ struct DiscoveryRoute: Hashable {
     var formats: [String] = []
     var shortcutID: UUID? = nil
     var initialQuery = ""
+    /// The whole anime catalog, to search and filter.
+    static let search = DiscoveryRoute(category: .trending, titleOverride: "Anime search")
 }
 
 struct SupplementaryDestination: Identifiable {

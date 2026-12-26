@@ -18,7 +18,7 @@ struct ExploreView: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.stackNavigator) private var navigator
-    @AppStorage(ExploreSurface.anime.storageKey) private var savedLayout = ""
+    @AppStorage private var savedLayout: String
     @AppStorage(ExplorePageColor.anime) private var remembered = ""
     @AppStorage(HomePageColor.storageKey) private var takesColor = true
     @StateObject private var catalog = ExploreCatalogModel()
@@ -27,13 +27,14 @@ struct ExploreView: View {
     @State private var widgetRefreshID = 0
     @StateObject private var covers = PhoneKindCovers()
     private var posters = PosterPreferences(.explore)
-    /// The iPhone's page opens with the kinds of shows, without a picture.
+    /// The iPhone's page has the kinds of shows under its picture, instead of chips.
     private var phone: Bool { PhoneDesign.isOn }
 
     init(viewport: SpotlightViewport, page: Binding<ExplorePageState>, showSeasons: Binding<Bool>, showDisplay: Binding<Bool>,
          showDubFilters: Binding<Bool>, customize: @escaping () -> Void) {
         self.viewport = viewport; self.customize = customize
         _page = page; _showSeasons = showSeasons; _showDisplay = showDisplay; _showDubFilters = showDubFilters
+        _savedLayout = AppStorage(wrappedValue: "", ExploreSurface.animePage.storageKey)
     }
 
     /// The catalog to draw: the loaded one, else the one this session already
@@ -54,12 +55,18 @@ struct ExploreView: View {
     }
 
     var body: some View {
-        let layout = ExplorePreferences(surface: .anime, saved: savedLayout)
-        let featured = !phone && layout.showsPicture ? self.featured : []
-        let fill = phone ? Theme.background : ExplorePageColor.fill(page.accent, remembered: remembered, takesColor: takesColor, dark: scheme == .dark)
+        let layout = ExplorePreferences(surface: .animePage, saved: savedLayout)
+        let featured = layout.showsPicture ? self.featured : []
+        let waits = layout.showsPicture && loading && shown == nil
+        // Without a picture the iPhone's page has no color to take.
+        let fill = phone && featured.isEmpty && !waits ? Theme.background
+            : ExplorePageColor.fill(page.accent, remembered: remembered, takesColor: takesColor, dark: scheme == .dark)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if phone { phoneTop } else { top(featured, waits: layout.showsPicture && loading && shown == nil, fill: fill) }
+                if phone {
+                    PhoneAnimePicture(shows: featured, waits: waits, viewport: viewport, fill: fill, page: $page, remembered: $remembered)
+                    phoneTop
+                } else { top(featured, waits: waits, fill: fill) }
                 ExploreRows(surface: .animePage, refreshID: widgetRefreshID, widgetInset: Spotlight.margin, controls: { controls }) { rows in
                     ForEach(rows, id: \.self) { row($0) }
                 }.padding(.top, phone ? 22 : 26).frame(maxWidth: HomeView.maximumWidth).frame(maxWidth: .infinity)
@@ -150,7 +157,7 @@ struct ExploreView: View {
         }.multilineTextAlignment(.leading)
     }
 
-    // MARK: The top on iPhone
+    // MARK: Under the picture on iPhone
 
     private static let kinds: [(kind: PhoneKind, formats: [String])] = [
         (PhoneKind(id: "tv", title: "TV shows", detail: "Full seasons", tint: PhoneKind.tints[1]), ["TV"]),
@@ -161,6 +168,7 @@ struct ExploreView: View {
     @ViewBuilder private var phoneTop: some View {
         let season = self.season == .current() ? nil : self.season, dub = dubFilters.selection.isActive
         VStack(alignment: .leading, spacing: 14) {
+            if season != nil || dub || error != nil { Color.clear.frame(height: 4) }
             if season != nil || dub {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -175,7 +183,7 @@ struct ExploreView: View {
                 }.contentMargins(.horizontal, Spotlight.margin, for: .scrollContent)
             }
             notices
-        }.padding(.top, Spotlight.header)
+        }
     }
     @ViewBuilder private var dubChips: some View {
         Button { showDubFilters = true } label: { SpotlightChip(title: dubFilters.selection.summary, symbol: "mic.fill", selected: true) }

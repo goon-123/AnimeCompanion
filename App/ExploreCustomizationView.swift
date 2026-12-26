@@ -23,11 +23,11 @@ struct ExploreCustomizationView: View {
     /// The picture has its own place, always on top.
     private var rows: [ExploreRow] {
         let feeds = DiscoveryFeeds(saved: savedFeeds)
-        return preferences.order.filter { row in row.feedID.map { feeds[$0] != nil } ?? !(surface.hasPicture && row == .catalog(.spotlight)) }
+        return preferences.order.filter { row in row.feedID.map { feeds[$0] != nil } ?? !(surface.offersPicture && row == .catalog(.spotlight)) }
     }
     var body: some View {
         List {
-            if surface.hasPicture {
+            if surface.offersPicture {
                 Section {
                     Toggle("Picture on top", isOn: Binding(get: { preferences.showsPicture }, set: { shown in update { $0.setVisible(.catalog(.spotlight), shown) } }))
                         .accessibilityIdentifier("explore-visible-catalog.spotlight")
@@ -213,7 +213,7 @@ struct ExploreRows<Controls: View, Content: View>: View {
     }
     private func blocks(_ preferences: ExplorePreferences, _ feeds: DiscoveryFeeds) -> [ExploreBlock] {
         let known = Set(feeds.items.map(\.id))
-        let blocks = surface.hasPicture ? preferences.blocks(feeds: known) : preferences.visible(feeds: known).map { ExploreBlock([$0]) }
+        let blocks = surface.hasPicture ? preferences.blocks(feeds: known) : preferences.visible(feeds: known).filter { !(surface.offersPicture && $0 == .catalog(.spotlight)) }.map { ExploreBlock([$0]) }
         return unavailable.isEmpty ? blocks : blocks.filter { !$0.rows.allSatisfy { row in if case .catalog(let value) = row { return unavailable.contains(value) }; return false } }
     }
     var body: some View {

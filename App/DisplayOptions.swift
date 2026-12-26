@@ -94,19 +94,16 @@ struct DisplayOptionsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if preferences.scope == .explore {
-                    // Explore has no picture on iPhone.
-                    if !PhoneDesign.isOn {
-                        Section("Picture on top") {
-                            Toggle("Size to this window", isOn: preferences.$fillFeaturedScreen)
-                                .accessibilityIdentifier("explore-featured-fill-screen")
-                            Toggle("Shorter picture", isOn: preferences.$balancedFeatured)
-                                .disabled(!preferences.fillFeaturedScreen)
-                                .accessibilityIdentifier("explore-featured-balanced")
-                            sizeControl("Picture height", value: preferences.$featuredHeight, range: 400...950, key: "featured-size")
-                                .disabled(preferences.fillFeaturedScreen)
-                            Text("A shorter picture leaves more room for what is below it. Turn off Size to this window to set the height yourself.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
+                    Section("Picture on top") {
+                        Toggle("Size to this window", isOn: preferences.$fillFeaturedScreen)
+                            .accessibilityIdentifier("explore-featured-fill-screen")
+                        Toggle("Shorter picture", isOn: preferences.$balancedFeatured)
+                            .disabled(!preferences.fillFeaturedScreen)
+                            .accessibilityIdentifier("explore-featured-balanced")
+                        sizeControl("Picture height", value: preferences.$featuredHeight, range: 400...950, key: "featured-size")
+                            .disabled(preferences.fillFeaturedScreen)
+                        Text("A shorter picture leaves more room for what is below it. Turn off Size to this window to set the height yourself.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     Section("Rows of covers") {
                         sizeControl("Cover width", value: preferences.$shelfWidth, range: 100...360, key: "shelf-size")

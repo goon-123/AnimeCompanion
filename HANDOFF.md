@@ -1,3 +1,20 @@
+## Spotlight back on Anime, anime search and feed fixes (0.62.91, build 246)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- `PhoneAnimePicture` (`PhonePicture.swift`) is the iPhone's picture; `SpotlightHero` has
+  `dots` for it. `.phoneAnime` has the `.spotlight` row again: use `offersPicture` for
+  "can be turned off". `hasPicture` still means iPad's layout. A layout saved by build
+  245 gets the row in front.
+- `DiscoveryRoute.search` is the anime catalog search. iPad's magnifier still opens the
+  story search.
+- `DiscoveryFeedEditor` keeps a new draft's name empty until one is typed (`named` is the
+  draft with its suggestion). `DiscoveryFeed.init` fills in an empty name, so clear it
+  after. A cancelled preview request changes nothing.
+- The iPhone's feed editor opens from `PhoneReadingExplore`, not from its lazy row.
+
+---
+
 ## Explore without the picture, and feeds inside For you (0.62.90, build 245)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md.

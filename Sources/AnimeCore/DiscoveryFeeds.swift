@@ -230,6 +230,16 @@ public struct DiscoveryFeeds: Equatable, Sendable {
             style: feed.style, favorite: feed.favorite, excludeLibrary: feed.excludeLibrary, created: feed.created)
     }
     public mutating func remove(_ id: UUID) { items.removeAll { $0.id == id } }
+    /// A suggested name with a number behind it when a feed has that name already.
+    public func unusedName(_ name: String) -> String {
+        let base = String(name.prefix(DiscoveryFeed.nameLimit))
+        var result = base, number = 2
+        while items.contains(where: { $0.name == result }) {
+            let end = " \(number)"
+            result = base.prefix(DiscoveryFeed.nameLimit - end.count) + end; number += 1
+        }
+        return result
+    }
     /// A copy right after the original, named so the two can be told apart.
     @discardableResult public mutating func duplicate(_ id: UUID, now: Date = Date()) -> DiscoveryFeed? {
         guard !isFull, let index = items.firstIndex(where: { $0.id == id }) else { return nil }

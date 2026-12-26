@@ -13,14 +13,19 @@ struct PhoneFeedForm: View {
     let total: Int?
     let loading: Bool
     let error: String?
+    let retry: () -> Void
     let duplicate: () -> Void
     let delete: () -> Void
     @EnvironmentObject private var account: MangaBakaStore
-    @EnvironmentObject private var preferences: AppStore
+    @EnvironmentObject private var reading: MangaReadingStore
+    @EnvironmentObject private var links: MangaSourceLinkStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
     @FocusState private var naming: Bool
+    /// The page of genres and tags, or the one of filters.
+    @State private var step: Step?
+    private enum Step: String, Hashable, Identifiable { case genres, filters; var id: Self { self } }
     private static let statuses = ["releasing", "completed", "hiatus", "cancelled", "upcoming"]
     private var query: MangaBakaQuery { draft.query.query }
     private var queryBinding: Binding<MangaBakaQuery> {
@@ -52,19 +57,32 @@ struct PhoneFeedForm: View {
         }
         .background(Theme.background.ignoresSafeArea()).environment(\.panelFill, Spotlight.panel)
         .task { await account.loadTaxonomy() }
+        .navigationDestination(item: $step) { step in
+            switch step {
+            case .genres: MangaBakaTaxonomyView(selection: queryBinding)
+            case .filters: MangaBakaFilterSheet(query: queryBinding, embedded: true)
+            }
+        }
     }
 
     // MARK: What it finds
 
     private var count: String {
-        if loading && preview.isEmpty { return "Finding series…" }
+        if loading { return "Finding series…" }
         if let error { return error }
-        if preview.isEmpty { return "No series match yet" }
+        if preview.isEmpty { return "Nothing matches" }
         guard let total, total >= preview.count else { return "Live results" }
         return total == 1 ? "1 series found" : "\(total.formatted()) series found"
     }
+    /// What was found, without the person's own series when those stay out.
+    private var covers: [MangaBakaSeries] {
+        guard draft.excludeLibrary else { return preview }
+        let library = DiscoveryFeedLibrary.make(account: account, reading: reading, links: links)
+        return preview.filter { !library.contains($0) }
+    }
     private var found: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let covers = self.covers
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 DiscoveryFeedIcon(feed: draft, size: 38)
                 VStack(alignment: .leading, spacing: 1) {
@@ -72,21 +90,30 @@ struct PhoneFeedForm: View {
                     Text(count).font(.footnote).foregroundStyle(error == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange)).lineLimit(2).monospacedDigit()
                 }
                 Spacer(minLength: 0)
-                if loading && !preview.isEmpty { ProgressView().controlSize(.small) }
+                if loading { ProgressView().controlSize(.small) }
             }
             // The keyboard and very large text need the space more.
             if !naming && !textSize.isAccessibilitySize {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 9) {
-                        if preview.isEmpty { ForEach(0..<4, id: \.self) { _ in RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.06)).frame(width: 74, height: 107) } }
-                        else { ForEach(preview) { MangaBakaCover(series: $0, width: 74, cornerRadius: 9) } }
+                Group {
+                    if !covers.isEmpty || loading {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 9) {
+                                if covers.isEmpty { ForEach(0..<4, id: \.self) { _ in RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.06)).frame(width: 74, height: 107) } }
+                                else { ForEach(covers) { MangaBakaCover(series: $0, width: 74, cornerRadius: 9) } }
+                            }
+                        }.contentMargins(.horizontal, 14, for: .scrollContent).padding(.horizontal, -14).opacity(loading ? 0.5 : 1)
+                    } else if error != nil {
+                        Button(action: retry) { SpotlightChip(title: "Try again", symbol: "arrow.clockwise") }.buttonStyle(SheetTap(.plain))
+                    } else {
+                        Text(preview.isEmpty ? "No series has everything picked below. Take something out to find more." : "Everything at the top is in your library already.")
+                            .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
-                }.contentMargins(.horizontal, 14, for: .scrollContent).padding(.horizontal, -14).frame(height: 108)
+                }.frame(maxWidth: .infinity).frame(height: 108)
             }
         }.padding(14).background(Spotlight.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .animation(AppMotion.content(reduceMotion), value: naming)
-            .animation(AppMotion.content(reduceMotion), value: preview.map(\.id))
+            .animation(AppMotion.content(reduceMotion), value: covers.map(\.id))
             .accessibilityElement(children: .combine).accessibilityIdentifier("discovery-feed-preview")
     }
     private var fullNotice: some View {
@@ -124,11 +151,15 @@ struct PhoneFeedForm: View {
                 if let publisher = query.publisher { picked(publisher.name) { change { $0.publisher = nil } } }
                 if !query.text.isEmpty { picked("“\(query.text)”") { change { $0.text = "" } } }
             }
+            if popular.isEmpty {
+                if let error = account.taxonomyError { NoticeView(message: error) { Task { await account.loadTaxonomy(refresh: true) } } }
+                else { ProgressView("Loading genres…").font(.subheadline) }
+            }
             card {
-                NavigationLink { MangaBakaTaxonomyView(selection: queryBinding) } label: { PhoneFootRow(title: "All genres and tags") }.buttonStyle(.plain)
+                Button { step = .genres } label: { PhoneFootRow(title: "All genres and tags") }.buttonStyle(SheetTap(.plain))
                     .accessibilityIdentifier("discovery-feed-all-genres")
                 line
-                NavigationLink { MangaBakaFilterSheet(query: queryBinding, embedded: true) } label: { PhoneFootRow(title: "More filters") }.buttonStyle(.plain)
+                Button { step = .filters } label: { PhoneFootRow(title: "More filters") }.buttonStyle(SheetTap(.plain))
                     .accessibilityIdentifier("discovery-feed-filters")
             }
         }
@@ -222,7 +253,7 @@ struct PhoneFeedForm: View {
                     } label: { PhoneFootRow(title: "Look on Home", value: draft.style.title) }.buttonStyle(.plain).accessibilityIdentifier("discovery-feed-style")
                 }
             }
-            Text("On Explore the feed is a button in For you.").font(.footnote).foregroundStyle(.secondary)
+            Text(explore || home ? "On Explore the feed is a button in For you." : "The feed is kept in All feeds: hold + in For you.").font(.footnote).foregroundStyle(.secondary)
         }.animation(AppMotion.content(reduceMotion), value: home)
     }
     private var manage: some View {

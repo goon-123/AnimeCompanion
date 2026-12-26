@@ -1,3 +1,40 @@
+## Spotlight back on Anime, anime search and feed fixes (0.62.91, build 246)
+
+Everything in builds 227 to 245, plus the changes below. Not on main until it's
+approved. iPad's pages look the same.
+
+IPA: building
+UI tests: not run yet
+
+- **Spotlight (iPhone)**: the large picture is back on top of Anime, with Watch, Add and
+  the dots. The four tiles and the rows stay under it. Manga & Novels has none.
+- **Its settings (iPhone)**: "Picture on top" is back in Customize and the picture's size
+  in Display options. If it was turned off before build 245, it stays off.
+- **Search on Anime (iPhone)**: opens Anime search right away. "Search everything" is in
+  "…" and on Home.
+- **Making a feed**: the suggested name follows what you pick. It stayed "Most popular",
+  and typing added to it.
+- **What it finds (iPhone)**: nothing found says so instead of showing grey covers that
+  look like loading. Quick taps no longer leave an old count, and an error has Try again.
+- **All genres and tags, More filters (iPhone)**: scrolling over them doesn't open them.
+- **Leave out my library (iPhone)**: the covers in the form follow it.
+- **Two feeds with the same suggested name**: the second one gets a number.
+
+### Checklist
+
+1. iPhone, Explore, Anime: swipe the Spotlight, open a show, Watch, Add. The tiles are
+   right under it.
+2. Magnifier on Anime opens Anime search. On Manga & Novels it opens the manga search.
+3. +: pick two genres and a format, one after the other. The name, count and covers follow.
+4. Pick so much that nothing matches: it says so. Take one out again.
+5. "All genres and tags": pick a genre and a tag, go back. Both show in the form.
+6. Type a name of your own, then Create. The feed is selected in For you with its covers.
+7. Hold the feed, Edit, change something, Done.
+8. "…", Customize Explore: turn "Picture on top" off and on.
+9. iPad: Explore looks the same as before.
+
+---
+
 ## Explore without the picture, and feeds inside For you (0.62.90, build 245)
 
 Everything in builds 227 to 244, plus the changes below. Not on main until it's

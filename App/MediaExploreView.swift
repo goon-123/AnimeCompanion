@@ -60,7 +60,7 @@ struct MediaExploreView: View {
     /// Once visited, both pages stay as they are, with their place kept.
     private var catalogs: some View {
         let page = written ? readingPage : animePage
-        let fill = PhoneDesign.isOn ? Theme.background : ExplorePageColor.fill(page.accent, remembered: written ? readingColor : animeColor, takesColor: takesColor, dark: scheme == .dark)
+        let fill = PhoneDesign.isOn && !page.hasPicture ? Theme.background : ExplorePageColor.fill(page.accent, remembered: written ? readingColor : animeColor, takesColor: takesColor, dark: scheme == .dark)
         return GeometryReader { geometry in
             let viewport = SpotlightViewport(geometry)
             ZStack {
@@ -82,8 +82,11 @@ struct MediaExploreView: View {
             SpotlightHeader(onPicture: page.hasPicture && !page.passed, fill: fill) {
                 if PhoneDesign.isOn { PhoneExploreTabs(written: written, change: switchMedia) } else { ExploreCatalogSwitch(mode: mode, change: switchMedia) }
             } actions: {
-                NavigationLink(value: ExploreSearchRoute(scope: written ? .manga : .catalogs)) { SpotlightHeaderIcon(symbol: "magnifyingglass") }
-                    .buttonStyle(.plain).accessibilityLabel("Search").accessibilityIdentifier(written ? "explore-search" : "unified-explore-search")
+                Group {
+                    // On iPhone the anime page searches anime right away. The rest is in "…".
+                    if PhoneDesign.isOn && !written { NavigationLink(value: DiscoveryRoute.search) { SpotlightHeaderIcon(symbol: "magnifyingglass") } }
+                    else { NavigationLink(value: ExploreSearchRoute(scope: written ? .manga : .catalogs)) { SpotlightHeaderIcon(symbol: "magnifyingglass") } }
+                }.buttonStyle(.plain).accessibilityLabel("Search").accessibilityIdentifier(written ? "explore-search" : "unified-explore-search")
                 options
             }
         }
@@ -102,6 +105,7 @@ struct MediaExploreView: View {
                 Button("Dub filters", systemImage: "mic") { filters = true }
                 Button("Browse seasons", systemImage: "calendar") { seasons = true }
                 Button("Display options", systemImage: "rectangle.grid.2x2") { display = true }
+                if PhoneDesign.isOn { NavigationLink(value: ExploreSearchRoute(scope: .all)) { Label("Search everything", systemImage: "sparkle.magnifyingglass") } }
             }
             Divider()
             Button("Customize Explore", systemImage: "slider.horizontal.3") { customizing = true }

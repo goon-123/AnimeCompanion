@@ -14,6 +14,19 @@ final class DiscoveryFeedTests: XCTestCase {
             contentRatings: [.safe, .suggestive])
     }
 
+    func testASuggestedNameIsNumberedWhenAFeedHasIt() {
+        let query = DiscoveryFeedQuery(MangaBakaQuery(genres: [.init(value: "action", label: "Action")]))
+        var feeds = DiscoveryFeeds()
+        XCTAssertEqual(feeds.unusedName("Action"), "Action")
+        feeds.add(DiscoveryFeed(name: "", query: query))
+        XCTAssertEqual(feeds.unusedName("Action"), "Action 2")
+        feeds.add(DiscoveryFeed(name: "Action 2", query: query))
+        XCTAssertEqual(feeds.unusedName("Action"), "Action 3")
+        let long = String(repeating: "a", count: DiscoveryFeed.nameLimit)
+        feeds.add(DiscoveryFeed(name: long, query: query))
+        XCTAssertEqual(feeds.unusedName(long).count, DiscoveryFeed.nameLimit)
+        XCTAssertTrue(feeds.unusedName(long).hasSuffix(" 2"))
+    }
     func testAFeedKeepsEveryFilterExclusionAndSort() throws {
         let feed = DiscoveryFeed(name: "", symbol: "bolt.fill", accent: .orange, query: .init(query), style: .featured, excludeLibrary: true)
         let restored = try XCTUnwrap(DiscoveryFeeds(saved: DiscoveryFeeds(items: [feed]).saved)[feed.id])

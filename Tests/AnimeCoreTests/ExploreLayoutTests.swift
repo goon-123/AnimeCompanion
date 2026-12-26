@@ -133,7 +133,7 @@ final class ExploreLayoutTests: XCTestCase {
         XCTAssertEqual(reading.visible, [.formats, .stacks, .yourReading, .personal, .newReleases, .recentlyAdded, .topReading, .popular, .readingTrending, .genres].map(ExploreRow.catalog))
         XCTAssertEqual(reading.hidden, [.catalog(.rising), .catalog(.gems)])
         let anime = ExplorePreferences(surface: .phoneAnime)
-        XCTAssertEqual(anime.visible, [.catalog(.animeFormats), .catalog(.topTen), .catalog(.seasonal), .widget(.seasonCountdown), .catalog(.upcoming), .catalog(.topAnime),
+        XCTAssertEqual(anime.visible, [.catalog(.spotlight), .catalog(.animeFormats), .catalog(.topTen), .catalog(.seasonal), .widget(.seasonCountdown), .catalog(.upcoming), .catalog(.topAnime),
                                        .catalog(.animeGenres), .catalog(.studios)])
         for surface in [ExploreSurface.phoneAnime, .phoneReading] {
             var value = ExplorePreferences(surface: surface)
@@ -144,6 +144,14 @@ final class ExploreLayoutTests: XCTestCase {
             XCTAssertEqual(ExplorePreferences(surface: surface, saved: value.saved), value)
         }
         XCTAssertEqual(ExploreSurface.phoneReading.title(.catalog(.topReading)), "Highest rated")
+        XCTAssertTrue(anime.showsPicture); XCTAssertFalse(reading.showsPicture)
+        // Build 245 saved the anime page without a picture. It's back on top, and can be turned off.
+        let without = #"{"version":3,"order":["catalog.topTen","catalog.animeFormats"],"hidden":["catalog.studios"]}"#
+        var kept = ExplorePreferences(surface: .phoneAnime, saved: without)
+        XCTAssertEqual(Array(kept.order.prefix(3)), [.catalog(.spotlight), .catalog(.topTen), .catalog(.animeFormats)])
+        XCTAssertTrue(kept.showsPicture)
+        kept.setVisible(.catalog(.spotlight), false)
+        XCTAssertFalse(ExplorePreferences(surface: .phoneAnime, saved: kept.saved).showsPicture)
         XCTAssertEqual(ExploreSurface.reading.title(.catalog(.topReading)), "Top rated reads")
     }
     func testPhonePagesTakeAddedWidgetsAndHiddenRowsFromTheSharedOnes() {
@@ -161,10 +169,12 @@ final class ExploreLayoutTests: XCTestCase {
         XCTAssertEqual(phone?.feeds, [])
         var anime = ExplorePreferences(surface: .anime)
         anime.setVisible(.widget(.seasonCountdown), false)
+        anime.setVisible(.catalog(.spotlight), false)
         anime.setCardSize(.large, for: .studios)
         let shows = ExplorePreferences.phone(.phoneAnime, from: anime)
         XCTAssertEqual(shows?.visible.contains(.widget(.seasonCountdown)), false)
         XCTAssertEqual(shows?.cardSize(for: .studios), .large)
+        XCTAssertEqual(shows?.showsPicture, false)
         XCTAssertEqual(anime, ExplorePreferences(surface: .anime, saved: anime.saved))
     }
 }

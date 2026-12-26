@@ -19,12 +19,14 @@ public enum ExploreSurface: String, CaseIterable, Sendable {
         case .discovery: return [.directory, .spotlight, .yourReading, .trending, .topTen, .studios, .animeGenres, .seasonal, .previousSeason, .topAnime, .novels, .manga, .personal, .gems, .upcoming]
         case .grid: return [.directory, .posterWall, .yourReading, .trending, .topTen, .studios, .animeGenres, .seasonal, .previousSeason, .topAnime]
         case .reading: return [.spotlight, .yourReading, .stacks, .personal, .formats, .genres, .readingTrending, .rising, .gems, .popular, .topReading, .newReleases, .recentlyAdded]
-        case .phoneAnime: return [.animeFormats, .topTen, .seasonal, .upcoming, .topAnime, .trending, .previousSeason, .animeGenres, .studios]
+        case .phoneAnime: return [.spotlight, .animeFormats, .topTen, .seasonal, .upcoming, .topAnime, .trending, .previousSeason, .animeGenres, .studios]
         case .phoneReading: return [.formats, .stacks, .yourReading, .personal, .newReleases, .recentlyAdded, .topReading, .popular, .readingTrending, .rising, .gems, .genres]
         }
     }
-    /// The anime and the manga page open with one large picture, above their rows.
+    /// iPad's anime and manga page open with one large picture, above their rows.
     public var hasPicture: Bool { self == .anime || self == .reading }
+    /// Pages with a large picture on top, which can be turned off. On iPhone only the anime page.
+    public var offersPicture: Bool { hasPicture || self == .phoneAnime }
     /// The arrangement of a page nobody changed, with the rows it leaves out.
     public var defaultOrder: [ExploreRow] {
         switch self {
@@ -36,7 +38,7 @@ public enum ExploreSurface: String, CaseIterable, Sendable {
                     .stacks, .formats, .genres].map(ExploreRow.catalog)
         case .phoneAnime:
             var rows = catalog.map(ExploreRow.catalog)
-            rows.insert(.widget(.seasonCountdown), at: 3)
+            rows.insert(.widget(.seasonCountdown), at: 4)
             return rows
         case .discovery, .grid, .phoneReading: return catalog.map(ExploreRow.catalog)
         }
@@ -236,6 +238,8 @@ public struct ExplorePreferences: Equatable, Sendable {
             order.insert(.catalog(.stacks), at: index)
             seen.insert(.catalog(.stacks))
         }
+        // The picture came back to the iPhone's anime page after build 245.
+        if surface == .phoneAnime, seen.insert(.catalog(.spotlight)).inserted { order.insert(.catalog(.spotlight), at: 0) }
         order += surface.catalog.map(ExploreRow.catalog).filter { seen.insert($0).inserted }
         hidden = usesDefaults ? surface.defaultHidden : Set((value?.hidden ?? []).compactMap(ExploreRow.init(id:))).intersection(order)
         // A previously hidden ranked Trending row stays hidden on upgrade.

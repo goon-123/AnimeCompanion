@@ -26,6 +26,8 @@ struct DiscoveryFeedEditor: View {
     @State private var originalHome: Bool
     @State private var originalExplore: Bool
     @State private var saved = 0
+    /// Counts "Try again", so the preview loads once more.
+    @State private var attempt = 0
     @FocusState private var naming: Bool
 
     /// A new feed from the current Discovery search.
@@ -35,7 +37,9 @@ struct DiscoveryFeedEditor: View {
         // A fresh accent and icon each time, so new feeds don't all look alike.
         let accent = DiscoveryFeedAccent.allCases[feeds.count % DiscoveryFeedAccent.allCases.count]
         let symbol = DiscoveryFeed.symbols[(feeds.count * 5) % DiscoveryFeed.symbols.count]
-        let feed = DiscoveryFeed(name: "", symbol: symbol, accent: accent, query: DiscoveryFeedQuery(query))
+        var feed = DiscoveryFeed(name: "", symbol: symbol, accent: accent, query: DiscoveryFeedQuery(query))
+        // Left without a name, so the suggestion follows what is picked until one is typed.
+        feed.name = ""
         _draft = State(initialValue: feed); _original = State(initialValue: feed)
         _home = State(initialValue: pinHome); _originalHome = State(initialValue: pinHome)
         _explore = State(initialValue: pinExplore); _originalExplore = State(initialValue: pinExplore)
@@ -50,6 +54,12 @@ struct DiscoveryFeedEditor: View {
     private var full: Bool { isNew && DiscoveryFeeds(saved: savedFeeds).isFull }
     /// Unsaved changes: Cancel asks first, and a swipe down doesn't close.
     private var hasChanges: Bool { draft != original || home != originalHome || explore != originalExplore }
+    /// The draft with the name it would be saved under.
+    private var named: DiscoveryFeed {
+        var feed = draft
+        if feed.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { feed.name = feed.query.suggestedName }
+        return feed
+    }
     private var queryBinding: Binding<MangaBakaQuery> {
         Binding(get: { draft.query.query }, set: { draft.query = DiscoveryFeedQuery($0) })
     }
@@ -73,10 +83,10 @@ struct DiscoveryFeedEditor: View {
                             .accessibilityIdentifier("discovery-feed-save")
                     }
                 }
-                .confirmationDialog("Delete “\(draft.name)”?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                .confirmationDialog("Delete “\(named.name)”?", isPresented: $confirmDelete, titleVisibility: .visible) {
                     Button("Delete feed", role: .destructive) { DiscoveryFeedActions.delete(draft.id); dismiss() }
                 } message: { Text("The feed is removed from Home and Explore. Your library isn't changed.") }
-                .task(id: draft.query.signature(contentFilter: preferences.mangaBakaContent, limit: 12)) { await loadPreview() }
+                .task(id: "\(draft.query.signature(contentFilter: preferences.mangaBakaContent, limit: 12))#\(attempt)") { await loadPreview() }
                 .sensoryFeedback(.selection, trigger: draft.style)
                 .sensoryFeedback(.selection, trigger: draft.accent)
                 .sensoryFeedback(.success, trigger: saved)
@@ -87,7 +97,7 @@ struct DiscoveryFeedEditor: View {
     @ViewBuilder private var form: some View {
         if PhoneDesign.isOn {
             PhoneFeedForm(isNew: isNew, full: full, draft: $draft, home: $home, explore: $explore, preview: preview, total: total, loading: previewLoading,
-                          error: previewError, duplicate: duplicate) { confirmDelete = true }
+                          error: previewError, retry: { attempt += 1 }, duplicate: duplicate) { confirmDelete = true }
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
@@ -121,7 +131,7 @@ struct DiscoveryFeedEditor: View {
     private var previewSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             sectionTitle("Preview", detail: previewDetail)
-            DiscoveryFeedSection(feed: draft, inset: 0, preview: preview)
+            DiscoveryFeedSection(feed: named, inset: 0, preview: preview)
                 .allowsHitTesting(false)
                 .animation(AppMotion.content(reduceMotion), value: draft.style)
                 .animation(AppMotion.content(reduceMotion), value: preview.map(\.id))
@@ -290,19 +300,25 @@ struct DiscoveryFeedEditor: View {
     }
 
     private func loadPreview() async {
-        do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
         previewLoading = true; previewError = nil
-        defer { previewLoading = false }
+        // A tap right after another one replaces this search: it changes nothing any more.
+        do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
         do {
             let page = try await account.api.browse(draft.query.query, page: 1, limit: 12, contentFilter: preferences.mangaBakaContent)
             guard !Task.isCancelled else { return }
             preview = page.items; total = page.total
-        } catch is CancellationError {} catch { previewError = error.localizedDescription }
+        } catch {
+            guard !Task.isCancelled else { return }
+            // What an earlier choice found isn't what this one finds.
+            preview = []; total = nil
+            previewError = error.isCancellation ? "The search was interrupted." : error.localizedDescription
+        }
+        previewLoading = false
     }
 
     private func save() {
-        var feed = draft
-        if feed.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { feed.name = feed.query.suggestedName }
+        var feed = named
+        if isNew && draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { feed.name = DiscoveryFeedActions.feeds.unusedName(feed.name) }
         guard DiscoveryFeedActions.save(feed, home: home, explore: explore) else { return }
         saved += 1
         dismiss()

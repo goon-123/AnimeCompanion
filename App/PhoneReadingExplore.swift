@@ -15,6 +15,8 @@ struct PhoneReadingExplore: View {
     @AppStorage(DiscoveryFeeds.storageKey) private var savedFeeds = ""
     @StateObject private var covers = PhoneKindCovers()
     @State private var widgetRefreshID = 0
+    /// Opened from the page, not from its row: rows come and go while scrolling and loading.
+    @State private var editor: DiscoveryFeedEditorRequest?
     private var posters = PosterPreferences(.explore)
 
     init(viewport: SpotlightViewport, model: MangaBakaHomeModel, customize: @escaping () -> Void) {
@@ -36,7 +38,7 @@ struct PhoneReadingExplore: View {
         .background { Theme.background.ignoresSafeArea() }
         .accessibilityIdentifier("manga-explore-scroll")
         .environment(\.panelFill, Spotlight.panel).environment(\.homeShelfInset, Spotlight.margin)
-        .readingActionSheets()
+        .readingActionSheets().discoveryFeedEditor($editor)
         .modifier(ExploreWidgetSupport(surface: .phoneReading, refreshID: widgetRefreshID))
         .task(id: filter) { await model.load(api: account.api, contentFilter: filter) }
         .task(id: "\(account.connected)-\(account.connectionID)-\(filter)") { await account.loadRecommendations(contentFilter: filter) }
@@ -66,7 +68,7 @@ struct PhoneReadingExplore: View {
             }.accessibilityElement(children: .contain).accessibilityIdentifier("explore-formats")
         case .stacks: MangaBakaStacksShelf(tiles: true).padding(.horizontal, Spotlight.margin)
         case .yourReading: PhoneSourcesShelf()
-        case .personal: PhoneForYou()
+        case .personal: PhoneForYou(editor: $editor)
         case .genres:
             let genres = ReadingFormatsAndGenres.popular(account.catalogGenres, limit: 12)
             PhoneGenres(detail: "Every genre, tag and content rating", genres: genres.map { PhoneGenre(id: $0.value, title: $0.label) }, identifier: "explore-reading-genre-") {
@@ -172,7 +174,7 @@ struct PhoneForYou: View {
     @State private var chosen: UUID?
     /// "For you" was tapped, although there are no picks without an account.
     @State private var wantsPicks = false
-    @State private var editor: DiscoveryFeedEditorRequest?
+    @Binding var editor: DiscoveryFeedEditorRequest?
     @State private var deleting: DiscoveryFeed?
     private var feeds: [DiscoveryFeed] {
         let pinned = Set(ExplorePreferences(surface: .reading, saved: savedPins).feeds)
@@ -200,7 +202,6 @@ struct PhoneForYou: View {
             // A feed just made is the one to look at.
             if let added = new.first(where: { !old.contains($0) }) { chosen = added }
         }
-        .discoveryFeedEditor($editor)
         .accessibilityElement(children: .contain).accessibilityIdentifier("explore-personal")
     }
     private func choose(_ id: UUID?) {
