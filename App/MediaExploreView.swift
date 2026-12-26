@@ -6,6 +6,7 @@ import AnimeCore
 struct MediaExploreView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.stackNavigator) private var navigator
     @Environment(\.colorScheme) private var scheme
     @EnvironmentObject private var preferences: AppStore
     @EnvironmentObject private var reading: MangaBakaStore
@@ -86,9 +87,9 @@ struct MediaExploreView: View {
                 if PhoneDesign.isOn { PhoneExploreTabs(written: written, change: switchMedia) } else { ExploreCatalogSwitch(mode: mode, change: switchMedia) }
             } actions: {
                 Group {
-                    // Each side searches its own catalog first. On iPhone that is the anime page with its filters.
-                    if PhoneDesign.isOn && !written { NavigationLink(value: DiscoveryRoute.search) { SpotlightHeaderIcon(symbol: "magnifyingglass") } }
-                    else { NavigationLink(value: ExploreSearchRoute(scope: written ? .reading : .anime)) { SpotlightHeaderIcon(symbol: "magnifyingglass") } }
+                    // Each side searches its own catalog first. For anime that is the page with its filters.
+                    if !written { NavigationLink(value: DiscoveryRoute.search) { SpotlightHeaderIcon(symbol: "magnifyingglass") } }
+                    else { NavigationLink(value: ExploreSearchRoute(scope: .reading)) { SpotlightHeaderIcon(symbol: "magnifyingglass") } }
                 }.buttonStyle(.plain).accessibilityLabel("Search").accessibilityIdentifier(written ? "explore-search" : "unified-explore-search")
                 options
             }
@@ -117,7 +118,14 @@ struct MediaExploreView: View {
                     LookMenu(title: "Season tiles", symbol: "leaf", looks: SeasonTilesLook.allCases, name: \.title,
                              selection: Binding(get: { SeasonTilesLook(saved: seasonLook) }, set: { seasonLook = $0.rawValue }), identifier: "explore-season-tiles")
                 }
-                if PhoneDesign.isOn { NavigationLink(value: ExploreSearchRoute(scope: .all)) { Label("Search everything", systemImage: "sparkle.magnifyingglass") } }
+                // These were a row of buttons on iPad's page until build 252.
+                if !PhoneDesign.isOn {
+                    Menu("Genres", systemImage: "tag") {
+                        ForEach(DiscoveryGenres.all, id: \.self) { genre in Button(genre) { navigator?.openGenre(genre) } }
+                    }.accessibilityIdentifier("explore-genre-menu")
+                    Button("Animation studios", systemImage: "building.2") { navigator?.open { StudioDirectoryView() } }.accessibilityIdentifier("explore-studio-directory")
+                }
+                NavigationLink(value: ExploreSearchRoute(scope: .all)) { Label("Search everything", systemImage: "sparkle.magnifyingglass") }
             }
             Divider()
             Button("Customize Explore", systemImage: "slider.horizontal.3") { customizing = true }

@@ -21,6 +21,8 @@ final class DeviceSyncStore: ObservableObject {
     @Published private(set) var lastChecked = UserDefaults.standard.object(forKey: DeviceSyncStore.checkedKey) as? Date
     @Published private(set) var message: String?
     @Published private(set) var extensionNotice: String?
+    /// More sources are waiting to be downloaded.
+    private var moreExtensions = false
     @Published var error: String?
     @Published var setupError: String?
     @Published private(set) var backups: [BackupFile] = []
@@ -251,6 +253,7 @@ final class DeviceSyncStore: ObservableObject {
         // Both local data and shared snapshots remain available for recovery.
     }
     func syncNow() async {
+        session?.extensions.retrySyncedPackages()
         scheduler.requestNow(); await scheduler.waitForCurrentSync()
     }
     private func performSync() async {
@@ -281,7 +284,7 @@ final class DeviceSyncStore: ObservableObject {
             let baseline = try snapshot(session)
             journal!.observe(baseline)
             let news = seen.map { !Self.same($0, remote) } ?? true
-            if !news, extensionNotice == nil, journal!.document == sent { finish(locked); return }
+            if !news, extensionNotice == nil, !moreExtensions, journal!.document == sent { finish(locked); return }
             for document in remote { try journal!.document.merge(document) }
             journal!.finishBootstrap()
             try journal!.document.validate()
@@ -306,6 +309,8 @@ final class DeviceSyncStore: ObservableObject {
             guard generation == connectionGeneration else { throw CancellationError() }
             sent = document; seen = remote
             finish(locked)
+            // What is done so far is saved and shared; the rest follows right away.
+            if moreExtensions { message = "Getting more sources…"; scheduler.requestNow() }
         } catch is CancellationError { message = nil }
         catch { self.error = error.localizedDescription; message = "Local changes are kept and will retry while the app is open." }
     }
@@ -370,7 +375,7 @@ final class DeviceSyncStore: ObservableObject {
             let desired = baseline.merging(incoming) { _, new in new }
             try await files.saveJournal(journal!)
             // Without sync there is no later pass to finish the downloads.
-            try await apply(expected: baseline, desired: desired, session: session, extensionLimit: 64)
+            try await apply(expected: baseline, desired: desired, session: session, extensionLimit: .max)
             if parts.contains(.settings), backup.device == Self.device, let own = backup.deviceValues {
                 for (key, value) in own where DeviceSyncPreferences.deviceKeys.contains(key) { Self.set(value, for: key) }
             }
@@ -417,14 +422,14 @@ final class DeviceSyncStore: ObservableObject {
         payload.reading = session.reading.state; payload.links = session.links.state
         payload.repositoryAdded = session.extensions.state.repositoryAdded
         for entry in session.extensions.state.installations {
-            payload.extensions[entry.id] = DeviceSyncMangaExtension(descriptor: entry.descriptor, enabled: entry.enabled)
+            payload.extensions[entry.id] = DeviceSyncMangaExtension(entry)
         }
         payload.playback = session.playback.progress
         payload.categories = session.reading.categories.value
         payload.preferences = Self.preferences(DeviceSyncPreferences.keys)
         return try payload.encodedValues()
     }
-    private func apply(expected: [String: Data], desired: [String: Data], session: Session, extensionLimit: Int = 3) async throws {
+    private func apply(expected: [String: Data], desired: [String: Data], session: Session, extensionLimit: Int = 8) async throws {
         let decoded = try DeviceSyncPayload(values: desired)
         try lifetime.check()
         if expected.filter({ $0.key.hasPrefix("book.") || $0.key.hasPrefix("reader.") }) != desired.filter({ $0.key.hasPrefix("book.") || $0.key.hasPrefix("reader.") }) {
@@ -462,8 +467,8 @@ final class DeviceSyncStore: ObservableObject {
                 session.navigation.applyLayoutPreference(); session.navigation.applyTabPreferences()
             }
         }
-        message = "Getting your sources…"
-        extensionNotice = await session.extensions.applyDeviceSync(expected: expected, desired: desired, payload: decoded, limit: extensionLimit)
+        let pass = await session.extensions.applyDeviceSync(expected: expected, desired: desired, payload: decoded, limit: extensionLimit) { [weak self] in self?.message = $0 }
+        extensionNotice = pass.notice; moreExtensions = pass.more
     }
 }
 

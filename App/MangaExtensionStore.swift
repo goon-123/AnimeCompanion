@@ -24,6 +24,8 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
     private let settingsVault = MangaSourceSettingsVault()
     private var settingsCache: [String: MangaSourceSettings] = [:]
     private var writingSettings = false
+    /// Packages sync couldn't download, and when to try them again.
+    private var syncRetries: [String: (version: Int64, after: Date)] = [:]
     private var loaded = false
     private var loadTask: Task<Void, Never>?
     init() {
@@ -241,40 +243,59 @@ final class MangaExtensionStore: ObservableObject, MangaCatalogLoading {
     /// Packages are fetched from the original allowlisted repository and go
     /// through the same release digest and runtime inspection as a manual
     /// installation. Synced metadata never supplies executable bytes.
-    func applyDeviceSync(expected: [String: Data], desired: [String: Data], payload: DeviceSyncPayload, limit: Int = 3) async -> String? {
-        guard !busy else { return "Extension changes will retry when the extension manager is free." }
-        var failures: [String] = []
-        var attempted = 0
-        let keys = Set(expected.keys).union(desired.keys).filter { $0.hasPrefix("extension.") }.sorted()
-        for key in keys where expected[key] != desired[key] {
+    /// A pass downloads up to `limit` and says when there are more, so what is
+    /// done so far is kept in between. One that can't be had doesn't hold up the rest.
+    func applyDeviceSync(expected: [String: Data], desired: [String: Data], payload: DeviceSyncPayload, limit: Int = 8,
+                         progress: (String) -> Void = { _ in }) async -> SyncPass {
+        let ids = Set(expected.keys).union(desired.keys).filter { $0.hasPrefix("extension.") && expected[$0] != desired[$0] }.sorted()
+            .compactMap { key in (try? DeviceSyncCoding.string(String(key.dropFirst(10)))).map { (key: key, id: $0) } }
+        let repository = "extensions.repository", repositoryChanges = expected[repository] != desired[repository]
+        guard !ids.isEmpty || repositoryChanges else { return SyncPass() }
+        guard !busy else { return SyncPass(notice: "AniNext was busy with its sources. They come with the next sync or restore.") }
+        var pass = SyncPass(), failed: [String] = []
+        // The list first: it has the version to download when the other device's is gone.
+        let ownRepository = (try? DeviceSyncCoding.encode(state.repositoryAdded)) == expected[repository]
+        let missing = ids.contains { payload.extensions[$0.id]?.package(installed: installed($0.id)?.descriptor, catalog: nil) != nil }
+        if payload.repositoryAdded, ownRepository, repositoryChanges || (missing && Date().timeIntervalSince(lastRefresh ?? .distantPast) > 3600) {
+            progress("Getting the list of sources…")
+            await refresh(quiet: true)
+            if !state.repositoryAdded { pass.notice = "The list of sources couldn't be loaded. AniNext will try again." }
+        }
+        var attempted = 0, left = ids.count
+        passes: for (key, id) in ids {
+            left -= 1
             if Task.isCancelled { break }
-            guard let id = try? DeviceSyncCoding.string(String(key.dropFirst(10))) else { continue }
-            let current = installed(id).flatMap { try? DeviceSyncCoding.encode(DeviceSyncMangaExtension(descriptor: $0.descriptor, enabled: $0.enabled)) }
-            guard current == expected[key], !busy else { continue }
-            if let item = payload.extensions[id] {
-                if let present = installed(id), present.descriptor == item.descriptor {
-                    await setEnabled(id, item.enabled)
-                    continue
-                }
-                // Bound a pass; remaining packages stay in the durable journal.
-                guard attempted < limit else { failures.append(item.descriptor.name); continue }
+            guard !busy else { pass.more = true; break }
+            // Changed here in the meantime: the next pass has it.
+            guard installed(id).flatMap({ try? DeviceSyncCoding.encode(DeviceSyncMangaExtension($0)) }) == expected[key] else { continue }
+            guard let item = payload.extensions[id] else { await remove(id); continue }
+            if let package = item.package(installed: installed(id)?.descriptor, catalog: catalog) {
+                if let retry = syncRetries[id], retry.version == package.versionCode, retry.after > Date() { failed.append(package.name); continue }
+                guard attempted < limit else { pass.more = true; continue }
                 attempted += 1
-                do {
-                    try await installPackage(item.descriptor)
-                    await setEnabled(id, item.enabled)
-                } catch is CancellationError { break }
-                catch { failures.append(item.descriptor.name) }
-            } else { await remove(id) }
-        }
-        if expected["extensions.repository"] != desired["extensions.repository"], !busy {
-            let current = try? DeviceSyncCoding.encode(state.repositoryAdded)
-            if current == expected["extensions.repository"] {
-                if payload.repositoryAdded { await refresh() }
-                else { await removeRepository() }
+                progress("Getting \(package.name)" + (left > 0 ? ", \(left) more to check…" : "…"))
+                do { try await installPackage(package, languages: item.keptLanguages); syncRetries[id] = nil }
+                catch is CancellationError { break passes }
+                catch let limited as MangaRepositoryLimit {
+                    pass.notice = limited.localizedDescription; pass.more = false
+                    return pass
+                } catch {
+                    // Not asked for again at every pass, twice a minute.
+                    syncRetries[id] = (package.versionCode, Date().addingTimeInterval(error is URLError ? 60 : 900))
+                    failed.append(package.name); continue
+                }
             }
+            if let present = installed(id), present.enabled != item.enabled { await setEnabled(id, item.enabled) }
+            if item.languages != nil, let present = installed(id), present.languages != item.keptLanguages { await setLanguages(id, item.keptLanguages) }
         }
-        return failures.isEmpty ? nil : "Still to restore: \(failures.joined(separator: ", ")). Sync again to retry. Older packages that are no longer published need a manual update."
+        if repositoryChanges, !payload.repositoryAdded, ownRepository, !busy { await removeRepository() }
+        if !failed.isEmpty { pass.notice = "Couldn't download \(failed.formatted()). A source that is no longer published can't be installed." }
+        return pass
     }
+    /// What a pass of sync left undone, and whether another one should follow at once.
+    struct SyncPass { var notice: String?; var more = false }
+    /// "Sync now" asks for everything again.
+    func retrySyncedPackages() { syncRetries = [:] }
     func browse(extensionID: String, sourceID: String, mode: String, query: String, page: Int, filters: [MangaSourceFilter]) async throws -> SourceMangaPage {
         #if DEBUG
         if MangaReaderPreview.owns(extensionID) {

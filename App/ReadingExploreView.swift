@@ -119,11 +119,7 @@ private struct MangaBakaExploreContent: View {
     // MARK: The picture
 
     /// On a wide page no taller than the cover in it needs.
-    private var pictureHeight: CGFloat {
-        let height = PosterLayout.spotlightHeight(viewport, posters)
-        guard viewport.isWide else { return height }
-        return min(height, viewport.top + Spotlight.header + SpotlightHero<EmptyView, EmptyView>.coverWidth(viewport) * 1.45 + 78)
-    }
+    private var pictureHeight: CGFloat { viewport.fittingCover(PosterLayout.spotlightHeight(viewport, posters)) }
     @ViewBuilder private func top(_ featured: [MangaBakaSeries], waits: Bool, fill: Color) -> some View {
         let height = pictureHeight, known = Dictionary(featured.map { ("\($0.id)", $0) }, uniquingKeysWith: { first, _ in first })
         let current = selection.flatMap { known[$0] } ?? featured.first

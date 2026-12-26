@@ -199,7 +199,22 @@ public struct DeviceSyncReadingHistory: Codable, Sendable {
 public struct DeviceSyncMangaExtension: Codable, Sendable {
     public let descriptor: MangaExtensionDescriptor
     public let enabled: Bool
-    public init(descriptor: MangaExtensionDescriptor, enabled: Bool) { self.descriptor = descriptor; self.enabled = enabled }
+    /// The languages kept, sorted; empty keeps every one. Missing in files made before build 252.
+    public let languages: [String]?
+    public init(descriptor: MangaExtensionDescriptor, enabled: Bool, languages: [String]? = nil) {
+        self.descriptor = descriptor; self.enabled = enabled; self.languages = languages
+    }
+    public init(_ installed: InstalledMangaExtension) {
+        self.init(descriptor: installed.descriptor, enabled: installed.enabled, languages: (installed.languages ?? []).sorted())
+    }
+    public var keptLanguages: Set<String>? { languages.flatMap { $0.isEmpty ? nil : Set($0) } }
+    /// What to download here. The version the other device has is often no longer
+    /// published, so the repository's current one is taken unless it is older.
+    /// Nothing when this device already has one as new.
+    public func package(installed: MangaExtensionDescriptor?, catalog: MangaExtensionCatalog?) -> MangaExtensionDescriptor? {
+        if let installed, installed.versionCode >= descriptor.versionCode { return nil }
+        return catalog?.extensions.first { $0.id == descriptor.id && $0.supportsRuntime && $0.versionCode >= descriptor.versionCode } ?? descriptor
+    }
 }
 
 /// Split membership, metadata, history and each chapter's progress so edits to
@@ -316,7 +331,7 @@ public struct DeviceSyncPayload: Sendable {
         reading.groups = groups.isEmpty ? nil : groups
         reading.normalizeGroups()
         categories = Self.categories(shelves, shelved)
-        guard reading.records.count <= 5000, groups.count <= 5000, links.links.count <= 5000, extensions.count <= 64,
+        guard reading.records.count <= 5000, groups.count <= 5000, links.links.count <= 5000, extensions.count <= MangaExtensionState.maximumInstallations,
               reading.recentSources.count <= 20, reading.pinnedSources.count <= 5000, categories.categories.count <= 1000, categories.assignments.count <= 5000,
               reading.records.allSatisfy({ $0.positions.count <= 10000 }) else { throw DeviceSyncError.tooLarge }
         reading.preferences.normalize()

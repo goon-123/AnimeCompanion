@@ -68,9 +68,9 @@ struct ExploreView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if phone {
                     PhoneAnimePicture(shows: featured, waits: waits, viewport: viewport, fill: fill, page: $page, remembered: $remembered)
-                    phoneTop
+                    picked
                 } else { top(featured, waits: waits, fill: fill) }
-                ExploreRows(surface: .animePage, refreshID: widgetRefreshID, widgetInset: Spotlight.margin, controls: { controls }) { rows in
+                ExploreRows(surface: .animePage, refreshID: widgetRefreshID, widgetInset: Spotlight.margin, controls: { if !phone { picked } }) { rows in
                     ForEach(rows, id: \.self) { row($0) }
                 }.padding(.top, phone ? 22 : 26).frame(maxWidth: HomeView.maximumWidth).frame(maxWidth: .infinity)
                 foot.padding(.horizontal, Spotlight.margin).padding(.top, Spotlight.gap).padding(.bottom, 32)
@@ -161,15 +161,15 @@ struct ExploreView: View {
         }.multilineTextAlignment(.leading)
     }
 
-    // MARK: Under the picture on iPhone
+    // MARK: Under the picture
 
     private static let kinds: [(kind: PhoneKind, formats: [String])] = [
         (PhoneKind(id: "tv", title: "TV shows", detail: "Full seasons", tint: PhoneKind.tints[1]), ["TV"]),
         (PhoneKind(id: "movie", title: "Movies", detail: "One evening", tint: PhoneKind.tints[2]), ["MOVIE"]),
         (PhoneKind(id: "online", title: "Online", detail: "Made for streaming", tint: PhoneKind.tints[0]), ["ONA"]),
         (PhoneKind(id: "special", title: "Specials", detail: "OVAs and extras", tint: PhoneKind.tints[5]), ["OVA", "SPECIAL"])]
-    /// What is chosen in the "…" menu shows above the page while it is on.
-    @ViewBuilder private var phoneTop: some View {
+    /// What is chosen in the "…" menu shows above the rows while it is on.
+    @ViewBuilder private var picked: some View {
         let season = self.season == .current() ? nil : self.season, dub = dubFilters.selection.isActive
         VStack(alignment: .leading, spacing: 14) {
             if season != nil || dub || error != nil { Color.clear.frame(height: 4) }
@@ -257,27 +257,6 @@ struct ExploreView: View {
         }
     }
 
-    // MARK: Under the picture
-
-    @ViewBuilder private var controls: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    Button { showSeasons = true } label: { SpotlightChip(title: season.label, selected: season != .current(), opensMenu: true) }
-                        .accessibilityLabel("Season").accessibilityValue(season.label).accessibilityIdentifier("explore-season")
-                    if dubFilters.selection.isActive { dubChips } else {
-                        Button { showDubFilters = true } label: { SpotlightChip(title: "Dubs", symbol: "mic") }
-                            .accessibilityLabel("Dub filters").accessibilityValue(dubFilters.selection.summary).accessibilityIdentifier("explore-dub-filter-toolbar")
-                    }
-                    Menu {
-                        ForEach(DiscoveryGenres.all, id: \.self) { genre in Button(genre) { navigator?.openGenre(genre) } }
-                    } label: { SpotlightChip(title: "Genres", opensMenu: true) }.accessibilityIdentifier("explore-genre-menu")
-                    PageLink { StudioDirectoryView() } label: { SpotlightChip(title: "Studios") }.accessibilityIdentifier("explore-studio-directory")
-                }.buttonStyle(.plain)
-            }.contentMargins(.horizontal, Spotlight.margin, for: .scrollContent)
-            notices
-        }
-    }
     @ViewBuilder private var notices: some View {
         if dubFilters.selection.isActive && !dubs.loaded { ProgressView("Checking English dubs…").frame(maxWidth: .infinity) }
         if let error { NoticeView(message: error) { Task { await load(refresh: true) } }.padding(.horizontal, Spotlight.margin) }
@@ -313,10 +292,6 @@ struct ExploreView: View {
         case .topAnime: section("Top anime of all time", link: .topRated, values: values(.topRated)) { shelf($0) }
         case .trending: section(phone ? "Trending this week" : "Trending", detail: phone ? nil : "Popular right now", link: .trending, values: values(.trending)) { shelf($0) }
         case .studios: AnimeStudioCollectionsWidget(refreshID: widgetRefreshID).padding(.horizontal, Spotlight.margin)
-        case .animeGenres where phone:
-            PhoneGenres(detail: "Every anime genre", genres: DiscoveryGenres.all.map { PhoneGenre(id: $0, title: $0) }, identifier: "explore-genre-") { PhoneAnimeGenresPage() } route: { genre in
-                DiscoveryRoute(category: .trending, titleOverride: genre, genre: genre)
-            }
         case .animeGenres: AnimeGenreWords().padding(.horizontal, Spotlight.margin)
         default: EmptyView()
         }

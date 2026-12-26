@@ -4,6 +4,8 @@ public struct MangaExtensionState: Codable, Sendable {
     public var repositoryAdded = false
     public var installations: [InstalledMangaExtension] = []
     public init() {}
+    /// Two devices' extensions together have to fit.
+    public static let maximumInstallations = 256
 }
 public struct CachedMangaCatalog: Codable, Sendable {
     public let catalog: MangaExtensionCatalog
@@ -27,7 +29,7 @@ public actor MangaExtensionStorage {
         let data = try Data(contentsOf: url)
         guard data.count <= 4_000_000 else { throw MangaExtensionError.oversized }
         let value = try JSONDecoder().decode(MangaExtensionState.self, from: data)
-        guard value.installations.count <= 64, Set(value.installations.map(\.id)).count == value.installations.count else { throw MangaExtensionError.invalidCatalog }
+        guard value.installations.count <= MangaExtensionState.maximumInstallations, Set(value.installations.map(\.id)).count == value.installations.count else { throw MangaExtensionError.invalidCatalog }
         for entry in value.installations { _ = try packageURL(entry) }
         state = value; return value
     }
@@ -59,7 +61,7 @@ public actor MangaExtensionStorage {
         return try persistence.perform {
             var updated = try load()
             let old = updated.installations.first { $0.id == installation.id }
-            guard old != nil || updated.installations.count < 64, !apk.isEmpty, apk.count <= 32 * 1024 * 1024 else { throw MangaExtensionError.oversized }
+            guard old != nil || updated.installations.count < MangaExtensionState.maximumInstallations, !apk.isEmpty, apk.count <= 32 * 1024 * 1024 else { throw MangaExtensionError.oversized }
             try prepareDirectory()
             let url = try packageURL(installation)
             try persistence.write(apk, to: url, options: .atomic)

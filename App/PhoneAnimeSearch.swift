@@ -162,7 +162,7 @@ struct PhoneAnimeSearchOptions: View {
             if grid {
                 Menu("Covers across", systemImage: "square.grid.3x2") {
                     MenuChoice(title: "Automatic", selected: density.preferred == 0) { density.set(0) }.accessibilityIdentifier("discovery-column-option-0")
-                    ForEach(2...5, id: \.self) { count in
+                    ForEach(Array(density.choices(width: nil)), id: \.self) { count in
                         MenuChoice(title: "\(count) across", selected: density.preferred == count) { density.set(count) }.accessibilityIdentifier("discovery-column-option-\(count)")
                     }
                 }

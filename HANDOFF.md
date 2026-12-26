@@ -1,3 +1,20 @@
+## Every source syncs, and iPad's Explore, search and source pages (0.62.97, build 252)
+
+IPA link, CI and phone checks: see BUILD_STATUS.md.
+
+- `MangaExtensionStore.applyDeviceSync` returns a `SyncPass`: a notice, and whether more is
+  waiting. `DeviceSyncStore` then starts the next pass at once. A package that failed waits
+  15 minutes (`syncRetries`); Sync now clears that.
+- `DeviceSyncMangaExtension.package(installed:catalog:)` (Core) picks the version. Never an
+  older one than the device has.
+- `MangaExtensionState.maximumInstallations` (256) is the one limit for storage and sync.
+- `DiscoveryBrowseView` has one top for both views; the `Phone…` names there are history.
+  iPad keeps its own cards, and its own choice of list or covers.
+- `SourcePageLook(saved:)` no longer depends on the device.
+- `SpotlightViewport.fittingCover`: how tall a wide picture with a standing cover is.
+
+---
+
 ## Backup and sync, redone (0.62.96, build 251)
 
 IPA link, CI and phone checks: see BUILD_STATUS.md. How it works: `docs/device-sync.md`.

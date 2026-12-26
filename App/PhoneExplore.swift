@@ -200,52 +200,6 @@ struct PhoneKindTile: View {
     }
 }
 
-// MARK: Genres
-
-struct PhoneGenre: Identifiable {
-    let id: String
-    let title: String
-}
-/// Every genre behind one card, and the ones people look for most beside it.
-struct PhoneGenres<All: View, Route: Hashable>: View {
-    let detail: String
-    let genres: [PhoneGenre]
-    let identifier: String
-    @ViewBuilder let all: () -> All
-    let route: (String) -> Route
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            PageLink { all() } label: {
-                HStack(spacing: 14) {
-                    Image(systemName: "tag.fill").font(.title3).foregroundStyle(Theme.accent).frame(width: 30).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Explore genres & tags").font(.headline)
-                        Text(detail).font(.subheadline).foregroundStyle(.secondary)
-                    }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
-                }.padding(.horizontal, 16).padding(.vertical, 14).frame(minHeight: 72)
-                    .background(Spotlight.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityIdentifier("explore-all-tags")
-            if !genres.isEmpty {
-                HomeShelf(spacing: 8) {
-                    ForEach(genres) { genre in
-                        NavigationLink(value: route(genre.id)) { SpotlightChip(title: genre.title) }.buttonStyle(.plain).accessibilityIdentifier(identifier + genre.id)
-                    }
-                }
-            }
-        }.padding(.horizontal, Spotlight.margin).accessibilityElement(children: .contain).accessibilityIdentifier("explore-genres")
-    }
-}
-
-/// Every anime genre on a page of its own.
-struct PhoneAnimeGenresPage: View {
-    var body: some View {
-        ScrollView { AnimeGenreWords().padding(Spotlight.margin).frame(maxWidth: .infinity, alignment: .leading) }
-            .background(Theme.background.ignoresSafeArea()).navigationTitle("Anime genres").navigationBarTitleDisplayMode(.inline)
-            .toolbar(.visible, for: .navigationBar).accessibilityIdentifier("explore-anime-genres-page")
-    }
-}
-
 // MARK: The end of a page
 
 /// One row of the card that ends a page.

@@ -73,11 +73,7 @@ struct PhoneReadingExplore: View {
         case .stacks: MangaBakaStacksShelf(tiles: true).padding(.horizontal, Spotlight.margin)
         case .yourReading: PhoneSourcesShelf()
         case .personal: PhoneForYou(editor: $editor)
-        case .genres:
-            let genres = ReadingFormatsAndGenres.popular(account.catalogGenres, limit: 12)
-            PhoneGenres(detail: "Every genre, tag and content rating", genres: genres.map { PhoneGenre(id: $0.value, title: $0.label) }, identifier: "explore-reading-genre-") {
-                MangaBakaTaxonomyView()
-            } route: { id in MangaBakaBrowseRoute(query: .init(genres: genres.filter { $0.value == id })) }
+        case .genres: ReadingFormatsAndGenres(formats: false, genres: true).padding(.horizontal, Spotlight.margin)
         default: EmptyView()
         }
     }

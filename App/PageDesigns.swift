@@ -41,9 +41,8 @@ struct SourcePageLookSection: View {
 }
 
 extension SourcePageLook {
-    @MainActor static func current(_ saved: String) -> SourcePageLook { SourcePageLook(saved: saved, in: PhoneDesign.isOn ? .phone : .tablet) }
     @MainActor static func binding(_ saved: Binding<String>) -> Binding<SourcePageLook> {
-        Binding(get: { current(saved.wrappedValue) }, set: { saved.wrappedValue = $0.rawValue })
+        Binding(get: { SourcePageLook(saved: saved.wrappedValue) }, set: { saved.wrappedValue = $0.rawValue })
     }
 }
 

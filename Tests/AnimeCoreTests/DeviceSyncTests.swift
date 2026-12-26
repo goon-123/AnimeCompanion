@@ -17,6 +17,39 @@ final class DeviceSyncTests: XCTestCase {
         journal.observe(try payload.encodedValues()); journal.finishBootstrap()
         return journal
     }
+    private func package(_ id: String, version: Int64) throws -> MangaExtensionDescriptor {
+        try JSONDecoder().decode(MangaExtensionDescriptor.self, from: Data("""
+        {"name":"\(id)","packageName":"\(id)","apiVersion":"1.4","versionCode":\(version),"versionName":"1.4.\(version)",
+         "apkURL":"https://example.com/\(id)-\(version).apk","contentWarning":0,"sources":[]}
+        """.utf8))
+    }
+    func testAnExtensionFromAnotherDeviceComesInTheVersionStillPublished() throws {
+        let theirs = try DeviceSyncMangaExtension(descriptor: package("one", version: 5), enabled: true)
+        func catalog(_ versions: Int64...) throws -> MangaExtensionCatalog {
+            .init(name: "Example", signingKey: "", extensions: try [package("two", version: 9)] + versions.map { try package("one", version: $0) })
+        }
+        XCTAssertEqual(theirs.package(installed: nil, catalog: nil)?.versionCode, 5)
+        XCTAssertEqual(try theirs.package(installed: nil, catalog: catalog(7))?.versionCode, 7)
+        XCTAssertEqual(try theirs.package(installed: nil, catalog: catalog(4))?.versionCode, 5, "An older list never downgrades")
+        XCTAssertEqual(try theirs.package(installed: nil, catalog: catalog())?.versionCode, 5)
+        XCTAssertEqual(try theirs.package(installed: package("one", version: 4), catalog: catalog(7))?.versionCode, 7)
+        XCTAssertNil(try theirs.package(installed: package("one", version: 5), catalog: catalog(7)), "Updates stay the person's choice")
+        XCTAssertNil(try theirs.package(installed: package("one", version: 6), catalog: nil))
+    }
+    func testManyExtensionsAndTheirLanguagesSync() throws {
+        var payload = DeviceSyncPayload()
+        for index in 0..<120 {
+            let id = "source\(index)"
+            payload.extensions[id] = .init(descriptor: try package(id, version: 1), enabled: true, languages: index == 0 ? ["en", "es"] : [])
+        }
+        let read = try DeviceSyncPayload(values: payload.encodedValues())
+        XCTAssertEqual(read.extensions.count, 120)
+        XCTAssertEqual(read.extensions["source0"]?.keptLanguages, ["en", "es"])
+        XCTAssertNil(read.extensions["source1"]?.keptLanguages)
+        // Files from builds before 252 don't say.
+        let old = try JSONDecoder().decode(DeviceSyncMangaExtension.self, from: Data("{\"enabled\":true,\"descriptor\":\(String(decoding: JSONEncoder().encode(package("a", version: 1)), as: UTF8.self))}".utf8))
+        XCTAssertNil(old.languages)
+    }
     func testFirstConnectionUsesExistingCloudSettingsAndKeepsUniqueLocalBooks() throws {
         var a = DeviceSyncPayload(); a.preferences["appearance.scheme.v1"] = .string("dark")
         a.reading.save(title("/a"), saved: true)

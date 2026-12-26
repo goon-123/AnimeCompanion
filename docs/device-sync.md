@@ -46,7 +46,12 @@ only on this device are added.
 - A pass without news neither writes nor applies anything.
 - A journal that can't be read starts over, as on a first connection.
 - A file from a newer *format* version is refused with a message.
-- Limits: 48 MB a file, 64 devices, 5,000 titles, 64 extensions.
+- Limits: 48 MB a file, 64 devices, 5,000 titles, 256 extensions.
+
+Extensions are downloaded again on each device, eight in a pass, and passes follow each other
+until all are there. The repository's current version is taken when it is at least as new as
+the other device's, which may no longer be published. One that fails doesn't hold up the
+rest; it is named on the Sync & backup page and tried again later.
 
 Not included: sign-ins, keys, a source's own settings, video add-ons, website sessions and
 downloads.

@@ -229,6 +229,13 @@ struct SpotlightViewport: Equatable {
     func picture(_ share: CGFloat) -> CGFloat {
         isWide ? min(660, max(360, height * share * 0.78)) : min(760, max(400, height * share))
     }
+    /// A manga or novel cover beside the text on a wide page.
+    var standingCover: CGFloat { min(300, width * 0.36) }
+    /// No taller than that cover needs, so it stands as far under the header
+    /// wherever the header is.
+    func fittingCover(_ height: CGFloat) -> CGFloat {
+        isWide ? min(height, top + Spotlight.header + standingCover * 1.45 + 78) : height
+    }
 }
 
 /// The page that has all of the picture's titles.
@@ -380,13 +387,12 @@ struct SpotlightHero<Open: View, Info: View>: View {
 
     // MARK: A cover in place of a picture
 
-    static func coverWidth(_ viewport: SpotlightViewport) -> CGFloat { min(300, viewport.width * 0.36) }
     private func stands(_ title: SpotlightTitle) -> Bool { !dots && (covers || viewport.isWide) && !title.artwork.isAnime }
     /// Beside the text where there is room, otherwise above it.
     private var coverWidth: CGFloat {
         let top = viewport.top + Spotlight.header
         guard viewport.isWide else { return min(viewport.width * 0.6, max(130, (height - top - below - textHeight - 38) / 1.45)) }
-        return min(Self.coverWidth(viewport), max(130, (height - top - below - 16) / 1.45))
+        return min(viewport.standingCover, max(130, (height - top - below - 16) / 1.45))
     }
     private var textWidth: CGFloat { min(520, viewport.width - 2 * viewport.inset - coverWidth - 30) }
     private func standingCover(_ title: SpotlightTitle) -> some View {

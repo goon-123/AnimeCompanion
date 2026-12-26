@@ -14,10 +14,7 @@ public enum SourcePageLook: String, CaseIterable, Sendable {
     /// The page up to build 249.
     case classic
     public static let storageKey = "manga.source.look.v1"
-    /// iPhone starts with the new page. iPad keeps the one it has until another is chosen.
-    public init(saved: String?, in view: DeviceView) {
-        self = saved.flatMap(Self.init(rawValue:)) ?? (view == .phone ? .header : .classic)
-    }
+    public init(saved: String?) { self = saved.flatMap(Self.init(rawValue:)) ?? .header }
     public var title: String {
         switch self {
         case .header: return "Source header"

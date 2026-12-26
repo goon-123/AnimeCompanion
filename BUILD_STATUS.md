@@ -1,3 +1,40 @@
+## Every source syncs, and iPad's Explore, search and source pages (0.62.97, build 252)
+
+Everything in builds 227 to 251, plus the changes below. Not on main until it's
+approved.
+
+IPA: building
+UI tests: not run yet
+
+- **All sources reach the other device**: a sync only tried three, the same three every
+  time, so three that couldn't be downloaded kept the rest out. Now each one gets its turn,
+  and Sync & backup names any that can't be had. When the other device's version is no
+  longer published, the current one is installed. The languages kept come along too.
+- **iPad, Anime**: the row with the season, Dubs, Genres and Studios is gone. They are in
+  the "…" menu, and a season or dub filter that is on still shows, with a way to clear it.
+- **iPad, anime search**: the page iPhone has, with one Filters page. The magnifier on
+  Anime opens it directly. The "See all" pages have the same top.
+- **iPad, a source's page**: starts with the new design, as on iPhone. A style chosen
+  before is kept, and the earlier page is still in "…", Page style.
+- **iPhone, genres**: the colorful genres from iPad, on Anime and on Manga & Novels.
+- **Home on iPad**: a manga or novel cover stands just under the greeting. With the tabs at
+  the bottom there was an empty band above it.
+
+### Checklist
+
+1. Both devices need this build. On the second one: Settings, Storage & performance, Sync &
+   backup, Sync now. The sources come in one after another; any that can't be downloaded
+   are named there.
+2. iPad, Explore, Anime: the row of buttons is gone; "…" has Genres, Animation studios,
+   Browse seasons and Dub filters.
+3. iPad, Anime, magnifier: search, Filters, clear one, switch list and covers, "…" for
+   covers across.
+4. iPad: open a source: the new page. "…", Page style, Earlier page brings the old one back.
+5. iPhone, Anime and Manga & Novels, near the end: colorful genres; each opens its titles.
+6. iPad Home with a manga in the picture: no empty band above the cover.
+
+---
+
 ## Backup and sync, redone (0.62.96, build 251)
 
 Everything in builds 227 to 250, plus the changes below. Not on main until it's

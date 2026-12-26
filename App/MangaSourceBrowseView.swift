@@ -68,7 +68,7 @@ struct MangaSourceBrowseView: View {
     /// The search bar reached the top, so the source's name moves into the bar.
     @State private var stuck = false
     @State private var accent: PosterAccent?
-    private var look: SourcePageLook { SourcePageLook.current(savedLook) }
+    private var look: SourcePageLook { SourcePageLook(saved: savedLook) }
     private var layout = SeriesLayoutChoice(.sources)
     private var posters = PosterPreferences(.library)
     @Environment(\.dynamicTypeSize) private var textSize

@@ -77,9 +77,13 @@ struct HomeSpotlight: View {
         return look == .beside && (viewport.isWide || textSize.isAccessibilitySize) ? .cover : look
     }
     private static let besideWidth: CGFloat = 150
-    /// Lower with only covers beside their text, so there is no empty color above them.
+    /// Lower where covers stand beside the text, so there is no empty color above them.
     private func height(_ items: [HomePictureItem]) -> CGFloat {
         let full = viewport.picture(0.74)
+        if viewport.isWide {
+            let covers = items.isEmpty ? preferences.pictures.contains(.reading) : items.contains { !$0.artwork.isAnime }
+            return covers ? viewport.fittingCover(full) : full
+        }
         guard look == .beside, !items.isEmpty, items.allSatisfy({ !$0.artwork.isAnime }) else { return full }
         return min(full, viewport.top + Spotlight.header + Self.besideWidth * 1.45 + 172)
     }

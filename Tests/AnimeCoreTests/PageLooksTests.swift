@@ -2,10 +2,9 @@ import XCTest
 @testable import AnimeCore
 
 final class PageLooksTests: XCTestCase {
-    func testIPhoneStartsWithTheNewPagesAndIPadKeepsItsSourcePage() {
-        XCTAssertEqual(SourcePageLook(saved: nil, in: .phone), .header); XCTAssertEqual(SourcePageLook(saved: nil, in: .tablet), .classic)
-        XCTAssertEqual(SourcePageLook(saved: "junk", in: .phone), .header)
-        for look in SourcePageLook.allCases { for view in DeviceView.allCases { XCTAssertEqual(SourcePageLook(saved: look.rawValue, in: view), look) } }
+    func testPagesStartWithTheNewDesignsAndKeepAChoice() {
+        XCTAssertEqual(SourcePageLook(saved: nil), .header); XCTAssertEqual(SourcePageLook(saved: "junk"), .header)
+        for look in SourcePageLook.allCases { XCTAssertEqual(SourcePageLook(saved: look.rawValue), look) }
         XCTAssertEqual(SeasonTilesLook(saved: nil), .colors); XCTAssertEqual(SeasonTilesLook(saved: "hidden"), .hidden)
         XCTAssertEqual(HomePictureLook(saved: nil), .cover); XCTAssertEqual(HomePictureLook(saved: "full"), .full)
         for key in [SourcePageLook.storageKey, SeasonTilesLook.storageKey, SeasonTilesLook.shownKey, HomePictureLook.storageKey] {

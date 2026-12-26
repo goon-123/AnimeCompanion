@@ -80,24 +80,6 @@ struct DubFiltersView: View {
     }
 }
 
-struct DubFilterButton: View {
-    @EnvironmentObject private var filters: DiscoveryFilterStore
-    var compact = false
-    var action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 7) {
-                Image(systemName: filters.selection.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
-                if !compact { Text(filters.selection.isActive ? filters.selection.summary : "Dub filters").lineLimit(2) }
-            }.font(.subheadline.weight(.semibold)).padding(.horizontal, compact ? 0 : 15)
-                .frame(minWidth: 44, minHeight: 44)
-                .silverGlass(in: Capsule())
-        }.buttonStyle(.plain).accessibilityIdentifier(compact ? "explore-dub-filter-toolbar" : "explore-dub-filters")
-            .accessibilityLabel("Dub filters")
-            .accessibilityValue(filters.selection.summary)
-    }
-}
-
 /// Explore's header button for the dub filters. Filled and tinted while a
 /// filter is on, so filtered shelves are never a surprise.
 struct DubFilterHeaderButton: View {
